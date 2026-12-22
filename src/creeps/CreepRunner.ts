@@ -1,0 +1,106 @@
+import { Logger } from "../kernel/Logger";
+
+type Outcome = "done" | "busy";
+
+// Carries out every creep's current task. Processes decide what a creep
+// should do and write a task into its memory; this class does the doing.
+//
+// It runs every tick after the processes, whatever the CPU situation, so
+// creeps keep working on their last orders even on a tick when the deciding
+// processes were skipped. When a task is finished, or its target no longer
+// exists, the task is deleted and the creep's process gives it a new one.
+export class CreepRunner {
+  static runAll(): void {
+    for (const creep of Object.values(Game.creeps)) {
+      if (creep.spawning || !creep.memory.task) continue;
+      try {
+        if (CreepRunner.run(creep, creep.memory.task) === "done") delete creep.memory.task;
+      } catch (error) {
+        // One creep's bad task must not stop the others.
+        Logger.error("Creeps", `${creep.name} failed its ${creep.memory.task?.t} task: ${String(error)}`);
+        delete creep.memory.task;
+      }
+    }
+  }
+
+  static run(creep: Creep, task: TaskMemory): Outcome {
+    const target = Game.getObjectById(task.id as Id<_HasId>) as unknown;
+    if (!target) return "done";
+    const energy = creep.store[RESOURCE_ENERGY];
+
+    switch (task.t) {
+      case "harvest": {
+        const source = target as Source;
+        if (creep.store.getFreeCapacity() === 0) return "done";
+        // A drained source refills on a timer. Leave with what we have
+        // rather than stand around; with nothing, there is nothing better.
+        if (source.energy === 0 && energy > 0) return "done";
+        return CreepRunner.act(creep, creep.harvest(source), source, 1, "busy");
+      }
+      case "mine": {
+        const source = target as Source;
+        const onSpot = creep.pos.roomName === source.pos.roomName && creep.pos.x === task.x && creep.pos.y === task.y;
+        if (task.x !== undefined && task.y !== undefined && !onSpot) {
+          const spot = new RoomPosition(task.x, task.y, source.pos.roomName);
+          const blocked = spot.lookFor(LOOK_CREEPS).length > 0;
+          // Stand on the container when it is free; otherwise dig from wherever fits.
+          if (!blocked) {
+            creep.moveTo(spot, { reusePath: 10 });
+            if (creep.pos.isNearTo(source)) creep.harvest(source);
+            return "busy";
+          }
+        }
+        return CreepRunner.act(creep, creep.harvest(source), source, 1, "busy");
+      }
+      case "pickup": {
+        const pile = target as Resource;
+        if (creep.store.getFreeCapacity() === 0) return "done";
+        return CreepRunner.act(creep, creep.pickup(pile), pile, 1, "done");
+      }
+      case "withdraw": {
+        const from = target as StructureContainer;
+        if (creep.store.getFreeCapacity() === 0 || from.store[RESOURCE_ENERGY] === 0) return "done";
+        return CreepRunner.act(creep, creep.withdraw(from, RESOURCE_ENERGY), from, 1, "done");
+      }
+      case "transfer": {
+        const to = target as StructureSpawn;
+        if (energy === 0 || to.store.getFreeCapacity(RESOURCE_ENERGY) === 0) return "done";
+        return CreepRunner.act(creep, creep.transfer(to, RESOURCE_ENERGY), to, 1, "done");
+      }
+      case "build": {
+        if (energy === 0) return "done";
+        const site = target as ConstructionSite;
+        return CreepRunner.act(creep, creep.build(site), site, 3, "busy");
+      }
+      case "repair": {
+        const structure = target as Structure;
+        if (energy === 0 || structure.hits >= structure.hitsMax) return "done";
+        return CreepRunner.act(creep, creep.repair(structure), structure, 3, "busy");
+      }
+      case "upgrade": {
+        if (energy === 0) return "done";
+        const controller = target as StructureController;
+        return CreepRunner.act(creep, creep.upgradeController(controller), controller, 3, "busy");
+      }
+    }
+  }
+
+  // Common ending for every action: walk closer when out of range, carry on
+  // when it worked, give the task up when the game refused it.
+  private static act(
+    creep: Creep,
+    result: number,
+    target: { pos: RoomPosition },
+    range: number,
+    afterSuccess: Outcome,
+  ): Outcome {
+    if (result === ERR_NOT_IN_RANGE) {
+      creep.moveTo(target.pos, { reusePath: 10, range });
+      return "busy";
+    }
+    if (result === OK) return afterSuccess;
+    // Tired, or the source is empty for a moment: try again next tick.
+    if (result === ERR_TIRED || result === ERR_BUSY || result === ERR_NOT_ENOUGH_RESOURCES) return "busy";
+    return "done";
+  }
+}

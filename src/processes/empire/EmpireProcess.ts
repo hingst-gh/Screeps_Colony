@@ -1,4 +1,5 @@
 import { Tuning } from "../../config/Tuning";
+import { Adoption } from "../../creeps/Adoption";
 import { Process } from "../../kernel/Process";
 
 // The top of the tree. Its only job for now is to keep exactly one Colony
@@ -31,6 +32,12 @@ export class EmpireProcess extends Process {
         this.decide(`Stopped ${child.label} because the room is no longer ours`);
       }
     }
+
+    // Creeps with no colony that are outside every owned room (the old
+    // bot's remote workers) go to the nearest colony. Colonies take in the
+    // ones standing in their own room themselves.
+    const adopted = Adoption.adoptOrphans(owned);
+    if (adopted > 0) this.decide(`Adopted ${adopted} creeps that had no colony`);
 
     this.state.rooms = owned;
     this.sleep(Tuning.EMPIRE_ROOM_CHECK_INTERVAL);

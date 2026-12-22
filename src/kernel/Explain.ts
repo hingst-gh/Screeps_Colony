@@ -1,3 +1,5 @@
+import { Conduct } from "../conduct/Conduct";
+import { Stages } from "../config/Stages";
 import type { Kernel } from "./Kernel";
 import { Logger } from "./Logger";
 import { ProcessRecord } from "./ProcessRecord";
@@ -91,12 +93,51 @@ export class Explain {
     };
     g.tree = (filter?: string) => show(Explain.tree(kernel, filter));
     g.explain = (target: string | number) => show(Explain.explain(kernel, target));
+    g.why = (creepName: string) => show(Explain.why(creepName));
+    g.players = () => show(Conduct.describe().join("\n"));
+    g.forgive = (name: string) =>
+      show(Conduct.forgive(name) ? `${name} is treated as neutral again.` : `No record of a player called "${name}".`);
+    g.stages = () => show(Explain.stages());
     g.log = {
       level: (level: LogLevel, tag?: string) => {
         Logger.setLevel(level, tag);
         return show(tag ? `Log level for "${tag}" is now ${level}` : `Default log level is now ${level}`);
       },
     };
+  }
+
+  // What a creep is doing, who told it to and why.
+  static why(creepName: string): string {
+    const creep = Game.creeps[creepName];
+    if (!creep) return `No living creep is called "${creepName}".`;
+    const memory = creep.memory;
+    const lines = [
+      `${creepName}: ${memory.role ?? "no role"} of colony ${memory.colony ?? "none"}, in ${creep.room.name}, ` +
+        `${creep.ticksToLive ?? "?"} ticks to live, carrying ${creep.store.getUsedCapacity()} of ${creep.store.getCapacity()}.`,
+    ];
+    const task = memory.task;
+    if (task) {
+      lines.push(`  Task: ${task.t} (target ${task.id})`);
+      lines.push(`  Given by: ${task.by ?? "unknown"}`);
+      lines.push(`  Because: ${task.why ?? "no reason recorded"}`);
+    } else {
+      lines.push("  No task right now. Its process gives it one on its next run, if there is work.");
+    }
+    return lines.join("\n");
+  }
+
+  // Every colony's stage and what that stage is working toward.
+  static stages(): string {
+    const colonies = Memory.colonies ?? {};
+    const names = Object.keys(colonies).sort();
+    if (names.length === 0) return "No colonies yet.";
+    return names
+      .map((name) => {
+        const colony = colonies[name];
+        const info = Stages.INFO[colony.stage];
+        return `${name}: stage ${colony.stage} ${info.name} since tick ${colony.stageSince}. ${info.aims}`;
+      })
+      .join("\n");
   }
 
   private static line(kernel: Kernel, record: ProcessRecord): string {

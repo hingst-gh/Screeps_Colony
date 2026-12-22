@@ -1,0 +1,155 @@
+import { Tuning } from "../config/Tuning";
+import { Matcher } from "../hauling/Matcher";
+import { RoomView } from "../world/RoomView";
+
+// The jobs a creep with WORK and CARRY parts can be put to, in the order
+// its process lists them:
+//   fill    top up the spawn and extensions
+//   guard   upgrade the controller, but only when it is close to downgrading
+//   tower   top up towers
+//   build   work on construction sites
+//   repair  mend containers and roads
+//   upgrade upgrade the controller
+export type Duty = "fill" | "guard" | "tower" | "build" | "repair" | "upgrade";
+
+export interface DutyOptions {
+  by: string; // label of the process giving the orders
+  allowHarvest: boolean; // may it dig energy itself when none is lying ready?
+}
+
+// Build order for construction sites: what the colony needs soonest first.
+const SITE_ORDER: string[] = ["spawn", "extension", "container", "tower", "storage", "road"];
+
+// Gives a worker creep its next task. With an empty creep that means going
+// to get energy; with a loaded one it means the first duty on its list that
+// has work to do. Returns the reason given, or nothing when there is no work.
+export class WorkerDuties {
+  static assign(creep: Creep, view: RoomView, duties: Duty[], options: DutyOptions): string | undefined {
+    if (creep.memory.task || creep.spawning) return undefined;
+    const task =
+      creep.store[RESOURCE_ENERGY] === 0
+        ? WorkerDuties.fetch(creep, view, options.allowHarvest)
+        : WorkerDuties.deliver(creep, view, duties);
+    if (!task) return undefined;
+    task.by = options.by;
+    creep.memory.task = task;
+    return task.why;
+  }
+
+  // Where to get energy: the option that fills the creep best for the least
+  // walking, among piles on the ground, tombstones, ruins, containers and
+  // storage. Digging it out of a source is the fallback.
+  private static fetch(creep: Creep, view: RoomView, allowHarvest: boolean): TaskMemory | undefined {
+    const free = creep.store.getFreeCapacity();
+    let best: TaskMemory | undefined;
+    let bestScore = 0;
+    const consider = (id: string, pos: RoomPosition, amount: number, t: "pickup" | "withdraw", why: string): void => {
+      const available = amount - view.reserved(id);
+      if (available < Tuning.MIN_PICKUP) return;
+      const score = Math.min(free, available) / (Matcher.range(creep.pos, pos) + 5);
+      if (score > bestScore) {
+        best = { t, id, why };
+        bestScore = score;
+      }
+    };
+    for (const pile of view.dropped) consider(pile.id, pile.pos, pile.amount, "pickup", "energy lying on the ground");
+    for (const tomb of view.tombstones) consider(tomb.id, tomb.pos, tomb.store[RESOURCE_ENERGY], "withdraw", "energy in a tombstone");
+    for (const ruin of view.ruins) consider(ruin.id, ruin.pos, ruin.store[RESOURCE_ENERGY], "withdraw", "energy in a ruin");
+    for (const box of view.containers) consider(box.id, box.pos, box.store[RESOURCE_ENERGY], "withdraw", "energy in a container");
+    if (view.storage) consider(view.storage.id, view.storage.pos, view.storage.store[RESOURCE_ENERGY], "withdraw", "energy in storage");
+
+    const chosen = best as TaskMemory | undefined;
+    if (chosen) {
+      view.claim(chosen.id, free);
+      return chosen;
+    }
+    if (!allowHarvest) return undefined;
+
+    // Dig: the nearest source that has energy and a free tile beside it.
+    let source: Source | undefined;
+    for (const candidate of view.sources) {
+      if (candidate.energy === 0 || view.harvesters(candidate.id) >= view.spotsAt(candidate)) continue;
+      if (!source || Matcher.range(creep.pos, candidate.pos) < Matcher.range(creep.pos, source.pos)) source = candidate;
+    }
+    if (!source) return undefined;
+    view.addHarvester(source.id);
+    return { t: "harvest", id: source.id, why: "no energy lying ready, so digging it" };
+  }
+
+  private static deliver(creep: Creep, view: RoomView, duties: Duty[]): TaskMemory | undefined {
+    for (const duty of duties) {
+      const task = WorkerDuties.duty(duty, creep, view);
+      if (task) return task;
+    }
+    return undefined;
+  }
+
+  private static duty(duty: Duty, creep: Creep, view: RoomView): TaskMemory | undefined {
+    const controller = view.room.controller;
+    const carried = creep.store[RESOURCE_ENERGY];
+    const nearest = <T extends { pos: RoomPosition }>(list: T[]): T | undefined => {
+      let best: T | undefined;
+      for (const item of list) {
+        if (!best || Matcher.range(creep.pos, item.pos) < Matcher.range(creep.pos, best.pos)) best = item;
+      }
+      return best;
+    };
+
+    switch (duty) {
+      case "fill": {
+        const target = nearest(
+          [...view.spawns, ...view.extensions].filter(
+            (s) => s.store.getFreeCapacity(RESOURCE_ENERGY) - view.incoming(s.id) > 0,
+          ),
+        );
+        if (!target) return undefined;
+        view.promise(target.id, carried);
+        return { t: "transfer", id: target.id, why: "the spawn or an extension needs energy" };
+      }
+      case "guard": {
+        if (!controller?.my || controller.ticksToDowngrade >= Tuning.CONTROLLER_GUARD_TICKS) return undefined;
+        return { t: "upgrade", id: controller.id, why: `controller downgrades in ${controller.ticksToDowngrade} ticks` };
+      }
+      case "tower": {
+        const target = nearest(
+          view.towers.filter(
+            (t) =>
+              t.store[RESOURCE_ENERGY] < Tuning.TOWER_REFILL_BELOW &&
+              t.store.getFreeCapacity(RESOURCE_ENERGY) - view.incoming(t.id) > 0,
+          ),
+        );
+        if (!target) return undefined;
+        view.promise(target.id, carried);
+        return { t: "transfer", id: target.id, why: "a tower is low on energy" };
+      }
+      case "build": {
+        const rank = (site: ConstructionSite): number => {
+          const index = SITE_ORDER.indexOf(site.structureType);
+          return index === -1 ? SITE_ORDER.length : index;
+        };
+        // Most important kind first; within a kind, the one closest to done,
+        // so sites get finished one after another instead of all at once.
+        const site = [...view.sites].sort(
+          (a, b) => rank(a) - rank(b) || b.progress / b.progressTotal - a.progress / a.progressTotal || a.id.localeCompare(b.id),
+        )[0];
+        if (!site) return undefined;
+        return { t: "build", id: site.id, why: `building a ${site.structureType}` };
+      }
+      case "repair": {
+        const target = nearest(
+          view.structures.filter(
+            (s) =>
+              (s.structureType === STRUCTURE_CONTAINER || s.structureType === STRUCTURE_ROAD) &&
+              s.hits < s.hitsMax * Tuning.REPAIR_BELOW,
+          ),
+        );
+        if (!target) return undefined;
+        return { t: "repair", id: target.id, why: `a ${target.structureType} is under half health` };
+      }
+      case "upgrade": {
+        if (!controller?.my) return undefined;
+        return { t: "upgrade", id: controller.id, why: "nothing more urgent, so upgrading the controller" };
+      }
+    }
+  }
+}
