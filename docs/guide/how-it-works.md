@@ -275,11 +275,11 @@ Core colony:
 
 - **No roads, walls, storage or links are planned yet.** Creeps
   walk on bare ground, which wears swamp-heavy rooms down in speed.
-- **Towers hold fire until attacked**, by your rule. An attacker gets the
-  first shot, and a creep killed in one hit by an unseen attacker is not
-  attributed to anyone yet.
-- **Defenders are close-combat only** and do not kite or work with towers. Workers that step away may walk back toward the same attacker.
-  Towers and safe mode are the whole defense for now.
+- **Towers hold fire until attacked or staged against**, by your rule. An
+  attacker who does not wait around gets the first shot, and a creep killed
+  in one hit by an unseen attacker is not attributed to anyone yet.
+- **Defenders are close-combat only** and do not kite or work with towers.
+  Workers that step away may walk back toward the same attacker.
 - **A room with no spawn is not rebuilt.** The bot cannot yet place a
   spawn or send help from another colony.
 - **Hauler count is an estimate** from straight-line distance, not from
