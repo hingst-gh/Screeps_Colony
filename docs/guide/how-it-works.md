@@ -248,8 +248,10 @@ without. What was spent is not left to wear away, and a road also speeds
 up everything else that walks it, defenders included. If the source
 itself is given up, nothing more is spent on its road.
 
-**Who builds and mends the road.** Sites are placed from the drop-off
-point outward, 3 at a time. In the home room builders build them and
+**Who builds and mends the road.** Sites are placed 3 at a time: the
+road's swamp tiles first, then the rest, each from the drop-off point
+outward. A loaded hauler takes five times as long over swamp as over
+open ground, so a swamp tile saves the most walking for its cost. In the home room builders build them and
 builders and towers mend them. Outside it, one of the source's haulers
 is made with a WORK part: on its way home with a load it walks to the
 road site closest to done (the nearest among equals) and puts the load

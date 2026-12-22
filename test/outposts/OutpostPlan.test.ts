@@ -151,6 +151,31 @@ describe("the arithmetic of a remote source", () => {
   });
 });
 
+describe("the order a road's tiles are laid in", () => {
+  it("puts swamp tiles first and keeps the route's order within each kind", () => {
+    const tiles = [
+      { n: 1, swamp: false },
+      { n: 2, swamp: true },
+      { n: 3, swamp: false },
+      { n: 4, swamp: true },
+    ];
+    expect(RemotePlan.tileOrder(tiles).map((t) => t.n)).toEqual([2, 4, 1, 3]);
+    expect(RemotePlan.tileOrder([])).toEqual([]);
+  });
+
+  it("is worth it: a swamp tile saves more hauler time per energy than a plain one", () => {
+    // The 450-energy hauler: 6 CARRY, 3 MOVE. Loaded it needs 2 ticks on
+    // open ground and 1 on a road; swamp tires it five times as much.
+    const body = Bodies.build("hauler", 450);
+    const plain = RemotePlan.pace(body, true);
+    const road = RemotePlan.pace(body, true, true);
+    const swamp = plain * 5;
+    const savedPerEnergyPlain = (plain - road) / CONSTRUCTION_COST.road;
+    const savedPerEnergySwamp = (swamp - road) / (CONSTRUCTION_COST.road * CONSTRUCTION_COST_ROAD_SWAMP_RATIO);
+    expect(savedPerEnergySwamp).toBeGreaterThan(savedPerEnergyPlain);
+  });
+});
+
 describe("which road site is built next", () => {
   const site = (id: string, x: number, progress: number, progressTotal = 300) => ({ id, progress, progressTotal, pos: { x, y: 10 } });
 

@@ -134,6 +134,15 @@ export class RemotePlan {
     return { keeps, gain, payback: gain > 0 ? capital / gain : undefined };
   }
 
+  // The order to lay a road's tiles in: swamp first, then the rest, each
+  // from the drop-off point outward. A loaded hauler needs five times as
+  // long for a swamp tile as for open ground, so a road tile on swamp
+  // saves the most walking for what it costs, though it costs five times
+  // as much to build.
+  static tileOrder<T extends { swamp: boolean }>(tiles: T[]): T[] {
+    return [...tiles.filter((t) => t.swamp), ...tiles.filter((t) => !t.swamp)];
+  }
+
   // Which road site a hauler with a WORK part builds next: the one
   // closest to done, so sites are finished one after another, and among
   // equals the nearest.

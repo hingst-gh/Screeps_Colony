@@ -459,15 +459,16 @@ export class OutpostsProcess extends ColonyChild {
     }
   }
 
-  // Lay the next tiles of one road, from the drop-off point outward, a
-  // few sites at a time and only in rooms we can see.
+  // Lay the next tiles of one road, a few sites at a time and only in
+  // rooms we can see: its swamp tiles first, then the rest, each from the
+  // drop-off point outward.
   private placeRoad(source: RemoteSourceMemory, tiles: RouteTile[]): void {
     const onRoute = new Set(tiles.map((t) => `${t.roomName}:${t.x},${t.y}`));
     const rooms = [...new Set(tiles.map((t) => t.roomName))].map((name) => Game.rooms[name]).filter((r): r is Room => !!r);
     const sites = rooms.flatMap((r) => RoomView.of(r).sites.filter((s) => s.structureType === STRUCTURE_ROAD));
     let open = Tuning.ROAD_SITES_MAX - sites.filter((s) => onRoute.has(`${s.pos.roomName}:${s.pos.x},${s.pos.y}`)).length;
     let placed = 0;
-    for (const tile of tiles) {
+    for (const tile of RemotePlan.tileOrder(tiles)) {
       if (open <= 0) break;
       const room = Game.rooms[tile.roomName];
       if (!room || this.hasRoad(tile)) continue;
