@@ -14,7 +14,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      # actions/checkout cannot fetch this repository, because it uses
+      # SHA-256 object ids. A plain clone takes the format from the server.
+      - run: git clone --depth 1 --branch main "https://github.com/${{ github.repository }}.git" .
       - uses: actions/setup-node@v4
         with:
           node-version: 22
