@@ -252,8 +252,9 @@ itself is given up, nothing more is spent on its road.
 point outward, 3 at a time. In the home room builders build them and
 builders and towers mend them. Outside it, one of the source's haulers
 is made with a WORK part: on its way home with a load it walks to the
-nearest road site and puts the load in, and it mends the road under its
-feet as it walks. Once the road is finished the crew is sized for the
+road site closest to done (the nearest among equals) and puts the load
+in, so tiles are finished one after another, and it mends the road under
+its feet as it walks. Once the road is finished the crew is sized for the
 faster trip.
 
 **Where the energy goes.** To the colony's drop-off point. The build

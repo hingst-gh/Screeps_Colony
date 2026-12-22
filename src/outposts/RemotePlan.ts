@@ -134,6 +134,14 @@ export class RemotePlan {
     return { keeps, gain, payback: gain > 0 ? capital / gain : undefined };
   }
 
+  // Which road site a hauler with a WORK part builds next: the one
+  // closest to done, so sites are finished one after another, and among
+  // equals the nearest.
+  static nextSite<T extends { progress: number; progressTotal: number; pos: { x: number; y: number }; id: string }>(sites: T[], from: { x: number; y: number }): T | undefined {
+    const range = (s: T): number => Math.max(Math.abs(s.pos.x - from.x), Math.abs(s.pos.y - from.y));
+    return [...sites].sort((a, b) => b.progress / b.progressTotal - a.progress / a.progressTotal || range(a) - range(b) || a.id.localeCompare(b.id))[0];
+  }
+
   // Whether a road's payback lets it be started: its energy gain must
   // repay what is left to build within the limit. No gain, no payback.
   static paysBack(payback: number | undefined): boolean {
