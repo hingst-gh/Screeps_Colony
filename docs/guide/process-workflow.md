@@ -116,7 +116,7 @@ flowchart TD
 ```mermaid
 flowchart TD
   A[Build plans every 25 ticks] --> B[Containers at sources and controller,<br/>drop-off container, ramparts]
-  B --> C[Extensions, then towers,<br/>3 sites at a time]
+  B --> C[A tower as soon as allowed,<br/>then extensions, 3 sites at a time]
   C --> D{Stage 2, and everything this<br/>level allows is standing?}
   D -- no --> W[Roads wait. Reason in explain]
   D -- yes --> E[Road routes from the drop-off point:<br/>spawn, sources, controller]

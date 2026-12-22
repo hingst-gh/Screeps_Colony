@@ -81,11 +81,11 @@ export class BuildProcess extends ColonyChild {
     delete this.state.note;
 
     const allSites = room.find(FIND_CONSTRUCTION_SITES);
-    // The cap is on extension and tower sites only, so that energy is not
-    // spread over many at once. Containers are few and placed regardless,
+    // The cap is on extension sites only, so that energy is not spread
+    // over many at once. Towers and containers are few and placed regardless,
     // and sites this process did not place (roads, or anything left by a
     // previous bot or the player) do not use the cap up.
-    const capped = (type: string): boolean => type === STRUCTURE_EXTENSION || type === STRUCTURE_TOWER;
+    const capped = (type: string): boolean => type === STRUCTURE_EXTENSION;
     let budget = Tuning.MAX_CONSTRUCTION_SITES - allSites.filter((s) => capped(s.structureType)).length;
 
     const terrain = room.getTerrain();
@@ -189,10 +189,12 @@ export class BuildProcess extends ColonyChild {
       }
     }
 
-    // 3. Extensions, then towers, up to what this controller level allows.
+    // 3. Towers, then extensions, up to what this controller level allows.
+    //    A tower's site is placed as soon as the level allows it, even
+    //    when the extension sites already fill the cap.
     const wanted: Array<[BuildableStructureConstant, string]> = [
-      [STRUCTURE_EXTENSION, "more spawn capacity"],
       [STRUCTURE_TOWER, "defense"],
+      [STRUCTURE_EXTENSION, "more spawn capacity"],
     ];
     // Everything still to build that is not a road or a rampart.
     let unfinished = allSites.filter((s) => s.structureType !== STRUCTURE_ROAD && s.structureType !== STRUCTURE_RAMPART).length;
@@ -202,7 +204,7 @@ export class BuildProcess extends ColonyChild {
         view.structures.filter((s) => s.structureType === type).length +
         allSites.filter((s) => s.structureType === type).length;
       unfinished += Math.max(0, allowed - have);
-      const missing = Math.min(allowed - have, budget);
+      const missing = capped(type) ? Math.min(allowed - have, budget) : allowed - have;
       if (missing <= 0) continue;
       for (const spot of Placement.extensionSpots(anchor.pos, isFree, missing)) {
         place(spot.x, spot.y, type, `${why}; level ${level} allows ${allowed}, have ${have}`);
@@ -261,7 +263,7 @@ export class BuildProcess extends ColonyChild {
 
   explain(): string[] {
     const sites = (this.state.sites as string[] | undefined) ?? [];
-    const lines = [`${this.state.builders ?? 0} builders, ${sites.length} construction sites (at most ${Tuning.MAX_CONSTRUCTION_SITES} extension and tower sites are open at a time).`];
+    const lines = [`${this.state.builders ?? 0} builders, ${sites.length} construction sites (at most ${Tuning.MAX_CONSTRUCTION_SITES} extension sites are open at a time; a tower site is placed as soon as the level allows it and is built first).`];
     if (this.state.note) lines.push(this.state.note as string);
     for (const site of sites) lines.push(`  ${site}`);
     lines.push(

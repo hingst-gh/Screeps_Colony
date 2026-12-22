@@ -1,0 +1,47 @@
+import { Tuning } from "../config/Tuning";
+
+export interface SiteLike {
+  id: string;
+  structureType: string;
+  progress: number;
+  progressTotal: number;
+}
+
+// Which construction site gets the builders' energy next, and whether
+// building is waiting on energy that upgrading would otherwise use.
+export class BuildOrder {
+  // What the colony needs soonest first. A tower comes before extensions:
+  // a room that can have one and has none is defended by nothing once
+  // safe mode ends, and more spawn capacity does not change that.
+  static readonly KINDS: string[] = ["spawn", "rampart", "tower", "extension", "container", "storage", "road"];
+
+  static rank(type: string): number {
+    const index = BuildOrder.KINDS.indexOf(type);
+    return index === -1 ? BuildOrder.KINDS.length : index;
+  }
+
+  private static share(site: SiteLike): number {
+    return site.progressTotal > 0 ? site.progress / site.progressTotal : 0;
+  }
+
+  // A site that is nearly done is finished first whatever its kind, so
+  // that a change of order never leaves one standing a few loads short.
+  // Otherwise the most important kind first, and within a kind the one
+  // closest to done, so sites are finished one after another.
+  static next<T extends SiteLike>(sites: T[]): T | undefined {
+    const nearly = (site: SiteLike): number => (BuildOrder.share(site) >= Tuning.SITE_NEARLY_DONE_SHARE ? 0 : 1);
+    return [...sites].sort(
+      (a, b) =>
+        nearly(a) - nearly(b) ||
+        BuildOrder.rank(a.structureType) - BuildOrder.rank(b.structureType) ||
+        BuildOrder.share(b) - BuildOrder.share(a) ||
+        a.id.localeCompare(b.id),
+    )[0];
+  }
+
+  // Sites for spawn capacity or defense that are not finished: while any
+  // wait, building comes before upgrading in the queue for energy.
+  static urgent<T extends SiteLike>(sites: T[]): T[] {
+    return sites.filter((s) => Tuning.BUILD_BEFORE_UPGRADE.includes(s.structureType));
+  }
+}

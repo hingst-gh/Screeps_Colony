@@ -115,6 +115,11 @@ export const Tuning = {
   TOP_UP_RANGE: 2,
   TOP_UP_MIN: 25,
   MAX_CONSTRUCTION_SITES: 3,
+  // A site this far along is finished before anything else is built.
+  SITE_NEARLY_DONE_SHARE: 0.9,
+  // While sites of these kinds wait, the container by the controller is
+  // filled last, so builders get the energy before upgraders do.
+  BUILD_BEFORE_UPGRADE: ["spawn", "tower", "extension"] as string[],
   // Road sites open at once.
   ROAD_SITES_MAX: 3,
   // A creep that cannot get beside its source for this many ticks gives up digging.

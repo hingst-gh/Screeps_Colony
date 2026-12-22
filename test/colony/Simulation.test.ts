@@ -865,3 +865,28 @@ describe("upgraders in a room with energy to spare", () => {
     expect(text).toContain("tiles in reach of both the container and the controller");
   }, 120000);
 });
+
+describe("a room that reaches the level for its first tower", () => {
+  it("sites the tower at once, builds it before the new extensions, and feeds builders before upgraders meanwhile", () => {
+    const sim = bareRoom();
+    const kernel = newKernel();
+    let guard = 0;
+    while (sim.controller.level < 3 && guard++ < 400) run(sim, kernel, 50);
+    expect(sim.controller.level).toBe(3);
+    run(sim, kernel, 60);
+    // Placed although extension sites already fill the cap on open sites.
+    expect(sim.sites.some((s) => s.structureType === "tower") || sim.structures.some((s) => s.structureType === "tower")).toBe(true);
+    expect(Explain.explain(kernel, "Hauling W24S27")).toContain("upgraders' container is filled last");
+    let extensionsAtTower = -1;
+    guard = 0;
+    while (extensionsAtTower < 0 && guard++ < 400) {
+      run(sim, kernel, 25);
+      if (sim.structures.some((s) => s.structureType === "tower")) {
+        extensionsAtTower = sim.structures.filter((s) => s.structureType === "extension").length;
+      }
+    }
+    // The tower stands before the ten extensions this level allows do.
+    expect(extensionsAtTower).toBeGreaterThanOrEqual(0);
+    expect(extensionsAtTower).toBeLessThan(10);
+  }, 120000);
+});
