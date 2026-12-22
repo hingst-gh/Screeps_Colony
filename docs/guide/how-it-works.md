@@ -112,7 +112,7 @@ wait until the room can afford the full-size body, for at most 150 ticks.
 A creep close to dying of age no longer counts, so its replacement is
 ordered early. How early is worked out per creep: the time to build it,
 plus the walk to its work at its own speed, plus 15 ticks
-(`src/creeps/Lifecycle.ts`).
+(`src/creeps/Lifecycle.ts`). `explain("Spawn W24S27")` shows the queue.
 
 ## How other players are treated (minimal version)
 
