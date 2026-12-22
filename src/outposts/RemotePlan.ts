@@ -8,51 +8,124 @@ export interface RemoteEstimate {
   haulers: number; // haulers needed to carry the rest home
   delivered: number; // energy per tick that reaches the colony
   income: number; // energy home over one miner's life
-  cost: number; // the miner plus its haulers, for that same life
-  ratio: number; // income divided by cost
+  crew: number; // the miner plus its haulers, for that same life
+  upkeep: number; // energy to keep the container and road in repair, same life
+  cost: number; // crew plus upkeep. Building costs are not in here.
+  ratio: number; // income divided by cost: the ongoing return
+  net: number; // income less cost
   pays: boolean; // ratio reaches REMOTE_MIN_RETURN
+}
+
+// How a remote source is set up when its return is worked out.
+export interface RemoteSetup {
+  boxed: boolean; // the drop-off point at home has a container or storage
+  container: boolean; // a container under the miner
+  // A road the whole way, with the number of its tiles on plain ground
+  // and on swamp. Left out: no road.
+  road?: { plain: number; swamp: number };
+}
+
+export interface RoadVerdict {
+  keeps: boolean; // the ongoing return does not drop with the road
+  gain: number; // net energy per tick the road adds (can be 0 or less)
+  payback?: number; // ticks for that gain to repay the building cost; none without a gain
+}
+
+export interface RoadChoice {
+  id: string;
+  keeps: boolean;
+  payback?: number;
+  capital: number; // energy still needed to finish building it
 }
 
 // The arithmetic of working a source in another room with one miner that
 // stays there and haulers that carry what it digs to the colony's drop-off
 // point. Plain numbers in, plain numbers out.
 export class RemotePlan {
-  // Ticks per tile on open ground. Every part that is not MOVE tires the
-  // creep (CARRY only when it holds something); each MOVE takes two such
-  // parts' worth away per tick.
-  static pace(body: BodyPartConstant[], loaded: boolean): number {
+  // Ticks per tile. Every part that is not MOVE tires the creep (CARRY
+  // only when it holds something), two units per step on open ground and
+  // one on a road; each MOVE takes two units away per tick.
+  static pace(body: BodyPartConstant[], loaded: boolean, road = false): number {
     const moves = body.filter((p) => p === "move").length;
     const heavy = body.filter((p) => p !== "move" && (loaded || p !== "carry")).length;
-    return moves === 0 ? Infinity : Math.max(1, Math.ceil(heavy / moves));
+    if (moves === 0) return Infinity;
+    return Math.max(1, Math.ceil((heavy * (road ? 1 : 2)) / (moves * 2)));
   }
 
   //   distance: tiles from the drop-off point to the source
   //   capacity: energy the source holds each 300-tick refill
-  //   boxed: whether the drop-off point has a container or storage
   static estimate(
     distance: number,
     capacity: number,
     miner: BodyPartConstant[],
     hauler: BodyPartConstant[],
-    boxed: boolean,
+    setup: RemoteSetup,
   ): RemoteEstimate {
     const works = miner.filter((p) => p === "work").length;
     const carry = hauler.filter((p) => p === "carry").length * 50;
-    const none = { dug: 0, lost: 0, round: Infinity, haulers: 0, delivered: 0, income: 0, cost: 0, ratio: 0, pays: false };
+    const none = { dug: 0, lost: 0, round: Infinity, haulers: 0, delivered: 0, income: 0, crew: 0, upkeep: 0, cost: 0, ratio: 0, net: 0, pays: false };
     if (works === 0 || carry === 0) return none;
+    const road = setup.road !== undefined;
+    const life = CREEP_LIFE_TIME;
 
     const dug = Math.min(works * 2, capacity / 300);
-    // What the miner digs lies on the ground until collected, and so does
-    // what haulers bring while the drop-off point has no container.
-    const lost = Math.min(dug, Tuning.PILE_DECAY * (boxed ? 1 : 2));
-    const round = distance * (RemotePlan.pace(hauler, false) + RemotePlan.pace(hauler, true)) + Tuning.REMOTE_TURNAROUND_TICKS;
+    // Energy on the ground decays: beside the miner when it has no
+    // container, and at home while the drop-off point has none.
+    const lost = Math.min(dug, Tuning.PILE_DECAY * ((setup.container ? 0 : 1) + (setup.boxed ? 0 : 1)));
+    const round =
+      distance * (RemotePlan.pace(hauler, false, road) + RemotePlan.pace(hauler, true, road)) + Tuning.REMOTE_TURNAROUND_TICKS;
     const haulers = Math.max(1, Math.min(Tuning.REMOTE_HAULERS_PER_SOURCE_MAX, Math.ceil(((dug - lost) * round) / carry)));
     const delivered = Math.min(dug - lost, (haulers * carry) / round);
     // The miner digs for its life less the walk there.
-    const working = Math.max(0, 1500 - distance * RemotePlan.pace(miner, false));
+    const working = Math.max(0, life - distance * RemotePlan.pace(miner, false, road));
     const income = delivered * working;
-    const cost = Bodies.cost(miner) + haulers * Bodies.cost(hauler);
+
+    // One hauler on a road carries a WORK part to build and mend it.
+    const crew = Bodies.cost(miner) + haulers * Bodies.cost(hauler) + (road ? Bodies.cost(["work", "move"]) : 0);
+    // A container in a room nobody owns loses CONTAINER_DECAY hits every
+    // CONTAINER_DECAY_TIME ticks, and one energy mends REPAIR_POWER hits.
+    let upkeep = setup.container ? (CONTAINER_DECAY / CONTAINER_DECAY_TIME / REPAIR_POWER) * life : 0;
+    if (setup.road) {
+      // A road tile loses ROAD_DECAY_AMOUNT hits every ROAD_DECAY_TIME
+      // ticks, five times that on swamp, and every body part that steps on
+      // it brings the next loss ROAD_WEAROUT ticks nearer.
+      const tiles = setup.road.plain + setup.road.swamp * CONSTRUCTION_COST_ROAD_SWAMP_RATIO;
+      const perTick = ROAD_DECAY_AMOUNT / ROAD_DECAY_TIME / REPAIR_POWER;
+      const steps = ((haulers * 2) / round) * hauler.length * ROAD_WEAROUT;
+      upkeep += tiles * perTick * (1 + steps) * life;
+    }
+    const cost = crew + upkeep;
     const ratio = income / cost;
-    return { dug, lost, round, haulers, delivered, income, cost, ratio, pays: ratio >= Tuning.REMOTE_MIN_RETURN };
+    return { dug, lost, round, haulers, delivered, income, crew, upkeep, cost, ratio, net: income - cost, pays: ratio >= Tuning.REMOTE_MIN_RETURN };
+  }
+
+  // Energy to build a road over tiles that have none yet.
+  static roadCapital(plain: number, swamp: number): number {
+    return CONSTRUCTION_COST.road * (plain + swamp * CONSTRUCTION_COST_ROAD_SWAMP_RATIO);
+  }
+
+  // Gate 1: a road is wanted unless the ongoing return drops with it.
+  // The two returns are compared rounded to RETURN_DECIMALS places, and
+  // the same is good enough: a faster route also delivers more evenly.
+  // Building cost plays no part here; it only gives the payback time.
+  static road(without: RemoteEstimate, withRoad: RemoteEstimate, capital: number): RoadVerdict {
+    const rounded = (ratio: number): number => Math.round(ratio * 10 ** Tuning.RETURN_DECIMALS);
+    const keeps = rounded(withRoad.ratio) >= rounded(without.ratio);
+    const gain = (withRoad.net - without.net) / CREEP_LIFE_TIME;
+    return { keeps, gain, payback: gain > 0 ? capital / gain : undefined };
+  }
+
+  // Gate 2: the order to build wanted roads in. Quickest payback first;
+  // roads with no energy gain have no payback and come last, cheapest
+  // first. Finished roads and roads that fail gate 1 are left out.
+  static roadOrder(roads: RoadChoice[]): RoadChoice[] {
+    return roads
+      .filter((r) => r.keeps && r.capital > 0)
+      .sort((a, b) => {
+        if (a.payback !== undefined && b.payback !== undefined) return a.payback - b.payback || a.id.localeCompare(b.id);
+        if (a.payback !== undefined) return -1;
+        if (b.payback !== undefined) return 1;
+        return a.capital - b.capital || a.id.localeCompare(b.id);
+      });
   }
 }

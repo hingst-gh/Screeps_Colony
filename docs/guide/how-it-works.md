@@ -167,10 +167,11 @@ stage 2. It never takes more than 4.
 return first.
 A source that is short of creeps gets none ordered while a nearer source
 is short too, so the first is earning before the spawn pays for the
-second. It also waits while an extension could be finished for less
-energy than its missing creeps cost, because the extension makes every
-later creep bigger. A source with its full crew always gets its
-replacements. The rule is `OutpostPlan.staffing`, and
+second. A source that has no miner yet also waits while an extension
+could be finished for less energy than its missing creeps cost, because
+the extension makes every later creep bigger. Once its miner is digging,
+its haulers are no longer held back. A source with its full crew always
+gets its replacements. The rule is `OutpostPlan.staffing`, and
 `explain("Outposts <room>")` says which source is waiting and why.
 
 **Which rooms.** Only rooms that share an exit with the colony's room, and
@@ -182,15 +183,51 @@ only after a scout has looked. A room is not used when:
   move in on someone already at work; if they arrive after the bot, both
   carry on);
 - armed enemies were seen there in the last 500 ticks;
-- it does not pay. Your rule: the energy expected home over the miner's
-  life must be at least 1.5 times the cost of the miner plus the haulers
-  that bring it back. Energy that decays on the ground is taken off first.
+- it does not pay. Your rule: worked with a container under the miner
+  and no road, the energy expected home over the miner's life must be at
+  least 1.5 times the cost of the miner and haulers plus the container's
+  upkeep. Building costs are not part of this return.
 
 **Who does the work.** Each remote source gets one *remote miner*, which
-walks there and digs for the rest of its life (WORK and MOVE in pairs, up
-to 3 of each), and *remote haulers* that collect what falls beside it and
-carry it home. The number of haulers follows from the distance and what
-the miner digs, up to 5.
+walks there and digs for the rest of its life (up to 3 WORK, one CARRY,
+one or two MOVE), and *remote haulers* that collect what it digs and
+carry it home. The number of haulers follows from the real walking route
+and what the miner digs, up to 5.
+
+**The container.** When the miner reaches its source, a container site is
+placed under it. The miner builds it with one load of its CARRY every 50
+ticks (`REMOTE_CONTAINER_BUILD_EVERY`), about a quarter of what a small
+miner digs, so haulers still bring most of it home meanwhile. Once it
+stands, what is dug goes into it and no longer decays, haulers collect
+from it, and the miner mends it when it falls under 90% of its health
+(`REMOTE_CONTAINER_REPAIR_BELOW`). A container in a room nobody owns
+loses 5,000 hits every 100 ticks, which costs about 750 energy per miner
+lifetime; that upkeep is in the source's return.
+
+**The road, gate 1: the ongoing return.** For each source the return is
+worked out a second time with a road the whole way: trips at full speed,
+the fewer haulers that needs, one hauler with a WORK part, and the
+road's upkeep from decay and traffic. Building cost is left out. The
+road is wanted unless the return drops; the two returns are compared to
+the nearest tenth (`RETURN_DECIMALS`), and "the same" counts as wanted,
+because a faster route also delivers more evenly.
+
+**The road, gate 2: the building cost.** Roads that are wanted are built
+one at a time. The energy still needed to finish a road (tiles that
+already have a road cost nothing) is divided by the net energy the road
+gains per tick; the quickest payback is built first. A road with no
+energy gain has no payback and comes after those that have one, cheapest
+first. There is no upper limit on payback; `explain("Outposts <room>")`
+shows it for every road so you can judge. Remote roads are built from
+stage 2.
+
+**Who builds and mends the road.** Sites are placed from the drop-off
+point outward, 3 at a time. In the home room builders build them and
+builders and towers mend them. Outside it, one of the source's haulers
+is made with a WORK part: on its way home with a load it walks to the
+nearest road site and puts the load in, and it mends the road under its
+feet as it walks. Once the road is finished the crew is sized for the
+faster trip.
 
 **Where the energy goes.** To the colony's drop-off point. The build
 process plans where storage will stand as soon as there is a spawn, and a
@@ -221,7 +258,9 @@ standing. Until then energy goes to those first.
 
 Roads follow the paths creeps walk most, in this order: from the drop-off
 point (or the spawn, before one is planned) to the spawn, to each source,
-to the controller, and to the room edge toward each remote source. They
+and to the controller. Roads toward remote sources are decided
+separately, on what they do to each source's return (see "Harvesting
+other rooms"). They
 grow outward from the centre, so a half-built road is already used. At
 most 3 road sites are open at a time (`ROAD_SITES_MAX`). Tiles that hold
 or are planned for another structure are skipped.

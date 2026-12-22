@@ -7,7 +7,8 @@ import { Lifecycle } from "../../creeps/Lifecycle";
 import { Duty, WorkerDuties } from "../../creeps/WorkerDuties";
 import { Matcher } from "../../hauling/Matcher";
 import { Candidate, OutpostPlan } from "../../outposts/OutpostPlan";
-import { RemotePlan } from "../../outposts/RemotePlan";
+import { RemotePlan, RoadChoice } from "../../outposts/RemotePlan";
+import { Route, Routes, RouteTile } from "../../outposts/Routes";
 import { Intel } from "../../world/Intel";
 import { RoomView } from "../../world/RoomView";
 import { WorldPos } from "../../world/WorldPos";
@@ -50,9 +51,14 @@ export class OutpostsProcess extends ColonyChild {
     const capacity = view.room.energyCapacityAvailable;
     const minerBody = Bodies.build("remoteMiner", capacity);
     const haulerBody = Bodies.build("hauler", capacity);
+    const roadHaulerBody = Bodies.build("roadHauler", capacity);
     const boxed = view.storage !== undefined || view.hubContainer !== undefined;
     const hub = view.hub;
-    const dropOff = hub && spawn ? { x: hub.x, y: hub.y, roomName: home } : spawn?.pos;
+    const dropOff = hub && spawn ? new RoomPosition(hub.x, hub.y, home) : spawn?.pos;
+    // The return a source is judged on: a container under the miner, no road.
+    const plain = { boxed, container: true };
+    const routeTo = (room: string, x: number, y: number): Route | null =>
+      dropOff ? Routes.between(dropOff, new RoomPosition(x, y, room)) : null;
     const verdicts: string[] = [];
     const candidates: Candidate[] = [];
     // Remote sources compete on what is scarce: energy while making
@@ -76,16 +82,18 @@ export class OutpostsProcess extends ColonyChild {
           continue;
         }
         for (const source of intel.sources) {
-          const distance = Math.ceil(
-            WorldPos.range(dropOff, { x: source.x, y: source.y, roomName: room }) * Tuning.HAUL_DETOUR,
-          );
-          const estimate = RemotePlan.estimate(distance, source.capacity, minerBody, haulerBody, boxed);
+          // The real walking route when one is found; a rough guess if not.
+          const route = routeTo(room, source.x, source.y);
+          const distance = route
+            ? route.tiles.length
+            : Math.ceil(WorldPos.range(dropOff, { x: source.x, y: source.y, roomName: room }) * Tuning.HAUL_DETOUR);
+          const estimate = RemotePlan.estimate(distance, source.capacity, minerBody, haulerBody, plain);
           const spawnTicks = (minerBody.length + estimate.haulers * haulerBody.length) * CREEP_SPAWN_TIME;
-          const perSpawnTick = spawnTicks > 0 ? (estimate.income - estimate.cost) / spawnTicks : 0;
+          const perSpawnTick = spawnTicks > 0 ? estimate.net / spawnTicks : 0;
           const score = scarce === "time" ? perSpawnTick : estimate.ratio;
           candidates.push({ room, ...source, distance, pays: estimate.pays, score });
           verdicts.push(
-            `${room} source at ${source.x},${source.y}: about ${distance} tiles from the drop-off point. A miner and ${estimate.haulers} haulers cost ${estimate.cost} and should bring home about ${Math.round(estimate.income)} in the miner's life, ${estimate.ratio.toFixed(1)} times their cost, a net ${perSpawnTick.toFixed(1)} energy per tick of spawn time` +
+            `${room} source at ${source.x},${source.y}: about ${distance} tiles from the drop-off point. A miner and ${estimate.haulers} haulers cost ${estimate.crew}, upkeep of its container ${Math.round(estimate.upkeep)}, and they should bring home about ${Math.round(estimate.income)} in the miner's life, ${estimate.ratio.toFixed(1)} times that cost, a net ${perSpawnTick.toFixed(1)} energy per tick of spawn time` +
               (estimate.pays ? "" : `, under the ${Tuning.REMOTE_MIN_RETURN} needed`),
           );
         }
@@ -93,9 +101,13 @@ export class OutpostsProcess extends ColonyChild {
     }
 
     const chosen = OutpostPlan.choose(candidates, wanted, current.map((s) => s.id));
+    // For each chosen source: its return as it is worked, and whether a
+    // road would keep that return up (gate 1). Building cost is left out
+    // of the return; it only gives the payback time (gate 2).
+    const routes = new Map<string, RouteTile[]>();
     const sources: RemoteSourceMemory[] = chosen.map((c) => {
-      const estimate = RemotePlan.estimate(c.distance, c.capacity, minerBody, haulerBody, boxed);
-      return {
+      const without = RemotePlan.estimate(c.distance, c.capacity, minerBody, haulerBody, plain);
+      const memory: RemoteSourceMemory = {
         room: c.room,
         id: c.id,
         x: c.x,
@@ -103,10 +115,35 @@ export class OutpostsProcess extends ColonyChild {
         spots: c.spots,
         capacity: c.capacity,
         distance: c.distance,
-        haulers: estimate.haulers,
-        ratio: Math.round(estimate.ratio * 10) / 10,
+        haulers: without.haulers,
+        ratio: Math.round(without.ratio * 10) / 10,
       };
+      const route = routeTo(c.room, c.x, c.y);
+      if (!route) return memory;
+      // Nothing can be built on a room's edge tiles.
+      // Nor on a tile that holds another structure.
+      const tiles = route.tiles.filter((t) => t.x > 0 && t.x < 49 && t.y > 0 && t.y < 49 && !this.isBuiltOver(t));
+      routes.set(c.id, tiles);
+      const missing = tiles.filter((t) => !this.hasRoad(t));
+      const swamp = (list: RouteTile[]): number => list.filter((t) => t.swamp).length;
+      const withRoad = RemotePlan.estimate(c.distance, c.capacity, minerBody, haulerBody, {
+        ...plain,
+        road: { plain: tiles.length - swamp(tiles), swamp: swamp(tiles) },
+      });
+      const left = RemotePlan.roadCapital(missing.length - swamp(missing), swamp(missing));
+      const verdict = RemotePlan.road(without, withRoad, left);
+      memory.road = { ok: verdict.keeps, with: Math.round(withRoad.ratio * 10) / 10, left, payback: verdict.payback && Math.round(verdict.payback) };
+      // Once the road is there the crew is sized for it.
+      if (verdict.keeps && left === 0) memory.haulers = withRoad.haulers;
+      return memory;
     });
+    // Gate 2: one road is built at a time, quickest payback first.
+    const order = RemotePlan.roadOrder(
+      sources.filter((s) => s.road).map((s): RoadChoice => ({ id: s.id, keeps: s.road!.ok, payback: s.road!.payback, capital: s.road!.left })),
+    );
+    const building = this.stage >= 2 ? sources.find((s) => s.id === order[0]?.id) : undefined;
+    if (building?.road) building.road.build = true;
+    this.state.roadOrder = order.map((r) => r.id);
     for (const source of sources) {
       if (!current.some((s) => s.id === source.id)) {
         this.decide(`Started harvesting the source at ${source.x},${source.y} in ${source.room}, about ${source.distance} tiles from the drop-off point, with a miner and ${source.haulers} haulers`);
@@ -152,16 +189,14 @@ export class OutpostsProcess extends ColonyChild {
         return `No creeps are being ordered for the source at ${source?.x},${source?.y} in ${source?.room}: ${s.wait}.`;
       });
     for (const source of sources) {
-      if (!calm) {
-        ColonyStore.withdraw(home, `rminer:${source.id}`);
-        ColonyStore.withdraw(home, `rhaul:${source.id}`);
+      if (!calm || staffing.find((s) => s.id === source.id)?.wait) {
+        for (const kind of ["rminer", "rhaul", "rroad"]) ColonyStore.withdraw(home, `${kind}:${source.id}`);
         continue;
       }
-      if (staffing.find((s) => s.id === source.id)?.wait) {
-        ColonyStore.withdraw(home, `rminer:${source.id}`);
-        ColonyStore.withdraw(home, `rhaul:${source.id}`);
-        continue;
-      }
+      // A road that is being built, or stands, needs one hauler with a
+      // WORK part to build and mend the part outside the home room.
+      const paver = source.road?.ok && (source.road.build || source.road.left === 0) && roadHaulerBody.length > 0 ? 1 : 0;
+      if (paver === 0) ColonyStore.withdraw(home, `rroad:${source.id}`);
       const where = `the source at ${source.x},${source.y} in ${source.room}, about ${source.distance} tiles away`;
       ColonyStore.request(home, {
         key: `rminer:${source.id}`,
@@ -178,14 +213,32 @@ export class OutpostsProcess extends ColonyChild {
         key: `rhaul:${source.id}`,
         role: "remoteHauler",
         kind: "hauler",
-        want: source.haulers,
+        want: source.haulers - paver,
         priority: Tuning.SPAWN_PRIORITY_REMOTE_HAULER,
         memory: { src: source.id, out: source.room },
         lead: Lifecycle.lead(haulerBody, source.distance),
         by: this.label,
         reason: `carrying home what is dug at ${where}`,
       });
+      if (paver > 0) {
+        ColonyStore.request(home, {
+          key: `rroad:${source.id}`,
+          role: "remoteHauler",
+          kind: "roadHauler",
+          want: 1,
+          priority: Tuning.SPAWN_PRIORITY_REMOTE_HAULER,
+          memory: { src: source.id, out: source.room },
+          lead: Lifecycle.lead(roadHaulerBody, source.distance),
+          by: this.label,
+          reason: `carrying home what is dug at ${where}, and building and mending the road on the way`,
+        });
+      }
     }
+
+    // A container under each miner, and the next few tiles of the road
+    // that is being built.
+    for (const source of sources) this.placeContainer(source);
+    if (building) this.placeRoad(building, routes.get(building.id) ?? []);
 
     const miners = ColonyStore.byRole(home, "remoteMiner");
     const haulers = ColonyStore.byRole(home, "remoteHauler");
@@ -199,6 +252,7 @@ export class OutpostsProcess extends ColonyChild {
       }
       creep.memory.had = carried;
     }
+    for (const creep of haulers) this.pave(creep);
     for (const creep of [...miners, ...haulers]) this.direct(creep, view, sources, boxed);
 
     this.state.wanted = wanted;
@@ -245,12 +299,44 @@ export class OutpostsProcess extends ColonyChild {
       }
       return;
     }
+    // A miner at its source looks after the container under it: when its
+    // one CARRY is full it builds the container, or mends it, and then
+    // goes back to digging.
+    let box: StructureContainer | undefined;
+    let boxSite: ConstructionSite | undefined;
+    if (source && here === source.room) {
+      const remote = RoomView.of(creep.room);
+      const beside = (p: RoomPosition): boolean => Matcher.range(p, { x: source!.x, y: source!.y }) <= 1;
+      box = remote.structures.find((s): s is StructureContainer => s.structureType === STRUCTURE_CONTAINER && beside(s.pos));
+      boxSite = box ? undefined : remote.sites.find((s) => s.structureType === STRUCTURE_CONTAINER && beside(s.pos));
+      if (role === "remoteMiner" && creep.store.getCapacity() > 0 && creep.store.getFreeCapacity() === 0 && creep.memory.task?.t === "mine") {
+        // Building takes only part of what is dug, so that haulers still
+        // have energy to bring home while the container goes up.
+        if (boxSite) {
+          if (Game.time >= (creep.memory.rest ?? 0)) {
+            creep.memory.rest = Game.time + Tuning.REMOTE_CONTAINER_BUILD_EVERY;
+            task({ t: "build", id: boxSite.id, why: `building the container it will stand on in ${source.room}` });
+          }
+        } else if (box && box.hits < box.hitsMax * Tuning.REMOTE_CONTAINER_REPAIR_BELOW) {
+          task({ t: "repair", id: box.id, why: `mending the container under it in ${source.room}` });
+        }
+      }
+    }
     if (creep.memory.task) return;
 
     if (role === "remoteMiner") {
       if (!source || unsafe) return; // waits at home
       if (here !== source.room) goOut(source);
-      else task({ t: "mine", id: source.id, why: `digging in ${source.room}; haulers collect what falls` });
+      else {
+        const spot = box?.pos ?? boxSite?.pos;
+        task({
+          t: "mine",
+          id: source.id,
+          x: spot?.x,
+          y: spot?.y,
+          why: `digging in ${source.room}; what it digs goes into the container under it, or falls for haulers to collect`,
+        });
+      }
       return;
     }
 
@@ -278,15 +364,108 @@ export class OutpostsProcess extends ColonyChild {
             .filter((p) => Matcher.range(p.pos, at) <= Tuning.TRAVEL_ARRIVE_RANGE && p.amount - remote.reserved(p.id) >= Tuning.MIN_PICKUP)
             .sort((a, b) => b.amount - a.amount)[0]
         : undefined;
+    const inBox = box && free > 0 ? box.store[RESOURCE_ENERGY] - remote.reserved(box.id) : 0;
     if (pile) {
       remote.claim(pile.id, free);
       task({ t: "pickup", id: pile.id, why: `collecting what the miner dug in ${source.room}` });
+    } else if (box && inBox >= Tuning.MIN_PICKUP) {
+      remote.claim(box.id, free);
+      task({ t: "withdraw", id: box.id, why: `collecting from the miner's container in ${source.room}` });
     } else if (free === 0 || energy >= creep.store.getCapacity() * Tuning.REMOTE_HAULER_LEAVE_AT) {
       goHome("carrying energy home");
     } else if (Matcher.range(creep.pos, at) > Tuning.TRAVEL_ARRIVE_RANGE) {
       goOut(source);
     }
     // Otherwise it waits beside the source for the pile to grow.
+  }
+
+  // Whether a route tile already has a road. A room we cannot see counts
+  // as having none.
+  private hasRoad(tile: RouteTile): boolean {
+    const room = Game.rooms[tile.roomName];
+    if (!room) return false;
+    return RoomView.of(room).structures.some((s) => s.structureType === STRUCTURE_ROAD && s.pos.x === tile.x && s.pos.y === tile.y);
+  }
+
+  // Whether a route tile holds a structure a road cannot share it with.
+  private isBuiltOver(tile: RouteTile): boolean {
+    const room = Game.rooms[tile.roomName];
+    if (!room) return false;
+    return RoomView.of(room).structures.some(
+      (s) =>
+        s.pos.x === tile.x &&
+        s.pos.y === tile.y &&
+        s.structureType !== STRUCTURE_ROAD &&
+        s.structureType !== STRUCTURE_CONTAINER &&
+        s.structureType !== STRUCTURE_RAMPART,
+    );
+  }
+
+  // The miner builds its container where it stands, so place the site
+  // under a miner that has reached its source.
+  private placeContainer(source: RemoteSourceMemory): void {
+    const room = Game.rooms[source.room];
+    if (!room) return;
+    const remote = RoomView.of(room);
+    const beside = (p: RoomPosition): boolean => Matcher.range(p, { x: source.x, y: source.y }) <= 1;
+    const have = [...remote.structures, ...remote.sites].some((s) => s.structureType === STRUCTURE_CONTAINER && beside(s.pos));
+    if (have) return;
+    const miner = ColonyStore.byRole(this.roomName, "remoteMiner").find(
+      (c) => c.memory.src === source.id && c.pos.roomName === source.room && beside(c.pos) && c.store.getCapacity() > 0,
+    );
+    if (miner && room.createConstructionSite(miner.pos.x, miner.pos.y, STRUCTURE_CONTAINER) === OK) {
+      this.decide(`Placed a container site under the miner at ${miner.pos.x},${miner.pos.y} in ${source.room}; the miner builds and mends it`);
+    }
+  }
+
+  // Lay the next tiles of one road, from the drop-off point outward, a
+  // few sites at a time and only in rooms we can see.
+  private placeRoad(source: RemoteSourceMemory, tiles: RouteTile[]): void {
+    const onRoute = new Set(tiles.map((t) => `${t.roomName}:${t.x},${t.y}`));
+    const rooms = [...new Set(tiles.map((t) => t.roomName))].map((name) => Game.rooms[name]).filter((r): r is Room => !!r);
+    const sites = rooms.flatMap((r) => RoomView.of(r).sites.filter((s) => s.structureType === STRUCTURE_ROAD));
+    let open = Tuning.ROAD_SITES_MAX - sites.filter((s) => onRoute.has(`${s.pos.roomName}:${s.pos.x},${s.pos.y}`)).length;
+    let placed = 0;
+    for (const tile of tiles) {
+      if (open <= 0) break;
+      const room = Game.rooms[tile.roomName];
+      if (!room || this.hasRoad(tile)) continue;
+      if (sites.some((s) => s.pos.roomName === tile.roomName && s.pos.x === tile.x && s.pos.y === tile.y)) continue;
+      if (room.createConstructionSite(tile.x, tile.y, STRUCTURE_ROAD) === OK) {
+        open--;
+        placed++;
+      }
+    }
+    if (placed > 0) {
+      this.decide(`Placed ${placed} road sites toward the source at ${source.x},${source.y} in ${source.room}; ${source.road?.left ?? "?"} energy of road is still to build`);
+    }
+  }
+
+  // A hauler with a WORK part mends the road under its feet as it walks.
+  // When it comes past a road site outside the home room with a load, it
+  // stops and puts the load into the site: nobody else builds out there.
+  // In the home room it only helps in passing; builders do the rest.
+  private pave(creep: Creep): void {
+    const works = creep.body.filter((p) => p.type === WORK).length;
+    if (works === 0 || creep.spawning || creep.store[RESOURCE_ENERGY] === 0) return;
+    const view = RoomView.of(creep.room);
+    const away = creep.room.name !== this.roomName;
+    // Away from home it walks to the nearest road site, since its own way
+    // home may not pass one. At home it only builds what is within reach.
+    const site = view.sites
+      .filter((s) => s.structureType === STRUCTURE_ROAD && (away || Matcher.range(s.pos, creep.pos) <= 3))
+      .sort((a, b) => Matcher.range(a.pos, creep.pos) - Matcher.range(b.pos, creep.pos))[0];
+    if (site) {
+      if (creep.room.name === this.roomName) creep.build(site);
+      else if (creep.memory.task?.t !== "build") {
+        creep.memory.task = { t: "build", id: site.id, by: this.label, why: `building the road toward its source in ${creep.room.name}` };
+      }
+      return;
+    }
+    const worn = view.structures.find(
+      (s) => s.structureType === STRUCTURE_ROAD && s.pos.x === creep.pos.x && s.pos.y === creep.pos.y && s.hitsMax - s.hits >= works * REPAIR_POWER,
+    );
+    if (worn) creep.repair(worn);
   }
 
   override status(): string {
@@ -304,11 +483,24 @@ export class OutpostsProcess extends ColonyChild {
       `In stage ${this.stage} a colony aims for the income of ${target} full sources. This room has ${this.state.own ?? "?"}, and a remote source counts as ${Tuning.REMOTE_SOURCE_WORTH}, so it looks for ${wanted} remote sources (at most ${Tuning.OUTPOST_SOURCES_MAX}).`,
     ];
     if (wanted === 0) return lines;
+    const order = (this.state.roadOrder as string[] | undefined) ?? [];
     for (const s of sources) {
-      lines.push(`Working ${s.room}, source at ${s.x},${s.y}: about ${s.distance} tiles from the drop-off point, 1 miner and ${s.haulers} haulers, expected to bring home ${s.ratio} times their cost.`);
+      lines.push(`Working ${s.room}, source at ${s.x},${s.y}: ${s.distance} tiles from the drop-off point, 1 miner and ${s.haulers} haulers. Return with a container and no road: ${s.ratio.toFixed(1)} times its cost and upkeep.`);
+      const road = s.road;
+      if (!road) lines.push("  Road: no route found, so none is planned.");
+      else if (!road.ok) lines.push(`  Road: not wanted. With a road and its upkeep the return would drop to ${road.with.toFixed(1)}.`);
+      else if (road.left === 0) lines.push(`  Road: built. Return with it ${road.with.toFixed(1)}; the crew is sized for the faster trip.`);
+      else {
+        const place = order.indexOf(s.id) + 1;
+        lines.push(
+          `  Road: wanted. Return with it ${road.with.toFixed(1)}, not lower than without. ${road.left} energy still to build, ` +
+            (road.payback !== undefined ? `repaid by its gain in about ${road.payback} ticks` : "with no energy gain to repay it, only steadier deliveries") +
+            `. ${road.build ? "Being built now" : this.stage < 2 ? "Roads are built from stage 2" : `Number ${place} in the building order`}.`,
+        );
+      }
     }
     if (sources.length === 0) lines.push("No remote source is in use yet.");
-    lines.push(`Has ${this.state.miners ?? 0} remote miners and ${this.state.haulers ?? 0} remote haulers. A source is only used when it should bring home at least ${Tuning.REMOTE_MIN_RETURN} times the cost of its miner plus its haulers.`);
+    lines.push(`Has ${this.state.miners ?? 0} remote miners and ${this.state.haulers ?? 0} remote haulers. A source is only used when, with a container under its miner and no road, it should bring home at least ${Tuning.REMOTE_MIN_RETURN} times the cost of its miner and haulers plus the container's upkeep. Building costs are not part of the return; a road's building cost only decides which road is built first.`);
     const hub = this.colony.hub;
     lines.push(
       this.state.boxed

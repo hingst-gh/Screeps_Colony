@@ -80,7 +80,7 @@ flowchart TD
   B --> C[(Intel: notes per room)]
   C --> D{Room allowed?<br/>not owned or reserved by others,<br/>no Source Keepers, nobody at work,<br/>no recent danger}
   D -- no --> R[Reason shown in explain]
-  D -- yes --> E{Pays? energy home is 1.5 times<br/>the cost of miner plus haulers}
+  D -- yes --> E{Pays? with a container and no road,<br/>energy home is 1.5 times crew cost<br/>plus container upkeep}
   E -- no --> R
   E -- yes --> F[Nearest sources chosen]
   F --> S{Nearer sources fully crewed, and no extension<br/>cheaper to finish than the creeps still missing?}
@@ -93,6 +93,22 @@ flowchart TD
   H --> D
 ```
 
+## Whether a remote source gets a road
+
+```mermaid
+flowchart TD
+  A[Source in use, route known] --> B[Return without road:<br/>crew + container upkeep]
+  A --> C[Return with road: faster trips, fewer haulers,<br/>a WORK hauler, road upkeep. No building cost]
+  B --> G1{Gate 1: with road, to the nearest tenth,<br/>not lower than without?}
+  C --> G1
+  G1 -- no --> N[No road. Reason and both returns in explain]
+  G1 -- yes --> G2[Gate 2: energy left to build ÷ net gain per tick<br/>= payback time]
+  G2 --> O[Quickest payback first; roads with no gain last, cheapest first]
+  O --> R[One road at a time, from stage 2:<br/>3 sites at a time from the drop-off point outward]
+  R --> H[Home part: builders. Outside: the hauler with a WORK part]
+  H --> D[Finished: crew sized for the faster trip]
+```
+
 ## What gets built, in order
 
 ```mermaid
@@ -101,7 +117,7 @@ flowchart TD
   B --> C[Extensions, then towers,<br/>3 sites at a time]
   C --> D{Stage 2, and everything this<br/>level allows is standing?}
   D -- no --> W[Roads wait. Reason in explain]
-  D -- yes --> E[Road routes from the drop-off point:<br/>spawn, sources, controller,<br/>edge toward remote sources]
+  D -- yes --> E[Road routes from the drop-off point:<br/>spawn, sources, controller]
   E --> F[Next 3 missing tiles,<br/>nearest the centre first]
   F --> G[Builders build; builders and<br/>towers mend worn roads]
 ```

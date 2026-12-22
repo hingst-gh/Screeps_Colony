@@ -135,6 +135,17 @@ export const Tuning = {
   REMOTE_MIN_RETURN: 1.5,
   // Most haulers kept on one remote source.
   REMOTE_HAULERS_PER_SOURCE_MAX: 5,
+  // A road is wanted unless the source's ongoing return drops with it.
+  // The returns with and without the road are compared rounded to this
+  // many decimal places (1 = the nearest tenth).
+  RETURN_DECIMALS: 1,
+  // A remote miner mends the container under it when it falls below this
+  // share of its health.
+  REMOTE_CONTAINER_REPAIR_BELOW: 0.9,
+  // While its container is being built, a remote miner puts one load of
+  // its CARRY into it at most this often (ticks). The rest of what it
+  // digs falls for haulers, so the colony keeps its income meanwhile.
+  REMOTE_CONTAINER_BUILD_EVERY: 50,
   // Ticks a hauler loses per trip turning around, loading and unloading.
   REMOTE_TURNAROUND_TICKS: 10,
   // Energy lost each tick from one pile lying on the ground (the game takes

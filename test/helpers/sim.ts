@@ -8,6 +8,7 @@
 // the target, no collisions or fatigue), so timings are optimistic, but the
 // bot's decisions are exercised for real.
 
+import { Routes } from "../../src/outposts/Routes";
 import { RoomView } from "../../src/world/RoomView";
 
 const C = {
@@ -49,6 +50,16 @@ const C = {
   EVENT_ATTACK_CONTROLLER: 3,
   EVENT_ATTACK_TYPE_HIT_BACK: 5,
   CREEP_SPAWN_TIME: 3,
+  WORK: "work",
+  CONTAINER_DECAY: 5000,
+  CONTAINER_DECAY_TIME: 100,
+  REPAIR_POWER: 100,
+  ROAD_DECAY_AMOUNT: 100,
+  ROAD_DECAY_TIME: 1000,
+  ROAD_WEAROUT: 1,
+  CONSTRUCTION_COST: { road: 300, container: 5000 },
+  CONSTRUCTION_COST_ROAD_SWAMP_RATIO: 5,
+  TERRAIN_MASK_SWAMP: 2,
   CREEP_LIFE_TIME: 1500,
   BODYPART_COST: { work: 100, carry: 50, move: 50, attack: 80, ranged_attack: 150, heal: 250, tough: 10, claim: 600 },
   CONTROLLER_STRUCTURES: {
@@ -455,6 +466,7 @@ export class Sim {
   constructor(readonly roomName = "W24S27", memory: object = {}) {
     Sim.current = this;
     RoomView.forgetTerrain();
+    Routes.forget();
     const sim = this;
     this.controller = new SimController(this, new SimPos(40, 10, roomName));
     this.room = this.makeRoom(roomName, this.controller) as Sim["room"];
@@ -463,6 +475,36 @@ export class Sim {
     const g = globalThis as unknown as Record<string, unknown>;
     Object.assign(g, C);
     g.RoomPosition = SimPos;
+    // A straight line, room by room through the middle of each edge: the
+    // same way creeps walk here.
+    g.PathFinder = {
+      CostMatrix: class {
+        set(): void {}
+      },
+      search: (from: SimPos, goal: { pos: SimPos; range: number }) => {
+        const path: SimPos[] = [];
+        let at = new SimPos(from.x, from.y, from.roomName);
+        for (let guard = 0; guard < 400; guard++) {
+          const same = at.roomName === goal.pos.roomName;
+          if (same && at.rangeTo(goal.pos) <= goal.range) return { path, incomplete: false };
+          let target = goal.pos;
+          if (!same) {
+            const side = sim.sideToward(at.roomName, goal.pos.roomName);
+            if (!side) return { path, incomplete: true };
+            const edge = new SimPos(side.dx === 0 ? 25 : side.dx > 0 ? 49 : 0, side.dy === 0 ? 25 : side.dy > 0 ? 49 : 0, at.roomName);
+            if (at.x === edge.x && at.y === edge.y) {
+              at = new SimPos(side.dx === 0 ? 25 : side.dx > 0 ? 0 : 49, side.dy === 0 ? 25 : side.dy > 0 ? 0 : 49, side.room);
+              path.push(at);
+              continue;
+            }
+            target = edge;
+          }
+          at = new SimPos(at.x + Math.sign(target.x - at.x), at.y + Math.sign(target.y - at.y), at.roomName);
+          path.push(at);
+        }
+        return { path, incomplete: true };
+      },
+    };
     g.Memory = memory;
     g.global = g;
     g.console = { ...console, log: (...args: unknown[]) => sim.logs.push(args.join(" ")) };
@@ -481,6 +523,7 @@ export class Sim {
       },
       map: {
         getRoomLinearDistance: () => 1,
+        getRoomTerrain: (name: string) => ({ get: (x: number, y: number) => (sim.isWall(name, x, y) ? 1 : 0) }),
         describeExits: (name: string) => sim.exitsOf(name),
       },
       notify: (message: string) => sim.notifications.push(message),
@@ -520,14 +563,18 @@ export class Sim {
       },
       getTerrain: () => ({ get: (x: number, y: number) => (sim.isWall(name, x, y) ? 1 : 0) }),
       createConstructionSite(x: number, y: number, type: string): number {
-        if (!home) return C.ERR_NOT_OWNER;
+        // In a room nobody owns only roads and containers can be built.
+        if (!home && type !== "road" && type !== "container") return C.ERR_NOT_OWNER;
+        if (x < 1 || x > 48 || y < 1 || y > 48) return C.ERR_INVALID_TARGET;
         const allowed = (C.CONTROLLER_STRUCTURES as Record<string, Record<number, number>>)[type];
-        const have = sim.structures.filter((s) => s.structureType === type).length + sim.sites.filter((s) => s.structureType === type).length;
-        if (allowed && have >= allowed[sim.controller.level]) return C.ERR_RCL_NOT_ENOUGH;
-        if (sim.walls.has(`${x},${y}`)) return C.ERR_INVALID_TARGET;
+        const have = here(sim.structures).filter((s) => s.structureType === type).length + here(sim.sites).filter((s) => s.structureType === type).length;
+        if (home && allowed && have >= allowed[sim.controller.level]) return C.ERR_RCL_NOT_ENOUGH;
+        if (sim.isWall(name, x, y)) return C.ERR_INVALID_TARGET;
         const there = [...here(sim.structures), ...here(sim.sites)].filter((s) => s.pos.x === x && s.pos.y === y);
-        // A rampart goes over another structure; nothing else shares a tile.
-        if (type === "rampart" ? there.some((s) => s.structureType === "rampart") : there.length > 0) return C.ERR_INVALID_TARGET;
+        // A rampart goes over another structure, and a road and a
+        // container may share a tile; nothing else does.
+        const shares = (a: string, b: string): boolean => (a === "road" && b === "container") || (a === "container" && b === "road");
+        if (type === "rampart" ? there.some((s) => s.structureType === "rampart") : there.some((s) => !shares(type, s.structureType))) return C.ERR_INVALID_TARGET;
         sim.sites.push(new SimSite(sim, new SimPos(x, y, name), type));
         return C.OK;
       },
@@ -658,11 +705,18 @@ export class Sim {
     }
     for (const creep of this.creeps) if (!creep.spawning) creep.ticksToLive--;
     this.creeps = this.creeps.filter((c) => c.ticksToLive > 0 && c.hits > 0);
+    // Containers in rooms nobody owns wear out fast.
+    if (this.time % C.CONTAINER_DECAY_TIME === 0) {
+      for (const box of this.structures) {
+        if (box.structureType === "container" && box.pos.roomName !== this.roomName) box.hits -= C.CONTAINER_DECAY;
+      }
+      this.structures = this.structures.filter((s) => s.hits > 0);
+    }
     for (const pile of this.piles) pile.amount -= Math.ceil(pile.amount / 1000);
     this.piles = this.piles.filter((p) => p.amount > 0);
     if (this.time % 300 === 0) for (const source of this.sources) source.energy = source.energyCapacity;
     for (const site of this.sites.filter((s) => s.progress >= s.progressTotal)) {
-      this.addStructure(site.structureType, site.pos.x, site.pos.y);
+      this.addStructure(site.structureType, site.pos.x, site.pos.y, 0, site.pos.roomName);
     }
     this.sites = this.sites.filter((s) => s.progress < s.progressTotal);
     this.controller.ticksToDowngrade--;

@@ -216,8 +216,9 @@ export class BuildProcess extends ColonyChild {
   }
 
   // Roads run from the colony's drop-off point (or the spawn) to each
-  // source, to the controller, and to the room edge toward each remote
-  // source. A few sites at a time, growing outward from the centre.
+  // source and to the controller. A few sites at a time, growing outward
+  // from the centre. Roads toward remote sources are decided and laid by
+  // the Outposts process, on what they do to each source's return.
   private planRoads(view: RoomView, anchor: StructureSpawn, taken: Set<string>): void {
     const room = view.room;
     const roadSites = room.find(FIND_CONSTRUCTION_SITES).filter((s) => s.structureType === STRUCTURE_ROAD);
@@ -229,9 +230,6 @@ export class BuildProcess extends ColonyChild {
       ...view.sources.map((s) => ({ pos: s.pos, range: 1 })),
     ];
     if (room.controller) goals.push({ pos: room.controller.pos, range: 2 });
-    for (const remote of this.colony.outposts?.sources ?? []) {
-      goals.push({ pos: new RoomPosition(remote.x, remote.y, remote.room), range: 1 });
-    }
     // Swamp costs barely more than open ground here: a road makes them
     // equal, so the road should take the short way through.
     const routes = goals.map((goal) =>

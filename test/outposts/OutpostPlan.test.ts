@@ -1,9 +1,15 @@
+import { beforeAll } from "vitest";
+import { Sim } from "../helpers/sim";
 import { describe, expect, it } from "vitest";
 import { Tuning } from "../../src/config/Tuning";
 import { Bodies } from "../../src/creeps/Bodies";
 import { Candidate, OutpostPlan } from "../../src/outposts/OutpostPlan";
 import { RemotePlan } from "../../src/outposts/RemotePlan";
 import { WorldPos } from "../../src/world/WorldPos";
+
+beforeAll(() => {
+  new Sim("W24S27"); // sets the game's constants
+});
 
 const seen = (over: Partial<RoomIntelMemory> = {}): RoomIntelMemory => ({
   at: 1000,
@@ -84,44 +90,56 @@ describe("choosing among sources", () => {
 describe("the arithmetic of a remote source", () => {
   const miner = Bodies.build("remoteMiner", 300);
   const hauler = Bodies.build("hauler", 300);
+  const bare = { boxed: false, container: false };
+  const usual = { boxed: true, container: true };
 
-  it("has a miner body of WORK and MOVE in pairs, up to three", () => {
-    expect(Bodies.build("remoteMiner", 100)).toEqual([]);
-    expect(miner).toEqual(["work", "work", "move", "move"]);
-    expect(Bodies.build("remoteMiner", 5000)).toEqual(["work", "work", "work", "move", "move", "move"]);
+  it("has a miner body with one CARRY to build and mend its container", () => {
+    expect(Bodies.build("remoteMiner", 150)).toEqual([]);
+    expect(Bodies.build("remoteMiner", 200)).toEqual(["work", "carry", "move"]);
+    expect(miner).toEqual(["work", "work", "carry", "move"]);
+    expect(Bodies.build("remoteMiner", 350)).toEqual(["work", "work", "carry", "move", "move"]);
+    expect(Bodies.build("remoteMiner", 5000)).toEqual(["work", "work", "work", "carry", "move", "move"]);
     expect(Bodies.build("scout", 300)).toEqual(["move"]);
+    expect(Bodies.build("roadHauler", 300)).toEqual(["work", "carry", "carry", "move", "move"]);
+    expect(Bodies.build("roadHauler", 250)).toEqual([]);
   });
 
-  it("knows a loaded hauler walks at half speed on open ground", () => {
+  it("knows how fast bodies walk on open ground and on a road", () => {
     expect(RemotePlan.pace(hauler, false)).toBe(1);
     expect(RemotePlan.pace(hauler, true)).toBe(2);
-    expect(RemotePlan.pace(miner, false)).toBe(1);
+    expect(RemotePlan.pace(hauler, true, true)).toBe(1);
+    expect(RemotePlan.pace(miner, false)).toBe(2);
+    expect(RemotePlan.pace(miner, false, true)).toBe(1);
   });
 
-  it("counts the miner and its haulers in the cost, and decay in the income", () => {
-    // 40 tiles out. The miner digs 4 a tick; 2 decay (one pile at the
-    // source, one at a drop-off point with no container), 2 come home.
-    const e = RemotePlan.estimate(40, 1500, miner, hauler, false);
+  it("loses energy to decay where it lies on the ground", () => {
+    // 40 tiles out. The miner digs 4 a tick; without containers one pile
+    // decays at the source and one at the drop-off point.
+    const e = RemotePlan.estimate(40, 1500, miner, hauler, bare);
     expect(e.dug).toBe(4);
     expect(e.lost).toBe(2);
     expect(e.round).toBe(130); // 40 out, 80 back loaded, 10 lost
     expect(e.haulers).toBe(2); // 2 a tick over 130 ticks is 260; a hauler carries 200
-    expect(e.delivered).toBe(2);
+    expect(e.upkeep).toBe(0);
     expect(e.cost).toBe(300 + 2 * 300);
-    expect(e.income).toBe(2 * (1500 - 40));
-    expect(e.ratio).toBeCloseTo(2920 / 900);
+    expect(e.income).toBe(2 * (1500 - 80)); // the miner walks 2 ticks a tile
+    expect(RemotePlan.estimate(40, 1500, miner, hauler, { boxed: true, container: false }).lost).toBe(1);
+  });
+
+  it("judges a source with a container under the miner: nothing decays, and its upkeep is a cost", () => {
+    const e = RemotePlan.estimate(40, 1500, miner, hauler, usual);
+    expect(e.lost).toBe(0);
+    expect(e.haulers).toBe(3); // 4 a tick over 130 ticks is 520
+    expect(e.crew).toBe(300 + 3 * 300);
+    expect(e.upkeep).toBe(750); // 5000 hits every 100 ticks, 100 hits per energy
+    expect(e.cost).toBe(1950);
+    expect(e.ratio).toBeCloseTo((4 * 1420) / 1950);
+    expect(e.net).toBe(4 * 1420 - 1950);
     expect(e.pays).toBe(true);
   });
 
-  it("does better once the drop-off point has a container", () => {
-    const bare = RemotePlan.estimate(40, 1500, miner, hauler, false);
-    const boxed = RemotePlan.estimate(40, 1500, miner, hauler, true);
-    expect(boxed.lost).toBe(1);
-    expect(boxed.delivered).toBeGreaterThan(bare.delivered);
-  });
-
-  it("refuses a source too far away to pay for its miner and haulers", () => {
-    const far = RemotePlan.estimate(400, 1500, miner, hauler, false);
+  it("refuses a source too far away to pay for its crew and upkeep", () => {
+    const far = RemotePlan.estimate(400, 1500, miner, hauler, usual);
     expect(far.haulers).toBe(Tuning.REMOTE_HAULERS_PER_SOURCE_MAX);
     expect(far.ratio).toBeLessThan(Tuning.REMOTE_MIN_RETURN);
     expect(far.pays).toBe(false);
@@ -129,7 +147,73 @@ describe("the arithmetic of a remote source", () => {
 
   it("never digs more than the source refills", () => {
     const big = Bodies.build("remoteMiner", 5000);
-    expect(RemotePlan.estimate(40, 1500, big, hauler, true).dug).toBe(5);
+    expect(RemotePlan.estimate(40, 1500, big, hauler, usual).dug).toBe(5);
+  });
+});
+
+describe("whether a road is worth having", () => {
+  const usual = { boxed: true, container: true };
+  const at = (capacity: number, distance: number, energy = 1500, swamp = 0) => {
+    const miner = Bodies.build("remoteMiner", capacity);
+    const hauler = Bodies.build("hauler", capacity);
+    const without = RemotePlan.estimate(distance, energy, miner, hauler, usual);
+    const withRoad = RemotePlan.estimate(distance, energy, miner, hauler, { ...usual, road: { plain: distance - swamp, swamp } });
+    return { without, withRoad };
+  };
+
+  it("counts faster trips, fewer haulers, a WORK part and the road's upkeep, but not its building", () => {
+    const { without, withRoad } = at(300, 40);
+    expect(withRoad.round).toBe(90); // one tick a tile both ways
+    expect(without.haulers).toBe(3);
+    expect(withRoad.haulers).toBe(2);
+    expect(withRoad.crew).toBe(300 + 2 * 300 + 150);
+    expect(withRoad.upkeep).toBeGreaterThan(750 + 40 * 1.5); // decay plus wear from traffic
+    expect(withRoad.upkeep).toBeLessThan(750 + 40 * 3);
+    expect(withRoad.ratio).toBeGreaterThan(without.ratio);
+  });
+
+  it("wants the road when the return rises, with a payback from the building cost", () => {
+    const { without, withRoad } = at(300, 40);
+    const capital = RemotePlan.roadCapital(40, 0);
+    expect(capital).toBe(12000);
+    const verdict = RemotePlan.road(without, withRoad, capital);
+    expect(verdict.keeps).toBe(true);
+    expect(verdict.gain).toBeGreaterThan(0);
+    expect(verdict.payback).toBeCloseTo(capital / verdict.gain);
+    // Building cost does not change gate 1.
+    expect(RemotePlan.road(without, withRoad, 10 * capital).keeps).toBe(true);
+  });
+
+  it("wants the road when the return is the same to the nearest tenth", () => {
+    const base = at(300, 40).without;
+    const same = { ...base, ratio: base.ratio - 0.04, net: base.net - 10 };
+    const verdict = RemotePlan.road({ ...base, ratio: 2.33 }, { ...same, ratio: 2.25 }, 3000);
+    expect(verdict.keeps).toBe(true);
+    expect(verdict.payback).toBeUndefined(); // no gain, so nothing repays it
+  });
+
+  it("does not want the road when the return drops", () => {
+    // A big hauler already does the trip alone; the road only adds cost.
+    const { without, withRoad } = at(1300, 40);
+    expect(withRoad.haulers).toBe(without.haulers);
+    expect(RemotePlan.road(without, withRoad, 12000).keeps).toBe(false);
+  });
+
+  it("charges swamp tiles five times for building and upkeep", () => {
+    expect(RemotePlan.roadCapital(30, 10)).toBe(300 * (30 + 50));
+    expect(at(300, 40, 1500, 10).withRoad.upkeep).toBeGreaterThan(at(300, 40).withRoad.upkeep);
+  });
+
+  it("builds the quickest payback first, and roads with no gain last, cheapest first", () => {
+    const order = RemotePlan.roadOrder([
+      { id: "slow", keeps: true, payback: 90000, capital: 9000 },
+      { id: "dear", keeps: true, capital: 8000 },
+      { id: "fast", keeps: true, payback: 30000, capital: 12000 },
+      { id: "cheap", keeps: true, capital: 2000 },
+      { id: "done", keeps: true, payback: 100, capital: 0 },
+      { id: "unwanted", keeps: false, payback: 10, capital: 500 },
+    ]);
+    expect(order.map((r) => r.id)).toEqual(["fast", "slow", "cheap", "dear"]);
   });
 });
 
@@ -168,16 +252,16 @@ describe("OutpostPlan.staffing", () => {
   });
 
   it("keeps replacing the crew of a source that has all its creeps", () => {
-    const result = OutpostPlan.staffing([crew("a", 1, 0), crew("b", 1, 3)], 100);
+    const result = OutpostPlan.staffing([crew("a", 0, 0), crew("b", 1, 3)], 100);
     expect(result[0].wait).toContain("extension");
     expect(result[1].wait).toBeUndefined();
   });
 
   it("lets an extension go first when finishing it costs less than the missing creeps", () => {
-    // Three haulers are missing, 450 energy; the extension needs 314.
-    expect(OutpostPlan.staffing([crew("a", 1, 0)], 314)[0].wait).toContain("314");
-    // One hauler is missing, 150 energy: cheaper than the extension.
-    expect(OutpostPlan.staffing([crew("a", 1, 2)], 314)[0].wait).toBeUndefined();
+    // A whole crew is missing, 750 energy; the extension needs 314.
+    expect(OutpostPlan.staffing([crew("a", 0, 0)], 314)[0].wait).toContain("314");
+    // Once the miner is digging its haulers are not held back.
+    expect(OutpostPlan.staffing([crew("a", 1, 0)], 314)[0].wait).toBeUndefined();
     expect(OutpostPlan.staffing([crew("a", 0, 0)], 2500)[0].wait).toBeUndefined();
     expect(OutpostPlan.staffing([crew("a", 0, 0)], undefined)[0].wait).toBeUndefined();
   });

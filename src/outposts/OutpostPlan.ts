@@ -74,10 +74,11 @@ export class OutpostPlan {
   //   cheapestFinish: the energy the most advanced unfinished extension
   //     still needs, if one is being built.
   // A source with its full crew always keeps ordering replacements. A
-  // source short of creeps waits while a nearer one is short too, and
-  // while an extension could be finished for less than the creeps this
-  // source still lacks would cost: the extension makes every later creep
-  // bigger, so it goes first.
+  // source short of creeps waits while a nearer one is short too. One
+  // that has no miner yet also waits while an extension could be finished
+  // for less than the creeps it lacks would cost: the extension makes
+  // every later creep bigger, so it goes first. Once a miner is digging,
+  // its haulers are not held back: what it digs would only decay.
   //   spawnRoom: the share of the spawns' time left for remote crews once
   //     the colony's other wishes are planned for. A crew that does not
   //     fit is not ordered, nearest sources first, so the room's own
@@ -100,7 +101,7 @@ export class OutpostPlan {
         Math.max(0, 1 - crew.miners) * crew.minerCost + Math.max(0, crew.wanted - crew.haulers) * crew.haulerCost;
       let wait: string | undefined;
       if (lacking > 0 && earlierShort) wait = "waiting until the source before it has its full crew";
-      else if (lacking > 0 && cheapestFinish !== undefined && cheapestFinish < lacking) {
+      else if (lacking > 0 && crew.miners === 0 && cheapestFinish !== undefined && cheapestFinish < lacking) {
         wait = `waiting for an extension that needs ${cheapestFinish} more energy, less than the ${lacking} its missing creeps cost`;
       }
       result.push({ id: crew.id, wait });
