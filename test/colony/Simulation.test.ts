@@ -662,6 +662,7 @@ describe("a remote source's container and road", () => {
     const kernel = newKernel();
     let mostRemoteSites = 0;
     let roadInStage1 = false;
+    const started = new Set<string>();
     const verdicts = new Set<string>();
     run(sim, kernel, 9000, () => {
       const colony = Memory.colonies?.W24S27;
@@ -674,7 +675,10 @@ describe("a remote source's container and road", () => {
         if (!s.road) continue;
         // Gate 1 as the owner set it: the return with the road, to the
         // nearest tenth, is not below the return without.
-        expect(s.road.ok).toBe(Math.round(s.road.with * 10) >= Math.round(s.ratio * 10) || (s.road.left === 0 && s.road.ok));
+        expect(s.road.ok).toBe(Math.round(s.road.with * 10) >= Math.round(s.ratio * 10) || (s.road.left === 0 && s.road.ok) || !!s.road.kept);
+        // A started road is never given up while its source is worked.
+        if (started.has(s.id)) expect(s.road.ok).toBe(true);
+        if (s.road.build) started.add(s.id);
         verdicts.add(s.road.ok ? "wanted" : "not wanted");
         if (s.road.build) expect(s.road.ok).toBe(true);
       }
@@ -686,7 +690,7 @@ describe("a remote source's container and road", () => {
     expect(sim.structures.filter((s) => s.structureType === "road" && s.pos.roomName === "W23S27").length).toBeGreaterThan(3);
     const text = Explain.explain(kernel, "Outposts W24S27");
     expect(text).toContain("Return with a container and no road");
-    expect(text).toMatch(/Road: (wanted|not wanted|built)/);
+    expect(text).toMatch(/Road: (wanted|not wanted|built|kept)/);
   }, 120000);
 });
 

@@ -132,17 +132,29 @@ export class OutpostsProcess extends ColonyChild {
       });
       const left = RemotePlan.roadCapital(missing.length - swamp(missing), swamp(missing));
       const verdict = RemotePlan.road(without, withRoad, left);
-      memory.road = { ok: verdict.keeps, with: Math.round(withRoad.ratio * 10) / 10, left, payback: verdict.payback && Math.round(verdict.payback) };
+      // The gates decide whether a road is started. Once building has
+      // begun it is finished and kept for as long as the source is worked,
+      // even if the return later drops: what was spent is not thrown away.
+      const before = current.find((s) => s.id === c.id)?.road;
+      const kept = !!(before?.kept || before?.build);
+      const ok = verdict.keeps || kept;
+      memory.road = { ok, with: Math.round(withRoad.ratio * 10) / 10, left, payback: verdict.payback && Math.round(verdict.payback) };
+      if (kept) memory.road.kept = true;
       // Once the road is there the crew is sized for it.
-      if (verdict.keeps && left === 0) memory.haulers = withRoad.haulers;
+      if (ok && left === 0) memory.haulers = withRoad.haulers;
       return memory;
     });
     // Gate 2: one road is built at a time, quickest payback first.
     const order = RemotePlan.roadOrder(
       sources.filter((s) => s.road).map((s): RoadChoice => ({ id: s.id, keeps: s.road!.ok, payback: s.road!.payback, capital: s.road!.left })),
     );
-    const building = this.stage >= 2 ? sources.find((s) => s.id === order[0]?.id) : undefined;
-    if (building?.road) building.road.build = true;
+    // A road already started is finished before another is begun.
+    const begun = sources.find((s) => s.road?.kept && s.road.left > 0);
+    const building = this.stage >= 2 ? begun ?? sources.find((s) => s.id === order[0]?.id) : undefined;
+    if (building?.road) {
+      building.road.build = true;
+      building.road.kept = true;
+    }
     this.state.roadOrder = order.map((r) => r.id);
     for (const source of sources) {
       if (!current.some((s) => s.id === source.id)) {
@@ -489,7 +501,12 @@ export class OutpostsProcess extends ColonyChild {
       const road = s.road;
       if (!road) lines.push("  Road: no route found, so none is planned.");
       else if (!road.ok) lines.push(`  Road: not wanted. With a road and its upkeep the return would drop to ${road.with.toFixed(1)}.`);
-      else if (road.left === 0) lines.push(`  Road: built. Return with it ${road.with.toFixed(1)}; the crew is sized for the faster trip.`);
+      else if (road.kept && road.with < s.ratio) {
+        lines.push(
+          `  Road: kept because it was started. With it the return is ${road.with.toFixed(1)}, lower than without, but a started road is finished and mended while the source is worked. ` +
+            (road.left === 0 ? "It is built." : `${road.left} energy still to build${road.build ? ", being built now" : ""}.`),
+        );
+      } else if (road.left === 0) lines.push(`  Road: built. Return with it ${road.with.toFixed(1)}; the crew is sized for the faster trip.`);
       else {
         const place = order.indexOf(s.id) + 1;
         lines.push(
