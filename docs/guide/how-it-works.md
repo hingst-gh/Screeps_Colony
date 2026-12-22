@@ -205,6 +205,15 @@ from it, and the miner mends it when it falls under 90% of its health
 loses 5,000 hits every 100 ticks, which costs about 750 energy per miner
 lifetime; that upkeep is in the source's return.
 
+**A miner's idle time.** A remote source holds 1,500 energy per 300
+ticks while the room is not reserved, and a miner with 3 WORK parts digs
+that out in 250. Until the source refills the miner works on its
+container instead: it builds it, or mends any damage, with what it
+holds, and when it holds nothing it takes a load from the pile at its
+feet (to build) or from the container (to mend, once a full load's worth
+of damage is there). While the source still has energy the slower pace
+of one load per 50 ticks applies, so haulers keep getting energy.
+
 **The road, gate 1: the ongoing return.** For each source the return is
 worked out a second time with a road the whole way: trips at full speed,
 the fewer haulers that needs, one hauler with a WORK part, and the

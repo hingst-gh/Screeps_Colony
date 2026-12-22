@@ -324,9 +324,28 @@ export class OutpostsProcess extends ColonyChild {
       const beside = (p: RoomPosition): boolean => Matcher.range(p, { x: source!.x, y: source!.y }) <= 1;
       box = remote.structures.find((s): s is StructureContainer => s.structureType === STRUCTURE_CONTAINER && beside(s.pos));
       boxSite = box ? undefined : remote.sites.find((s) => s.structureType === STRUCTURE_CONTAINER && beside(s.pos));
-      if (role === "remoteMiner" && creep.store.getCapacity() > 0 && creep.store.getFreeCapacity() === 0 && creep.memory.task?.t === "mine") {
-        // Building takes only part of what is dug, so that haulers still
-        // have energy to bring home while the container goes up.
+      const dug = role === "remoteMiner" ? (Game.getObjectById(source.id as Id<Source>) as Source | null) : null;
+      if (role === "remoteMiner" && creep.store.getCapacity() > 0 && creep.memory.task?.t === "mine" && dug?.energy === 0) {
+        // The source is dug out and the miner has nothing to do until it
+        // refills. That time goes into the container: building it, or
+        // mending it, with what the miner holds or, when it holds nothing,
+        // with energy lying at its feet.
+        const worn = box ? box.hitsMax - box.hits : 0;
+        const load = creep.store.getCapacity();
+        if (energy > 0 && boxSite) {
+          task({ t: "build", id: boxSite.id, why: `the source in ${source.room} is dug out, so building the container it stands on` });
+        } else if (energy > 0 && box && worn > 0) {
+          task({ t: "repair", id: box.id, why: `the source in ${source.room} is dug out, so mending the container under it` });
+        } else if (energy === 0 && boxSite) {
+          const pile = remote.dropped.find((p) => Matcher.range(p.pos, creep.pos) <= 1 && p.amount >= load);
+          if (pile) task({ t: "pickup", id: pile.id, why: `the source in ${source.room} is dug out, so taking energy from the ground to build the container` });
+        } else if (energy === 0 && box && worn >= load * REPAIR_POWER && box.store[RESOURCE_ENERGY] >= load) {
+          task({ t: "withdraw", id: box.id, why: `the source in ${source.room} is dug out, so taking energy from the container to mend it` });
+        }
+      } else if (role === "remoteMiner" && creep.store.getCapacity() > 0 && creep.store.getFreeCapacity() === 0 && creep.memory.task?.t === "mine") {
+        // While the source still has energy, building takes only part of
+        // what is dug, so that haulers still have energy to bring home
+        // while the container goes up.
         if (boxSite) {
           if (Game.time >= (creep.memory.rest ?? 0)) {
             creep.memory.rest = Game.time + Tuning.REMOTE_CONTAINER_BUILD_EVERY;
