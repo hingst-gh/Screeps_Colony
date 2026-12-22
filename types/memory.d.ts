@@ -34,6 +34,7 @@ interface CreepMemory {
   src?: string; // miners, remote miners and remote haulers: the source they work
   out?: string; // remote miners and haulers: the outpost room that source is in
   gone?: string; // set when the bot itself removes the creep, e.g. "made way"
+  rest?: number; // remote miners: tick before which it does not put another load into building its container
   had?: number; // remote haulers: energy carried last tick, to count what they hand in
   task?: TaskMemory;
 }
@@ -42,7 +43,7 @@ interface CreepMemory {
 interface SpawnRequest {
   key: string; // "hauler", or "miner:<sourceId>"
   role: Role;
-  kind: "worker" | "miner" | "hauler" | "upgrader" | "defender" | "remoteMiner" | "scout"; // which body recipe
+  kind: "worker" | "miner" | "hauler" | "roadHauler" | "upgrader" | "defender" | "remoteMiner" | "scout"; // which body recipe
   want: number; // how many should be alive
   priority: number;
   memory?: CreepMemory;
@@ -102,7 +103,17 @@ interface RemoteSourceMemory {
   capacity: number; // energy it holds each refill
   distance: number; // estimated tiles from the colony's spawn
   haulers: number; // haulers kept on it, besides its one miner
-  ratio: number; // energy expected home in a miner's life, divided by the cost of miner and haulers
+  ratio: number; // ongoing return: energy expected home in a miner's life, divided by crew cost plus upkeep
+  road?: RemoteRoadMemory;
+}
+
+// What the bot worked out about a road to one remote source.
+interface RemoteRoadMemory {
+  ok: boolean; // the ongoing return does not drop with the road, so it is wanted
+  with: number; // the return with the road
+  left: number; // energy still needed to finish building it
+  payback?: number; // ticks for the road's gain to repay what is left to build; none without a gain
+  build?: boolean; // this is the road being built now
 }
 
 interface OutpostMemory {

@@ -11,7 +11,7 @@ export class SpawnLedger {
   // The job a wish serves. Each remote source is a job of its own, so its
   // cost can be set against what it brings home.
   static job(key: string, role: string): string {
-    if (key.startsWith("rminer:") || key.startsWith("rhaul:")) return `remote:${key.slice(key.indexOf(":") + 1)}`;
+    if (key.startsWith("rminer:") || key.startsWith("rhaul:") || key.startsWith("rroad:")) return `remote:${key.slice(key.indexOf(":") + 1)}`;
     return role;
   }
 

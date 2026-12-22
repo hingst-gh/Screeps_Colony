@@ -634,6 +634,62 @@ describe("a colony whose room has one source", () => {
   }, 60000);
 });
 
+describe("a remote source's container and road", () => {
+  it("has the miner build and mend a container under it, and haulers collect from it", () => {
+    const sim = oneSourceRoom();
+    const kernel = newKernel();
+    let fewestHits = Infinity;
+    run(sim, kernel, 9000, () => {
+      for (const box of sim.structures) {
+        if (box.structureType === "container" && box.pos.roomName === "W23S27") fewestHits = Math.min(fewestHits, box.hits);
+      }
+    });
+    const boxes = sim.structures.filter((s) => s.structureType === "container" && s.pos.roomName === "W23S27");
+    expect(boxes.length).toBe(2);
+    // Each stands beside its source, with the miner on it.
+    for (const box of boxes) {
+      const source = sim.sources.find((s) => s.pos.roomName === "W23S27" && s.pos.rangeTo(box.pos) <= 1);
+      expect(source).toBeDefined();
+    }
+    // They lose 5000 hits every 100 ticks and were never left to rot.
+    expect(fewestHits).toBeGreaterThan(200000);
+    // The colony kept its income while they were built.
+    expect(sim.spentBy.remoteHauler ?? 0).toBeGreaterThan(20000);
+  }, 120000);
+
+  it("builds a road only where it does not lower the return, one road at a time", () => {
+    const sim = oneSourceRoom();
+    const kernel = newKernel();
+    let mostRemoteSites = 0;
+    let roadInStage1 = false;
+    const verdicts = new Set<string>();
+    run(sim, kernel, 9000, () => {
+      const colony = Memory.colonies?.W24S27;
+      const remoteSites = sim.sites.filter((s) => s.structureType === "road" && s.pos.roomName === "W23S27").length;
+      mostRemoteSites = Math.max(mostRemoteSites, remoteSites);
+      if (colony && colony.stage < 2 && sim.sites.some((s) => s.structureType === "road")) roadInStage1 = true;
+      const building = (colony?.outposts?.sources ?? []).filter((s) => s.road?.build);
+      expect(building.length).toBeLessThanOrEqual(1);
+      for (const s of colony?.outposts?.sources ?? []) {
+        if (!s.road) continue;
+        // Gate 1 as the owner set it: the return with the road, to the
+        // nearest tenth, is not below the return without.
+        expect(s.road.ok).toBe(Math.round(s.road.with * 10) >= Math.round(s.ratio * 10) || (s.road.left === 0 && s.road.ok));
+        verdicts.add(s.road.ok ? "wanted" : "not wanted");
+        if (s.road.build) expect(s.road.ok).toBe(true);
+      }
+    });
+    expect(roadInStage1).toBe(false);
+    expect(mostRemoteSites).toBeLessThanOrEqual(3);
+    expect(verdicts.has("wanted")).toBe(true);
+    // Road tiles were laid in the other room, by the hauler with a WORK part.
+    expect(sim.structures.filter((s) => s.structureType === "road" && s.pos.roomName === "W23S27").length).toBeGreaterThan(3);
+    const text = Explain.explain(kernel, "Outposts W24S27");
+    expect(text).toContain("Return with a container and no road");
+    expect(text).toMatch(/Road: (wanted|not wanted|built)/);
+  }, 120000);
+});
+
 describe("the spawn's books", () => {
   it("record spawn time and cost per job, home income, and what each remote source brings home", () => {
     const sim = oneSourceRoom();
