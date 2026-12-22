@@ -238,6 +238,14 @@ Changing how a stage behaves means editing that table.
 
 ### 7.1 Outposts
 
+**Changed by the owner, 2026-12-22:** remote harvesting starts before
+storage, as early as stage 1, for a colony whose own room has too few
+sources. The first version is built (change note 7): a colony aims for an
+income counted in sources by stage, looks only at rooms next door, and
+uses simple harvesters that carry the energy home themselves. The scoring
+by net energy, container mining with haulers, reservation, roads and
+shifting between colonies described below remain the plan for later.
+
 - `IntelProcess` and `ScoutProcess` keep records of rooms around the
   empire: sources, mineral, owner, reservation, keeper lairs, invader
   cores, hostiles seen, path distance to each colony.

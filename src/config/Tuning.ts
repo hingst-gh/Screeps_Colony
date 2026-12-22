@@ -57,6 +57,8 @@ export const Tuning = {
   SPAWN_PRIORITY_PIONEER: 60,
   SPAWN_PRIORITY_BUILDER: 50,
   SPAWN_PRIORITY_UPGRADER: 40,
+  SPAWN_PRIORITY_SCOUT: 57,
+  SPAWN_PRIORITY_REMOTE: 45,
 
   // --- Creep counts -------------------------------------------------------
   PIONEERS_PER_SOURCE_MAX: 3,
@@ -102,6 +104,32 @@ export const Tuning = {
   PARKING_RANGE: 2,
   REPAIR_BELOW: 0.5, // containers and roads are repaired under 50 % health
   RAMPART_MIN_HITS: 10000,
+
+  // --- Outposts: harvesting neighbouring rooms -----------------------------
+  // How much income a colony aims for, counted in full sources, by stage.
+  // A colony whose own room has fewer looks for sources next door. The
+  // last entry applies to every later stage.
+  INCOME_TARGET_SOURCES: [0, 2, 3] as readonly number[],
+  // A remote source nobody has reserved refills half as much as an owned one.
+  REMOTE_SOURCE_WORTH: 0.5,
+  // Never more remote sources than this per colony.
+  OUTPOST_SOURCES_MAX: 4,
+  // A remote source is only used when each harvester is expected to bring
+  // home at least this many times its own cost over its life.
+  REMOTE_MIN_RETURN: 1.5,
+  // Most harvesters kept on one remote source.
+  REMOTE_PER_SOURCE_MAX: 5,
+  // Ticks a harvester loses per trip turning around, waiting and unloading.
+  REMOTE_TURNAROUND_TICKS: 10,
+  // After armed enemies are seen in an outpost, it is left alone this long.
+  REMOTE_AVOID_TICKS: 500,
+  // A neighbouring room is looked at again when what is known is this old,
+  // and what is known is not trusted at all beyond twice that.
+  SCOUT_REFRESH_TICKS: 3000,
+  // Rooms another player owns are looked at this many times less often.
+  SCOUT_OWNED_ROOM_FACTOR: 10,
+  // How often the bot notes down what it sees in rooms it does not own.
+  INTEL_INTERVAL: 10,
 
   // --- Defense ------------------------------------------------------------
   // Towers keep this much energy for fighting and never repair below it.

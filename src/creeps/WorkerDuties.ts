@@ -10,8 +10,9 @@ import { RoomView } from "../world/RoomView";
 //   fortify mend a rampart that is about to decay away
 //   build   work on construction sites
 //   repair  mend containers and roads
+//   stock   put energy into storage, or the container by the controller
 //   upgrade upgrade the controller
-export type Duty = "fill" | "guard" | "tower" | "fortify" | "build" | "repair" | "upgrade";
+export type Duty = "fill" | "guard" | "tower" | "fortify" | "build" | "repair" | "stock" | "upgrade";
 
 export interface DutyOptions {
   by: string; // label of the process giving the orders
@@ -159,6 +160,14 @@ export class WorkerDuties {
           id: target.id,
           why: target.structureType === STRUCTURE_RAMPART ? "a rampart is below its goal" : `a ${target.structureType} is under half health`,
         };
+      }
+      case "stock": {
+        const target = [view.storage, view.controllerContainer].find(
+          (s) => s !== undefined && s.store.getFreeCapacity(RESOURCE_ENERGY) - view.incoming(s.id) > 0,
+        );
+        if (!target) return undefined;
+        view.promise(target.id, carried);
+        return { t: "transfer", id: target.id, why: "putting energy in store for the colony" };
       }
       case "upgrade": {
         if (!controller?.my) return undefined;

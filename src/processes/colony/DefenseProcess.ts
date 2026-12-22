@@ -1,6 +1,6 @@
 import { ColonyStore } from "../../colony/ColonyStore";
 import { Conduct } from "../../conduct/Conduct";
-import { GameEvent, HostileActs, Party } from "../../conduct/HostileActs";
+import { EventReader } from "../../conduct/EventReader";
 import { Rules } from "../../conduct/Rules";
 import { Tuning } from "../../config/Tuning";
 import { Attacker, ThreatModel } from "../../defense/ThreatModel";
@@ -80,22 +80,7 @@ export class DefenseProcess extends ColonyChild {
   }
 
   private readEvents(room: Room): void {
-    const resolve = (id: string): Party | null => {
-      const object = Game.getObjectById(id as Id<_HasId>) as unknown as
-        | { my?: boolean; owner?: { username: string }; structureType?: string }
-        | null;
-      if (!object) return null;
-      const kind = object.structureType ?? "creep";
-      // Roads and containers have no owner. In a room we own they are ours.
-      if (object.my === undefined) return { mine: object.owner === undefined, kind };
-      return { mine: object.my, owner: object.owner?.username, kind };
-    };
-    const acts = HostileActs.fromEvents(
-      room.getEventLog() as unknown as GameEvent[],
-      resolve,
-      { attack: EVENT_ATTACK, attackController: EVENT_ATTACK_CONTROLLER, hitBack: EVENT_ATTACK_TYPE_HIT_BACK },
-      true,
-    );
+    const acts = EventReader.hostileActs(room, true);
     for (const act of acts) {
       const ticks = Conduct.record(act.player, room.name, act.what, act.kind);
       if (ticks > 0) this.decide(`${act.player} ${act.what}. They are hostile for about ${ticks} ticks from now.`);

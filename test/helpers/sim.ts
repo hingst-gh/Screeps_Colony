@@ -1,7 +1,10 @@
 // A small stand-in for the Screeps world, enough to run the whole bot for
-// thousands of ticks in a test. It models one room: terrain, sources, a
-// controller, a spawn, structures, construction and creeps that dig, carry,
-// build and upgrade. Movement is simplified (one tile per tick, straight at
+// thousands of ticks in a test. It models one owned room in full: terrain,
+// sources, a controller, a spawn, structures, construction and creeps that
+// dig, carry, build and upgrade. Neighbouring rooms can be added with
+// addRoom(); they hold sources, creeps and structures, are only visible
+// while one of our creeps is inside, and are reached by walking off the
+// edge of a room. Movement is simplified (one tile per tick, straight at
 // the target, no collisions or fatigue), so timings are optimistic, but the
 // bot's decisions are exercised for real.
 
@@ -40,6 +43,8 @@ const C = {
   STRUCTURE_ROAD: "road",
   STRUCTURE_RAMPART: "rampart",
   STRUCTURE_STORAGE: "storage",
+  STRUCTURE_KEEPER_LAIR: "keeperLair",
+  STRUCTURE_INVADER_CORE: "invaderCore",
   EVENT_ATTACK: 1,
   EVENT_ATTACK_CONTROLLER: 3,
   EVENT_ATTACK_TYPE_HIT_BACK: 5,
@@ -62,6 +67,8 @@ export class SimPos {
   ) {}
   rangeTo(other: { x: number; y: number } | { pos: SimPos }): number {
     const p = "pos" in other ? other.pos : other;
+    const room = (p as { roomName?: string }).roomName;
+    if (room !== undefined && room !== this.roomName) return Infinity;
     return Math.max(Math.abs(this.x - p.x), Math.abs(this.y - p.y));
   }
   getRangeTo(other: { x: number; y: number } | { pos: SimPos }): number {
@@ -71,7 +78,7 @@ export class SimPos {
     return this.rangeTo(other) <= 1;
   }
   lookFor(_type: string): unknown[] {
-    return Sim.current!.creeps.filter((c) => c.pos.x === this.x && c.pos.y === this.y);
+    return Sim.current!.creeps.filter((c) => c.pos.x === this.x && c.pos.y === this.y && c.pos.roomName === this.roomName);
   }
 }
 
@@ -99,7 +106,9 @@ export class SimCreep implements SimObject {
   hits: number;
   hitsMax: number;
   body: Array<{ type: string; hits: number }>;
-  room: unknown;
+  get room(): unknown {
+    return this.sim.roomOf(this.pos.roomName);
+  }
   constructor(
     private sim: Sim,
     public name: string,
@@ -112,7 +121,6 @@ export class SimCreep implements SimObject {
     this.body = parts.map((type) => ({ type, hits: 100 }));
     this.hitsMax = this.hits = parts.length * 100;
     this.store = makeStore(parts.filter((p) => p === "carry").length * 50);
-    this.room = sim.room;
   }
   private count(type: string): number {
     return this.body.filter((p) => p.type === type).length;
@@ -129,7 +137,20 @@ export class SimCreep implements SimObject {
     all.creeps[this.name] = value;
   }
   moveTo(target: SimPos | { pos: SimPos }, _opts?: unknown): number {
-    const p = "pos" in target ? target.pos : target;
+    let p = "pos" in target ? target.pos : target;
+    if (p.roomName !== this.pos.roomName) {
+      // Another room: walk to the middle of the edge that leads there, and
+      // step through to the matching edge of the next room.
+      const side = this.sim.sideToward(this.pos.roomName, p.roomName);
+      if (!side) return C.ERR_INVALID_TARGET;
+      const edge = new SimPos(side.dx === 0 ? 25 : side.dx > 0 ? 49 : 0, side.dy === 0 ? 25 : side.dy > 0 ? 49 : 0, this.pos.roomName);
+      if (this.pos.x === edge.x && this.pos.y === edge.y) {
+        this.pos = new SimPos(side.dx === 0 ? 25 : side.dx > 0 ? 0 : 49, side.dy === 0 ? 25 : side.dy > 0 ? 0 : 49, side.room);
+        this.sim.moves++;
+        return C.OK;
+      }
+      p = edge;
+    }
     const dx = Math.sign(p.x - this.pos.x);
     const dy = Math.sign(p.y - this.pos.y);
     if (!this.sim.collisions) {
@@ -143,8 +164,8 @@ export class SimCreep implements SimObject {
     for (const [sx, sy] of steps) {
       const x = this.pos.x + sx;
       const y = this.pos.y + sy;
-      if (this.sim.walls.has(`${x},${y}`)) continue;
-      if (this.sim.creeps.some((c) => c !== this && !c.spawning && c.pos.x === x && c.pos.y === y)) continue;
+      if (this.sim.isWall(this.pos.roomName, x, y)) continue;
+      if (this.sim.creeps.some((c) => c !== this && !c.spawning && c.pos.x === x && c.pos.y === y && c.pos.roomName === this.pos.roomName)) continue;
       this.pos = new SimPos(x, y, this.pos.roomName);
       this.sim.moves++;
       break;
@@ -174,11 +195,12 @@ export class SimCreep implements SimObject {
     const amount = Math.min(source.energy, this.count("work") * 2);
     source.energy -= amount;
     this.sim.harvested += amount;
+    if (source.pos.roomName !== this.sim.roomName) this.sim.remoteHarvested += amount;
     const kept = Math.min(amount, this.store.getFreeCapacity());
     this.store.energy += kept;
     const spill = amount - kept;
     if (spill > 0) {
-      const box = this.sim.structures.find((s) => s.structureType === "container" && s.pos.x === this.pos.x && s.pos.y === this.pos.y);
+      const box = this.sim.structures.find((s) => s.structureType === "container" && s.pos.x === this.pos.x && s.pos.y === this.pos.y && s.pos.roomName === this.pos.roomName);
       if (box) box.store!.energy = Math.min(box.store!.getCapacity(), box.store!.energy + spill);
       else this.sim.drop(this.pos, spill);
     }
@@ -191,6 +213,7 @@ export class SimCreep implements SimObject {
     if (amount === 0) return C.ERR_FULL;
     target.store!.energy += amount;
     this.store.energy -= amount;
+    this.sim.credit(this, amount);
     return C.OK;
   }
   withdraw(target: SimStructure, _resource: string): number {
@@ -214,6 +237,8 @@ export class SimCreep implements SimObject {
     const amount = Math.min(this.store.energy, this.count("work") * 5, site.progressTotal - site.progress);
     site.progress += amount;
     this.store.energy -= amount;
+    this.sim.built += amount;
+    this.sim.credit(this, amount);
     return C.OK;
   }
   repair(structure: SimStructure): number {
@@ -231,6 +256,7 @@ export class SimCreep implements SimObject {
     this.store.energy -= amount;
     controller.addProgress(amount);
     this.sim.upgraded += amount;
+    this.sim.credit(this, amount);
     return C.OK;
   }
 }
@@ -282,8 +308,8 @@ export class SimStructure implements SimObject {
     }
     if (STORE_CAPACITY[structureType]) this.store = makeStore(STORE_CAPACITY[structureType]);
     if (structureType !== "container" && structureType !== "road") {
-      this.my = true;
-      this.owner = { username: "me" };
+      this.my = pos.roomName === sim.roomName;
+      this.owner = { username: this.my ? "me" : structureType === "keeperLair" ? "Source Keeper" : "Invader" };
     }
     if (structureType === "spawn") this.name = `Spawn${sim.structures.filter((s) => s.structureType === "spawn").length + 1}`;
   }
@@ -362,11 +388,21 @@ export class Sim {
   piles: SimPile[] = [];
   sources: SimSource[] = [];
   events: unknown[] = [];
+  remoteEvents: Record<string, unknown[]> = {};
+  rooms = new Map<string, unknown>();
   logs: string[] = [];
   notifications: string[] = [];
   spawned: string[] = [];
   harvested = 0;
   upgraded = 0;
+  built = 0;
+  remoteHarvested = 0;
+  spentBy: Record<string, number> = {}; // energy each role handed over, built or upgraded with
+  credit(creep: SimCreep, amount: number): void {
+    if (!creep.my) return;
+    const role = creep.memory.role ?? "none";
+    this.spentBy[role] = (this.spentBy[role] ?? 0) + amount;
+  }
   moves = 0;
   walls = new Set<string>();
   attacks: string[] = [];
@@ -391,41 +427,8 @@ export class Sim {
     RoomView.forgetTerrain();
     const sim = this;
     this.controller = new SimController(this, new SimPos(40, 10, roomName));
-    this.room = {
-      name: roomName,
-      controller: this.controller,
-      get energyAvailable() {
-        return sim.energyHolders().reduce((sum, s) => sum + s.store!.energy, 0);
-      },
-      get energyCapacityAvailable() {
-        return sim.energyHolders().reduce((sum, s) => sum + s.store!.getCapacity(), 0);
-      },
-      find(type: number): unknown[] {
-        switch (type) {
-          case C.FIND_SOURCES: return [...sim.sources];
-          case C.FIND_STRUCTURES: return [...sim.structures];
-          case C.FIND_CONSTRUCTION_SITES:
-          case C.FIND_MY_CONSTRUCTION_SITES: return [...sim.sites];
-          case C.FIND_DROPPED_RESOURCES: return sim.piles.filter((p) => p.amount > 0);
-          case C.FIND_HOSTILE_CREEPS: return sim.creeps.filter((c) => !c.my);
-          case C.FIND_MY_CREEPS: return sim.creeps.filter((c) => c.my);
-          default: return [];
-        }
-      },
-      getTerrain: () => ({ get: (x: number, y: number) => (sim.walls.has(`${x},${y}`) ? 1 : 0) }),
-      createConstructionSite(x: number, y: number, type: string): number {
-        const allowed = (C.CONTROLLER_STRUCTURES as Record<string, Record<number, number>>)[type];
-        const have = sim.structures.filter((s) => s.structureType === type).length + sim.sites.filter((s) => s.structureType === type).length;
-        if (allowed && have >= allowed[sim.controller.level]) return C.ERR_RCL_NOT_ENOUGH;
-        if (sim.walls.has(`${x},${y}`)) return C.ERR_INVALID_TARGET;
-        const here = [...sim.structures, ...sim.sites].filter((s) => s.pos.x === x && s.pos.y === y);
-        // A rampart goes over another structure; nothing else shares a tile.
-        if (type === "rampart" ? here.some((s) => s.structureType === "rampart") : here.length > 0) return C.ERR_INVALID_TARGET;
-        sim.sites.push(new SimSite(sim, new SimPos(x, y, roomName), type));
-        return C.OK;
-      },
-      getEventLog: () => sim.events,
-    };
+    this.room = this.makeRoom(roomName, this.controller) as Sim["room"];
+    this.rooms.set(roomName, this.room);
 
     const g = globalThis as unknown as Record<string, unknown>;
     Object.assign(g, C);
@@ -441,11 +444,129 @@ export class Sim {
         for (const c of sim.creeps) if (c.my) map[c.name] = c;
         return map;
       },
-      get rooms() { return { [roomName]: sim.room }; },
-      map: { getRoomLinearDistance: () => 1 },
+      get rooms() {
+        const visible: Record<string, unknown> = {};
+        for (const name of sim.visibleRooms()) visible[name] = sim.rooms.get(name);
+        return visible;
+      },
+      map: {
+        getRoomLinearDistance: () => 1,
+        describeExits: (name: string) => sim.exitsOf(name),
+      },
       notify: (message: string) => sim.notifications.push(message),
-      getObjectById: (id: string) => sim.all().find((o) => o.id === id) ?? null,
+      // Like the real game: only objects in rooms we can see.
+      getObjectById: (id: string) => {
+        const visible = sim.visibleRooms();
+        return sim.all().find((o) => o.id === id && visible.includes(o.pos.roomName)) ?? null;
+      },
     };
+  }
+
+  // A room object as the bot sees it: its own finds, terrain and event log.
+  private makeRoom(name: string, controller: unknown): unknown {
+    const sim = this;
+    const here = <T extends { pos: SimPos }>(list: T[]): T[] => list.filter((o) => o.pos.roomName === name);
+    const home = name === this.roomName;
+    return {
+      name,
+      controller,
+      get energyAvailable() {
+        return home ? sim.energyHolders().reduce((sum, s) => sum + s.store!.energy, 0) : 0;
+      },
+      get energyCapacityAvailable() {
+        return home ? sim.energyHolders().reduce((sum, s) => sum + s.store!.getCapacity(), 0) : 0;
+      },
+      find(type: number): unknown[] {
+        switch (type) {
+          case C.FIND_SOURCES: return here(sim.sources);
+          case C.FIND_STRUCTURES: return here(sim.structures);
+          case C.FIND_CONSTRUCTION_SITES:
+          case C.FIND_MY_CONSTRUCTION_SITES: return here(sim.sites);
+          case C.FIND_DROPPED_RESOURCES: return here(sim.piles).filter((p) => p.amount > 0);
+          case C.FIND_HOSTILE_CREEPS: return here(sim.creeps).filter((c) => !c.my);
+          case C.FIND_MY_CREEPS: return here(sim.creeps).filter((c) => c.my);
+          default: return [];
+        }
+      },
+      getTerrain: () => ({ get: (x: number, y: number) => (sim.isWall(name, x, y) ? 1 : 0) }),
+      createConstructionSite(x: number, y: number, type: string): number {
+        if (!home) return C.ERR_NOT_OWNER;
+        const allowed = (C.CONTROLLER_STRUCTURES as Record<string, Record<number, number>>)[type];
+        const have = sim.structures.filter((s) => s.structureType === type).length + sim.sites.filter((s) => s.structureType === type).length;
+        if (allowed && have >= allowed[sim.controller.level]) return C.ERR_RCL_NOT_ENOUGH;
+        if (sim.walls.has(`${x},${y}`)) return C.ERR_INVALID_TARGET;
+        const there = [...here(sim.structures), ...here(sim.sites)].filter((s) => s.pos.x === x && s.pos.y === y);
+        // A rampart goes over another structure; nothing else shares a tile.
+        if (type === "rampart" ? there.some((s) => s.structureType === "rampart") : there.length > 0) return C.ERR_INVALID_TARGET;
+        sim.sites.push(new SimSite(sim, new SimPos(x, y, name), type));
+        return C.OK;
+      },
+      getEventLog: () => (home ? sim.events : sim.remoteEvents[name] ?? []),
+    };
+  }
+
+  // Add a neighbouring room. Its name places it on the map: "W23S27" lies
+  // to the right of "W24S27". It has a controller nobody owns unless told
+  // otherwise.
+  addRoom(name: string, opts: { owner?: string; reserver?: string } = {}): void {
+    const controller = {
+      id: this.nextId("controller"),
+      pos: new SimPos(25, 5, name),
+      my: false,
+      level: opts.owner ? 3 : 0,
+      owner: opts.owner ? { username: opts.owner } : undefined,
+      reservation: opts.reserver ? { username: opts.reserver, ticksToEnd: 3000 } : undefined,
+    };
+    this.rooms.set(name, this.makeRoom(name, controller));
+  }
+  roomOf(name: string): unknown {
+    return this.rooms.get(name);
+  }
+  isWall(room: string, x: number, y: number): boolean {
+    return this.walls.has(room === this.roomName ? `${x},${y}` : `${room}:${x},${y}`);
+  }
+  // Rooms the bot can see: its own, and any with one of its creeps inside.
+  visibleRooms(): string[] {
+    const names = new Set<string>([this.roomName]);
+    for (const c of this.creeps) if (c.my && !c.spawning && this.rooms.has(c.pos.roomName)) names.add(c.pos.roomName);
+    return [...names];
+  }
+  private static grid(name: string): { x: number; y: number } {
+    const m = /^([WE])(\d+)([NS])(\d+)$/.exec(name)!;
+    return { x: m[1] === "E" ? Number(m[2]) : -Number(m[2]) - 1, y: m[3] === "S" ? Number(m[4]) : -Number(m[4]) - 1 };
+  }
+  // Exits of a room, in the game's format: direction (1 top, 3 right,
+  // 5 bottom, 7 left) to the neighbouring room's name.
+  exitsOf(name: string): Record<string, string> {
+    const at = Sim.grid(name);
+    const exits: Record<string, string> = {};
+    for (const other of this.rooms.keys()) {
+      const o = Sim.grid(other);
+      const dx = o.x - at.x;
+      const dy = o.y - at.y;
+      if (Math.abs(dx) + Math.abs(dy) !== 1) continue;
+      exits[dy === -1 ? "1" : dx === 1 ? "3" : dy === 1 ? "5" : "7"] = other;
+    }
+    return exits;
+  }
+  // The first step from one room toward another: which edge to leave by.
+  sideToward(from: string, to: string): { dx: number; dy: number; room: string } | undefined {
+    const queue: Array<{ room: string; first?: string }> = [{ room: from }];
+    const seen = new Set([from]);
+    while (queue.length > 0) {
+      const item = queue.shift()!;
+      if (item.room === to && item.first) {
+        const a = Sim.grid(from);
+        const b = Sim.grid(item.first);
+        return { dx: b.x - a.x, dy: b.y - a.y, room: item.first };
+      }
+      for (const next of Object.values(this.exitsOf(item.room))) {
+        if (seen.has(next)) continue;
+        seen.add(next);
+        queue.push({ room: next, first: item.first ?? next });
+      }
+    }
+    return undefined;
   }
 
   nextId(kind: string): string {
@@ -465,24 +586,25 @@ export class Sim {
     }
   }
   drop(pos: SimPos, amount: number): void {
-    const pile = this.piles.find((p) => p.pos.x === pos.x && p.pos.y === pos.y && p.amount > 0);
+    const pile = this.piles.find((p) => p.pos.x === pos.x && p.pos.y === pos.y && p.pos.roomName === pos.roomName && p.amount > 0);
     if (pile) pile.amount += amount;
     else this.piles.push(new SimPile(this, new SimPos(pos.x, pos.y, pos.roomName), amount));
   }
-  addSource(x: number, y: number): SimSource {
-    const source = new SimSource(this, new SimPos(x, y, this.roomName));
+  addSource(x: number, y: number, room = this.roomName): SimSource {
+    const source = new SimSource(this, new SimPos(x, y, room));
+    if (room !== this.roomName) source.energy = source.energyCapacity = 1500;
     this.sources.push(source);
-    this.walls.add(`${x},${y}`);
+    this.walls.add(room === this.roomName ? `${x},${y}` : `${room}:${x},${y}`);
     return source;
   }
-  addStructure(type: string, x: number, y: number, energy = 0): SimStructure {
-    const s = new SimStructure(this, new SimPos(x, y, this.roomName), type);
+  addStructure(type: string, x: number, y: number, energy = 0, room = this.roomName): SimStructure {
+    const s = new SimStructure(this, new SimPos(x, y, room), type);
     if (s.store) s.store.energy = energy;
     this.structures.push(s);
     return s;
   }
-  addCreep(name: string, parts: string[], x: number, y: number, owner = "me"): SimCreep {
-    const creep = new SimCreep(this, name, parts, new SimPos(x, y, this.roomName), owner === "me", { username: owner });
+  addCreep(name: string, parts: string[], x: number, y: number, owner = "me", room = this.roomName): SimCreep {
+    const creep = new SimCreep(this, name, parts, new SimPos(x, y, room), owner === "me", { username: owner });
     this.creeps.push(creep);
     return creep;
   }
@@ -494,6 +616,7 @@ export class Sim {
     // afresh before the next, so no object taken from Memory survives a tick.
     (globalThis as unknown as { Memory: unknown }).Memory = JSON.parse(JSON.stringify((globalThis as unknown as { Memory: unknown }).Memory));
     this.events = [];
+    this.remoteEvents = {};
     for (const spawn of this.structures.filter((s) => s.structureType === "spawn")) {
       if (spawn.spawning && --spawn.spawning.remainingTime <= 0) {
         const creep = this.creeps.find((c) => c.name === spawn.spawning!.name);

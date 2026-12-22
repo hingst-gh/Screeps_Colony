@@ -21,6 +21,8 @@ export class ColonyProcess extends ColonyChild {
     ["hauling", "Hauling", "high"],
     ["build", "Build", "normal"],
     ["upgrade", "Upgrade", "normal"],
+    ["scout", "Scout", "low"],
+    ["outposts", "Outposts", "normal"],
   ];
 
   run(): void {

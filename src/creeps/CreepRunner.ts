@@ -34,6 +34,15 @@ export class CreepRunner {
       creep.moveTo(spot, { reusePath: 20, range: Tuning.PARKING_RANGE });
       return "busy";
     }
+    if (task.t === "travel") {
+      // Walk to another room. Finished once inside it and off the edge
+      // tiles, where a creep that stands still is carried back out.
+      if (!task.room) return "done";
+      const p = creep.pos;
+      if (p.roomName === task.room && p.x > 0 && p.x < 49 && p.y > 0 && p.y < 49) return "done";
+      creep.moveTo(new RoomPosition(task.x ?? 25, task.y ?? 25, task.room), { reusePath: 20, range: 1 });
+      return "busy";
+    }
     const target = Game.getObjectById(task.id as Id<_HasId>) as unknown;
     if (!target) return "done";
     const energy = creep.store[RESOURCE_ENERGY];
