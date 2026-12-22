@@ -1,0 +1,28 @@
+# Uploads the bot to the Screeps "colony" code branch whenever main changes.
+# It never switches which branch is active in the game; that is the separate
+# `npm run live -- activate <branch>` command. Needs a repository secret
+# named SCREEPS_TOKEN (Settings > Secrets and variables > Actions).
+name: Deploy to Screeps
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency: deploy
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # actions/checkout cannot fetch this repository, because it uses
+      # SHA-256 object ids. A plain clone takes the format from the server.
+      - run: git clone --depth 1 --branch main "https://github.com/${{ github.repository }}.git" .
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run deploy:live
+        env:
+          SCREEPS_TOKEN: ${{ secrets.SCREEPS_TOKEN }}
