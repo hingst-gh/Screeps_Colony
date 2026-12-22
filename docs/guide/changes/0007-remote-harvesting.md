@@ -17,8 +17,8 @@ rule about source counts, not about any one room.
 **The rule for whether it pays.** A source is only used when each
 harvester is expected to bring home at least 1.5 times its own cost in
 its 1,500-tick life. With the smallest harvester (300 energy) that allows
-a trip of roughly 60 tiles; with full-speed bodies from 350 energy,
-further. `explain("Outposts W24S27")` shows the figure for every source.
+an estimated trip of up to 75 tiles; with full-speed bodies from 350
+energy, further. `explain("Outposts W24S27")` shows the figure for every source.
 
 **How it works.**
 
