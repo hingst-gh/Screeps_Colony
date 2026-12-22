@@ -204,7 +204,7 @@ describe("whether a road is worth having", () => {
     expect(at(300, 40, 1500, 10).withRoad.upkeep).toBeGreaterThan(at(300, 40).withRoad.upkeep);
   });
 
-  it("builds the quickest payback first, and roads with no gain last, cheapest first", () => {
+  it("starts the quickest payback first, and leaves roads over the payback limit or with no gain waiting", () => {
     const order = RemotePlan.roadOrder([
       { id: "slow", keeps: true, payback: 90000, capital: 9000 },
       { id: "dear", keeps: true, capital: 8000 },
@@ -212,8 +212,12 @@ describe("whether a road is worth having", () => {
       { id: "cheap", keeps: true, capital: 2000 },
       { id: "done", keeps: true, payback: 100, capital: 0 },
       { id: "unwanted", keeps: false, payback: 10, capital: 500 },
+      { id: "atLimit", keeps: true, payback: 100000, capital: 15000 },
+      { id: "tooSlow", keeps: true, payback: 380000, capital: 15000 },
     ]);
-    expect(order.map((r) => r.id)).toEqual(["fast", "slow", "cheap", "dear"]);
+    expect(order.map((r) => r.id)).toEqual(["fast", "slow", "atLimit"]);
+    expect(RemotePlan.paysBack(undefined)).toBe(false);
+    expect(RemotePlan.paysBack(100001)).toBe(false);
   });
 });
 

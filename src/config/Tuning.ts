@@ -139,6 +139,10 @@ export const Tuning = {
   // The returns with and without the road are compared rounded to this
   // many decimal places (1 = the nearest tenth).
   RETURN_DECIMALS: 1,
+  // A road is only started when what is left to build is repaid by the
+  // road's energy gain within this many ticks. A road with no energy gain
+  // has no payback and waits too. Roads already started are not affected.
+  ROAD_PAYBACK_MAX_TICKS: 100000,
   // A remote miner mends the container under it when it falls below this
   // share of its health.
   REMOTE_CONTAINER_REPAIR_BELOW: 0.9,

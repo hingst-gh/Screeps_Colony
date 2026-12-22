@@ -103,7 +103,9 @@ flowchart TD
   C --> G1
   G1 -- no --> N[No road. Reason and both returns in explain]
   G1 -- yes --> G2[Gate 2: energy left to build ÷ net gain per tick<br/>= payback time]
-  G2 --> O[Quickest payback first; roads with no gain last, cheapest first]
+  G2 --> L{Repaid within 100,000 ticks?}
+  L -- no, or no gain --> WAIT[Wait; worked out again as the room grows]
+  L -- yes --> O[Quickest payback first]
   O --> R[One road at a time, from stage 2:<br/>3 sites at a time from the drop-off point outward]
   R --> H[Home part: builders. Outside: the hauler with a WORK part]
   H --> D[Finished: crew sized for the faster trip]
