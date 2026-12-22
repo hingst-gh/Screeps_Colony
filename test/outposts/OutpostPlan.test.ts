@@ -151,6 +151,24 @@ describe("the arithmetic of a remote source", () => {
   });
 });
 
+describe("which road site is built next", () => {
+  const site = (id: string, x: number, progress: number, progressTotal = 300) => ({ id, progress, progressTotal, pos: { x, y: 10 } });
+
+  it("finishes the site closest to done before starting a nearer one", () => {
+    const sites = [site("near", 12, 0), site("far", 40, 177), site("mid", 20, 98)];
+    expect(RemotePlan.nextSite(sites, { x: 10, y: 10 })?.id).toBe("far");
+  });
+
+  it("takes the nearest among sites equally far along", () => {
+    expect(RemotePlan.nextSite([site("b", 30, 0), site("a", 15, 0)], { x: 10, y: 10 })?.id).toBe("a");
+    expect(RemotePlan.nextSite([], { x: 10, y: 10 })).toBeUndefined();
+  });
+
+  it("compares progress as a share, so a swamp tile is not favoured for its size", () => {
+    expect(RemotePlan.nextSite([site("swamp", 12, 200, 1500), site("plain", 30, 100, 300)], { x: 10, y: 10 })?.id).toBe("plain");
+  });
+});
+
 describe("a remote hauler's last trip", () => {
   const body: BodyPartConstant[] = ["carry", "carry", "move", "carry", "carry", "move"];
 

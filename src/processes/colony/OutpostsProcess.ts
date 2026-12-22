@@ -491,11 +491,14 @@ export class OutpostsProcess extends ColonyChild {
     if (works === 0 || creep.spawning || creep.store[RESOURCE_ENERGY] === 0) return;
     const view = RoomView.of(creep.room);
     const away = creep.room.name !== this.roomName;
-    // Away from home it walks to the nearest road site, since its own way
-    // home may not pass one. At home it only builds what is within reach.
-    const site = view.sites
-      .filter((s) => s.structureType === STRUCTURE_ROAD && (away || Matcher.range(s.pos, creep.pos) <= 3))
-      .sort((a, b) => Matcher.range(a.pos, creep.pos) - Matcher.range(b.pos, creep.pos))[0];
+    // Away from home it walks to a road site, since its own way home may
+    // not pass one: the site closest to done first, so tiles get finished
+    // one after another and none is left half built, then the nearest.
+    // At home it only builds what is within reach.
+    const site = RemotePlan.nextSite(
+      view.sites.filter((s) => s.structureType === STRUCTURE_ROAD && (away || Matcher.range(s.pos, creep.pos) <= 3)),
+      creep.pos,
+    );
     if (site) {
       if (creep.room.name === this.roomName) creep.build(site);
       else if (creep.memory.task?.t !== "build") {
