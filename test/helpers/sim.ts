@@ -77,27 +77,6 @@ export class SimPos {
   isNearTo(other: { x: number; y: number } | { pos: SimPos }): boolean {
     return this.rangeTo(other) <= 1;
   }
-  // A straight line toward the target, stopping within the asked range.
-  // For a target in another room: toward the middle of the edge leading there.
-  findPathTo(target: SimPos | { pos: SimPos }, opts: { range?: number } = {}): Array<{ x: number; y: number }> {
-    let p = "pos" in target ? target.pos : target;
-    let range = opts.range ?? 0;
-    if (p.roomName !== this.roomName) {
-      const side = Sim.current!.sideToward(this.roomName, p.roomName);
-      if (!side) return [];
-      p = new SimPos(side.dx === 0 ? 25 : side.dx > 0 ? 49 : 0, side.dy === 0 ? 25 : side.dy > 0 ? 49 : 0, this.roomName);
-      range = 0;
-    }
-    const steps: Array<{ x: number; y: number }> = [];
-    let x = this.x;
-    let y = this.y;
-    while (Math.max(Math.abs(p.x - x), Math.abs(p.y - y)) > range && steps.length < 100) {
-      x += Math.sign(p.x - x);
-      y += Math.sign(p.y - y);
-      steps.push({ x, y });
-    }
-    return steps;
-  }
   lookFor(_type: string): unknown[] {
     return Sim.current!.creeps.filter((c) => c.pos.x === this.x && c.pos.y === this.y && c.pos.roomName === this.roomName);
   }
