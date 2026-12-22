@@ -58,7 +58,8 @@ export const Tuning = {
   SPAWN_PRIORITY_BUILDER: 50,
   SPAWN_PRIORITY_UPGRADER: 40,
   SPAWN_PRIORITY_SCOUT: 57,
-  SPAWN_PRIORITY_REMOTE: 45,
+  SPAWN_PRIORITY_REMOTE_MINER: 46,
+  SPAWN_PRIORITY_REMOTE_HAULER: 45,
 
   // --- Creep counts -------------------------------------------------------
   PIONEERS_PER_SOURCE_MAX: 3,
@@ -87,6 +88,10 @@ export const Tuning = {
   CONTROLLER_GUARD_TICKS: 5000,
   // Piles smaller than this are not worth a trip.
   MIN_PICKUP: 50,
+  // A partly full pioneer between two jobs stops for loose energy within
+  // this many tiles, when at least this much is unclaimed and fits.
+  TOP_UP_RANGE: 2,
+  TOP_UP_MIN: 25,
   MAX_CONSTRUCTION_SITES: 3,
   // A creep that cannot get beside its source for this many ticks gives up digging.
   HARVEST_BLOCKED_TICKS: 5,
@@ -114,13 +119,20 @@ export const Tuning = {
   REMOTE_SOURCE_WORTH: 0.5,
   // Never more remote sources than this per colony.
   OUTPOST_SOURCES_MAX: 4,
-  // A remote source is only used when each harvester is expected to bring
-  // home at least this many times its own cost over its life.
+  // The owner's rule: a remote source is only used when the energy expected
+  // home over its miner's life is at least this many times the cost of the
+  // miner plus the haulers that bring it back.
   REMOTE_MIN_RETURN: 1.5,
-  // Most harvesters kept on one remote source.
-  REMOTE_PER_SOURCE_MAX: 5,
-  // Ticks a harvester loses per trip turning around, waiting and unloading.
+  // Most haulers kept on one remote source.
+  REMOTE_HAULERS_PER_SOURCE_MAX: 5,
+  // Ticks a hauler loses per trip turning around, loading and unloading.
   REMOTE_TURNAROUND_TICKS: 10,
+  // Energy lost each tick from one pile lying on the ground (the game takes
+  // 1 per 1,000, rounded up). Counted once for the pile at a remote source,
+  // and once more while the colony's drop-off point has no container.
+  PILE_DECAY: 1,
+  // A remote hauler waiting at the source leaves once it is this full.
+  REMOTE_HAULER_LEAVE_AT: 0.5,
   // After armed enemies are seen in an outpost, it is left alone this long.
   REMOTE_AVOID_TICKS: 500,
   // A neighbouring room is looked at again when what is known is this old,
@@ -128,6 +140,8 @@ export const Tuning = {
   SCOUT_REFRESH_TICKS: 3000,
   // Rooms another player owns are looked at this many times less often.
   SCOUT_OWNED_ROOM_FACTOR: 10,
+  // A creep sent to a tile in another room has arrived within this range.
+  TRAVEL_ARRIVE_RANGE: 3,
   // How often the bot notes down what it sees in rooms it does not own.
   INTEL_INTERVAL: 10,
 

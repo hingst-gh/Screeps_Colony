@@ -88,15 +88,31 @@ export class RoomView {
   }
   // Containers beside a source: where miners drop what they dig.
   get sourceContainers(): StructureContainer[] {
-    return this.containers.filter((c) => this.sources.some((s) => c.pos.isNearTo(s)));
+    const hub = this.hub;
+    return this.containers.filter(
+      (c) => this.sources.some((s) => c.pos.isNearTo(s)) && !(hub && c.pos.x === hub.x && c.pos.y === hub.y),
+    );
   }
   // The container near the controller that upgraders draw from, if built.
   get controllerContainer(): StructureContainer | undefined {
     const controller = this.room.controller;
     if (!controller) return undefined;
+    const hub = this.hub;
     return this.containers.find(
-      (c) => c.pos.getRangeTo(controller) <= 3 && !this.sources.some((s) => c.pos.isNearTo(s)),
+      (c) =>
+        c.pos.getRangeTo(controller) <= 3 &&
+        !this.sources.some((s) => c.pos.isNearTo(s)) &&
+        !(hub && c.pos.x === hub.x && c.pos.y === hub.y),
     );
+  }
+  // The colony's drop-off point, once the build process has planned it.
+  get hub(): HubMemory | undefined {
+    return Memory.colonies?.[this.room.name]?.hub;
+  }
+  // The container at the drop-off point, if built.
+  get hubContainer(): StructureContainer | undefined {
+    const hub = this.hub;
+    return hub ? this.containers.find((c) => c.pos.x === hub.x && c.pos.y === hub.y) : undefined;
   }
   get storage(): StructureStorage | undefined {
     return this.room.storage && this.room.storage.my ? this.room.storage : undefined;

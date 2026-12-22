@@ -67,6 +67,18 @@ export class HaulingProcess extends ColonyChild {
         what: "the upgraders' container",
       });
     }
+    // The drop-off container takes what nobody else needs, so that source
+    // containers are emptied toward the spawn.
+    const hubBox = view.storage ? undefined : view.hubContainer;
+    if (hubBox) {
+      demands.push({
+        id: hubBox.id,
+        pos: hubBox.pos,
+        need: hubBox.store.getFreeCapacity(RESOURCE_ENERGY) - view.incoming(hubBox.id),
+        priority: 1,
+        what: "the drop-off container",
+      });
+    }
     if (view.storage) {
       demands.push({
         id: view.storage.id,
@@ -85,6 +97,9 @@ export class HaulingProcess extends ColonyChild {
       if (t === "pickup" || t === "withdraw") unmet -= creep.store.getFreeCapacity();
       else if (t !== "transfer") unmet -= creep.store[RESOURCE_ENERGY];
     }
+    // The same, leaving the drop-off container out: energy is taken from
+    // it only for someone else, never to be carried straight back.
+    let unmetElsewhere = unmet - Math.max(0, demands.find((d) => d.id === hubBox?.id)?.need ?? 0);
 
     const supplies: Supply[] = [];
     for (const pile of view.dropped) {
@@ -99,6 +114,9 @@ export class HaulingProcess extends ColonyChild {
     for (const box of view.sourceContainers) {
       supplies.push({ id: box.id, pos: box.pos, available: box.store[RESOURCE_ENERGY] - view.reserved(box.id), decays: false });
     }
+    if (hubBox) {
+      supplies.push({ id: hubBox.id, pos: hubBox.pos, available: hubBox.store[RESOURCE_ENERGY] - view.reserved(hubBox.id), decays: false });
+    }
 
     const park = this.parkingSpot(view);
     let parked = 0;
@@ -108,8 +126,9 @@ export class HaulingProcess extends ColonyChild {
       const carried = creep.store[RESOURCE_ENERGY];
       const free = creep.store.getFreeCapacity();
       // Energy is only collected when somebody actually needs it.
+      const usable = unmetElsewhere > 0 ? supplies : supplies.filter((s) => s.id !== hubBox?.id);
       const supply =
-        free > 0 && unmet > 0 ? Matcher.pickSupply(creep.pos, free, supplies, Tuning.MIN_PICKUP) : undefined;
+        free > 0 && unmet > 0 ? Matcher.pickSupply(creep.pos, free, usable, Tuning.MIN_PICKUP) : undefined;
       const demand = carried > 0 ? Matcher.pickDemand(creep.pos, demands) : undefined;
 
       // Deliver when at least half full, or when there is nothing to pick up.
@@ -128,6 +147,7 @@ export class HaulingProcess extends ColonyChild {
         supply.available -= free;
         view.claim(supply.id, free);
         unmet -= free;
+        unmetElsewhere -= free;
       } else {
         // Nothing to do: wait away from the source, spawn and controller.
         parked++;
@@ -192,7 +212,7 @@ export class HaulingProcess extends ColonyChild {
       `${this.state.haulers ?? 0} haulers. ${this.state.open ?? 0} recipients still need energy. ${this.state.waitingEnergy ?? 0} energy is waiting to be collected.`,
     ];
     if (this.stage < 2) lines.push("Stage 1: no haulers are ordered. Pioneers carry their own energy.");
-    lines.push("Delivery order: towers under threat, spawn and extensions, towers, the upgraders' container, storage.");
+    lines.push("Delivery order: towers under threat, spawn and extensions, towers, the upgraders' container, then the drop-off container or storage.");
     const park = this.state.park as { x: number; y: number } | undefined;
     if ((this.state.parked as number) > 0) {
       lines.push(`${this.state.parked} haulers have nothing to move and are waiting${park ? ` near ${park.x},${park.y}` : ""}. Energy is collected only when a recipient needs it.`);

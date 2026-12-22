@@ -3,6 +3,7 @@ import { Tuning } from "../../config/Tuning";
 import { Bodies } from "../../creeps/Bodies";
 import { Lifecycle } from "../../creeps/Lifecycle";
 import { Duty, WorkerDuties } from "../../creeps/WorkerDuties";
+import { Matcher } from "../../hauling/Matcher";
 import { Candidate, OutpostPlan } from "../../outposts/OutpostPlan";
 import { RemotePlan } from "../../outposts/RemotePlan";
 import { Intel } from "../../world/Intel";
@@ -16,13 +17,18 @@ import { ScoutProcess } from "./ScoutProcess";
 // picks them from what the scout has seen, keeps harvesters on each, and
 // pulls them home when armed enemies show up there.
 //
-// A remote harvester digs next door and carries the energy home itself. At
-// home it works like a pioneer with what it carries, then goes out again.
+// Each remote source gets one miner, which walks there and digs for the
+// rest of its life, and haulers that carry what it digs to the colony's
+// drop-off point: storage, or until that is built the container beside
+// where storage will stand. Reserving a room, guarding it and roads are
+// later additions to this same arrangement.
 export class OutpostsProcess extends ColonyChild {
   static readonly TYPE = "outposts";
-  private static readonly EARLY_DUTIES: Duty[] = ["fill", "guard", "tower", "build", "upgrade"];
-  private static readonly LEVEL_ONE_DUTIES: Duty[] = ["fill", "upgrade"];
-  private static readonly LATER_DUTIES: Duty[] = ["fill", "tower", "stock", "build", "upgrade"];
+  // With a container or storage at the drop-off point everything goes in
+  // there. Without one, energy on the ground decays, so the spawn and
+  // extensions are topped up on the way and only the rest is put down.
+  private static readonly BOXED: Duty[] = ["hub", "fill", "ground"];
+  private static readonly UNBOXED: Duty[] = ["fill", "ground"];
 
   run(): void {
     const view = this.view;
@@ -39,10 +45,15 @@ export class OutpostsProcess extends ColonyChild {
       if (visible) Intel.observe(visible);
     }
 
-    const body = Bodies.build("remote", view.room.energyCapacityAvailable);
+    const capacity = view.room.energyCapacityAvailable;
+    const minerBody = Bodies.build("remoteMiner", capacity);
+    const haulerBody = Bodies.build("hauler", capacity);
+    const boxed = view.storage !== undefined || view.hubContainer !== undefined;
+    const hub = view.hub;
+    const dropOff = hub && spawn ? { x: hub.x, y: hub.y, roomName: home } : spawn?.pos;
     const verdicts: string[] = [];
     const candidates: Candidate[] = [];
-    if (wanted > 0 && spawn) {
+    if (wanted > 0 && spawn && dropOff) {
       const me = spawn.owner.username;
       for (const room of ScoutProcess.neighbours(home)) {
         const intel = Intel.of(room);
@@ -54,12 +65,12 @@ export class OutpostsProcess extends ColonyChild {
         }
         for (const source of intel.sources) {
           const distance = Math.ceil(
-            WorldPos.range(spawn.pos, { x: source.x, y: source.y, roomName: room }) * Tuning.HAUL_DETOUR,
+            WorldPos.range(dropOff, { x: source.x, y: source.y, roomName: room }) * Tuning.HAUL_DETOUR,
           );
-          const estimate = RemotePlan.estimate(distance, body);
+          const estimate = RemotePlan.estimate(distance, source.capacity, minerBody, haulerBody, boxed);
           candidates.push({ room, ...source, distance, pays: estimate.pays });
           verdicts.push(
-            `${room} source at ${source.x},${source.y}: about ${distance} tiles away, a harvester would bring home ${estimate.ratio.toFixed(1)} times its cost` +
+            `${room} source at ${source.x},${source.y}: about ${distance} tiles from the drop-off point. A miner and ${estimate.haulers} haulers cost ${estimate.cost} and should bring home about ${Math.round(estimate.income)} in the miner's life, ${estimate.ratio.toFixed(1)} times their cost` +
               (estimate.pays ? "" : `, under the ${Tuning.REMOTE_MIN_RETURN} needed`),
           );
         }
@@ -67,19 +78,23 @@ export class OutpostsProcess extends ColonyChild {
     }
 
     const chosen = OutpostPlan.choose(candidates, wanted, current.map((s) => s.id));
-    const sources: RemoteSourceMemory[] = chosen.map((c) => ({
-      room: c.room,
-      id: c.id,
-      x: c.x,
-      y: c.y,
-      spots: c.spots,
-      capacity: c.capacity,
-      distance: c.distance,
-      crew: RemotePlan.crew(RemotePlan.estimate(c.distance, body), c.spots, c.capacity),
-    }));
+    const sources: RemoteSourceMemory[] = chosen.map((c) => {
+      const estimate = RemotePlan.estimate(c.distance, c.capacity, minerBody, haulerBody, boxed);
+      return {
+        room: c.room,
+        id: c.id,
+        x: c.x,
+        y: c.y,
+        spots: c.spots,
+        capacity: c.capacity,
+        distance: c.distance,
+        haulers: estimate.haulers,
+        ratio: Math.round(estimate.ratio * 10) / 10,
+      };
+    });
     for (const source of sources) {
       if (!current.some((s) => s.id === source.id)) {
-        this.decide(`Started harvesting the source at ${source.x},${source.y} in ${source.room}, about ${source.distance} tiles from the spawn, with ${source.crew} harvesters`);
+        this.decide(`Started harvesting the source at ${source.x},${source.y} in ${source.room}, about ${source.distance} tiles from the drop-off point, with a miner and ${source.haulers} haulers`);
       }
     }
     for (const old of current) {
@@ -89,45 +104,63 @@ export class OutpostsProcess extends ColonyChild {
     }
     this.colony.outposts = { wanted, sources };
 
-    // Wishes: one per source, unless the home room itself is under attack.
+    // Wishes: a miner and its haulers per source, unless the home room
+    // itself is under attack. The miner comes first: haulers without one
+    // have nothing to carry.
     const calm = this.colony.threat < 2;
     for (const source of sources) {
-      if (!calm || source.crew === 0) continue;
+      if (!calm) continue;
+      const where = `the source at ${source.x},${source.y} in ${source.room}, about ${source.distance} tiles away`;
       ColonyStore.request(home, {
-        key: `remote:${source.id}`,
-        role: "remote",
-        kind: "remote",
-        want: source.crew,
-        priority: Tuning.SPAWN_PRIORITY_REMOTE,
+        key: `rminer:${source.id}`,
+        role: "remoteMiner",
+        kind: "remoteMiner",
+        want: 1,
+        priority: Tuning.SPAWN_PRIORITY_REMOTE_MINER,
         memory: { src: source.id, out: source.room },
-        lead: Lifecycle.lead(body, source.distance),
+        lead: Lifecycle.lead(minerBody, source.distance),
         by: this.label,
-        reason: `harvesting the source at ${source.x},${source.y} in ${source.room}, about ${source.distance} tiles away`,
+        reason: `digging ${where}`,
+      });
+      ColonyStore.request(home, {
+        key: `rhaul:${source.id}`,
+        role: "remoteHauler",
+        kind: "hauler",
+        want: source.haulers,
+        priority: Tuning.SPAWN_PRIORITY_REMOTE_HAULER,
+        memory: { src: source.id, out: source.room },
+        lead: Lifecycle.lead(haulerBody, source.distance),
+        by: this.label,
+        reason: `carrying home what is dug at ${where}`,
       });
     }
 
-    const harvesters = ColonyStore.byRole(home, "remote");
-    for (const creep of harvesters) this.direct(creep, view, sources);
+    const miners = ColonyStore.byRole(home, "remoteMiner");
+    const haulers = ColonyStore.byRole(home, "remoteHauler");
+    for (const creep of [...miners, ...haulers]) this.direct(creep, view, sources, boxed);
 
     this.state.wanted = wanted;
     this.state.own = view.sources.length;
     this.state.verdicts = verdicts;
-    this.state.have = harvesters.length;
+    this.state.miners = miners.length;
+    this.state.haulers = haulers.length;
+    this.state.boxed = boxed;
   }
 
-  // Give one harvester its next task.
-  private direct(creep: Creep, view: RoomView, sources: RemoteSourceMemory[]): void {
+  // Give one remote miner or hauler its next task.
+  private direct(creep: Creep, view: RoomView, sources: RemoteSourceMemory[], boxed: boolean): void {
     if (creep.spawning) return;
     const home = this.roomName;
+    const role = creep.memory.role as "remoteMiner" | "remoteHauler";
     let source = sources.find((s) => s.id === creep.memory.src);
     if (!source && sources.length > 0) {
-      // Its source was given up. Move it to the one with the fewest hands.
+      // Its source was given up. Move it to the one with the fewest like it.
       const count = (s: RemoteSourceMemory): number =>
-        ColonyStore.byRole(home, "remote").filter((c) => c.memory.src === s.id).length;
+        ColonyStore.byRole(home, role).filter((c) => c.memory.src === s.id).length;
       source = [...sources].sort((a, b) => count(a) - count(b))[0];
       creep.memory.src = source.id;
       creep.memory.out = source.room;
-      creep.memory.req = `remote:${source.id}`;
+      creep.memory.req = `${role === "remoteMiner" ? "rminer" : "rhaul"}:${source.id}`;
     }
     const unsafe = !source || Intel.unsafe(source.room);
     const here = creep.pos.roomName;
@@ -136,8 +169,11 @@ export class OutpostsProcess extends ColonyChild {
       creep.memory.task = { ...t, by: this.label };
     };
     const goHome = (why: string): void => {
-      const spawn = view.spawns[0];
-      task({ t: "travel", id: "", room: home, x: spawn?.pos.x, y: spawn?.pos.y, why });
+      const hub = view.hub ?? view.spawns[0]?.pos;
+      task({ t: "travel", id: "", room: home, x: hub?.x, y: hub?.y, why });
+    };
+    const goOut = (s: RemoteSourceMemory): void => {
+      task({ t: "travel", id: "", room: s.room, x: s.x, y: s.y, why: `going to the source in ${s.room}` });
     };
 
     // Danger overrides whatever it was doing out there.
@@ -149,33 +185,52 @@ export class OutpostsProcess extends ColonyChild {
     }
     if (creep.memory.task) return;
 
+    if (role === "remoteMiner") {
+      if (!source || unsafe) return; // waits at home
+      if (here !== source.room) goOut(source);
+      else task({ t: "mine", id: source.id, why: `digging in ${source.room}; haulers collect what falls` });
+      return;
+    }
+
+    // Haulers.
     if (here === home) {
-      if (energy > 0 || !source || unsafe) {
-        const level = view.room.controller?.level ?? 0;
-        const duties =
-          level < 2 ? OutpostsProcess.LEVEL_ONE_DUTIES : this.stage < 2 ? OutpostsProcess.EARLY_DUTIES : OutpostsProcess.LATER_DUTIES;
-        WorkerDuties.assign(creep, view, duties, { by: this.label, allowHarvest: false });
-        return;
+      if (energy > 0) {
+        WorkerDuties.assign(creep, view, boxed ? OutpostsProcess.BOXED : OutpostsProcess.UNBOXED, { by: this.label, allowHarvest: false });
+      } else if (source && !unsafe) {
+        goOut(source);
       }
-      task({ t: "travel", id: "", room: source.room, x: source.x, y: source.y, why: `going to dig in ${source.room}` });
       return;
     }
     if (!source) return;
-    if (here === source.room) {
-      const target = Game.getObjectById(source.id as Id<Source>);
-      if (target && creep.store.getFreeCapacity() > 0 && (target.energy > 0 || energy === 0)) {
-        task({ t: "harvest", id: source.id, why: `digging in ${source.room} to carry home` });
-        return;
-      }
+    if (here !== source.room) {
+      if (energy > 0) goHome("carrying energy home");
+      else goOut(source);
+      return;
     }
-    if (energy > 0) goHome("carrying energy home");
-    else task({ t: "travel", id: "", room: source.room, x: source.x, y: source.y, why: `going to dig in ${source.room}` });
+    const free = creep.store.getFreeCapacity();
+    const remote = RoomView.of(creep.room);
+    const at = { x: source.x, y: source.y };
+    const pile =
+      free > 0
+        ? remote.dropped
+            .filter((p) => Matcher.range(p.pos, at) <= Tuning.TRAVEL_ARRIVE_RANGE && p.amount - remote.reserved(p.id) >= Tuning.MIN_PICKUP)
+            .sort((a, b) => b.amount - a.amount)[0]
+        : undefined;
+    if (pile) {
+      remote.claim(pile.id, free);
+      task({ t: "pickup", id: pile.id, why: `collecting what the miner dug in ${source.room}` });
+    } else if (free === 0 || energy >= creep.store.getCapacity() * Tuning.REMOTE_HAULER_LEAVE_AT) {
+      goHome("carrying energy home");
+    } else if (Matcher.range(creep.pos, at) > Tuning.TRAVEL_ARRIVE_RANGE) {
+      goOut(source);
+    }
+    // Otherwise it waits beside the source for the pile to grow.
   }
 
   override status(): string {
     const sources = this.colony.outposts?.sources ?? [];
     if ((this.state.wanted ?? 0) === 0) return "not needed";
-    return `${sources.length} of ${this.state.wanted} remote sources, ${this.state.have ?? 0} harvesters`;
+    return `${sources.length} of ${this.state.wanted} remote sources, ${this.state.miners ?? 0} miners, ${this.state.haulers ?? 0} haulers`;
   }
 
   explain(): string[] {
@@ -188,14 +243,20 @@ export class OutpostsProcess extends ColonyChild {
     ];
     if (wanted === 0) return lines;
     for (const s of sources) {
-      lines.push(`Harvesting ${s.room}, source at ${s.x},${s.y}: about ${s.distance} tiles from the spawn, ${s.crew} harvesters wanted.`);
+      lines.push(`Working ${s.room}, source at ${s.x},${s.y}: about ${s.distance} tiles from the drop-off point, 1 miner and ${s.haulers} haulers, expected to bring home ${s.ratio} times their cost.`);
     }
     if (sources.length === 0) lines.push("No remote source is in use yet.");
-    lines.push(`Has ${this.state.have ?? 0} remote harvesters. A source is only used when a harvester brings home at least ${Tuning.REMOTE_MIN_RETURN} times its own cost.`);
-    lines.push("While a room is unsafe its harvesters come home and work there like pioneers.");
+    lines.push(`Has ${this.state.miners ?? 0} remote miners and ${this.state.haulers ?? 0} remote haulers. A source is only used when it should bring home at least ${Tuning.REMOTE_MIN_RETURN} times the cost of its miner plus its haulers.`);
+    const hub = this.colony.hub;
+    lines.push(
+      this.state.boxed
+        ? "Haulers hand everything in at the drop-off point (storage, or the container beside where storage will stand)."
+        : `The drop-off container${hub ? ` at ${hub.x},${hub.y}` : ""} is not built yet, so haulers top up the spawn and extensions first and put the rest on the ground there. Energy on the ground decays, and that loss is counted.`,
+    );
+    lines.push("While a room is unsafe its miner and haulers come home and wait.");
     lines.push("What it found in the neighbouring rooms:");
     for (const verdict of (this.state.verdicts as string[] | undefined) ?? []) lines.push(`  ${verdict}`);
-    if (this.colony.threat >= 2) lines.push("The home room is under attack, so no new harvesters are ordered.");
+    if (this.colony.threat >= 2) lines.push("The home room is under attack, so no new remote creeps are ordered.");
     return lines;
   }
 }

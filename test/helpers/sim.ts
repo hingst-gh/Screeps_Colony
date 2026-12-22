@@ -224,6 +224,13 @@ export class SimCreep implements SimObject {
     this.store.energy += amount;
     return C.OK;
   }
+  drop(_resource: string): number {
+    if (this.store.energy === 0) return C.ERR_NOT_ENOUGH_RESOURCES;
+    this.sim.drop(this.pos, this.store.energy);
+    this.sim.credit(this, this.store.energy);
+    this.store.energy = 0;
+    return C.OK;
+  }
   pickup(pile: SimPile): number {
     if (!this.pos.isNearTo(pile)) return C.ERR_NOT_IN_RANGE;
     const amount = Math.min(pile.amount, this.store.getFreeCapacity());

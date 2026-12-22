@@ -38,7 +38,7 @@ flowchart TD
 | Conduct | Empire | low | every 10 ticks | Count each visiting player's peaceful time in owned rooms; make them cooperative when they have earned it. |
 | Intel | Empire | low | every 10 ticks | Note what is visible in rooms we do not own. |
 | Scout ROOM | Colony | low | every tick | Send one cheap creep to look at neighbouring rooms not seen recently. |
-| Outposts ROOM | Colony | normal | every tick | Choose remote sources, order and direct remote harvesters, call them home from danger. |
+| Outposts ROOM | Colony | normal | every tick | Choose remote sources, order and direct remote miners and haulers, call them home from danger. |
 | Defense ROOM | Colony | critical | every tick | Record hostile acts and staging, rate the threat, direct towers, move workers away, order and direct defenders, safe mode. |
 | Spawn ROOM | Colony | critical | every tick | Make the most important missing creep. |
 | Pioneers ROOM | Colony | critical | every tick | Direct pioneers; order them in stage 1. |
@@ -80,11 +80,12 @@ flowchart TD
   B --> C[(Intel: notes per room)]
   C --> D{Room allowed?<br/>not owned or reserved by others,<br/>no Source Keepers, nobody at work,<br/>no recent danger}
   D -- no --> R[Reason shown in explain]
-  D -- yes --> E{Trip pays?<br/>harvester brings home<br/>1.5 times its cost}
+  D -- yes --> E{Pays? energy home is 1.5 times<br/>the cost of miner plus haulers}
   E -- no --> R
-  E -- yes --> F[Nearest sources chosen,<br/>harvesters ordered]
-  F --> G[Harvester: walk out, dig,<br/>walk home, work like a pioneer]
-  G --> G
+  E -- yes --> F[Nearest sources chosen:<br/>1 miner and its haulers ordered]
+  F --> M[Remote miner digs,<br/>energy falls beside it]
+  M --> G[Remote haulers carry it to the<br/>drop-off point: storage, or the<br/>container beside the storage spot]
+  G --> M
   G -- armed enemy seen --> H[All come home.<br/>Room avoided 500 ticks]
   H --> D
 ```

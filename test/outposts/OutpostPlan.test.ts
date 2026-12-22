@@ -81,40 +81,55 @@ describe("choosing among sources", () => {
   });
 });
 
-describe("the arithmetic of a remote harvester", () => {
-  it("has bodies that carry twice what they dig with", () => {
-    expect(Bodies.build("remote", 250)).toEqual([]);
-    expect(Bodies.build("remote", 300)).toEqual(["work", "carry", "carry", "move", "move"]);
-    // 350 buys full speed when loaded: one MOVE per other part.
-    expect(Bodies.build("remote", 350)).toEqual(["work", "carry", "carry", "move", "move", "move"]);
-    expect(Bodies.build("remote", 550)).toEqual(["work", "carry", "carry", "carry", "move", "move", "move", "move"]);
-    expect(Bodies.cost(Bodies.build("remote", 5000))).toBe(1500);
+describe("the arithmetic of a remote source", () => {
+  const miner = Bodies.build("remoteMiner", 300);
+  const hauler = Bodies.build("hauler", 300);
+
+  it("has a miner body of WORK and MOVE in pairs, up to three", () => {
+    expect(Bodies.build("remoteMiner", 100)).toEqual([]);
+    expect(miner).toEqual(["work", "work", "move", "move"]);
+    expect(Bodies.build("remoteMiner", 5000)).toEqual(["work", "work", "work", "move", "move", "move"]);
     expect(Bodies.build("scout", 300)).toEqual(["move"]);
   });
 
-  it("walks slower when loaded unless it has a MOVE per part", () => {
-    const small = Bodies.build("remote", 300);
-    expect(RemotePlan.pace(small, false)).toBe(1);
-    expect(RemotePlan.pace(small, true)).toBe(2);
-    expect(RemotePlan.pace(Bodies.build("remote", 350), true)).toBe(1);
+  it("knows a loaded hauler walks at half speed on open ground", () => {
+    expect(RemotePlan.pace(hauler, false)).toBe(1);
+    expect(RemotePlan.pace(hauler, true)).toBe(2);
+    expect(RemotePlan.pace(miner, false)).toBe(1);
   });
 
-  it("pays for a near source and not for a far one", () => {
-    const body = Bodies.build("remote", 300);
-    const near = RemotePlan.estimate(40, body);
-    // 40 out, 80 back, 50 digging, 10 lost: 180 ticks for 100 energy.
-    expect(near.cycle).toBe(180);
-    expect(near.trips).toBe(8);
-    expect(near.ratio).toBeCloseTo(800 / 300);
-    expect(near.pays).toBe(true);
-    expect(RemotePlan.estimate(100, body).pays).toBe(false);
+  it("counts the miner and its haulers in the cost, and decay in the income", () => {
+    // 40 tiles out. The miner digs 4 a tick; 2 decay (one pile at the
+    // source, one at a drop-off point with no container), 2 come home.
+    const e = RemotePlan.estimate(40, 1500, miner, hauler, false);
+    expect(e.dug).toBe(4);
+    expect(e.lost).toBe(2);
+    expect(e.round).toBe(130); // 40 out, 80 back loaded, 10 lost
+    expect(e.haulers).toBe(2); // 2 a tick over 130 ticks is 260; a hauler carries 200
+    expect(e.delivered).toBe(2);
+    expect(e.cost).toBe(300 + 2 * 300);
+    expect(e.income).toBe(2 * (1500 - 40));
+    expect(e.ratio).toBeCloseTo(2920 / 900);
+    expect(e.pays).toBe(true);
   });
 
-  it("sizes the crew to the source, its digging spots and the cap", () => {
-    const estimate = RemotePlan.estimate(40, Bodies.build("remote", 300));
-    expect(RemotePlan.crew(estimate, 1, 1500)).toBe(2);
-    expect(RemotePlan.crew(estimate, 8, 1500)).toBe(Tuning.REMOTE_PER_SOURCE_MAX);
-    expect(RemotePlan.crew(RemotePlan.estimate(100, Bodies.build("remote", 300)), 8, 1500)).toBe(0);
+  it("does better once the drop-off point has a container", () => {
+    const bare = RemotePlan.estimate(40, 1500, miner, hauler, false);
+    const boxed = RemotePlan.estimate(40, 1500, miner, hauler, true);
+    expect(boxed.lost).toBe(1);
+    expect(boxed.delivered).toBeGreaterThan(bare.delivered);
+  });
+
+  it("refuses a source too far away to pay for its miner and haulers", () => {
+    const far = RemotePlan.estimate(400, 1500, miner, hauler, false);
+    expect(far.haulers).toBe(Tuning.REMOTE_HAULERS_PER_SOURCE_MAX);
+    expect(far.ratio).toBeLessThan(Tuning.REMOTE_MIN_RETURN);
+    expect(far.pays).toBe(false);
+  });
+
+  it("never digs more than the source refills", () => {
+    const big = Bodies.build("remoteMiner", 5000);
+    expect(RemotePlan.estimate(40, 1500, big, hauler, true).dug).toBe(5);
   });
 });
 

@@ -2,16 +2,20 @@ import { Tuning } from "../config/Tuning";
 import { Bodies } from "../creeps/Bodies";
 
 export interface RemoteEstimate {
-  cycle: number; // ticks for one round trip, digging included
-  perTrip: number; // energy brought home each trip
-  trips: number; // trips in one creep's life
-  ratio: number; // energy brought home in a life, divided by the creep's cost
+  dug: number; // energy the miner digs per tick
+  lost: number; // energy per tick that decays lying on the ground
+  round: number; // ticks for one hauler round trip
+  haulers: number; // haulers needed to carry the rest home
+  delivered: number; // energy per tick that reaches the colony
+  income: number; // energy home over one miner's life
+  cost: number; // the miner plus its haulers, for that same life
+  ratio: number; // income divided by cost
   pays: boolean; // ratio reaches REMOTE_MIN_RETURN
 }
 
-// The arithmetic of harvesting a source in another room: how long a round
-// trip takes, whether a harvester earns back its cost, and how many
-// harvesters a source can keep busy. Plain numbers in, plain numbers out.
+// The arithmetic of working a source in another room with one miner that
+// stays there and haulers that carry what it digs to the colony's drop-off
+// point. Plain numbers in, plain numbers out.
 export class RemotePlan {
   // Ticks per tile on open ground. Every part that is not MOVE tires the
   // creep (CARRY only when it holds something); each MOVE takes two such
@@ -22,26 +26,33 @@ export class RemotePlan {
     return moves === 0 ? Infinity : Math.max(1, Math.ceil(heavy / moves));
   }
 
-  static estimate(distance: number, body: BodyPartConstant[]): RemoteEstimate {
-    const works = body.filter((p) => p === "work").length;
-    const perTrip = body.filter((p) => p === "carry").length * 50;
-    if (works === 0 || perTrip === 0) return { cycle: Infinity, perTrip: 0, trips: 0, ratio: 0, pays: false };
-    const out = distance * RemotePlan.pace(body, false);
-    const back = distance * RemotePlan.pace(body, true);
-    const dig = Math.ceil(perTrip / (works * 2));
-    const cycle = out + back + dig + Tuning.REMOTE_TURNAROUND_TICKS;
-    const trips = Math.max(0, Math.floor((1500 - out) / cycle));
-    const ratio = (trips * perTrip) / Bodies.cost(body);
-    return { cycle, perTrip, trips, ratio, pays: ratio >= Tuning.REMOTE_MIN_RETURN };
-  }
+  //   distance: tiles from the drop-off point to the source
+  //   capacity: energy the source holds each 300-tick refill
+  //   boxed: whether the drop-off point has a container or storage
+  static estimate(
+    distance: number,
+    capacity: number,
+    miner: BodyPartConstant[],
+    hauler: BodyPartConstant[],
+    boxed: boolean,
+  ): RemoteEstimate {
+    const works = miner.filter((p) => p === "work").length;
+    const carry = hauler.filter((p) => p === "carry").length * 50;
+    const none = { dug: 0, lost: 0, round: Infinity, haulers: 0, delivered: 0, income: 0, cost: 0, ratio: 0, pays: false };
+    if (works === 0 || carry === 0) return none;
 
-  // Harvesters for one source: enough to take everything it refills, with
-  // the usual margin, but never more than can dig at once plus one walking,
-  // nor more than the cap.
-  static crew(estimate: RemoteEstimate, spots: number, capacity: number): number {
-    if (!estimate.pays) return 0;
-    const refill = capacity / 300; // energy per tick the source gives
-    const needed = Math.ceil((refill * Tuning.MINING_OVERSHOOT * estimate.cycle) / estimate.perTrip);
-    return Math.max(1, Math.min(needed, spots + 1, Tuning.REMOTE_PER_SOURCE_MAX));
+    const dug = Math.min(works * 2, capacity / 300);
+    // What the miner digs lies on the ground until collected, and so does
+    // what haulers bring while the drop-off point has no container.
+    const lost = Math.min(dug, Tuning.PILE_DECAY * (boxed ? 1 : 2));
+    const round = distance * (RemotePlan.pace(hauler, false) + RemotePlan.pace(hauler, true)) + Tuning.REMOTE_TURNAROUND_TICKS;
+    const haulers = Math.max(1, Math.min(Tuning.REMOTE_HAULERS_PER_SOURCE_MAX, Math.ceil(((dug - lost) * round) / carry)));
+    const delivered = Math.min(dug - lost, (haulers * carry) / round);
+    // The miner digs for its life less the walk there.
+    const working = Math.max(0, 1500 - distance * RemotePlan.pace(miner, false));
+    const income = delivered * working;
+    const cost = Bodies.cost(miner) + haulers * Bodies.cost(hauler);
+    const ratio = income / cost;
+    return { dug, lost, round, haulers, delivered, income, cost, ratio, pays: ratio >= Tuning.REMOTE_MIN_RETURN };
   }
 }

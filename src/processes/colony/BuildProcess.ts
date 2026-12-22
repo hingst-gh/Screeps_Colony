@@ -106,7 +106,32 @@ export class BuildProcess extends ColonyChild {
       }
     };
 
-    // 1. A container beside each source, once miners are coming.
+    // The drop-off point is planned once, as soon as there is a spawn:
+    // where storage will stand, and the container beside it.
+    if (!this.colony.hub) {
+      const standing = view.storage ? { x: view.storage.pos.x, y: view.storage.pos.y } : undefined;
+      const spots = Placement.hubSpots(anchor.pos, isFree, standing);
+      if (spots) {
+        this.colony.hub = { x: spots.box.x, y: spots.box.y, sx: spots.storage.x, sy: spots.storage.y };
+        this.decide(`Planned storage at ${spots.storage.x},${spots.storage.y} and the drop-off container beside it at ${spots.box.x},${spots.box.y}`);
+      }
+    }
+    const hub = this.colony.hub;
+    if (hub) {
+      taken.add(`${hub.x},${hub.y}`);
+      taken.add(`${hub.sx},${hub.sy}`);
+    }
+
+    // 1. A container beside each source, once miners are coming, and the
+    //    drop-off container along with them.
+    if (this.stage >= 2 && hub && !view.storage) {
+      const has =
+        view.hubContainer !== undefined ||
+        allSites.some((s) => s.structureType === STRUCTURE_CONTAINER && s.pos.x === hub.x && s.pos.y === hub.y);
+      if (!has && room.createConstructionSite(hub.x, hub.y, STRUCTURE_CONTAINER) === OK) {
+        this.decide(`Placed a container site at ${hub.x},${hub.y}: the drop-off point until storage can be built`);
+      }
+    }
     if (this.stage >= 2) {
       for (const source of view.sources) {
         const has =
@@ -125,7 +150,11 @@ export class BuildProcess extends ColonyChild {
       const has =
         view.controllerContainer !== undefined ||
         allSites.some(
-          (s) => s.structureType === STRUCTURE_CONTAINER && s.pos.getRangeTo(controller) <= 3 && !view.sources.some((src) => s.pos.isNearTo(src)),
+          (s) =>
+            s.structureType === STRUCTURE_CONTAINER &&
+            s.pos.getRangeTo(controller) <= 3 &&
+            !view.sources.some((src) => s.pos.isNearTo(src)) &&
+            !(hub && s.pos.x === hub.x && s.pos.y === hub.y),
         );
       if (!has) {
         const free = (x: number, y: number): boolean =>
@@ -183,7 +212,9 @@ export class BuildProcess extends ColonyChild {
         ? "Stage 1: pioneers do the building, so no builders are ordered."
         : "Builders are ordered only while there is something to build. Order of work: save the controller if needed, build, repair containers and roads, upgrade.",
     );
-    lines.push("Places: source containers and a controller container (stage 2), extensions, towers, and ramparts over the spawn and towers (stage 2). Roads and storage are not planned yet.");
+    const hub = this.colony.hub;
+    if (hub) lines.push(`Storage is planned at ${hub.sx},${hub.sy}. Until it can be built (controller level 4), a container beside it at ${hub.x},${hub.y} is the colony's drop-off point.`);
+    lines.push("Places: source containers, the drop-off container and a controller container (stage 2), extensions, towers, and ramparts over the spawn and towers (stage 2). Roads and the storage itself are not built yet.");
     return lines;
   }
 }

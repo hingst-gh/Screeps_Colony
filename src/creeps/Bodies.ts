@@ -1,6 +1,6 @@
 import { Tuning } from "../config/Tuning";
 
-export type BodyKind = "worker" | "miner" | "hauler" | "upgrader" | "defender" | "remote" | "scout";
+export type BodyKind = "worker" | "miner" | "hauler" | "upgrader" | "defender" | "remoteMiner" | "scout";
 
 const COST: Record<string, number> = { work: 100, carry: 50, move: 50, attack: 80 };
 
@@ -13,7 +13,7 @@ export class Bodies {
   }
 
   static minimumCost(kind: BodyKind): number {
-    if (kind === "remote") return 300;
+    if (kind === "remoteMiner") return 150;
     if (kind === "scout") return 50;
     return kind === "worker" ? 200 : kind === "miner" ? 250 : kind === "upgrader" ? 300 : kind === "defender" ? 130 : 150;
   }
@@ -24,7 +24,7 @@ export class Bodies {
     if (kind === "miner") return Bodies.miner(energy);
     if (kind === "upgrader") return Bodies.upgrader(energy);
     if (kind === "defender") return Bodies.defender(energy);
-    if (kind === "remote") return Bodies.remote(energy);
+    if (kind === "remoteMiner") return Bodies.remoteMiner(energy);
     if (kind === "scout") return ["move"];
     return Bodies.hauler(energy);
   }
@@ -69,21 +69,14 @@ export class Bodies {
     return Bodies.repeat(["carry", "carry", "move"], sets);
   }
 
-  // Remote harvester: digs in a neighbouring room and carries the energy
-  // home itself. Most of its life is walking, so it gets twice as much
-  // CARRY as WORK and, once the room can pay for it, one MOVE per other
-  // part so that it walks at full speed even when loaded. The smallest
-  // (300 energy) makes do with two MOVE and walks home at half speed.
-  // Up to 4 sets (1,400 energy).
-  private static remote(energy: number): BodyPartConstant[] {
-    const sets = Math.min(4, Math.floor(energy / 350));
-    if (sets === 0) return ["work", "carry", "carry", "move", "move"];
-    const spare = energy - sets * 350 >= 100 ? 1 : 0;
-    return [
-      ...Bodies.repeat(["work"], sets),
-      ...Bodies.repeat(["carry"], sets * 2 + spare),
-      ...Bodies.repeat(["move"], sets * 3 + spare),
-    ];
+  // Remote miner: walks to a source in a neighbouring room and digs there
+  // for the rest of its life. What it digs falls on the ground for haulers.
+  // A source nobody has reserved refills 5 energy a tick, which 3 WORK
+  // covers with the usual margin. One MOVE per WORK, because the walk is
+  // long. Up to 3 of each (450 energy).
+  private static remoteMiner(energy: number): BodyPartConstant[] {
+    const sets = Math.min(3, Math.floor(energy / 150));
+    return Bodies.repeat(["work", "move"], sets);
   }
 
   // Close-combat guard: one MOVE per ATTACK so it keeps full speed, up to

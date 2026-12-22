@@ -34,6 +34,48 @@ export class Placement {
     return spots;
   }
 
+  // The colony's drop-off point: the tile where storage will stand, and a
+  // tile touching it for the container that takes deliveries until then.
+  // Both lie on the tiles the extension checkerboard leaves empty, two to
+  // four steps from the spawn. If a storage already stands, pass its tile.
+  static hubSpots(
+    anchor: Point,
+    isFree: (x: number, y: number) => boolean,
+    storage?: Point,
+  ): { storage: Point; box: Point } | undefined {
+    const candidates: Point[] = [];
+    if (storage) candidates.push(storage);
+    else {
+      for (let range = 2; range <= 4; range++) {
+        const ring: Point[] = [];
+        for (let dx = -range; dx <= range; dx++) {
+          for (let dy = -range; dy <= range; dy++) {
+            if (Math.max(Math.abs(dx), Math.abs(dy)) !== range || (dx + dy) % 2 === 0) continue;
+            const x = anchor.x + dx;
+            const y = anchor.y + dy;
+            if (x < 4 || x > 45 || y < 4 || y > 45) continue;
+            if (isFree(x, y)) ring.push({ x, y });
+          }
+        }
+        ring.sort((a, b) => a.y - b.y || a.x - b.x);
+        candidates.push(...ring);
+      }
+    }
+    for (const s of candidates) {
+      // Diagonal neighbours stay off the checkerboard too.
+      const boxes = [
+        { x: s.x - 1, y: s.y - 1 },
+        { x: s.x + 1, y: s.y - 1 },
+        { x: s.x - 1, y: s.y + 1 },
+        { x: s.x + 1, y: s.y + 1 },
+      ]
+        .filter((b) => Matcher.range(b, anchor) >= 2 && isFree(b.x, b.y))
+        .sort((a, b) => Matcher.range(a, anchor) - Matcher.range(b, anchor) || a.y - b.y || a.x - b.x);
+      if (boxes[0]) return { storage: s, box: boxes[0] };
+    }
+    return undefined;
+  }
+
   // The tile for the upgraders' container: two steps from the controller,
   // so a creep beside it can still reach the controller, and on the side
   // nearest the spawn so haulers walk less.
