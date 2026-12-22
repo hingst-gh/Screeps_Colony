@@ -1,0 +1,171 @@
+import { ColonyStore } from "../../colony/ColonyStore";
+import { Tuning } from "../../config/Tuning";
+import { Duty, WorkerDuties } from "../../creeps/WorkerDuties";
+import { Placement } from "../../layout/Placement";
+import { RoomView } from "../../world/RoomView";
+import { ColonyChild } from "./ColonyChild";
+
+// Decides what gets built and where, and directs the builders.
+//
+// What it places today: a container beside each source and one by the
+// controller (from stage 2), extensions up to what the controller level
+// allows, and towers likewise.
+// Structures the old bot or the player placed are counted, never moved.
+export class BuildProcess extends ColonyChild {
+  static readonly TYPE = "build";
+  private static readonly DUTIES: Duty[] = ["guard", "build", "repair", "upgrade"];
+
+  run(): void {
+    const view = this.view;
+    if (!view) return;
+    const room = this.roomName;
+
+    // Planning is the costly part and little changes tick to tick.
+    // A new controller level allows new structures, so plan again at once.
+    const level = view.room.controller?.level ?? 0;
+    if (Game.time >= ((this.state.nextPlan as number | undefined) ?? 0) || this.state.level !== level) {
+      this.plan(view);
+      this.state.nextPlan = Game.time + 25;
+      this.state.level = level;
+    }
+
+    const sites = view.sites;
+    const builders = ColonyStore.byRole(room, "builder");
+    if (this.stage >= 2 && sites.length > 0) {
+      const want = view.room.energyCapacityAvailable < Tuning.SMALL_ROOM_CAPACITY ? 1 : Tuning.BUILDERS;
+      ColonyStore.request(room, {
+        key: "builder",
+        role: "builder",
+        kind: "worker",
+        want,
+        priority: Tuning.SPAWN_PRIORITY_BUILDER,
+        by: this.label,
+        reason: `${sites.length} construction sites to build`,
+      });
+    }
+
+    // Builders may dig their own energy only while nobody mines for them.
+    const allowHarvest = ColonyStore.byRole(room, "miner").length === 0;
+    for (const creep of builders) {
+      WorkerDuties.assign(creep, view, BuildProcess.DUTIES, { by: this.label, allowHarvest });
+    }
+
+    this.state.builders = builders.length;
+    this.state.sites = sites.map(
+      (s) => `${s.structureType} at ${s.pos.x},${s.pos.y} (${Math.floor((100 * s.progress) / s.progressTotal)}%)`,
+    );
+  }
+
+  // Place new construction sites, a few at a time.
+  private plan(view: RoomView): void {
+    const room = view.room;
+    const level = room.controller!.level;
+    const anchor = view.spawns[0];
+    if (!anchor) {
+      this.state.note = "No spawn in this room, so nothing is planned around one.";
+      return;
+    }
+    delete this.state.note;
+
+    const allSites = room.find(FIND_CONSTRUCTION_SITES);
+    // The cap is on extension and tower sites only, so that energy is not
+    // spread over many at once. Containers are few and placed regardless,
+    // and sites this process did not place (roads, or anything left by a
+    // previous bot or the player) do not use the cap up.
+    const capped = (type: string): boolean => type === STRUCTURE_EXTENSION || type === STRUCTURE_TOWER;
+    let budget = Tuning.MAX_CONSTRUCTION_SITES - allSites.filter((s) => capped(s.structureType)).length;
+
+    const terrain = room.getTerrain();
+    const taken = new Set<string>();
+    for (const s of view.structures) taken.add(`${s.pos.x},${s.pos.y}`);
+    for (const s of allSites) taken.add(`${s.pos.x},${s.pos.y}`);
+    const walkable = (x: number, y: number): boolean => terrain.get(x, y) !== TERRAIN_MASK_WALL;
+
+    // Tiles kept clear so creeps can always reach sources, the controller
+    // and the mineral, and so the spawn's exits stay open.
+    const keepClear: RoomPosition[] = [
+      ...view.sources.map((s) => s.pos),
+      ...room.find(FIND_MINERALS).map((m) => m.pos),
+    ];
+    const isFree = (x: number, y: number): boolean => {
+      if (!walkable(x, y) || taken.has(`${x},${y}`)) return false;
+      if (keepClear.some((p) => Math.max(Math.abs(p.x - x), Math.abs(p.y - y)) <= 2)) return false;
+      const c = room.controller!.pos;
+      return Math.max(Math.abs(c.x - x), Math.abs(c.y - y)) > 3;
+    };
+
+    const place = (x: number, y: number, type: BuildableStructureConstant, why: string): void => {
+      if (capped(type) && budget <= 0) return;
+      if (room.createConstructionSite(x, y, type) === OK) {
+        if (capped(type)) budget--;
+        taken.add(`${x},${y}`);
+        this.decide(`Placed a ${type} site at ${x},${y}: ${why}`);
+      }
+    };
+
+    // 1. A container beside each source, once miners are coming.
+    if (this.stage >= 2) {
+      for (const source of view.sources) {
+        const has =
+          view.containers.some((c) => c.pos.isNearTo(source)) ||
+          allSites.some((s) => s.structureType === STRUCTURE_CONTAINER && s.pos.isNearTo(source));
+        if (has) continue;
+        const spot = Placement.containerSpot(source.pos, anchor.pos, (x, y) => walkable(x, y) && !taken.has(`${x},${y}`));
+        if (spot) place(spot.x, spot.y, STRUCTURE_CONTAINER, "miners need a container to dig into");
+      }
+    }
+
+    // 2. A container by the controller for upgraders, once the source
+    //    containers exist (they matter more).
+    if (this.stage >= 2 && view.sourceContainers.length >= view.sources.length) {
+      const controller = room.controller!;
+      const has =
+        view.controllerContainer !== undefined ||
+        allSites.some(
+          (s) => s.structureType === STRUCTURE_CONTAINER && s.pos.getRangeTo(controller) <= 3 && !view.sources.some((src) => s.pos.isNearTo(src)),
+        );
+      if (!has) {
+        const free = (x: number, y: number): boolean =>
+          walkable(x, y) && !taken.has(`${x},${y}`) && !keepClear.some((p) => Math.max(Math.abs(p.x - x), Math.abs(p.y - y)) <= 1);
+        const spot = Placement.controllerSpot(controller.pos, anchor.pos, free);
+        if (spot) place(spot.x, spot.y, STRUCTURE_CONTAINER, "upgraders need energy delivered beside the controller");
+      }
+    }
+
+    // 3. Extensions, then towers, up to what this controller level allows.
+    const wanted: Array<[BuildableStructureConstant, string]> = [
+      [STRUCTURE_EXTENSION, "more spawn capacity"],
+      [STRUCTURE_TOWER, "defense"],
+    ];
+    for (const [type, why] of wanted) {
+      const allowed = CONTROLLER_STRUCTURES[type][level] ?? 0;
+      const have =
+        view.structures.filter((s) => s.structureType === type).length +
+        allSites.filter((s) => s.structureType === type).length;
+      const missing = Math.min(allowed - have, budget);
+      if (missing <= 0) continue;
+      for (const spot of Placement.extensionSpots(anchor.pos, isFree, missing)) {
+        place(spot.x, spot.y, type, `${why}; level ${level} allows ${allowed}, have ${have}`);
+      }
+    }
+  }
+
+  override status(): string {
+    const sites = (this.state.sites as string[] | undefined) ?? [];
+    return `${sites.length} sites, ${this.state.builders ?? 0} builders`;
+  }
+
+  explain(): string[] {
+    const sites = (this.state.sites as string[] | undefined) ?? [];
+    const lines = [`${this.state.builders ?? 0} builders, ${sites.length} construction sites (at most ${Tuning.MAX_CONSTRUCTION_SITES} extension and tower sites are open at a time).`];
+    if (this.state.note) lines.push(this.state.note as string);
+    for (const site of sites) lines.push(`  ${site}`);
+    lines.push(
+      this.stage < 2
+        ? "Stage 1: pioneers do the building, so no builders are ordered."
+        : "Builders are ordered only while there is something to build. Order of work: save the controller if needed, build, repair containers and roads, upgrade.",
+    );
+    lines.push("Places: source containers and a controller container (stage 2), extensions, towers. Roads, ramparts and storage are not planned yet.");
+    return lines;
+  }
+}

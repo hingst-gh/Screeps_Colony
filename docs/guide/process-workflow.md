@@ -9,30 +9,97 @@ are planned in the design and not built yet.
 ```mermaid
 flowchart TD
   K([Kernel]) --> E[Empire<br/>critical, every 10 ticks]
-  E -->|one per owned room| C[Colony ROOM<br/>critical, every tick]
+  E -->|one per owned room| C[Colony ROOM<br/>critical]
 
   E -.-> I[Intel and Scout]:::planned
   E -.-> OA[Outpost assignment]:::planned
   E -.-> CX[Contract exchange]:::planned
   E -.-> X[Expansion]:::planned
-  E -.-> CD[Conduct]:::planned
+  E -.-> CD[Conduct process<br/>full rules]:::planned
 
-  C -.-> ST[Stage]:::planned
-  C -.-> SP[Spawn]:::planned
-  C -.-> MI[Mining, one per source]:::planned
-  C -.-> HA[Hauling and contracts]:::planned
-  C -.-> BU[Build and Layout]:::planned
-  C -.-> UP[Upgrade]:::planned
-  C -.-> DE[Defense]:::planned
+  C --> DE[Defense<br/>critical]
+  C --> SP[Spawn<br/>critical]
+  C --> PI[Pioneers<br/>critical]
+  C -->|one per source| MI[Mining A, B<br/>high]
+  C --> HA[Hauling<br/>high]
+  C --> BU[Build<br/>normal]
+  C --> UP[Upgrade<br/>normal]
+  C --> ST[Stage<br/>normal, every 10 ticks]
   C -.-> OP[Outpost, one per harvesting room]:::planned
 
   classDef planned stroke-dasharray: 5 5,color:#888
 ```
 
-| Process | Started by | Priority | Runs | Job today |
+| Process | Started by | Priority | Runs | Job |
 |---|---|---|---|---|
-| Empire | the kernel, on the first tick | critical | every 10 ticks | Start a Colony for each owned room, stop it when the room is lost |
-| Colony ROOM | Empire | critical | every tick | Observe the room's controller level and spawn energy |
+| Empire | the kernel, on the first tick | critical | every 10 ticks | Start a Colony for each owned room, stop it when the room is lost. Send stray creeps outside owned rooms to the nearest colony. |
+| Colony ROOM | Empire | critical | every tick | Keep the room's processes below running; adopt stray creeps in the room. |
+| Defense ROOM | Colony | critical | every tick | Record hostile acts, direct towers, safe mode. |
+| Spawn ROOM | Colony | critical | every tick | Make the most important missing creep. |
+| Pioneers ROOM | Colony | critical | every tick | Direct pioneers; order them in stage 1. |
+| Mining ROOM A, B | Colony | high | every tick | Keep one miner on the source (stage 2). |
+| Hauling ROOM | Colony | high | every tick | Size the hauler fleet; hand out contracts. |
+| Build ROOM | Colony | normal | every tick, plans every 25 | Place sites; direct builders. |
+| Upgrade ROOM | Colony | normal | every tick | Direct and size upgraders. |
+| Stage ROOM | Colony | normal | every 10 ticks | Work out the colony's stage. |
+
+## How the colony's processes work together
+
+Processes do not call each other. They leave notes in the colony's section
+of Memory and in creep memory, and the next process reads them.
+
+```mermaid
+flowchart LR
+  ST[Stage] -- stage number --> M[(Colony memory)]
+  M -- stage --> PI[Pioneers] & MI[Mining] & HA[Hauling] & BU[Build] & UP[Upgrade]
+  PI & MI & HA & BU & UP -- spawn wishes --> M
+  M -- wishes --> SP[Spawn]
+  SP -- new creeps --> CR((Creeps))
+  DE[Defense] -- threat level --> M
+  M -- threat --> HA
+  DE -- hostile acts --> CO[(Conduct: player records)]
+  CO -- may I fire? --> DE
+  PI & MI & HA & BU & UP -- tasks --> CR
+  CR -- carried out by --> RUN[Creep runner<br/>end of every tick]
+```
+
+## Energy flow by stage
+
+```mermaid
+flowchart LR
+  subgraph S1[Stage 1 Bootstrap]
+    A1[Source] -- pioneer digs and carries --> B1[Spawn and extensions]
+    A1 -- pioneer --> C1[Construction sites]
+    A1 -- pioneer --> D1[Controller]
+  end
+  subgraph S2[Stage 2 Foundation]
+    A2[Source] -- miner digs --> B2[Source container]
+    B2 -- hauler --> C2[Spawn and extensions]
+    B2 -- hauler --> T2[Towers]
+    B2 -- hauler --> D2[Controller container]
+    D2 -- upgrader --> E2[Controller]
+    B2 -- builder fetches --> F2[Construction sites]
+  end
+```
+
+Hauler delivery order: towers when under threat, spawn and extensions,
+towers, the controller container, storage.
+
+## A colony's life
+
+```mermaid
+flowchart TD
+  A[Bare spawn] --> B[Emergency wish: 1 pioneer]
+  B --> C[Stage 1: pioneers fill spawn,<br/>upgrade to level 2, build 5 extensions]
+  C --> D{Level 2 and<br/>550 capacity?}
+  D -- yes --> E[Stage 2: miners, haulers ordered.<br/>Containers placed at sources]
+  E --> F[Controller container placed.<br/>Upgraders switch to heavy bodies]
+  F --> G[More extensions and towers<br/>as controller level allows]
+  G --> H[Stage 3 when a storage exists<br/>not built yet]:::planned
+  E -. all carriers lost .-> B
+  D -. extensions destroyed .-> C
+  classDef planned stroke-dasharray: 5 5,color:#888
+```
 
 ## One tick, step by step
 
@@ -52,7 +119,7 @@ flowchart TD
   P -- threw an error --> Q[Log, count the crash.<br/>3 in a row: restart it clean<br/>and email the owner]
   P --> N
   Q --> N
-  N -- none left --> H[Always-run work<br/>creeps carry out orders, later]
+  N -- none left --> H[Always-run work:<br/>creep runner performs every creep's task]
   H --> G[Every 200 ticks:<br/>forget dead creeps]
   G --> Z[Tick ends]
 ```

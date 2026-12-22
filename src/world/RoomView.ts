@@ -1,0 +1,163 @@
+// One tick's view of a room. Looking things up in the game costs CPU, and
+// several processes ask the same questions, so each answer is found once per
+// tick and shared.
+//
+// The view also keeps two running tallies so creeps do not all rush the same
+// target: energy already spoken for at a pickup point ("reserved"), and
+// energy already on its way to a recipient ("incoming"). Both start from the
+// tasks creeps are carrying out and grow as new tasks are handed out.
+export class RoomView {
+  private static cache = new Map<string, RoomView>();
+  private static cacheTick = -1;
+  private static spots = new Map<string, number>();
+
+  static of(room: Room): RoomView {
+    if (RoomView.cacheTick !== Game.time) {
+      RoomView.cache.clear();
+      RoomView.cacheTick = Game.time;
+    }
+    let view = RoomView.cache.get(room.name);
+    if (!view) {
+      view = new RoomView(room);
+      RoomView.cache.set(room.name, view);
+    }
+    return view;
+  }
+
+  private found = new Map<number, unknown[]>();
+  private reservedMap?: Map<string, number>;
+  private incomingMap?: Map<string, number>;
+  private harvesterMap?: Map<string, number>;
+
+  private constructor(readonly room: Room) {}
+
+  private find<T>(type: number): T[] {
+    let list = this.found.get(type);
+    if (!list) {
+      list = this.room.find(type as FindConstant) as unknown[];
+      this.found.set(type, list);
+    }
+    return list as T[];
+  }
+
+  get sources(): Source[] {
+    return this.find<Source>(FIND_SOURCES).sort((a, b) => a.id.localeCompare(b.id));
+  }
+  get structures(): AnyStructure[] {
+    return this.find<AnyStructure>(FIND_STRUCTURES);
+  }
+  get sites(): ConstructionSite[] {
+    return this.find<ConstructionSite>(FIND_MY_CONSTRUCTION_SITES);
+  }
+  get dropped(): Resource[] {
+    return this.find<Resource>(FIND_DROPPED_RESOURCES).filter((r) => r.resourceType === RESOURCE_ENERGY);
+  }
+  get tombstones(): Tombstone[] {
+    return this.find<Tombstone>(FIND_TOMBSTONES);
+  }
+  get ruins(): Ruin[] {
+    return this.find<Ruin>(FIND_RUINS);
+  }
+  get hostiles(): Creep[] {
+    return this.find<Creep>(FIND_HOSTILE_CREEPS);
+  }
+  get myCreeps(): Creep[] {
+    return this.find<Creep>(FIND_MY_CREEPS);
+  }
+
+  private ofType<T extends AnyStructure>(type: StructureConstant): T[] {
+    return this.structures.filter((s) => s.structureType === type) as T[];
+  }
+  get spawns(): StructureSpawn[] {
+    return this.ofType<StructureSpawn>(STRUCTURE_SPAWN).filter((s) => s.my);
+  }
+  get extensions(): StructureExtension[] {
+    return this.ofType<StructureExtension>(STRUCTURE_EXTENSION).filter((s) => s.my);
+  }
+  get towers(): StructureTower[] {
+    return this.ofType<StructureTower>(STRUCTURE_TOWER).filter((s) => s.my);
+  }
+  get containers(): StructureContainer[] {
+    return this.ofType<StructureContainer>(STRUCTURE_CONTAINER);
+  }
+  // Containers beside a source: where miners drop what they dig.
+  get sourceContainers(): StructureContainer[] {
+    return this.containers.filter((c) => this.sources.some((s) => c.pos.isNearTo(s)));
+  }
+  // The container near the controller that upgraders draw from, if built.
+  get controllerContainer(): StructureContainer | undefined {
+    const controller = this.room.controller;
+    if (!controller) return undefined;
+    return this.containers.find(
+      (c) => c.pos.getRangeTo(controller) <= 3 && !this.sources.some((s) => c.pos.isNearTo(s)),
+    );
+  }
+  get storage(): StructureStorage | undefined {
+    return this.room.storage && this.room.storage.my ? this.room.storage : undefined;
+  }
+
+  // Energy at a pickup point that some creep is already coming for.
+  reserved(id: string): number {
+    this.tally();
+    return this.reservedMap!.get(id) ?? 0;
+  }
+  claim(id: string, amount: number): void {
+    this.tally();
+    this.reservedMap!.set(id, this.reserved(id) + amount);
+  }
+
+  // Energy some creep is already bringing to a recipient.
+  incoming(id: string): number {
+    this.tally();
+    return this.incomingMap!.get(id) ?? 0;
+  }
+  promise(id: string, amount: number): void {
+    this.tally();
+    this.incomingMap!.set(id, this.incoming(id) + amount);
+  }
+
+  // How many creeps are heading to dig at a source.
+  harvesters(id: string): number {
+    this.tally();
+    return this.harvesterMap!.get(id) ?? 0;
+  }
+  addHarvester(id: string): void {
+    this.tally();
+    this.harvesterMap!.set(id, this.harvesters(id) + 1);
+  }
+
+  // Walkable tiles next to a source: how many creeps can dig it at once.
+  // Terrain never changes, so this is worked out once.
+  spotsAt(source: Source): number {
+    const cached = RoomView.spots.get(source.id);
+    if (cached !== undefined) return cached;
+    const terrain = this.room.getTerrain();
+    let count = 0;
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        if (dx === 0 && dy === 0) continue;
+        if (terrain.get(source.pos.x + dx, source.pos.y + dy) !== TERRAIN_MASK_WALL) count++;
+      }
+    }
+    RoomView.spots.set(source.id, count);
+    return count;
+  }
+
+  private tally(): void {
+    if (this.reservedMap) return;
+    this.reservedMap = new Map();
+    this.incomingMap = new Map();
+    this.harvesterMap = new Map();
+    for (const creep of Object.values(Game.creeps)) {
+      const task = creep.memory.task;
+      if (!task) continue;
+      if (task.t === "withdraw" || task.t === "pickup") {
+        this.reservedMap.set(task.id, (this.reservedMap.get(task.id) ?? 0) + creep.store.getFreeCapacity());
+      } else if (task.t === "transfer") {
+        this.incomingMap.set(task.id, (this.incomingMap.get(task.id) ?? 0) + creep.store[RESOURCE_ENERGY]);
+      } else if (task.t === "harvest" || task.t === "mine") {
+        this.harvesterMap.set(task.id, (this.harvesterMap.get(task.id) ?? 0) + 1);
+      }
+    }
+  }
+}

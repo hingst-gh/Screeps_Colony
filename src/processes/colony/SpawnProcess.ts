@@ -1,0 +1,110 @@
+import { ColonyStore } from "../../colony/ColonyStore";
+import { SpawnChoice } from "../../colony/SpawnChoice";
+import { Tuning } from "../../config/Tuning";
+import { ColonyChild } from "./ColonyChild";
+
+// Runs the colony's spawns. Other processes leave standing wishes ("keep 2
+// haulers alive"); this process compares wishes with the creeps that exist
+// and builds whatever is most important and missing.
+export class SpawnProcess extends ColonyChild {
+  static readonly TYPE = "spawn";
+
+  run(): void {
+    const view = this.view;
+    if (!view) return;
+    const room = this.roomName;
+    ColonyStore.dropStaleRequests(room);
+
+    const creeps = ColonyStore.creeps(room, true);
+    // Emergency: nobody left who can bring energy to the spawn. Without
+    // this wish the colony would wait forever for energy that never comes.
+    // (Counted among all living creeps, including ones about to die of age.)
+    const carriers = ColonyStore.creeps(room).filter(
+      (c) => c.memory.role === "pioneer" || c.memory.role === "hauler",
+    ).length;
+    if (carriers === 0) {
+      ColonyStore.request(room, {
+        key: "pioneer",
+        role: "pioneer",
+        kind: "worker",
+        want: 1,
+        priority: Tuning.SPAWN_PRIORITY_EMERGENCY,
+        by: this.label,
+        reason: "nobody is left who can carry energy to the spawn",
+      });
+    }
+
+    const requests = Object.values(this.colony.spawn);
+    const alive: Record<string, number> = {};
+    for (const creep of creeps) {
+      const key = creep.memory.req ?? creep.memory.role ?? "idle";
+      alive[key] = (alive[key] ?? 0) + 1;
+    }
+
+    const waiting = this.state.waiting as { key: string; since: number } | undefined;
+    const lines: string[] = [];
+    let energy = view.room.energyAvailable;
+
+    for (const spawn of view.spawns) {
+      if (spawn.spawning) {
+        lines.push(`${spawn.name} is making ${spawn.spawning.name} (${spawn.spawning.remainingTime} ticks left)`);
+        continue;
+      }
+      const top = requests.filter((r) => (alive[r.key] ?? 0) < r.want).sort((a, b) => b.priority - a.priority)[0];
+      const waited = top && waiting?.key === top.key ? Game.time - waiting.since : 0;
+      const decision = SpawnChoice.pick(requests, alive, energy, view.room.energyCapacityAvailable, waited);
+
+      if (decision.action === "none") {
+        lines.push(`${spawn.name} is idle: every wish is filled`);
+        delete this.state.waiting;
+        continue;
+      }
+      const request = decision.request;
+      if (decision.action === "wait") {
+        if (waiting?.key !== request.key) this.state.waiting = { key: request.key, since: Game.time };
+        lines.push(`${spawn.name} is waiting to make a ${request.role}: ${decision.reason}`);
+        continue;
+      }
+
+      const name = `${request.role}_${Game.time}_${spawn.name.slice(-1)}`;
+      const memory: CreepMemory = { ...request.memory, colony: room, role: request.role, req: request.key };
+      const result = spawn.spawnCreep(decision.body, name, { memory });
+      if (result === OK) {
+        alive[request.key] = (alive[request.key] ?? 0) + 1;
+        energy -= decision.body.length > 0 ? this.costOf(decision.body) : 0;
+        delete this.state.waiting;
+        this.decide(
+          `Made ${name} (${decision.body.length} parts, ${decision.reason}) for ${request.by}: ${request.reason}`,
+        );
+        lines.push(`${spawn.name} started ${name}`);
+      } else {
+        lines.push(`${spawn.name} could not make a ${request.role}: game error ${result}`);
+      }
+    }
+
+    if (view.spawns.length === 0) lines.push("This room has no spawn.");
+    this.state.lines = lines;
+    this.state.queue = requests
+      .filter((r) => (alive[r.key] ?? 0) < r.want)
+      .sort((a, b) => b.priority - a.priority)
+      .map((r) => `${r.role} x${r.want - (alive[r.key] ?? 0)} (priority ${r.priority}, for ${r.by}: ${r.reason})`);
+  }
+
+  private costOf(body: BodyPartConstant[]): number {
+    return body.reduce((sum, part) => sum + BODYPART_COST[part], 0);
+  }
+
+  override status(): string {
+    const queue = (this.state.queue as string[] | undefined) ?? [];
+    const first = ((this.state.lines as string[] | undefined) ?? [])[0] ?? "";
+    return `${queue.length} waiting. ${first}`;
+  }
+
+  explain(): string[] {
+    const lines = [...((this.state.lines as string[] | undefined) ?? ["Has not run yet."])];
+    const queue = (this.state.queue as string[] | undefined) ?? [];
+    lines.push(queue.length > 0 ? "Still wanted, most important first:" : "Nothing else is wanted.");
+    queue.forEach((entry, i) => lines.push(`  ${i + 1}. ${entry}`));
+    return lines;
+  }
+}

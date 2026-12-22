@@ -1,0 +1,58 @@
+import { describe, expect, it } from "vitest";
+import { Bodies } from "../../src/creeps/Bodies";
+import { Roles } from "../../src/creeps/Roles";
+
+const count = (body: string[], part: string): number => body.filter((p) => p === part).length;
+
+describe("Bodies", () => {
+  it("returns nothing when even the smallest body is unaffordable", () => {
+    expect(Bodies.build("worker", 199)).toEqual([]);
+    expect(Bodies.build("miner", 249)).toEqual([]);
+    expect(Bodies.build("hauler", 149)).toEqual([]);
+    expect(Bodies.build("upgrader", 299)).toEqual([]);
+  });
+
+  it("never costs more than the energy given", () => {
+    for (const kind of ["worker", "miner", "hauler", "upgrader"] as const) {
+      for (const energy of [150, 200, 250, 300, 350, 400, 550, 650, 800, 1300, 2300, 5600]) {
+        expect(Bodies.cost(Bodies.build(kind, energy)), `${kind} at ${energy}`).toBeLessThanOrEqual(energy);
+      }
+    }
+  });
+
+  it("builds workers in WORK, CARRY, MOVE sets and spends the remainder on carrying", () => {
+    expect(Bodies.build("worker", 200)).toEqual(["work", "carry", "move"]);
+    expect(Bodies.build("worker", 300)).toEqual(["work", "carry", "carry", "move", "move"]);
+    expect(Bodies.build("worker", 550)).toEqual(["work", "work", "carry", "carry", "carry", "move", "move", "move"]);
+    expect(count(Bodies.build("worker", 5000), "work")).toBe(5);
+  });
+
+  it("gives a miner up to 5 WORK and no CARRY", () => {
+    expect(Bodies.build("miner", 250)).toEqual(["work", "work", "move"]);
+    expect(count(Bodies.build("miner", 550), "work")).toBe(5);
+    expect(count(Bodies.build("miner", 550), "move")).toBe(1);
+    expect(count(Bodies.build("miner", 650), "move")).toBe(3);
+    expect(count(Bodies.build("miner", 3000), "work")).toBe(5);
+    expect(Bodies.build("miner", 3000)).not.toContain("carry");
+  });
+
+  it("gives a hauler two CARRY per MOVE, up to 800 capacity", () => {
+    expect(Bodies.build("hauler", 300)).toEqual(["carry", "carry", "carry", "carry", "move", "move"]);
+    expect(count(Bodies.build("hauler", 5000), "carry")).toBe(16);
+  });
+
+  it("puts nearly all of an upgrader's cost into WORK", () => {
+    expect(Bodies.build("upgrader", 550)).toEqual(["work", "work", "work", "work", "carry", "move", "move"]);
+    expect(count(Bodies.build("upgrader", 5000), "work")).toBe(15);
+  });
+});
+
+describe("Roles.forBody", () => {
+  it("reads a role from the parts", () => {
+    expect(Roles.forBody(["work", "carry", "move"])).toBe("pioneer");
+    expect(Roles.forBody(["work", "work", "move"])).toBe("miner");
+    expect(Roles.forBody(["carry", "carry", "move"])).toBe("hauler");
+    expect(Roles.forBody(["attack", "move"])).toBe("idle");
+    expect(Roles.forBody(["work", "carry"])).toBe("idle");
+  });
+});
