@@ -632,6 +632,28 @@ describe("a colony whose room has one source", () => {
   }, 60000);
 });
 
+describe("ordering remote crews", () => {
+  it("never keeps wishes for two under-crewed sources at once", () => {
+    const sim = oneSourceRoom();
+    const kernel = newKernel();
+    let checked = 0;
+    run(sim, kernel, 1500, () => {
+      const colony = Memory.colonies?.W24S27;
+      if (!colony) return;
+      const short = (colony.outposts?.sources ?? []).filter((source) => {
+        const crew = Object.values(Game.creeps).filter((c) => c.memory.src === source.id);
+        const miners = crew.filter((c) => c.memory.role === "remoteMiner").length;
+        const haulers = crew.filter((c) => c.memory.role === "remoteHauler").length;
+        return miners < 1 || haulers < source.haulers;
+      });
+      const wished = short.filter((source) => colony.spawn[`rminer:${source.id}`] || colony.spawn[`rhaul:${source.id}`]);
+      if (short.length > 1) checked++;
+      expect(wished.length, `tick ${sim.time}`).toBeLessThanOrEqual(1);
+    });
+    expect(checked).toBeGreaterThan(0);
+  }, 60000);
+});
+
 describe("a colony with two sources of its own", () => {
   it("does not look next door in stage 1", () => {
     const sim = bareRoom();

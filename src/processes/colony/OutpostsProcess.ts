@@ -132,8 +132,16 @@ export class OutpostsProcess extends ColonyChild {
         return `No creeps are being ordered for the source at ${source?.x},${source?.y} in ${source?.room}: ${s.wait}.`;
       });
     for (const source of sources) {
-      if (!calm) continue;
-      if (staffing.find((s) => s.id === source.id)?.wait) continue;
+      if (!calm) {
+        ColonyStore.withdraw(home, `rminer:${source.id}`);
+        ColonyStore.withdraw(home, `rhaul:${source.id}`);
+        continue;
+      }
+      if (staffing.find((s) => s.id === source.id)?.wait) {
+        ColonyStore.withdraw(home, `rminer:${source.id}`);
+        ColonyStore.withdraw(home, `rhaul:${source.id}`);
+        continue;
+      }
       const where = `the source at ${source.x},${source.y} in ${source.room}, about ${source.distance} tiles away`;
       ColonyStore.request(home, {
         key: `rminer:${source.id}`,

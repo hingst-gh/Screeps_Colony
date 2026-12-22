@@ -18,6 +18,13 @@ export class ColonyStore {
     ColonyStore.of(room).spawn[request.key] = { ...request, tick: Game.time };
   }
 
+  // Take a wish back at once, when its process no longer wants it.
+  // Without this the wish would stay for SPAWN_REQUEST_TTL ticks and the
+  // spawn would go on honouring it.
+  static withdraw(room: string, key: string): void {
+    delete ColonyStore.of(room).spawn[key];
+  }
+
   static dropStaleRequests(room: string): void {
     const spawn = ColonyStore.of(room).spawn;
     for (const key of Object.keys(spawn)) {
