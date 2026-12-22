@@ -52,6 +52,26 @@ export class RemotePlan {
     return Math.max(1, Math.ceil((heavy * (road ? 1 : 2)) / (moves * 2)));
   }
 
+  // Ticks for one hauler round trip: out empty, back loaded, and the
+  // turning around.
+  static round(distance: number, hauler: BodyPartConstant[], road = false): number {
+    return distance * (RemotePlan.pace(hauler, false, road) + RemotePlan.pace(hauler, true, road)) + Tuning.REMOTE_TURNAROUND_TICKS;
+  }
+
+  // Whether a hauler standing at home has enough life left to fetch one
+  // more load. One that has not would die on the way and leave its load
+  // on the ground in another room.
+  static canFetch(ticksToLive: number | undefined, distance: number, hauler: BodyPartConstant[], road = false): boolean {
+    return ticksToLive === undefined || ticksToLive >= RemotePlan.round(distance, hauler, road) + Tuning.REMOTE_TRIP_MARGIN_TICKS;
+  }
+
+  // How long before its death a hauler's successor must be ordered: the
+  // old one stops fetching when it cannot finish a trip, and the new one
+  // takes its spawn time to appear.
+  static haulerLead(distance: number, hauler: BodyPartConstant[], road = false): number {
+    return hauler.length * CREEP_SPAWN_TIME + RemotePlan.round(distance, hauler, road) + Tuning.REMOTE_TRIP_MARGIN_TICKS;
+  }
+
   //   distance: tiles from the drop-off point to the source
   //   capacity: energy the source holds each 300-tick refill
   static estimate(
@@ -72,8 +92,7 @@ export class RemotePlan {
     // Energy on the ground decays: beside the miner when it has no
     // container, and at home while the drop-off point has none.
     const lost = Math.min(dug, Tuning.PILE_DECAY * ((setup.container ? 0 : 1) + (setup.boxed ? 0 : 1)));
-    const round =
-      distance * (RemotePlan.pace(hauler, false, road) + RemotePlan.pace(hauler, true, road)) + Tuning.REMOTE_TURNAROUND_TICKS;
+    const round = RemotePlan.round(distance, hauler, road);
     const haulers = Math.max(1, Math.min(Tuning.REMOTE_HAULERS_PER_SOURCE_MAX, Math.ceil(((dug - lost) * round) / carry)));
     const delivered = Math.min(dug - lost, (haulers * carry) / round);
     // The miner digs for its life less the walk there.

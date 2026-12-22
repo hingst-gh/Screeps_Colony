@@ -113,7 +113,7 @@ most important unfilled wish:
 | 57 | 1 scout | The colony wants remote sources and a neighbouring room has not been seen recently |
 | 46 | remote miner, one per remote source | A remote source is in use and the home room is not under attack |
 | 45 | remote haulers, per remote source | The same |
-| 40 | upgraders | Stage 2: 1, plus 1 per 1,500 spare energy, up to 4 |
+| 40 | upgraders | Stage 2: 1, plus 1 per 1,000 spare energy, up to 6 |
 
 Wishes at 90 or above spawn at once with whatever energy there is. Others
 wait until the room can afford the full-size body, for at most 150 ticks.
@@ -223,6 +223,12 @@ refreshed, so bigger creeps or tiles shared with a finished road can
 bring it under the limit later. `explain("Outposts <room>")` shows the
 payback for every road and says when one is waiting. Remote roads are built from
 stage 2.
+
+**A hauler's last trip.** A remote hauler standing at home only sets
+out when it has a whole round trip plus `REMOTE_TRIP_MARGIN_TICKS` (30)
+left to live. One that has not stays home, so it does not die on the
+way and leave its load on the ground in another room. Its successor is
+ordered early enough to be made by then.
 
 **A started road is kept.** The two gates decide only whether a road is
 started. Once building has begun, the road is finished before any other

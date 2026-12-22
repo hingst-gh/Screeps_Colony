@@ -35,6 +35,7 @@ interface CreepMemory {
   out?: string; // remote miners and haulers: the outpost room that source is in
   gone?: string; // set when the bot itself removes the creep, e.g. "made way"
   rest?: number; // remote miners: tick before which it does not put another load into building its container
+  retired?: boolean; // remote haulers: too old for another round trip, so staying home
   had?: number; // remote haulers: energy carried last tick, to count what they hand in
   task?: TaskMemory;
 }
