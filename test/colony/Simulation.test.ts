@@ -639,11 +639,25 @@ describe("a remote source's container and road", () => {
     const sim = oneSourceRoom();
     const kernel = newKernel();
     let fewestHits = Infinity;
+    let firstSite = 0;
+    let bothBuilt = 0;
+    let idleBuilds = 0;
     run(sim, kernel, 9000, () => {
+      let boxes = 0;
       for (const box of sim.structures) {
-        if (box.structureType === "container" && box.pos.roomName === "W23S27") fewestHits = Math.min(fewestHits, box.hits);
+        if (box.structureType !== "container" || box.pos.roomName !== "W23S27") continue;
+        boxes++;
+        fewestHits = Math.min(fewestHits, box.hits);
+      }
+      if (!firstSite && sim.sites.some((s) => s.structureType === "container" && s.pos.roomName === "W23S27")) firstSite = sim.time;
+      if (!bothBuilt && boxes === 2) bothBuilt = sim.time;
+      for (const creep of sim.creeps) {
+        if (creep.my && creep.memory.role === "remoteMiner" && creep.memory.task?.why?.includes("dug out")) idleBuilds++;
       }
     });
+    // A miner whose source is dug out spends the wait on its container.
+    expect(idleBuilds).toBeGreaterThan(0);
+    expect(bothBuilt).toBeGreaterThan(firstSite);
     const boxes = sim.structures.filter((s) => s.structureType === "container" && s.pos.roomName === "W23S27");
     expect(boxes.length).toBe(2);
     // Each stands beside its source, with the miner on it.
