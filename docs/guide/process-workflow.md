@@ -82,8 +82,11 @@ flowchart TD
   D -- no --> R[Reason shown in explain]
   D -- yes --> E{Pays? energy home is 1.5 times<br/>the cost of miner plus haulers}
   E -- no --> R
-  E -- yes --> F[Nearest sources chosen:<br/>1 miner and its haulers ordered]
-  F --> M[Remote miner digs,<br/>energy falls beside it]
+  E -- yes --> F[Nearest sources chosen]
+  F --> S{Nearer sources fully crewed, and no extension<br/>cheaper to finish than the creeps still missing?}
+  S -- no --> W[Wait. Reason shown in explain]
+  S -- yes --> O[1 miner and its haulers ordered]
+  O --> M[Remote miner digs,<br/>energy falls beside it]
   M --> G[Remote haulers carry it to the<br/>drop-off point: storage, or the<br/>container beside the storage spot]
   G --> M
   G -- armed enemy seen --> H[All come home.<br/>Room avoided 500 ticks]

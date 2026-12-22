@@ -50,4 +50,48 @@ export class OutpostPlan {
     const fresh = usable.filter((c) => !current.includes(c.id)).sort(order);
     return [...kept, ...fresh].slice(0, wanted);
   }
+
+  // Which of the chosen sources may order creeps right now. Sources are
+  // crewed one at a time, in the order given (nearest first), so the first
+  // is earning before the spawn starts paying for the second.
+  //   crews: per source, the crew it should have, what it has, and what
+  //     one miner and one hauler cost.
+  //   cheapestFinish: the energy the most advanced unfinished extension
+  //     still needs, if one is being built.
+  // A source with its full crew always keeps ordering replacements. A
+  // source short of creeps waits while a nearer one is short too, and
+  // while an extension could be finished for less than the creeps this
+  // source still lacks would cost: the extension makes every later creep
+  // bigger, so it goes first.
+  static staffing(crews: Crew[], cheapestFinish?: number): Staffing[] {
+    const result: Staffing[] = [];
+    let earlierShort = false;
+    for (const crew of crews) {
+      const lacking =
+        Math.max(0, 1 - crew.miners) * crew.minerCost + Math.max(0, crew.wanted - crew.haulers) * crew.haulerCost;
+      let wait: string | undefined;
+      if (lacking > 0 && earlierShort) wait = "waiting until the source before it has its full crew";
+      else if (lacking > 0 && cheapestFinish !== undefined && cheapestFinish < lacking) {
+        wait = `waiting for an extension that needs ${cheapestFinish} more energy, less than the ${lacking} its missing creeps cost`;
+      }
+      result.push({ id: crew.id, wait });
+      if (lacking > 0) earlierShort = true;
+    }
+    return result;
+  }
+}
+
+export interface Crew {
+  id: string;
+  wanted: number;
+  miners: number;
+  haulers: number;
+  minerCost: number;
+  haulerCost: number;
+}
+
+export interface Staffing {
+  id: string;
+  // Set when the source may not order creeps yet, with the reason.
+  wait?: string;
 }
