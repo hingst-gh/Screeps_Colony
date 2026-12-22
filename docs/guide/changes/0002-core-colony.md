@@ -12,7 +12,7 @@ The bot now runs a room. This is the first build meant to go live.
   controller. Upgraders work from that container. Builders appear only
   while there is something to build.
 - **Building.** Source containers, a controller container, extensions and
-  towers are placed automatically, three sites at a time.
+  towers are placed automatically, three extension or tower sites at a time.
 - **Defense.** Towers shoot only who the conduct rules allow, heal your
   creeps, and repair from energy above a fighting reserve. Safe mode is a
   last resort.
@@ -51,7 +51,7 @@ The bot now runs a room. This is the first build meant to go live.
 
 ## How it was checked
 
-96 automated tests, all passing. There is no private server, so I wrote a
+99 automated tests, all passing. There is no private server, so I wrote a
 small simulator of one room (terrain, sources, spawn, construction, creeps)
 and ran the whole bot in it:
 
@@ -74,6 +74,33 @@ and ran the whole bot in it:
 tile a tick, no collisions, no fatigue, no swamps. Real timings will be
 slower, and traffic jams are untested. It has not run on the live server.
 The first live hours should be watched; rolling back is one command.
+
+## Fitted to the live room before go-live
+
+A reading of the live room before the switch (controller level 1, one
+source, 19 haulers, 1 miner, 3 small workers, and container and road sites
+left by the old bot) showed three things the first version would have done
+badly there. All three are fixed, and a simulated copy of that room is now
+one of the tests.
+
+- **Upgrade before building at level 1.** Pioneers would have built the old
+  container and road sites (over 10,000 energy) before upgrading. Level 2
+  costs only 200 energy and is what allows extensions, so at level 1 they
+  now only fill the spawn and upgrade.
+- **Old sites no longer block new ones.** The limit of three open sites
+  counted every site in the room, so the old bot's five would have stopped
+  any extension being placed. The limit now counts only extension and tower
+  sites. Planning also runs at once when the controller gains a level.
+- **Surplus haulers no longer hoard or crowd.** Haulers used to collect any
+  loose energy even with nowhere to deliver it, which would have left 18 of
+  them holding full loads beside the only source. They now collect only
+  what recipients still need, which leaves the piles for pioneers, and
+  haulers with nothing to move walk to a waiting area away from the source,
+  spawn and controller. `explain("Hauling W24S27")` says how many wait and where.
+
+In the simulated copy the room reaches level 2 within 400 ticks and stage 2
+(5 extensions built) within 4,000. The surplus haulers are not put to other
+use; they wait until they die of age.
 
 ## Things you may want changed later
 

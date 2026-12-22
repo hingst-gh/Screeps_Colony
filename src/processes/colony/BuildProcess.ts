@@ -21,9 +21,12 @@ export class BuildProcess extends ColonyChild {
     const room = this.roomName;
 
     // Planning is the costly part and little changes tick to tick.
-    if (Game.time >= ((this.state.nextPlan as number | undefined) ?? 0)) {
+    // A new controller level allows new structures, so plan again at once.
+    const level = view.room.controller?.level ?? 0;
+    if (Game.time >= ((this.state.nextPlan as number | undefined) ?? 0) || this.state.level !== level) {
       this.plan(view);
       this.state.nextPlan = Game.time + 25;
+      this.state.level = level;
     }
 
     const sites = view.sites;
@@ -65,8 +68,12 @@ export class BuildProcess extends ColonyChild {
     delete this.state.note;
 
     const allSites = room.find(FIND_CONSTRUCTION_SITES);
-    let budget = Tuning.MAX_CONSTRUCTION_SITES - view.sites.length;
-    if (budget <= 0) return;
+    // The cap is on extension and tower sites only, so that energy is not
+    // spread over many at once. Containers are few and placed regardless,
+    // and sites this process did not place (roads, or anything left by a
+    // previous bot or the player) do not use the cap up.
+    const capped = (type: string): boolean => type === STRUCTURE_EXTENSION || type === STRUCTURE_TOWER;
+    let budget = Tuning.MAX_CONSTRUCTION_SITES - allSites.filter((s) => capped(s.structureType)).length;
 
     const terrain = room.getTerrain();
     const taken = new Set<string>();
@@ -88,9 +95,9 @@ export class BuildProcess extends ColonyChild {
     };
 
     const place = (x: number, y: number, type: BuildableStructureConstant, why: string): void => {
-      if (budget <= 0) return;
+      if (capped(type) && budget <= 0) return;
       if (room.createConstructionSite(x, y, type) === OK) {
-        budget--;
+        if (capped(type)) budget--;
         taken.add(`${x},${y}`);
         this.decide(`Placed a ${type} site at ${x},${y}: ${why}`);
       }
@@ -150,7 +157,7 @@ export class BuildProcess extends ColonyChild {
 
   explain(): string[] {
     const sites = (this.state.sites as string[] | undefined) ?? [];
-    const lines = [`${this.state.builders ?? 0} builders, ${sites.length} construction sites (at most ${Tuning.MAX_CONSTRUCTION_SITES} are placed at a time).`];
+    const lines = [`${this.state.builders ?? 0} builders, ${sites.length} construction sites (at most ${Tuning.MAX_CONSTRUCTION_SITES} extension and tower sites are open at a time).`];
     if (this.state.note) lines.push(this.state.note as string);
     for (const site of sites) lines.push(`  ${site}`);
     lines.push(

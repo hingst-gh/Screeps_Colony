@@ -4,7 +4,7 @@ import { Explain } from "../../src/kernel/Explain";
 import { Kernel } from "../../src/kernel/Kernel";
 import { ProcessRegistry } from "../../src/kernel/ProcessRegistry";
 import { registerAll } from "../../src/processes/registerAll";
-import { Sim } from "../helpers/sim";
+import { Sim, SimPos, SimSite } from "../helpers/sim";
 
 function newKernel(): Kernel {
   const kernel = new Kernel(registerAll(new ProcessRegistry()), "empire", "Empire");
@@ -217,4 +217,68 @@ describe("the conduct gate", () => {
     expect(sim.controller.safeMode).toBeDefined();
     expect(sim.notifications.join("\n")).toContain("Safe mode activated in W24S27");
   });
+});
+
+// The live room as the old bot left it on the evening of the takeover:
+// controller level 1, a single source, a crowd of haulers, one miner, three
+// small workers, and container and road sites already placed.
+describe("taking over the live room from the old bot", () => {
+  function liveRoom(): Sim {
+    const sim = new Sim("W24S27", { creeps: { old: { role: "x" } }, oldBotStuff: true });
+    sim.addStructure("spawn", 24, 22, 101);
+    sim.addSource(34, 32);
+    for (const [x, y, type] of [[33, 31, "container"], [22, 20, "container"], [25, 23, "road"], [26, 24, "road"], [27, 25, "road"]] as const) {
+      sim.sites.push(new SimSite(sim, new SimPos(x, y, "W24S27"), type));
+    }
+    for (let i = 0; i < 19; i++) {
+      const c = sim.addCreep(`h${i}`, ["carry", "carry", "move", "move"], 30 + (i % 5), 29 + (i % 4));
+      c.ticksToLive = 900 + i * 20;
+    }
+    sim.addCreep("m0", ["move", "work", "work"], 33, 31).ticksToLive = 1200;
+    for (let i = 0; i < 3; i++) sim.addCreep(`p${i}`, ["carry", "carry", "move", "move", "work"], 26 + i, 24).ticksToLive = 1000;
+    return sim;
+  }
+  const haulers = (sim: Sim) => sim.creeps.filter((c) => c.memory.role === "hauler");
+
+  it("reaches level 2 quickly instead of building the old sites first", () => {
+    const sim = liveRoom();
+    const kernel = newKernel();
+    run(sim, kernel, 400);
+    expect(sim.controller.level).toBe(2);
+    expect(roles(sim).pioneer).toBeGreaterThanOrEqual(4);
+    // Nothing was spent on the containers and roads while at level 1.
+    expect(Explain.explain(kernel, "Pioneers W24S27")).not.toContain("still level 1");
+  }, 60000);
+
+  it("places extensions at level 2 although five old sites are open", () => {
+    const sim = liveRoom();
+    const kernel = newKernel();
+    run(sim, kernel, 400);
+    const extensions = () =>
+      sim.sites.filter((s) => s.structureType === "extension").length + sim.structures.filter((s) => s.structureType === "extension").length;
+    expect(extensions()).toBeGreaterThanOrEqual(3);
+    run(sim, kernel, 3600);
+    expect(sim.structures.filter((s) => s.structureType === "extension").length).toBe(5);
+    expect(Memory.colonies!.W24S27.stage).toBe(2);
+  }, 60000);
+
+  it("keeps the surplus haulers from hoarding energy or crowding the source", () => {
+    const sim = liveRoom();
+    const kernel = newKernel();
+    const source = sim.sources[0];
+    const spawn = sim.structures[0];
+    let worstHoard = 0;
+    let crowding = 0;
+    run(sim, kernel, 300, () => {
+      if (sim.time < 60) return;
+      worstHoard = Math.max(worstHoard, haulers(sim).reduce((sum, c) => sum + c.store.energy, 0));
+      crowding += haulers(sim).filter((c) => !c.memory.task && (c.pos.getRangeTo(source) <= 2 || c.pos.getRangeTo(spawn) <= 2)).length;
+    });
+    // The spawn holds 300, so a little over that in transit is the most that is useful.
+    expect(worstHoard).toBeLessThanOrEqual(500);
+    // A hauler is task-free beside the spawn for the one tick after a delivery;
+    // standing there tick after tick would count in the thousands.
+    expect(crowding).toBeLessThan(20);
+    expect(Explain.explain(kernel, "Hauling W24S27")).toContain("waiting near");
+  }, 60000);
 });

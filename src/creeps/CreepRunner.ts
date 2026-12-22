@@ -1,3 +1,4 @@
+import { Tuning } from "../config/Tuning";
 import { Logger } from "../kernel/Logger";
 
 type Outcome = "done" | "busy";
@@ -24,6 +25,15 @@ export class CreepRunner {
   }
 
   static run(creep: Creep, task: TaskMemory): Outcome {
+    if (task.t === "park") {
+      // Walk to the waiting area and stand there. The process that parked
+      // the creep replaces this task the moment it has real work.
+      if (task.x === undefined || task.y === undefined) return "done";
+      const spot = new RoomPosition(task.x, task.y, creep.memory.colony ?? creep.pos.roomName);
+      if (creep.pos.roomName === spot.roomName && creep.pos.getRangeTo(spot) <= Tuning.PARKING_RANGE) return "done";
+      creep.moveTo(spot, { reusePath: 20, range: Tuning.PARKING_RANGE });
+      return "busy";
+    }
     const target = Game.getObjectById(task.id as Id<_HasId>) as unknown;
     if (!target) return "done";
     const energy = creep.store[RESOURCE_ENERGY];
@@ -82,6 +92,8 @@ export class CreepRunner {
         const controller = target as StructureController;
         return CreepRunner.act(creep, creep.upgradeController(controller), controller, 3, "busy");
       }
+      default:
+        return "done";
     }
   }
 

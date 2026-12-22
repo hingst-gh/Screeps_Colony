@@ -17,9 +17,9 @@ type Role = "pioneer" | "miner" | "hauler" | "builder" | "upgrader" | "idle";
 // One job a creep is carrying out. Written by a process, performed by the
 // creep runner, deleted when finished.
 interface TaskMemory {
-  t: "harvest" | "mine" | "pickup" | "withdraw" | "transfer" | "build" | "repair" | "upgrade";
-  id: string; // the game object the task is about
-  x?: number; // for "mine": the tile to stand on
+  t: "harvest" | "mine" | "pickup" | "withdraw" | "transfer" | "build" | "repair" | "upgrade" | "park";
+  id: string; // the game object the task is about ("" for "park")
+  x?: number; // for "mine": the tile to stand on; for "park": the tile to wait near
   y?: number;
   by?: string; // label of the process that gave the task
   why?: string; // its reason, shown by why(creepName)

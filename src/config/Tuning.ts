@@ -80,6 +80,8 @@ export const Tuning = {
   // Piles smaller than this are not worth a trip.
   MIN_PICKUP: 50,
   MAX_CONSTRUCTION_SITES: 3,
+  // Idle haulers wait within this many tiles of the colony's parking spot.
+  PARKING_RANGE: 2,
   REPAIR_BELOW: 0.5, // containers and roads are repaired under 50 % health
   RAMPART_MIN_HITS: 10000,
 

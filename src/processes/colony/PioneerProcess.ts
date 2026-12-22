@@ -10,6 +10,10 @@ import { ColonyChild } from "./ColonyChild";
 export class PioneerProcess extends ColonyChild {
   static readonly TYPE = "pioneers";
   private static readonly DUTIES: Duty[] = ["fill", "guard", "tower", "build", "upgrade"];
+  // At controller level 1 nothing useful can be built: no extensions are
+  // allowed yet, and level 2 costs only 200 energy. So upgrade first, and
+  // leave any construction sites (such as ones a previous bot placed) for later.
+  private static readonly LEVEL_ONE_DUTIES: Duty[] = ["fill", "upgrade"];
 
   run(): void {
     const view = this.view;
@@ -35,10 +39,13 @@ export class PioneerProcess extends ColonyChild {
       });
     }
 
+    const levelOne = (view.room.controller?.level ?? 0) < 2;
+    const duties = levelOne ? PioneerProcess.LEVEL_ONE_DUTIES : PioneerProcess.DUTIES;
     let assigned = 0;
     for (const creep of pioneers) {
-      if (WorkerDuties.assign(creep, view, PioneerProcess.DUTIES, { by: this.label, allowHarvest: true })) assigned++;
+      if (WorkerDuties.assign(creep, view, duties, { by: this.label, allowHarvest: true })) assigned++;
     }
+    this.state.levelOne = levelOne;
     this.state.have = pioneers.length;
     this.state.want = want;
     this.state.idle = pioneers.filter((c) => !c.memory.task && !c.spawning).length;
@@ -56,6 +63,7 @@ export class PioneerProcess extends ColonyChild {
         ? "Stage 1: pioneers do everything. Order of work: fill spawn and extensions, save the controller if it is about to downgrade, fill towers, build, upgrade."
         : "Stage 2 or later: no new pioneers are ordered. Any still alive keep working until they die of age. One is made in an emergency if no creep can carry energy.",
     );
+    if (this.state.levelOne) lines.push("The controller is still level 1, so for now they only fill the spawn and upgrade. Building starts at level 2, when extensions are allowed.");
     if ((this.state.idle as number) > 0) lines.push(`${this.state.idle} have nothing to do right now (no energy to fetch, or no work).`);
     return lines;
   }

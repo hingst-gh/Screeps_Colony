@@ -2,6 +2,7 @@ import { ColonyStore } from "../../colony/ColonyStore";
 import { Tuning } from "../../config/Tuning";
 import { Demand, Matcher, Supply } from "../../hauling/Matcher";
 import { Bodies } from "../../creeps/Bodies";
+import { Parking } from "../../layout/Parking";
 import { RoomView } from "../../world/RoomView";
 import { ColonyChild } from "./ColonyChild";
 
@@ -75,7 +76,15 @@ export class HaulingProcess extends ColonyChild {
         what: "storage",
       });
     }
-    const anyDemand = demands.some((d) => d.need > 0);
+    // Energy still wanted that no hauler is bringing or about to fetch.
+    // Collecting more than this would only leave haulers standing around
+    // with full loads, and take the piles pioneers and builders live on.
+    let unmet = demands.reduce((sum, d) => sum + Math.max(0, d.need), 0);
+    for (const creep of haulers) {
+      const t = creep.memory.task?.t;
+      if (t === "pickup" || t === "withdraw") unmet -= creep.store.getFreeCapacity();
+      else if (t !== "transfer") unmet -= creep.store[RESOURCE_ENERGY];
+    }
 
     const supplies: Supply[] = [];
     for (const pile of view.dropped) {
@@ -91,14 +100,16 @@ export class HaulingProcess extends ColonyChild {
       supplies.push({ id: box.id, pos: box.pos, available: box.store[RESOURCE_ENERGY] - view.reserved(box.id), decays: false });
     }
 
+    const park = this.parkingSpot(view);
+    let parked = 0;
     for (const creep of haulers) {
-      if (creep.spawning || creep.memory.task) continue;
+      // A parked hauler is only waiting, so it can be given work at any time.
+      if (creep.spawning || (creep.memory.task && creep.memory.task.t !== "park")) continue;
       const carried = creep.store[RESOURCE_ENERGY];
       const free = creep.store.getFreeCapacity();
-      // Energy that would rot is always worth collecting. Containers are
-      // only emptied when somebody actually needs the energy.
-      const usable = supplies.filter((s) => s.decays || anyDemand);
-      const supply = free > 0 ? Matcher.pickSupply(creep.pos, free, usable, Tuning.MIN_PICKUP) : undefined;
+      // Energy is only collected when somebody actually needs it.
+      const supply =
+        free > 0 && unmet > 0 ? Matcher.pickSupply(creep.pos, free, supplies, Tuning.MIN_PICKUP) : undefined;
       const demand = carried > 0 ? Matcher.pickDemand(creep.pos, demands) : undefined;
 
       // Deliver when at least half full, or when there is nothing to pick up.
@@ -112,19 +123,46 @@ export class HaulingProcess extends ColonyChild {
           t: isPile ? "pickup" : "withdraw",
           id: supply.id,
           by: this.label,
-          why: supply.decays ? "collecting energy before it rots" : "collecting from a container",
+          why: supply.decays ? "collecting loose energy for a recipient" : "collecting from a container",
         };
         supply.available -= free;
         view.claim(supply.id, free);
+        unmet -= free;
+      } else {
+        // Nothing to do: wait away from the source, spawn and controller.
+        parked++;
+        if (park && creep.pos.getRangeTo(new RoomPosition(park.x, park.y, room)) > Tuning.PARKING_RANGE) {
+          creep.memory.task = { t: "park", id: "", x: park.x, y: park.y, by: this.label, why: "no energy needs moving, so waiting out of the way" };
+        } else {
+          delete creep.memory.task;
+        }
       }
     }
 
     this.state.haulers = haulers.length;
     this.state.open = demands.filter((d) => d.need > 0).length;
+    this.state.parked = parked;
     this.state.contracts = haulers
-      .filter((c) => c.memory.task)
+      .filter((c) => c.memory.task && c.memory.task.t !== "park")
       .map((c) => `${c.name}: ${c.memory.task!.why} (${c.store[RESOURCE_ENERGY]} energy aboard)`);
     this.state.waitingEnergy = supplies.reduce((sum, s) => sum + Math.max(0, s.available), 0);
+  }
+
+  // Where idle haulers wait. Terrain never changes, so this is worked out once.
+  private parkingSpot(view: RoomView): { x: number; y: number } | undefined {
+    const saved = this.state.park as { x: number; y: number } | undefined;
+    if (saved) return saved;
+    const anchor = view.spawns[0];
+    if (!anchor) return undefined;
+    const terrain = view.room.getTerrain();
+    const avoid = [...view.sources.map((s) => s.pos), ...view.room.find(FIND_MINERALS).map((m) => m.pos)];
+    if (view.room.controller) avoid.push(view.room.controller.pos);
+    const spot = Parking.spot(anchor.pos, avoid, (x, y) => x > 0 && x < 49 && y > 0 && y < 49 && terrain.get(x, y) !== TERRAIN_MASK_WALL);
+    if (spot) {
+      this.state.park = spot;
+      this.decide(`Idle haulers wait near ${spot.x},${spot.y}, clear of the sources, spawn and controller`);
+    }
+    return spot;
   }
 
   // How many haulers it takes to carry away what the sources produce.
@@ -155,6 +193,10 @@ export class HaulingProcess extends ColonyChild {
     ];
     if (this.stage < 2) lines.push("Stage 1: no haulers are ordered. Pioneers carry their own energy.");
     lines.push("Delivery order: towers under threat, spawn and extensions, towers, the upgraders' container, storage.");
+    const park = this.state.park as { x: number; y: number } | undefined;
+    if ((this.state.parked as number) > 0) {
+      lines.push(`${this.state.parked} haulers have nothing to move and are waiting${park ? ` near ${park.x},${park.y}` : ""}. Energy is collected only when a recipient needs it.`);
+    }
     lines.push(contracts.length > 0 ? "Contracts under way:" : "No contracts under way.");
     for (const contract of contracts) lines.push(`  ${contract}`);
     return lines;
