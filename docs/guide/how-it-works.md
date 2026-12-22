@@ -205,6 +205,15 @@ from it, and the miner mends it when it falls under 90% of its health
 loses 5,000 hits every 100 ticks, which costs about 750 energy per miner
 lifetime; that upkeep is in the source's return.
 
+**Swamp on the way.** The forecast counts the route's swamp tiles that
+have no road on them. A loaded creep needs five times as long over
+swamp as over open ground, so those tiles lengthen every round trip,
+call for more haulers and lower the source's return; a source can fall
+under the 1.5 needed because of them. A road the whole way takes the
+slowness away, so on a swampy route the road shows a bigger gain and a
+shorter payback. As swamp tiles get their road (they are built first)
+the count falls and the forecast improves.
+
 **A miner's idle time.** A remote source holds 1,500 energy per 300
 ticks while the room is not reserved, and a miner with 3 WORK parts digs
 that out in 250. Until the source refills the miner works on its

@@ -28,6 +28,9 @@ import { ScoutProcess } from "./ScoutProcess";
 // Whether a source's road is complete, so its haulers walk at road speed.
 const paved = (s: RemoteSourceMemory): boolean => !!s.road?.ok && s.road.left === 0;
 
+// Swamp tiles a source's creeps still have to wade through.
+const slowed = (s: RemoteSourceMemory): number => (paved(s) ? 0 : s.swamp ?? 0);
+
 export class OutpostsProcess extends ColonyChild {
   static readonly TYPE = "outposts";
   // With a container or storage at the drop-off point everything goes in
@@ -90,13 +93,15 @@ export class OutpostsProcess extends ColonyChild {
           const distance = route
             ? route.tiles.length
             : Math.ceil(WorldPos.range(dropOff, { x: source.x, y: source.y, roomName: room }) * Tuning.HAUL_DETOUR);
-          const estimate = RemotePlan.estimate(distance, source.capacity, minerBody, haulerBody, plain);
+          // Swamp on the way with no road on it slows every trip.
+          const swamp = route ? route.tiles.filter((t) => t.swamp && !this.hasRoad(t)).length : 0;
+          const estimate = RemotePlan.estimate(distance, source.capacity, minerBody, haulerBody, { ...plain, swamp });
           const spawnTicks = (minerBody.length + estimate.haulers * haulerBody.length) * CREEP_SPAWN_TIME;
           const perSpawnTick = spawnTicks > 0 ? estimate.net / spawnTicks : 0;
           const score = scarce === "time" ? perSpawnTick : estimate.ratio;
-          candidates.push({ room, ...source, distance, pays: estimate.pays, score });
+          candidates.push({ room, ...source, distance, swamp, pays: estimate.pays, score });
           verdicts.push(
-            `${room} source at ${source.x},${source.y}: about ${distance} tiles from the drop-off point. A miner and ${estimate.haulers} haulers cost ${estimate.crew}, upkeep of its container ${Math.round(estimate.upkeep)}, and they should bring home about ${Math.round(estimate.income)} in the miner's life, ${estimate.ratio.toFixed(1)} times that cost, a net ${perSpawnTick.toFixed(1)} energy per tick of spawn time` +
+            `${room} source at ${source.x},${source.y}: about ${distance} tiles from the drop-off point${swamp > 0 ? `, ${swamp} of them swamp with no road` : ""}. A miner and ${estimate.haulers} haulers cost ${estimate.crew}, upkeep of its container ${Math.round(estimate.upkeep)}, and they should bring home about ${Math.round(estimate.income)} in the miner's life, ${estimate.ratio.toFixed(1)} times that cost, a net ${perSpawnTick.toFixed(1)} energy per tick of spawn time` +
               (estimate.pays ? "" : `, under the ${Tuning.REMOTE_MIN_RETURN} needed`),
           );
         }
@@ -109,7 +114,7 @@ export class OutpostsProcess extends ColonyChild {
     // of the return; it only gives the payback time (gate 2).
     const routes = new Map<string, RouteTile[]>();
     const sources: RemoteSourceMemory[] = chosen.map((c) => {
-      const without = RemotePlan.estimate(c.distance, c.capacity, minerBody, haulerBody, plain);
+      const without = RemotePlan.estimate(c.distance, c.capacity, minerBody, haulerBody, { ...plain, swamp: c.swamp });
       const memory: RemoteSourceMemory = {
         room: c.room,
         id: c.id,
@@ -118,6 +123,7 @@ export class OutpostsProcess extends ColonyChild {
         spots: c.spots,
         capacity: c.capacity,
         distance: c.distance,
+        swamp: c.swamp,
         haulers: without.haulers,
         ratio: Math.round(without.ratio * 10) / 10,
       };
@@ -220,7 +226,7 @@ export class OutpostsProcess extends ColonyChild {
         want: 1,
         priority: Tuning.SPAWN_PRIORITY_REMOTE_MINER,
         memory: { src: source.id, out: source.room },
-        lead: Lifecycle.lead(minerBody, source.distance),
+        lead: Lifecycle.lead(minerBody, source.distance) + slowed(source) * (RemotePlan.pace(minerBody, false, "swamp") - RemotePlan.pace(minerBody, false)),
         by: this.label,
         reason: `digging ${where}`,
       });
@@ -231,7 +237,7 @@ export class OutpostsProcess extends ColonyChild {
         want: source.haulers - paver,
         priority: Tuning.SPAWN_PRIORITY_REMOTE_HAULER,
         memory: { src: source.id, out: source.room },
-        lead: Math.max(Lifecycle.lead(haulerBody, source.distance), RemotePlan.haulerLead(source.distance, haulerBody, paved(source))),
+        lead: Math.max(Lifecycle.lead(haulerBody, source.distance), RemotePlan.haulerLead(source.distance, haulerBody, paved(source), source.swamp)),
         by: this.label,
         reason: `carrying home what is dug at ${where}`,
       });
@@ -243,7 +249,7 @@ export class OutpostsProcess extends ColonyChild {
           want: 1,
           priority: Tuning.SPAWN_PRIORITY_REMOTE_HAULER,
           memory: { src: source.id, out: source.room },
-          lead: Math.max(Lifecycle.lead(roadHaulerBody, source.distance), RemotePlan.haulerLead(source.distance, roadHaulerBody, paved(source))),
+          lead: Math.max(Lifecycle.lead(roadHaulerBody, source.distance), RemotePlan.haulerLead(source.distance, roadHaulerBody, paved(source), source.swamp)),
           by: this.label,
           reason: `carrying home what is dug at ${where}, and building and mending the road on the way`,
         });
@@ -382,7 +388,7 @@ export class OutpostsProcess extends ColonyChild {
         // Too old for another round trip: it stays home. Its successor
         // was ordered early enough to take over.
         const body = creep.body.map((p) => p.type);
-        if (RemotePlan.canFetch(creep.ticksToLive, source.distance, body, paved(source))) goOut(source);
+        if (RemotePlan.canFetch(creep.ticksToLive, source.distance, body, paved(source), source.swamp)) goOut(source);
         else if (!creep.memory.retired) {
           creep.memory.retired = true;
           this.decide(`${creep.name} has ${creep.ticksToLive} ticks left, too few for another trip to ${source.room}, so it stays home instead of dying loaded on the way`);
@@ -530,7 +536,7 @@ export class OutpostsProcess extends ColonyChild {
     if (wanted === 0) return lines;
     const order = (this.state.roadOrder as string[] | undefined) ?? [];
     for (const s of sources) {
-      lines.push(`Working ${s.room}, source at ${s.x},${s.y}: ${s.distance} tiles from the drop-off point, 1 miner and ${s.haulers} haulers. Return with a container and no road: ${s.ratio.toFixed(1)} times its cost and upkeep.`);
+      lines.push(`Working ${s.room}, source at ${s.x},${s.y}: ${s.distance} tiles from the drop-off point${s.swamp ? ` (${s.swamp} swamp with no road)` : ""}, 1 miner and ${s.haulers} haulers. Return with a container and no road: ${s.ratio.toFixed(1)} times its cost and upkeep.`);
       const road = s.road;
       if (!road) lines.push("  Road: no route found, so none is planned.");
       else if (!road.ok) lines.push(`  Road: not wanted. With a road and its upkeep the return would drop to ${road.with.toFixed(1)}.`);

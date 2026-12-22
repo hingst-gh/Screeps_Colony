@@ -108,6 +108,7 @@ interface RemoteSourceMemory {
   haulers: number; // haulers kept on it, besides its one miner
   ratio: number; // ongoing return: energy expected home in a miner's life, divided by crew cost plus upkeep
   road?: RemoteRoadMemory;
+  swamp?: number; // tiles of its route that are swamp with no road on them
 }
 
 // What the bot worked out about a road to one remote source.
