@@ -36,9 +36,10 @@ When the source is dug out, the timer no longer applies:
 When the source refills it goes back to digging. While the source has
 energy, the pace of one load per 50 ticks stays.
 
-With 3 WORK a miner builds 15 a tick, so 50 idle ticks put up to about
-600 energy into the container per refill, against 300 from the timer
-alone: roughly three times as fast.
+With 3 WORK a miner builds 15 a tick, but each load also costs it a
+tick or two to pick up, so 50 idle ticks put about 400 energy into the
+container. Added to the 250 the timer allows while it digs, that is
+roughly twice as fast as before. This is calculated, not measured.
 
 ## Where to change it
 
