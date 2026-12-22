@@ -57,7 +57,7 @@ export class PioneerProcess extends ColonyChild {
     const duties = levelOne ? PioneerProcess.LEVEL_ONE_DUTIES : PioneerProcess.DUTIES;
     let assigned = 0;
     for (const creep of pioneers) {
-      if (WorkerDuties.assign(creep, view, duties, { by: this.label, allowHarvest: true })) assigned++;
+      if (WorkerDuties.assign(creep, view, duties, { by: this.label, allowHarvest: true, topUp: true })) assigned++;
     }
     this.state.levelOne = levelOne;
     this.state.have = pioneers.length;

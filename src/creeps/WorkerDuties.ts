@@ -10,12 +10,17 @@ import { RoomView } from "../world/RoomView";
 //   fortify mend a rampart that is about to decay away
 //   build   work on construction sites
 //   repair  mend containers and roads
+//   hub     hand energy in at the colony's drop-off point: storage, or the
+//           container beside where storage will stand
+//   ground  put energy down on the drop-off tile (when it has no container
+//           yet, or the container is full)
 //   upgrade upgrade the controller
-export type Duty = "fill" | "guard" | "tower" | "fortify" | "build" | "repair" | "upgrade";
+export type Duty = "fill" | "guard" | "tower" | "fortify" | "build" | "repair" | "hub" | "ground" | "upgrade";
 
 export interface DutyOptions {
   by: string; // label of the process giving the orders
   allowHarvest: boolean; // may it dig energy itself when none is lying ready?
+  topUp?: boolean; // may it stop for loose energy lying right beside it when partly full?
 }
 
 // Build order for construction sites: what the colony needs soonest first.
@@ -30,7 +35,7 @@ export class WorkerDuties {
     const task =
       creep.store[RESOURCE_ENERGY] === 0
         ? WorkerDuties.fetch(creep, view, options.allowHarvest)
-        : WorkerDuties.deliver(creep, view, duties);
+        : (options.topUp ? WorkerDuties.topUp(creep, view) : undefined) ?? WorkerDuties.deliver(creep, view, duties);
     if (!task) return undefined;
     task.by = options.by;
     creep.memory.task = task;
@@ -75,6 +80,26 @@ export class WorkerDuties {
     if (!source) return undefined;
     view.addHarvester(source.id);
     return { t: "harvest", id: source.id, why: "no energy lying ready, so digging it" };
+  }
+
+  // A partly full creep between two jobs picks up loose energy lying within
+  // a couple of tiles, if nobody else is coming for it. It never breaks off
+  // a job for this, and never goes looking further away.
+  private static topUp(creep: Creep, view: RoomView): TaskMemory | undefined {
+    const free = creep.store.getFreeCapacity();
+    if (free < Tuning.TOP_UP_MIN) return undefined;
+    const near = (pos: RoomPosition): boolean => Matcher.range(creep.pos, pos) <= Tuning.TOP_UP_RANGE;
+    const pile = view.dropped.find((p) => near(p.pos) && p.amount - view.reserved(p.id) >= Tuning.TOP_UP_MIN);
+    if (pile) {
+      view.claim(pile.id, free);
+      return { t: "pickup", id: pile.id, why: "topping up from energy lying beside it" };
+    }
+    const tomb = view.tombstones.find((t) => near(t.pos) && t.store[RESOURCE_ENERGY] - view.reserved(t.id) >= Tuning.TOP_UP_MIN);
+    if (tomb) {
+      view.claim(tomb.id, free);
+      return { t: "withdraw", id: tomb.id, why: "topping up from a tombstone beside it" };
+    }
+    return undefined;
   }
 
   private static deliver(creep: Creep, view: RoomView, duties: Duty[]): TaskMemory | undefined {
@@ -159,6 +184,19 @@ export class WorkerDuties {
           id: target.id,
           why: target.structureType === STRUCTURE_RAMPART ? "a rampart is below its goal" : `a ${target.structureType} is under half health`,
         };
+      }
+      case "hub": {
+        const box = [view.storage, view.hubContainer].find(
+          (s) => s !== undefined && s.store.getFreeCapacity(RESOURCE_ENERGY) - view.incoming(s.id) > 0,
+        );
+        if (!box) return undefined;
+        view.promise(box.id, carried);
+        return { t: "transfer", id: box.id, why: "handing energy in at the colony's drop-off point" };
+      }
+      case "ground": {
+        const hub = view.hub;
+        if (!hub) return undefined;
+        return { t: "drop", id: "", room: view.room.name, x: hub.x, y: hub.y, why: "leaving energy at the colony's drop-off point; its container is not built yet or is full" };
       }
       case "upgrade": {
         if (!controller?.my) return undefined;

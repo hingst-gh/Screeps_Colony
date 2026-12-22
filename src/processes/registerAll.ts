@@ -4,12 +4,15 @@ import { ColonyProcess } from "./colony/ColonyProcess";
 import { DefenseProcess } from "./colony/DefenseProcess";
 import { HaulingProcess } from "./colony/HaulingProcess";
 import { MiningProcess } from "./colony/MiningProcess";
+import { OutpostsProcess } from "./colony/OutpostsProcess";
 import { PioneerProcess } from "./colony/PioneerProcess";
+import { ScoutProcess } from "./colony/ScoutProcess";
 import { SpawnProcess } from "./colony/SpawnProcess";
 import { StageProcess } from "./colony/StageProcess";
 import { UpgradeProcess } from "./colony/UpgradeProcess";
 import { ConductProcess } from "./empire/ConductProcess";
 import { EmpireProcess } from "./empire/EmpireProcess";
+import { IntelProcess } from "./empire/IntelProcess";
 
 // Every kind of process the bot can run. A new process class must be added
 // here, or the kernel will not know how to build it.
@@ -25,5 +28,8 @@ export function registerAll(registry: ProcessRegistry): ProcessRegistry {
   registry.register(BuildProcess.TYPE, BuildProcess);
   registry.register(UpgradeProcess.TYPE, UpgradeProcess);
   registry.register(DefenseProcess.TYPE, DefenseProcess);
+  registry.register(IntelProcess.TYPE, IntelProcess);
+  registry.register(ScoutProcess.TYPE, ScoutProcess);
+  registry.register(OutpostsProcess.TYPE, OutpostsProcess);
   return registry;
 }

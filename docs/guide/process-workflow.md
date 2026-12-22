@@ -11,8 +11,8 @@ flowchart TD
   K([Kernel]) --> E[Empire<br/>critical, every 10 ticks]
   E -->|one per owned room| C[Colony ROOM<br/>critical]
 
-  E -.-> I[Intel and Scout]:::planned
-  E -.-> OA[Outpost assignment]:::planned
+  E --> I[Intel<br/>low, every 10 ticks]
+  E -.-> OA[Shifting outposts between colonies]:::planned
   E -.-> CX[Contract exchange]:::planned
   E -.-> X[Expansion]:::planned
   E --> CD[Conduct<br/>low, every 10 ticks]
@@ -25,7 +25,8 @@ flowchart TD
   C --> BU[Build<br/>normal]
   C --> UP[Upgrade<br/>normal]
   C --> ST[Stage<br/>normal, every 10 ticks]
-  C -.-> OP[Outpost, one per harvesting room]:::planned
+  C --> SC[Scout<br/>low]
+  C --> OP[Outposts<br/>normal]
 
   classDef planned stroke-dasharray: 5 5,color:#888
 ```
@@ -35,6 +36,9 @@ flowchart TD
 | Empire | the kernel, on the first tick | critical | every 10 ticks | Start a Colony for each owned room, stop it when the room is lost. Send stray creeps outside owned rooms to the nearest colony. |
 | Colony ROOM | Empire | critical | every tick | Keep the room's processes below running; adopt stray creeps in the room. |
 | Conduct | Empire | low | every 10 ticks | Count each visiting player's peaceful time in owned rooms; make them cooperative when they have earned it. |
+| Intel | Empire | low | every 10 ticks | Note what is visible in rooms we do not own. |
+| Scout ROOM | Colony | low | every tick | Send one cheap creep to look at neighbouring rooms not seen recently. |
+| Outposts ROOM | Colony | normal | every tick | Choose remote sources, order and direct remote miners and haulers, call them home from danger. |
 | Defense ROOM | Colony | critical | every tick | Record hostile acts and staging, rate the threat, direct towers, move workers away, order and direct defenders, safe mode. |
 | Spawn ROOM | Colony | critical | every tick | Make the most important missing creep. |
 | Pioneers ROOM | Colony | critical | every tick | Direct pioneers; order them in stage 1. |
@@ -65,6 +69,25 @@ flowchart LR
   DE -- flee and attack tasks --> CR
   PI & MI & HA & BU & UP -- tasks --> CR
   CR -- carried out by --> RUN[Creep runner<br/>end of every tick]
+```
+
+## How a remote source is chosen and worked
+
+```mermaid
+flowchart TD
+  A[Outposts: own sources fewer<br/>than the income aimed for?] -- no --> Z[Nothing to do]
+  A -- yes --> B[Scout visits neighbouring rooms<br/>not seen recently]
+  B --> C[(Intel: notes per room)]
+  C --> D{Room allowed?<br/>not owned or reserved by others,<br/>no Source Keepers, nobody at work,<br/>no recent danger}
+  D -- no --> R[Reason shown in explain]
+  D -- yes --> E{Pays? energy home is 1.5 times<br/>the cost of miner plus haulers}
+  E -- no --> R
+  E -- yes --> F[Nearest sources chosen:<br/>1 miner and its haulers ordered]
+  F --> M[Remote miner digs,<br/>energy falls beside it]
+  M --> G[Remote haulers carry it to the<br/>drop-off point: storage, or the<br/>container beside the storage spot]
+  G --> M
+  G -- armed enemy seen --> H[All come home.<br/>Room avoided 500 ticks]
+  H --> D
 ```
 
 ## Energy flow by stage

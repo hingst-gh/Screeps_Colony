@@ -61,7 +61,7 @@ describe("a colony grown from a bare spawn", () => {
     expect(counts.hauler).toBeGreaterThanOrEqual(2);
     expect(counts.upgrader).toBeGreaterThanOrEqual(1);
     // One container per source and one by the controller.
-    expect(sim.structures.filter((s) => s.structureType === "container").length).toBe(3);
+    expect(sim.structures.filter((s) => s.structureType === "container").length).toBe(4);
     // The old pioneers have died of age and were not replaced.
     expect(counts.pioneer ?? 0).toBe(0);
     expect(sim.notifications).toEqual([]);
@@ -525,4 +525,146 @@ describe("ramparts and the controller sign", () => {
     expect(ramparts.every((r) => r.hits >= 2000)).toBe(true);
     expect(sim.controller.sign?.text).toContain("Peaceful colony");
   }, 60000);
+});
+
+// A room with a single source, and a quiet room with two sources to its right.
+function oneSourceRoom(): Sim {
+  const sim = new Sim("W24S27");
+  sim.addStructure("spawn", 30, 25, 300);
+  sim.addSource(20, 20);
+  sim.addRoom("W23S27");
+  sim.addSource(10, 25, "W23S27");
+  sim.addSource(30, 40, "W23S27");
+  return sim;
+}
+
+describe("a colony whose room has one source", () => {
+  it("scouts next door, harvests there and brings the energy home", () => {
+    const sim = oneSourceRoom();
+    const kernel = newKernel();
+    run(sim, kernel, 400);
+    // A scout went to look, and what it saw is on record.
+    expect(sim.spawned.some((n) => n.startsWith("scout"))).toBe(true);
+    expect(Memory.intel!.W23S27.sources.length).toBe(2);
+    const outposts = Memory.colonies!.W24S27.outposts!;
+    expect(outposts.wanted).toBe(2);
+    expect(outposts.sources.map((s) => s.room)).toEqual(["W23S27", "W23S27"]);
+
+    run(sim, kernel, 1600);
+    expect(roles(sim).remoteMiner).toBe(2);
+    expect(roles(sim).remoteHauler).toBeGreaterThanOrEqual(2);
+    // The drop-off point was planned, and energy was put down or handed in there.
+    const hub = Memory.colonies!.W24S27.hub!;
+    expect(new SimPos(hub.x, hub.y, "W24S27").getRangeTo(new SimPos(hub.sx, hub.sy, "W24S27"))).toBe(1);
+    const remote = sim.sources.filter((s) => s.pos.roomName === "W23S27");
+    expect(sim.remoteHarvested).toBeGreaterThan(500);
+    expect(remote.some((s) => s.energy < s.energyCapacity)).toBe(true);
+    // The energy came home: remote haulers handed it over in our room.
+    expect(sim.spentBy.remoteHauler ?? 0).toBeGreaterThan(300);
+    const text = Explain.explain(kernel, "Outposts W24S27");
+    expect(text).toContain("it looks for 2 remote sources");
+    expect(text).toContain("Working W23S27");
+    expect(text).toContain("1 miner and");
+  }, 60000);
+
+  it("grows faster than the same room without a neighbour", () => {
+    const alone = new Sim("W24S27");
+    alone.addStructure("spawn", 30, 25, 300);
+    alone.addSource(20, 20);
+    const k1 = newKernel();
+    run(alone, k1, 3000);
+    const without = alone.upgraded + alone.built;
+
+    const sim = oneSourceRoom();
+    const k2 = newKernel();
+    run(sim, k2, 3000);
+    // Measured when written: 22,589 against 11,001 energy put to use in 3,000 ticks.
+    expect(sim.upgraded + sim.built).toBeGreaterThan(without * 1.2);
+  }, 60000);
+
+  it("pulls harvesters home when an invader appears, and goes back later", () => {
+    const sim = oneSourceRoom();
+    const kernel = newKernel();
+    run(sim, kernel, 1200);
+    expect(sim.creeps.some((c) => c.my && (c.memory.role === "remoteMiner" || c.memory.role === "remoteHauler") && c.pos.roomName === "W23S27")).toBe(true);
+    const invader = sim.addCreep("invader1", ["attack", "move"], 25, 25, "Invader", "W23S27");
+    invader.hitsMax = invader.hits = 100000;
+    run(sim, kernel, 120);
+    expect(Memory.intel!.W23S27.danger).toBeGreaterThan(sim.time);
+    expect(sim.creeps.filter((c) => c.my && (c.memory.role === "remoteMiner" || c.memory.role === "remoteHauler") && c.pos.roomName === "W23S27")).toEqual([]);
+    expect(Explain.explain(kernel, "Outposts W24S27")).toContain("W23S27: not used, armed enemies were seen there");
+    // The invader leaves; after the waiting time the colony returns.
+    invader.hits = 0;
+    run(sim, kernel, Tuning.REMOTE_AVOID_TICKS + 400);
+    expect(sim.creeps.some((c) => c.my && (c.memory.role === "remoteMiner" || c.memory.role === "remoteHauler") && c.pos.roomName === "W23S27")).toBe(true);
+  }, 60000);
+
+  it("stays out of a room another player owns, has reserved or already works", () => {
+    for (const setup of ["owned", "reserved", "worked"]) {
+      const sim = new Sim("W24S27");
+      sim.addStructure("spawn", 30, 25, 300);
+      sim.addSource(20, 20);
+      sim.addRoom("W23S27", setup === "owned" ? { owner: "Neighbor" } : setup === "reserved" ? { reserver: "Neighbor" } : {});
+      sim.addSource(10, 25, "W23S27");
+      if (setup === "worked") sim.addCreep("theirs", ["work", "carry", "move"], 11, 25, "Neighbor", "W23S27");
+      const kernel = newKernel();
+      run(sim, kernel, 800);
+      expect(Memory.intel!.W23S27, setup).toBeDefined();
+      expect(Memory.colonies!.W24S27.outposts!.sources, setup).toEqual([]);
+      expect(roles(sim).remoteMiner, setup).toBeUndefined();
+      expect(Explain.explain(kernel, "Outposts W24S27"), setup).toContain("W23S27: not used, Neighbor");
+    }
+  }, 60000);
+
+  it("treats an attack on a harvester next door as a hostile act", () => {
+    const sim = oneSourceRoom();
+    const kernel = newKernel();
+    run(sim, kernel, 1200);
+    const victim = sim.creeps.find((c) => c.my && c.memory.role === "remoteMiner" && c.pos.roomName === "W23S27")!;
+    const raider = sim.addCreep("raider", ["attack", "move"], victim.pos.x, victim.pos.y + 1, "Neighbor", "W23S27");
+    sim.remoteEvents.W23S27 = [{ event: 1, objectId: raider.id, data: { targetId: victim.id } }];
+    kernel.tick();
+    expect(Conduct.stanceOf("Neighbor")).toBe("hostile");
+    expect(Memory.intel!.W23S27.danger).toBeGreaterThan(sim.time);
+  }, 60000);
+});
+
+describe("a colony with two sources of its own", () => {
+  it("does not look next door in stage 1", () => {
+    const sim = bareRoom();
+    sim.addRoom("W23S27");
+    sim.addSource(10, 25, "W23S27");
+    const kernel = newKernel();
+    run(sim, kernel, 300);
+    expect(Memory.colonies!.W24S27.outposts!.wanted).toBe(0);
+    expect(sim.spawned.some((n) => n.startsWith("scout"))).toBe(false);
+    expect(Explain.explain(kernel, "Scout W24S27")).toContain("not looking for sources");
+  });
+});
+
+describe("a partly full pioneer between jobs", () => {
+  // Returns the reasons the pioneer was given for its tasks.
+  function scene(distance: number, amount: number): string[] {
+    const sim = bareRoom();
+    sim.controller.level = 2;
+    const kernel = newKernel();
+    const p = sim.addCreep("p1", ["work", "carry", "carry", "move"], 25, 30);
+    p.memory = { colony: "W24S27", role: "pioneer" };
+    p.store.energy = 50;
+    sim.drop(new SimPos(25 + distance, 30, "W24S27"), amount);
+    const reasons: string[] = [];
+    run(sim, kernel, 4, () => {
+      if (p.memory.task?.why) reasons.push(p.memory.task.why);
+    });
+    return reasons;
+  }
+
+  it("tops up from loose energy lying beside it", () => {
+    expect(scene(2, 100).join("; ")).toContain("topping up");
+  });
+
+  it("does not go out of its way, or stop for crumbs", () => {
+    expect(scene(4, 100).join("; ")).not.toContain("topping up");
+    expect(scene(1, 10).join("; ")).not.toContain("topping up");
+  });
 });

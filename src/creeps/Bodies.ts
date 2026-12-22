@@ -1,6 +1,6 @@
 import { Tuning } from "../config/Tuning";
 
-export type BodyKind = "worker" | "miner" | "hauler" | "upgrader" | "defender";
+export type BodyKind = "worker" | "miner" | "hauler" | "upgrader" | "defender" | "remoteMiner" | "scout";
 
 const COST: Record<string, number> = { work: 100, carry: 50, move: 50, attack: 80 };
 
@@ -13,6 +13,8 @@ export class Bodies {
   }
 
   static minimumCost(kind: BodyKind): number {
+    if (kind === "remoteMiner") return 150;
+    if (kind === "scout") return 50;
     return kind === "worker" ? 200 : kind === "miner" ? 250 : kind === "upgrader" ? 300 : kind === "defender" ? 130 : 150;
   }
 
@@ -22,6 +24,8 @@ export class Bodies {
     if (kind === "miner") return Bodies.miner(energy);
     if (kind === "upgrader") return Bodies.upgrader(energy);
     if (kind === "defender") return Bodies.defender(energy);
+    if (kind === "remoteMiner") return Bodies.remoteMiner(energy);
+    if (kind === "scout") return ["move"];
     return Bodies.hauler(energy);
   }
 
@@ -63,6 +67,16 @@ export class Bodies {
   private static hauler(energy: number): BodyPartConstant[] {
     const sets = Math.min(8, Math.floor(energy / 150));
     return Bodies.repeat(["carry", "carry", "move"], sets);
+  }
+
+  // Remote miner: walks to a source in a neighbouring room and digs there
+  // for the rest of its life. What it digs falls on the ground for haulers.
+  // A source nobody has reserved refills 5 energy a tick, which 3 WORK
+  // covers with the usual margin. One MOVE per WORK, because the walk is
+  // long. Up to 3 of each (450 energy).
+  private static remoteMiner(energy: number): BodyPartConstant[] {
+    const sets = Math.min(3, Math.floor(energy / 150));
+    return Bodies.repeat(["work", "move"], sets);
   }
 
   // Close-combat guard: one MOVE per ATTACK so it keeps full speed, up to

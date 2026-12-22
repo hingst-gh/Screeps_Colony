@@ -26,10 +26,14 @@ export class Conduct {
     return record;
   }
 
-  // The bot's territory: rooms it owns. Reserved rooms, outposts and rooms
-  // marked for claiming join this list when those features exist.
+  // The bot's territory: rooms it owns and rooms its colonies harvest.
+  // Reserved rooms and rooms marked for claiming join this list when those
+  // features exist.
   static inTerritory(roomName: string): boolean {
-    return Game.rooms[roomName]?.controller?.my === true;
+    if (Game.rooms[roomName]?.controller?.my === true) return true;
+    return Object.values(Memory.colonies ?? {}).some((colony) =>
+      (colony.outposts?.sources ?? []).some((source) => source.room === roomName),
+    );
   }
 
   static stanceOf(player: string): Stance {

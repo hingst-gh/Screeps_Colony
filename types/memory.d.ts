@@ -12,13 +12,14 @@ interface LogMemory {
   tags: { [tag: string]: LogLevel };
 }
 
-type Role = "pioneer" | "miner" | "hauler" | "builder" | "upgrader" | "defender" | "idle";
+type Role = "pioneer" | "miner" | "hauler" | "builder" | "upgrader" | "defender" | "remoteMiner" | "remoteHauler" | "scout" | "idle";
 
 // One job a creep is carrying out. Written by a process, performed by the
 // creep runner, deleted when finished.
 interface TaskMemory {
-  t: "harvest" | "mine" | "pickup" | "withdraw" | "transfer" | "build" | "repair" | "upgrade" | "park" | "attack" | "flee";
-  id: string; // the game object the task is about ("" for "park")
+  t: "harvest" | "mine" | "pickup" | "withdraw" | "transfer" | "build" | "repair" | "upgrade" | "park" | "attack" | "flee" | "travel" | "drop";
+  id: string; // the game object the task is about ("" for "park", "travel" and "drop")
+  room?: string; // for "travel": the room to walk to; for "drop": the room of the tile
   x?: number; // for "mine": the tile to stand on; for "park": the tile to wait near
   y?: number;
   n?: number; // for "harvest": ticks spent unable to reach a free tile beside the source
@@ -30,7 +31,8 @@ interface CreepMemory {
   colony?: string; // the owned room this creep works for
   role?: Role;
   req?: string; // the spawn request this creep fills (see SpawnRequest.key)
-  src?: string; // miners: the source they work
+  src?: string; // miners, remote miners and remote haulers: the source they work
+  out?: string; // remote miners and haulers: the outpost room that source is in
   gone?: string; // set when the bot itself removes the creep, e.g. "made way"
   task?: TaskMemory;
 }
@@ -39,7 +41,7 @@ interface CreepMemory {
 interface SpawnRequest {
   key: string; // "hauler", or "miner:<sourceId>"
   role: Role;
-  kind: "worker" | "miner" | "hauler" | "upgrader" | "defender"; // which body recipe
+  kind: "worker" | "miner" | "hauler" | "upgrader" | "defender" | "remoteMiner" | "scout"; // which body recipe
   want: number; // how many should be alive
   priority: number;
   memory?: CreepMemory;
@@ -55,6 +57,47 @@ interface ColonyMemory {
   stageSince: number;
   spawn: { [key: string]: SpawnRequest };
   threat: number; // hostiles the bot may fire on, seen last check
+  outposts?: OutpostMemory;
+  hub?: HubMemory;
+}
+
+// The colony's drop-off point. Storage is planned at (sx, sy); until it
+// can be built, a container at (x, y) beside that tile takes deliveries.
+interface HubMemory {
+  x: number;
+  y: number;
+  sx: number;
+  sy: number;
+}
+
+// A source in a neighbouring room that this colony harvests.
+interface RemoteSourceMemory {
+  room: string;
+  id: string;
+  x: number;
+  y: number;
+  spots: number; // free tiles beside it
+  capacity: number; // energy it holds each refill
+  distance: number; // estimated tiles from the colony's spawn
+  haulers: number; // haulers kept on it, besides its one miner
+  ratio: number; // energy expected home in a miner's life, divided by the cost of miner and haulers
+}
+
+interface OutpostMemory {
+  wanted: number; // how many remote sources the colony is looking for
+  sources: RemoteSourceMemory[];
+}
+
+// What the bot last saw in a room it does not own.
+interface RoomIntelMemory {
+  at: number; // tick of the last look
+  sources: Array<{ id: string; x: number; y: number; spots: number; capacity: number }>;
+  owner?: string; // player who owns the controller
+  reserver?: string; // player (or "Invader") who has reserved it
+  lairs: number; // Source Keeper lairs
+  core: boolean; // an Invader stronghold stands here
+  others: string[]; // other players whose creeps were there
+  danger?: number; // avoid the room until this tick: armed enemies were seen
 }
 
 interface HostileActRecord {
@@ -82,4 +125,5 @@ interface Memory {
   log?: LogMemory;
   colonies?: { [room: string]: ColonyMemory };
   players?: { [name: string]: PlayerMemory };
+  intel?: { [room: string]: RoomIntelMemory };
 }

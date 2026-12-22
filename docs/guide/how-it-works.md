@@ -48,11 +48,13 @@ All are in `src/processes/colony/`. Each name in the tree ends with the room.
 |---|---|---|
 | Stage | Works out the colony's stage from what it has built. | Other processes read the stage to decide what to order. A damaged colony drops back and recovers by the same rules. |
 | Spawn | Reads the standing wishes of the other processes ("keep 2 haulers alive") and makes whatever is most important and missing. | Processes never fight over the spawn. One place decides, and it can tell you the queue and the reasons. |
-| Pioneers | Directs do-everything creeps that dig, carry, build and upgrade. Orders them only in stage 1 and in an emergency. One extra is ordered per 250 energy lying unused in the room. While the controller is level 1 they only fill the spawn and upgrade, because nothing useful can be built before level 2. | Pioneers need nothing else to exist, so they are how a colony starts and restarts. |
+| Pioneers | Directs do-everything creeps that dig, carry, build and upgrade. Between jobs a partly full one tops up from loose energy within 2 tiles. Orders them only in stage 1 and in an emergency. One extra is ordered per 250 energy lying unused in the room. While the controller is level 1 they only fill the spawn and upgrade, because nothing useful can be built before level 2. | Pioneers need nothing else to exist, so they are how a colony starts and restarts. |
 | Mining (one per source) | Keeps one miner on each source, as big as the room can build up to 6 WORK. Orders a successor when a bigger one becomes possible or the old one nears death, and has the old one step aside when the new one arrives. In stage 1 only sources with one or two digging tiles get a miner. | 5 WORK parts dig exactly what a source refills; the sixth is the margin (`MINING_OVERSHOOT`) so lost ticks leave nothing in the ground. |
 | Hauling | Sizes the hauler fleet and gives each hauler a contract: take energy from here to there. Energy is collected only when a recipient needs it; haulers with nothing to move wait in the room's waiting area. | Miners never walk, so something must carry. Reservations stop two haulers chasing the same pile. |
 | Build | Places construction sites (source containers, a controller container, extensions, towers) and directs builders. | Placement is separate from doing, so layouts can improve later without touching creeps. |
 | Upgrade | Keeps the controller upgrading; adds upgraders when energy piles up unused. | Surplus becomes progress instead of sitting in containers. |
+| Scout | While the colony is looking for sources next door, keeps one 50-energy creep visiting neighbouring rooms whose notes are missing or over 3,000 ticks old. | A room nobody has looked at is never used. Rooms another player owns are visited ten times less often. |
+| Outposts | Decides how many remote sources the colony should have, picks them from the scout's notes, keeps a miner and haulers on each, and pulls them home when armed enemies appear. See "Harvesting other rooms" below. | A room with one source cannot grow on that alone. |
 | Defense | Reads the event log for hostile acts, watches for staging, rates the threat, directs towers, moves workers away from attackers, orders and directs defenders, uses safe mode as a last resort. | Asks the conduct rules before any shot. |
 
 ### Supporting parts
@@ -69,6 +71,8 @@ All are in `src/processes/colony/`. Each name in the tree ends with the room.
 | Matcher | `src/hauling/Matcher.ts` | The rule for which pickup and which delivery a hauler takes. |
 | Placement | `src/layout/Placement.ts` | Where extensions, towers and containers go. |
 | Conduct | `src/conduct/Rules.ts`, `Conduct.ts`, `HostileActs.ts` | The rules toward other players, the record of each player, and reading hostile acts from the game's log. |
+| Intel | `src/world/Intel.ts`, `src/processes/empire/IntelProcess.ts` | Notes on every room the bot has seen and does not own: sources, owner, reservation, Source Keepers, other players' creeps, danger. |
+| Outpost rules | `src/outposts/OutpostPlan.ts`, `RemotePlan.ts` | Which rooms may be harvested and why not, how many remote sources are wanted, and the arithmetic of whether a harvester pays for itself. |
 | Tower plan | `src/defense/TowerPlan.ts` | What each tower does this tick. |
 | Stages | `src/config/Stages.ts` | The stage definitions. |
 
@@ -105,6 +109,9 @@ most important unfilled wish:
 | 70 | more haulers | Stage 2, sized to carry what the sources produce |
 | 60 | pioneers | Stage 1 |
 | 50 | builders | Stage 2, only while there are construction sites |
+| 57 | 1 scout | The colony wants remote sources and a neighbouring room has not been seen recently |
+| 46 | remote miner, one per remote source | A remote source is in use and the home room is not under attack |
+| 45 | remote haulers, per remote source | The same |
 | 40 | upgraders | Stage 2: 1, plus 1 per 1,500 spare energy, up to 4 |
 
 Wishes at 90 or above spawn at once with whatever energy there is. Others
@@ -113,6 +120,55 @@ A creep close to dying of age no longer counts, so its replacement is
 ordered early. How early is worked out per creep: the time to build it,
 plus the walk to its work at its own speed, plus 15 ticks
 (`src/creeps/Lifecycle.ts`). `explain("Spawn W24S27")` shows the queue.
+
+## Harvesting other rooms
+
+A colony aims for a set income, counted in full sources: 2 in stage 1 and
+3 from stage 2 (`INCOME_TARGET_SOURCES`). A source in a room nobody has
+reserved refills half as fast as one of your own, so it counts as half.
+A room with one source therefore looks for 2 remote sources in stage 1
+and 4 from stage 2; a room with two looks for none in stage 1 and 2 from
+stage 2. It never takes more than 4.
+
+**Which rooms.** Only rooms that share an exit with the colony's room, and
+only after a scout has looked. A room is not used when:
+
+- another player owns it or has reserved it;
+- it is a Source Keeper room or holds an Invader stronghold;
+- another player's creeps were there when it was seen (the bot does not
+  move in on someone already at work; if they arrive after the bot, both
+  carry on);
+- armed enemies were seen there in the last 500 ticks;
+- it does not pay. Your rule: the energy expected home over the miner's
+  life must be at least 1.5 times the cost of the miner plus the haulers
+  that bring it back. Energy that decays on the ground is taken off first.
+
+**Who does the work.** Each remote source gets one *remote miner*, which
+walks there and digs for the rest of its life (WORK and MOVE in pairs, up
+to 3 of each), and *remote haulers* that collect what falls beside it and
+carry it home. The number of haulers follows from the distance and what
+the miner digs, up to 5.
+
+**Where the energy goes.** To the colony's drop-off point. The build
+process plans where storage will stand as soon as there is a spawn, and a
+container on a tile touching it. That container is built in stage 2
+together with the source containers and takes deliveries until storage
+can be built at controller level 4; then storage takes over and nothing
+else changes. Before the container exists, remote haulers top up the
+spawn and extensions and put the rest down on the container's tile, where
+pioneers collect it. Home haulers also empty source containers into the
+drop-off container when nobody else needs the energy, and take from it
+for the spawn, towers and upgraders.
+
+**When it gets dangerous.** An armed Invader, or an armed creep of a
+player who is Hostile, sends the miner and haulers in that room home at
+once. The room is left alone for 500 ticks after the last sighting. An
+attack on one of your creeps there is a hostile act like any other. The
+bot does not fight in outposts yet.
+
+`explain("Outposts W24S27")` shows how many sources it wants and why, and
+for every neighbouring room either the trip estimate or the reason it is
+not used. `explain("Intel")` lists everything known about other rooms.
 
 ## How other players are treated
 
@@ -239,6 +295,8 @@ forgive("name")                clear a player's hostility now
 tree()                         everything running
 tree("W24S27")                 only lines whose name contains this
 explain("Colony W24S27")       what one process is doing and why
+explain("Outposts W24S27")     which rooms it harvests, and why not the others
+explain("Intel")               what is known about rooms you do not own
 explain(2)                     the same, by process number
 log.level("debug")             show more detail from everything
 log.level("debug", "Colony")   more detail from names starting with "Colony"
@@ -268,6 +326,8 @@ ticks), `WAITING for CPU x3` (skipped 3 ticks running), `CRASHED x2`.
 | How long hostility lasts, staging thresholds, the controller sign | the Conduct block in `src/config/Tuning.ts` |
 | Threat levels, tower targeting | `src/defense/ThreatModel.ts`, `TowerPlan.ts` |
 | Defender numbers, flee distances, rampart strength | the Defense block in `src/config/Tuning.ts` |
+| How much income a colony aims for, the 1.5 return rule, haulers per source, how long a room is avoided | the Outposts block in `src/config/Tuning.ts` |
+| Which rooms may be harvested | `OutpostPlan.refusal` in `src/outposts/OutpostPlan.ts` (one line per rule) |
 | Stage boundaries | `src/config/Stages.ts` |
 | Different CPU limits, aging, crash tolerance | `src/config/Tuning.ts` |
 | A new behaviour | Add a process class under `src/processes/`, register it in `registerAll.ts`, and have its parent call `ensureChild` |
@@ -285,6 +345,15 @@ Core colony:
   in one hit by an unseen attacker is not attributed to anyone yet.
 - **Defenders are close-combat only** and do not kite or work with towers.
   Workers that step away may walk back toward the same attacker.
+- **Remote miners dig onto the ground.** A pile loses 1 energy a tick. A
+  container under the miner, roads, and reserving the room to double its
+  sources are additions to the same arrangement and come later. Distances
+  are estimated from the map, not from real paths, and only rooms right
+  next door are considered.
+- **Nothing fights in an outpost.** Miners and haulers leave and wait. An Invader
+  can keep a room closed for up to 1,500 ticks.
+- **Outposts are not yet shifted between colonies.** With one colony there
+  is nothing to shift; with several, each takes from its own neighbours.
 - **A room with no spawn is not rebuilt.** The bot cannot yet place a
   spawn or send help from another colony.
 - **Hauler count is an estimate** from straight-line distance, not from

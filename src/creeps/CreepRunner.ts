@@ -34,6 +34,32 @@ export class CreepRunner {
       creep.moveTo(spot, { reusePath: 20, range: Tuning.PARKING_RANGE });
       return "busy";
     }
+    if (task.t === "travel") {
+      // Walk to another room. Finished once inside it and off the edge
+      // tiles, where a creep that stands still is carried back out.
+      if (!task.room) return "done";
+      const p = creep.pos;
+      const inside = p.roomName === task.room && p.x > 0 && p.x < 49 && p.y > 0 && p.y < 49;
+      const goal = new RoomPosition(task.x ?? 25, task.y ?? 25, task.room);
+      // With a tile named, keep going until close to it.
+      const close = task.x === undefined || task.y === undefined || (inside && p.getRangeTo(goal) <= Tuning.TRAVEL_ARRIVE_RANGE);
+      if (inside && close) return "done";
+      creep.moveTo(goal, { reusePath: 20, range: 1 });
+      return "busy";
+    }
+    if (task.t === "drop") {
+      // Put the energy down on one tile, so it lies in a single pile. If
+      // another creep is standing there, the tile beside it will do.
+      if (creep.store[RESOURCE_ENERGY] === 0 || task.x === undefined || task.y === undefined) return "done";
+      const spot = new RoomPosition(task.x, task.y, task.room ?? creep.pos.roomName);
+      const range = creep.pos.roomName === spot.roomName ? creep.pos.getRangeTo(spot) : Infinity;
+      if (range === 0 || (range === 1 && spot.lookFor(LOOK_CREEPS).length > 0)) {
+        creep.drop(RESOURCE_ENERGY);
+        return "done";
+      }
+      creep.moveTo(spot, { reusePath: 10, range: 0 });
+      return "busy";
+    }
     const target = Game.getObjectById(task.id as Id<_HasId>) as unknown;
     if (!target) return "done";
     const energy = creep.store[RESOURCE_ENERGY];
