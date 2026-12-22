@@ -3,6 +3,12 @@
 An operating-system style Screeps bot: a kernel that schedules small
 processes. The design is in `docs/superpowers/specs/`.
 
+## Understanding it
+
+- [How the bot works](docs/guide/how-it-works.md): each part, why it is there, where to change things.
+- [Process workflow](docs/guide/process-workflow.md): what starts what, and the order of a tick.
+- [Change notes](docs/guide/changes/): what each pull request added and why.
+
 ## Working on it
 
     npm install
