@@ -25,14 +25,9 @@ export class ColonyStore {
     }
   }
 
-  // The colony's creeps. A creep about to die of age is left out when
-  // `countable` is set, so its replacement is ordered in time.
-  static creeps(room: string, countable = false): Creep[] {
-    return Object.values(Game.creeps).filter(
-      (c) =>
-        c.memory.colony === room &&
-        (!countable || c.spawning || c.ticksToLive === undefined || c.ticksToLive > Tuning.REPLACE_BEFORE_DEATH),
-    );
+  // The colony's creeps.
+  static creeps(room: string): Creep[] {
+    return Object.values(Game.creeps).filter((c) => c.memory.colony === room);
   }
 
   static byRole(room: string, role: Role): Creep[] {

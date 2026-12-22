@@ -42,6 +42,8 @@ interface SpawnRequest {
   want: number; // how many should be alive
   priority: number;
   memory?: CreepMemory;
+  lead?: number; // ticks before death at which one of its creeps stops counting (default: worked out from its body)
+  fullOnly?: boolean; // never settle for a smaller body, however long the wait
   by: string; // label of the requesting process
   reason: string;
   tick: number; // last renewed

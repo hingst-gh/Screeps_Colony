@@ -22,12 +22,15 @@ export class PioneerProcess extends ColonyChild {
 
     let want = 0;
     if (this.stage === 1) {
-      // As many as can dig at once, plus one that is always walking.
-      const spots = view.sources.reduce(
-        (sum, source) => sum + Math.min(view.spotsAt(source), Tuning.PIONEERS_PER_SOURCE_MAX),
-        0,
-      );
-      want = Math.min(Tuning.PIONEERS_MAX, spots + 1);
+      // As many as can dig at once on the spots miners leave free, plus one
+      // that is always walking. Never fewer than two: with miners on every
+      // spot, pioneers are still what carries and builds.
+      const miners = ColonyStore.byRole(this.roomName, "miner");
+      const spots = view.sources.reduce((sum, source) => {
+        const taken = miners.filter((c) => c.memory.src === source.id).length;
+        return sum + Math.min(Math.max(0, view.spotsAt(source) - taken), Tuning.PIONEERS_PER_SOURCE_MAX);
+      }, 0);
+      want = Math.min(Tuning.PIONEERS_MAX, Math.max(Tuning.PIONEERS_MIN, spots + 1));
       ColonyStore.request(this.roomName, {
         key: "pioneer",
         role: "pioneer",
@@ -35,7 +38,7 @@ export class PioneerProcess extends ColonyChild {
         want,
         priority: Tuning.SPAWN_PRIORITY_PIONEER,
         by: this.label,
-        reason: `stage 1 runs on pioneers (${spots} digging spots plus 1)`,
+        reason: `stage 1 runs on pioneers (${spots} free digging spots plus 1, at least ${Tuning.PIONEERS_MIN})`,
       });
     }
 

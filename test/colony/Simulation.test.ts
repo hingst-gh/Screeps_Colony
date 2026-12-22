@@ -327,3 +327,46 @@ describe("a source with a single digging spot", () => {
     expect(Explain.explain(kernel, "Spawn W24S27")).toContain("digging spots");
   });
 });
+
+describe("one miner per source, sized above break-even", () => {
+  function oneTileRoom(): Sim {
+    const sim = new Sim("W24S27");
+    sim.addStructure("spawn", 24, 22, 300);
+    for (let i = 0; i < 5; i++) sim.addStructure("extension", 20 + i * 2, 18, 50);
+    sim.controller.level = 2;
+    sim.addSource(34, 32);
+    for (let x = 33; x <= 35; x++) for (let y = 31; y <= 33; y++) if (!(x === 33 && y === 31)) sim.walls.add(`${x},${y}`);
+    sim.collisions = true;
+    sim.addCreep("small", ["move", "work", "work"], 33, 31);
+    sim.addCreep("p0", ["carry", "carry", "move", "move", "work"], 26, 24);
+    return sim;
+  }
+  const miners = (sim: Sim) => sim.creeps.filter((c) => c.memory.role === "miner" && !c.spawning);
+  const workOf = (c: { body: Array<{ type: string }> }) => c.body.filter((p) => p.type === "work").length;
+
+  it("replaces a small miner with the biggest the room can build, on a single tile", () => {
+    const sim = oneTileRoom();
+    const kernel = newKernel();
+    run(sim, kernel, 400);
+    expect(miners(sim)).toHaveLength(1);
+    expect(workOf(miners(sim)[0])).toBe(5);
+    expect(sim.creeps.some((c) => c.name === "small")).toBe(false);
+    expect(Explain.explain(kernel, "Mining W24S27 A")).toContain("made way for");
+  });
+
+  it("has the successor on the tile when the old miner dies of age", () => {
+    const sim = oneTileRoom();
+    const kernel = newKernel();
+    run(sim, kernel, 400);
+    const old = miners(sim)[0];
+    old.ticksToLive = 200;
+    let empty = 0;
+    run(sim, kernel, 260, () => {
+      if (!miners(sim).some((c) => c.pos.isNearTo(sim.sources[0]))) empty++;
+    });
+    expect(miners(sim)).toHaveLength(1);
+    expect(miners(sim)[0].name).not.toBe(old.name);
+    // The tile is never left without a miner for more than a step or two.
+    expect(empty).toBeLessThanOrEqual(3);
+  });
+});

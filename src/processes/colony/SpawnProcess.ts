@@ -1,6 +1,7 @@
 import { ColonyStore } from "../../colony/ColonyStore";
 import { SpawnChoice } from "../../colony/SpawnChoice";
 import { Tuning } from "../../config/Tuning";
+import { Lifecycle } from "../../creeps/Lifecycle";
 import { ColonyChild } from "./ColonyChild";
 
 // Runs the colony's spawns. Other processes leave standing wishes ("keep 2
@@ -15,7 +16,7 @@ export class SpawnProcess extends ColonyChild {
     const room = this.roomName;
     ColonyStore.dropStaleRequests(room);
 
-    const creeps = ColonyStore.creeps(room, true);
+    const creeps = ColonyStore.creeps(room);
     // Emergency: nobody left who can bring energy to the spawn. Without
     // this wish the colony would wait forever for energy that never comes.
     // (Counted among all living creeps, including ones about to die of age.)
@@ -38,7 +39,12 @@ export class SpawnProcess extends ColonyChild {
     const alive: Record<string, number> = {};
     for (const creep of creeps) {
       const key = creep.memory.req ?? creep.memory.role ?? "idle";
-      alive[key] = (alive[key] ?? 0) + 1;
+      // A creep close to dying of age no longer counts, so that its
+      // replacement is built and on its way before the job falls vacant.
+      const lead =
+        this.colony.spawn[key]?.lead ??
+        Lifecycle.lead(creep.body.map((p) => p.type), Tuning.REPLACE_DEFAULT_DISTANCE);
+      if (Lifecycle.counts(creep, lead)) alive[key] = (alive[key] ?? 0) + 1;
     }
 
     const waiting = this.state.waiting as { key: string; since: number } | undefined;

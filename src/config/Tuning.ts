@@ -45,9 +45,11 @@ export const Tuning = {
   SPAWN_URGENT_PRIORITY: 90,
   // ...but not forever: after this many ticks a smaller body is accepted.
   SPAWN_PATIENCE: 150,
-  // A creep with fewer ticks left than this no longer counts as alive, so
-  // its replacement is spawned before it dies.
-  REPLACE_BEFORE_DEATH: 80,
+  // A replacement is ordered early enough to be built and walk to work
+  // before the old creep dies (see creeps/Lifecycle.ts). This is the spare
+  // time added on top, and the walk assumed for creeps that roam the room.
+  REPLACE_MARGIN_TICKS: 15,
+  REPLACE_DEFAULT_DISTANCE: 25,
   SPAWN_PRIORITY_EMERGENCY: 100,
   SPAWN_PRIORITY_FIRST_HAULER: 90,
   SPAWN_PRIORITY_MINER: 80,
@@ -59,6 +61,7 @@ export const Tuning = {
   // --- Creep counts -------------------------------------------------------
   PIONEERS_PER_SOURCE_MAX: 3,
   PIONEERS_MAX: 8,
+  PIONEERS_MIN: 2,
   HAULERS_MAX: 6,
   // Haulers are sized for a round trip this much longer than the straight
   // distance, to allow for detours, loading and waiting.
@@ -85,6 +88,12 @@ export const Tuning = {
   // A source with this few digging spots gets a dedicated miner even in
   // stage 1: one creep with several WORK parts out-digs pioneers taking turns.
   CRAMPED_SOURCE_SPOTS: 2,
+  // Dig this much more than a source refills (1.2 = 20 % more), so lost
+  // ticks and handovers do not leave energy in the ground.
+  MINING_OVERSHOOT: 1.2,
+  // One miner per source (the owner's rule). A second is alive only for
+  // the moment a successor takes over.
+  MINERS_PER_SOURCE_MAX: 1,
   SPAWN_PRIORITY_EARLY_MINER: 55,
   // Idle haulers wait within this many tiles of the colony's parking spot.
   PARKING_RANGE: 2,

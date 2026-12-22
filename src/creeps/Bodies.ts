@@ -1,3 +1,5 @@
+import { Tuning } from "../config/Tuning";
+
 export type BodyKind = "worker" | "miner" | "hauler" | "upgrader";
 
 const COST: Record<string, number> = { work: 100, carry: 50, move: 50 };
@@ -45,11 +47,13 @@ export class Bodies {
   }
 
   // Sits on a container and digs. 5 WORK empties a source exactly as fast
-  // as it refills, so more would be wasted. It has no CARRY: what it digs
-  // falls into the container underneath. Extra MOVE only once it is cheap.
+  // as it refills; one more gives the margin set by MINING_OVERSHOOT. It
+  // has no CARRY: what it digs falls into the container underneath. Extra
+  // MOVE only once the WORK parts are paid for.
   private static miner(energy: number): BodyPartConstant[] {
-    const moves = energy >= 650 ? 3 : 1;
-    const works = Math.min(5, Math.floor((energy - moves * 50) / 100));
+    const most = Math.ceil(5 * Tuning.MINING_OVERSHOOT);
+    const works = Math.min(most, Math.floor((energy - 50) / 100));
+    const moves = energy >= works * 100 + 150 ? 3 : 1;
     return [...Bodies.repeat(["work"], works), ...Bodies.repeat(["move"], moves)];
   }
 

@@ -151,6 +151,10 @@ export class SimCreep implements SimObject {
     }
     return C.OK;
   }
+  suicide(): number {
+    this.hits = 0;
+    return C.OK;
+  }
   harvest(source: SimSource): number {
     if (this.count("work") === 0) return C.ERR_INVALID_ARGS;
     if (!this.pos.isNearTo(source)) return C.ERR_NOT_IN_RANGE;

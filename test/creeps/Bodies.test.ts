@@ -27,12 +27,14 @@ describe("Bodies", () => {
     expect(count(Bodies.build("worker", 5000), "work")).toBe(5);
   });
 
-  it("gives a miner up to 5 WORK and no CARRY", () => {
+  it("gives a miner up to 6 WORK and no CARRY", () => {
     expect(Bodies.build("miner", 250)).toEqual(["work", "work", "move"]);
     expect(count(Bodies.build("miner", 550), "work")).toBe(5);
     expect(count(Bodies.build("miner", 550), "move")).toBe(1);
-    expect(count(Bodies.build("miner", 650), "move")).toBe(3);
-    expect(count(Bodies.build("miner", 3000), "work")).toBe(5);
+    expect(count(Bodies.build("miner", 650), "work")).toBe(6);
+    expect(count(Bodies.build("miner", 650), "move")).toBe(1);
+    expect(count(Bodies.build("miner", 750), "move")).toBe(3);
+    expect(count(Bodies.build("miner", 3000), "work")).toBe(6);
     expect(Bodies.build("miner", 3000)).not.toContain("carry");
   });
 
