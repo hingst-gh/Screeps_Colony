@@ -18,13 +18,23 @@ export interface KernelApi {
 //     throw the whole heap away between ticks; only `state` comes back.
 //   - Always be able to say what it is doing: explain() is required.
 export abstract class Process {
-  constructor(
-    protected readonly record: ProcessRecord,
-    protected readonly kernel: KernelApi,
-  ) {}
+  readonly pid: number;
+  private readonly firstRecord: ProcessRecord;
 
-  get pid(): number {
-    return this.record.pid;
+  constructor(
+    record: ProcessRecord,
+    protected readonly kernel: KernelApi,
+  ) {
+    this.pid = record.pid;
+    this.firstRecord = record;
+  }
+
+  // This process's saved record, fetched from Memory every time it is
+  // needed. The game rebuilds Memory from text at the start of every tick,
+  // so a record object kept from an earlier tick is a dead copy: writing to
+  // it changes nothing that is saved.
+  protected get record(): ProcessRecord {
+    return this.kernel.table.get(this.pid) ?? this.firstRecord;
   }
 
   get label(): string {

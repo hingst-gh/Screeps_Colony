@@ -45,7 +45,17 @@ export class CreepRunner {
         // A drained source refills on a timer. Leave with what we have
         // rather than stand around; with nothing, there is nothing better.
         if (source.energy === 0 && energy > 0) return "done";
-        return CreepRunner.act(creep, creep.harvest(source), source, 1, "busy");
+        const result = creep.harvest(source);
+        // Two tiles away and still not beside it: every digging spot is
+        // taken. Give up after a few ticks so the creep is given other work
+        // (usually collecting what the creep on the spot has dug).
+        if (result === ERR_NOT_IN_RANGE && creep.pos.getRangeTo(source) <= 2) {
+          task.n = (task.n ?? 0) + 1;
+          if (task.n > Tuning.HARVEST_BLOCKED_TICKS) return "done";
+        } else {
+          delete task.n;
+        }
+        return CreepRunner.act(creep, result, source, 1, "busy");
       }
       case "mine": {
         const source = target as Source;

@@ -32,16 +32,19 @@ export class MiningProcess extends ColonyChild {
       }
     }
 
-    if (this.stage >= 2) {
+    const cramped = view.spotsAt(source) <= Tuning.CRAMPED_SOURCE_SPOTS;
+    this.state.cramped = cramped;
+    if (this.stage >= 2 || cramped) {
       ColonyStore.request(this.roomName, {
         key: `miner:${this.sourceId}`,
         role: "miner",
         kind: "miner",
         want: 1,
-        priority: Tuning.SPAWN_PRIORITY_MINER,
+        // In stage 1 the pioneers come first: a miner alone carries nothing.
+        priority: this.stage >= 2 ? Tuning.SPAWN_PRIORITY_MINER : Tuning.SPAWN_PRIORITY_EARLY_MINER,
         memory: { src: this.sourceId },
         by: this.label,
-        reason: "one miner per source from stage 2",
+        reason: this.stage >= 2 ? "one miner per source from stage 2" : `only ${view.spotsAt(source)} digging spots, so one miner digs and pioneers carry`,
       });
     }
 
@@ -78,7 +81,7 @@ export class MiningProcess extends ColonyChild {
   override status(): string {
     const miners = (this.state.miners as string[] | undefined) ?? [];
     if (miners.length > 0) return `ok, miner ${miners[0]}, container ${this.state.container}`;
-    return this.stage >= 2 ? "WAITING no miner alive" : "dug by pioneers (stage 1)";
+    return this.stage >= 2 || this.state.cramped ? "WAITING no miner alive" : "dug by pioneers (stage 1)";
   }
 
   explain(): string[] {
@@ -86,6 +89,7 @@ export class MiningProcess extends ColonyChild {
     const lines = [`Source ${this.sourceId} in ${this.roomName}, ${this.state.energy ?? "?"} energy left in it.`];
     lines.push(`Container: ${this.state.container ?? "unknown"}.`);
     if (miners.length > 0) lines.push(`Miner: ${miners.join(", ")}.`);
+    else if (this.state.cramped && this.stage < 2) lines.push(`This source has room for very few creeps, so a miner is ordered already in stage 1 (priority ${Tuning.SPAWN_PRIORITY_EARLY_MINER}, after the pioneers).`);
     else if (this.stage >= 2) lines.push(`Needs 1 miner, has 0. Asked Spawn ${this.roomName} for one (priority ${Tuning.SPAWN_PRIORITY_MINER}).`);
     else lines.push("Stage 1: no miner is ordered yet. Pioneers dig this source themselves.");
     return lines;

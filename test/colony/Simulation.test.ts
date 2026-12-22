@@ -227,6 +227,9 @@ describe("taking over the live room from the old bot", () => {
     const sim = new Sim("W24S27", { creeps: { old: { role: "x" } }, oldBotStuff: true });
     sim.addStructure("spawn", 24, 22, 101);
     sim.addSource(34, 32);
+    // Like the real source: walled in, with a single tile to dig from.
+    for (let x = 33; x <= 35; x++) for (let y = 31; y <= 33; y++) if (!(x === 33 && y === 31)) sim.walls.add(`${x},${y}`);
+    sim.collisions = true;
     for (const [x, y, type] of [[33, 31, "container"], [22, 20, "container"], [25, 23, "road"], [26, 24, "road"], [27, 25, "road"]] as const) {
       sim.sites.push(new SimSite(sim, new SimPos(x, y, "W24S27"), type));
     }
@@ -245,7 +248,8 @@ describe("taking over the live room from the old bot", () => {
     const kernel = newKernel();
     run(sim, kernel, 400);
     expect(sim.controller.level).toBe(2);
-    expect(roles(sim).pioneer).toBeGreaterThanOrEqual(4);
+    // One digging spot: a miner digs, and two pioneers are enough to carry.
+    expect(roles(sim).pioneer).toBeGreaterThanOrEqual(2);
     // Nothing was spent on the containers and roads while at level 1.
     expect(Explain.explain(kernel, "Pioneers W24S27")).not.toContain("still level 1");
   }, 60000);
@@ -257,7 +261,8 @@ describe("taking over the live room from the old bot", () => {
     const extensions = () =>
       sim.sites.filter((s) => s.structureType === "extension").length + sim.structures.filter((s) => s.structureType === "extension").length;
     expect(extensions()).toBeGreaterThanOrEqual(3);
-    run(sim, kernel, 3600);
+    let t = 400;
+    while (t < 6000 && Memory.colonies!.W24S27.stage < 2) { run(sim, kernel, 200); t += 200; }
     expect(sim.structures.filter((s) => s.structureType === "extension").length).toBe(5);
     expect(Memory.colonies!.W24S27.stage).toBe(2);
   }, 60000);
@@ -281,4 +286,44 @@ describe("taking over the live room from the old bot", () => {
     expect(crowding).toBeLessThan(20);
     expect(Explain.explain(kernel, "Hauling W24S27")).toContain("waiting near");
   }, 60000);
+});
+
+describe("on a server that rebuilds Memory every tick", () => {
+  it("keeps what processes save: sleep, plans and progress notes", () => {
+    const sim = bareRoom();
+    const kernel = newKernel();
+    run(sim, kernel, 60);
+    const records = Object.values(Memory.kernel!.processes);
+    const build = records.find((r) => r.type === "build")!;
+    expect(build.state.nextPlan as number).toBeGreaterThan(sim.time - 26);
+    const pioneers = records.find((r) => r.type === "pioneers")!;
+    expect(pioneers.state.lastAssigned as number).toBeGreaterThan(1);
+    const empire = records.find((r) => r.type === "empire")!;
+    expect(empire.sleepUntil).toBeGreaterThan(sim.time - 11);
+  });
+});
+
+describe("a source with a single digging spot", () => {
+  it("does not leave a pioneer waiting forever behind the miner", () => {
+    const sim = new Sim("W24S27");
+    sim.addStructure("spawn", 24, 22, 300);
+    sim.addSource(34, 32);
+    for (let x = 33; x <= 35; x++) for (let y = 31; y <= 33; y++) if (!(x === 33 && y === 31)) sim.walls.add(`${x},${y}`);
+    sim.collisions = true;
+    sim.addCreep("m0", ["move", "work", "work"], 33, 31);
+    const stuck = sim.addCreep("p0", ["carry", "carry", "move", "move", "work"], 32, 31);
+    const kernel = newKernel();
+    kernel.tick();
+    // The takeover tick, as seen live: told to dig a source it cannot reach.
+    stuck.memory.task = { t: "harvest", id: sim.sources[0].id };
+    sim.step();
+    let carriedSomething = false;
+    run(sim, kernel, 40, () => {
+      if (stuck.store.energy > 0) carriedSomething = true;
+    });
+    expect(stuck.memory.task?.t).not.toBe("harvest");
+    expect(carriedSomething).toBe(true);
+    // A cramped source gets its miner already in stage 1.
+    expect(Explain.explain(kernel, "Spawn W24S27")).toContain("digging spots");
+  });
 });

@@ -11,6 +11,12 @@ export class RoomView {
   private static cacheTick = -1;
   private static spots = new Map<string, number>();
 
+  // Drops what was learned about terrain. Only tests need this: they build
+  // many different worlds whose objects reuse the same ids.
+  static forgetTerrain(): void {
+    RoomView.spots.clear();
+  }
+
   static of(room: Room): RoomView {
     if (RoomView.cacheTick !== Game.time) {
       RoomView.cache.clear();
@@ -150,6 +156,11 @@ export class RoomView {
     this.harvesterMap = new Map();
     for (const creep of Object.values(Game.creeps)) {
       const task = creep.memory.task;
+      // A miner owns a digging spot at its source even in a tick where it
+      // has no task yet.
+      if (creep.memory.role === "miner" && creep.memory.src && task?.t !== "mine") {
+        this.harvesterMap.set(creep.memory.src, (this.harvesterMap.get(creep.memory.src) ?? 0) + 1);
+      }
       if (!task) continue;
       if (task.t === "withdraw" || task.t === "pickup") {
         this.reservedMap.set(task.id, (this.reservedMap.get(task.id) ?? 0) + creep.store.getFreeCapacity());

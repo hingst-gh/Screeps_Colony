@@ -21,6 +21,7 @@ interface TaskMemory {
   id: string; // the game object the task is about ("" for "park")
   x?: number; // for "mine": the tile to stand on; for "park": the tile to wait near
   y?: number;
+  n?: number; // for "harvest": ticks spent unable to reach a free tile beside the source
   by?: string; // label of the process that gave the task
   why?: string; // its reason, shown by why(creepName)
 }

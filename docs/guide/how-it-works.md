@@ -227,6 +227,10 @@ Core colony:
 - **Extension placement is a simple checkerboard around the first spawn.**
   It avoids sources, the controller and the mineral but knows nothing
   about exits or future roads.
+- **A source with one or two digging spots is slow in stage 1.** It gets
+  a miner straight away, but the spawn can only afford a 2-WORK miner
+  (4 energy a tick) until extensions are built. In the simulated copy of
+  W24S27 stage 2 takes about 4,600 ticks.
 - **Idle haulers walk to a waiting area** 7 to 10 tiles from the spawn,
   chosen once per room to be clear of the sources and controller
   (`src/layout/Parking.ts`). Other idle creeps still stand where they

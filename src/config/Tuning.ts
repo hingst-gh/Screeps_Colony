@@ -80,6 +80,12 @@ export const Tuning = {
   // Piles smaller than this are not worth a trip.
   MIN_PICKUP: 50,
   MAX_CONSTRUCTION_SITES: 3,
+  // A creep that cannot get beside its source for this many ticks gives up digging.
+  HARVEST_BLOCKED_TICKS: 5,
+  // A source with this few digging spots gets a dedicated miner even in
+  // stage 1: one creep with several WORK parts out-digs pioneers taking turns.
+  CRAMPED_SOURCE_SPOTS: 2,
+  SPAWN_PRIORITY_EARLY_MINER: 55,
   // Idle haulers wait within this many tiles of the colony's parking spot.
   PARKING_RANGE: 2,
   REPAIR_BELOW: 0.5, // containers and roads are repaired under 50 % health
