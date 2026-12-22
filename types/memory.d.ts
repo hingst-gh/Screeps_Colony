@@ -109,7 +109,8 @@ interface RemoteSourceMemory {
 
 // What the bot worked out about a road to one remote source.
 interface RemoteRoadMemory {
-  ok: boolean; // the ongoing return does not drop with the road, so it is wanted
+  ok: boolean; // wanted: the ongoing return does not drop with the road, or it was already started
+  kept?: boolean; // building has begun, so it is finished and kept while the source is worked
   with: number; // the return with the road
   left: number; // energy still needed to finish building it
   payback?: number; // ticks for the road's gain to repay what is left to build; none without a gain

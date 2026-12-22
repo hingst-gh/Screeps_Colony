@@ -221,6 +221,14 @@ first. There is no upper limit on payback; `explain("Outposts <room>")`
 shows it for every road so you can judge. Remote roads are built from
 stage 2.
 
+**A started road is kept.** The two gates decide only whether a road is
+started. Once building has begun, the road is finished before any other
+road is started, and it is kept and mended for as long as its source is
+worked, even if bigger creeps later make the return with it lower than
+without. What was spent is not left to wear away, and a road also speeds
+up everything else that walks it, defenders included. If the source
+itself is given up, nothing more is spent on its road.
+
 **Who builds and mends the road.** Sites are placed from the drop-off
 point outward, 3 at a time. In the home room builders build them and
 builders and towers mend them. Outside it, one of the source's haulers
