@@ -62,6 +62,9 @@ export const Tuning = {
   PIONEERS_PER_SOURCE_MAX: 3,
   PIONEERS_MAX: 8,
   PIONEERS_MIN: 2,
+  // In stage 1, one extra pioneer per this much energy lying unused on the
+  // ground or in source containers, up to PIONEERS_MAX.
+  PIONEER_PER_SPARE_ENERGY: 250,
   HAULERS_MAX: 6,
   // Haulers are sized for a round trip this much longer than the straight
   // distance, to allow for detours, loading and waiting.

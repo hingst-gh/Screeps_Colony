@@ -262,7 +262,10 @@ describe("taking over the live room from the old bot", () => {
       sim.sites.filter((s) => s.structureType === "extension").length + sim.structures.filter((s) => s.structureType === "extension").length;
     expect(extensions()).toBeGreaterThanOrEqual(3);
     let t = 400;
-    while (t < 6000 && Memory.colonies!.W24S27.stage < 2) { run(sim, kernel, 200); t += 200; }
+    while (t < 6000 && Memory.colonies!.W24S27.stage < 2) {
+      run(sim, kernel, 200);
+      t += 200;
+    }
     expect(sim.structures.filter((s) => s.structureType === "extension").length).toBe(5);
     expect(Memory.colonies!.W24S27.stage).toBe(2);
   }, 60000);
@@ -368,5 +371,26 @@ describe("one miner per source, sized above break-even", () => {
     expect(miners(sim)[0].name).not.toBe(old.name);
     // The tile is never left without a miner for more than a step or two.
     expect(empty).toBeLessThanOrEqual(3);
+  });
+});
+
+describe("energy piling up in stage 1", () => {
+  it("orders extra pioneers to spend it, and stops when it is gone", () => {
+    // One source with a single digging tile, so the normal wish is small.
+    const sim = new Sim("W24S27");
+    sim.addStructure("spawn", 25, 25, 300);
+    sim.addSource(10, 20);
+    for (let x = 9; x <= 11; x++) for (let y = 19; y <= 21; y++) if (!(x === 11 && y === 21)) sim.walls.add(`${x},${y}`);
+    const kernel = newKernel();
+    run(sim, kernel, 5);
+    const wish = () => Memory.colonies!.W24S27.spawn.pioneer;
+    const normal = wish().want;
+    sim.drop(new SimPos(20, 20, "W24S27"), 600);
+    run(sim, kernel, 2);
+    expect(wish().want).toBe(normal + 2);
+    expect(wish().reason).toContain("lying unused");
+    expect(Explain.explain(kernel, "Pioneers W24S27")).toContain("are extra");
+    run(sim, kernel, 300);
+    expect(wish().want).toBe(normal);
   });
 });

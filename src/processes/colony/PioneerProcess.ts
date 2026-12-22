@@ -30,7 +30,16 @@ export class PioneerProcess extends ColonyChild {
         const taken = miners.filter((c) => c.memory.src === source.id).length;
         return sum + Math.min(Math.max(0, view.spotsAt(source) - taken), Tuning.PIONEERS_PER_SOURCE_MAX);
       }, 0);
-      want = Math.min(Tuning.PIONEERS_MAX, Math.max(Tuning.PIONEERS_MIN, spots + 1));
+      // Energy lying around unclaimed means the room digs faster than it
+      // spends: more hands, one per so much spare energy.
+      const spare =
+        view.dropped.reduce((sum, pile) => sum + pile.amount, 0) +
+        view.tombstones.reduce((sum, tomb) => sum + tomb.store[RESOURCE_ENERGY], 0) +
+        view.sourceContainers.reduce((sum, box) => sum + box.store[RESOURCE_ENERGY], 0);
+      const extra = Math.floor(spare / Tuning.PIONEER_PER_SPARE_ENERGY);
+      want = Math.min(Tuning.PIONEERS_MAX, Math.max(Tuning.PIONEERS_MIN, spots + 1) + extra);
+      this.state.spare = spare;
+      this.state.extra = extra;
       ColonyStore.request(this.roomName, {
         key: "pioneer",
         role: "pioneer",
@@ -38,7 +47,9 @@ export class PioneerProcess extends ColonyChild {
         want,
         priority: Tuning.SPAWN_PRIORITY_PIONEER,
         by: this.label,
-        reason: `stage 1 runs on pioneers (${spots} free digging spots plus 1, at least ${Tuning.PIONEERS_MIN})`,
+        reason:
+          `stage 1 runs on pioneers (${spots} free digging spots plus 1, at least ${Tuning.PIONEERS_MIN})` +
+          (extra > 0 ? `, and ${extra} more because ${spare} energy is lying unused` : ""),
       });
     }
 
@@ -66,6 +77,9 @@ export class PioneerProcess extends ColonyChild {
         ? "Stage 1: pioneers do everything. Order of work: fill spawn and extensions, save the controller if it is about to downgrade, fill towers, build, upgrade."
         : "Stage 2 or later: no new pioneers are ordered. Any still alive keep working until they die of age. One is made in an emergency if no creep can carry energy.",
     );
+    if (this.stage === 1 && (this.state.extra as number) > 0) {
+      lines.push(`${this.state.extra} of those are extra, because ${this.state.spare} energy is lying unused (one more per ${Tuning.PIONEER_PER_SPARE_ENERGY}).`);
+    }
     if (this.state.levelOne) lines.push("The controller is still level 1, so for now they only fill the spawn and upgrade. Building starts at level 2, when extensions are allowed.");
     if ((this.state.idle as number) > 0) lines.push(`${this.state.idle} have nothing to do right now (no energy to fetch, or no work).`);
     return lines;
