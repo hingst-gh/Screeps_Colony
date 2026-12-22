@@ -58,6 +58,10 @@ async function branches() {
   return (await api("GET", "user/branches")).list;
 }
 
+async function savedModules(branch) {
+  return (await api("GET", "user/code", { query: { branch } })).modules || {};
+}
+
 function readModules(dir) {
   const modules = {};
   for (const file of readdirSync(dir)) {
@@ -85,14 +89,21 @@ const commands = {
     const list = await branches();
     const target = list.find((b) => b.branch === branch);
     if (!target) {
-      await api("POST", "user/clone-branch", { newName: branch, defaultModules: modules });
+      // An empty "branch" means: copy no existing branch, use defaultModules.
+      await api("POST", "user/clone-branch", { body: { branch: "", newName: branch, defaultModules: modules } });
       console.log(`created branch ${branch}`);
     } else {
       if (target.activeWorld) console.log(`note: ${branch} is the ACTIVE branch, this goes live now`);
-      await api("POST", "user/code", { branch, modules });
+      await api("POST", "user/code", { body: { branch, modules } });
+    }
+    // The server answers ok even to a request it did not understand, so read
+    // the code back instead of trusting the answer.
+    const saved = await savedModules(branch);
+    for (const [name, code] of Object.entries(modules)) {
+      if (saved[name] !== code) fail(`upload not confirmed: ${name} on ${branch} differs from dist/`);
     }
     const size = Object.values(modules).reduce((n, m) => n + m.length, 0);
-    console.log(`uploaded ${Object.keys(modules).length} module(s), ${size} bytes, to branch ${branch}`);
+    console.log(`uploaded and verified ${Object.keys(modules).length} module(s), ${size} bytes, to branch ${branch}`);
   },
 
   // Makes a branch the one that runs the world. This is the go-live and
@@ -102,8 +113,10 @@ const commands = {
     const list = await branches();
     if (!list.some((b) => b.branch === branch)) fail(`no branch named ${branch}`);
     const before = list.find((b) => b.activeWorld)?.branch;
-    await api("POST", "user/set-active-branch", { branch, activeName: "activeWorld" });
-    console.log(`active branch: ${before} -> ${branch}`);
+    await api("POST", "user/set-active-branch", { body: { branch, activeName: "activeWorld" } });
+    const after = (await branches()).find((b) => b.activeWorld)?.branch;
+    if (after !== branch) fail(`switch not confirmed: ${after} is still the active branch`);
+    console.log(`active branch: ${before} -> ${after}`);
   },
 
   // Saves a branch's code to a local file, for backups.
@@ -123,7 +136,7 @@ const commands = {
   async console(...words) {
     const expression = words.join(" ");
     if (!expression) fail('usage: console "<expression>"');
-    await api("POST", "user/console", { expression, shard: SHARD });
+    await api("POST", "user/console", { body: { expression, shard: SHARD } });
     console.log("sent");
   },
 
