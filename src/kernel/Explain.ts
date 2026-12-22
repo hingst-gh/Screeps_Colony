@@ -1,3 +1,4 @@
+import { SpawnReport } from "../colony/SpawnReport";
 import { Conduct } from "../conduct/Conduct";
 import { Stages } from "../config/Stages";
 import type { Kernel } from "./Kernel";
@@ -104,6 +105,7 @@ export class Explain {
     g.unally = (name: string) =>
       show(Conduct.unally(name) ? `${name} is neutral again.` : `${name} was not cooperative.`);
     g.stages = () => show(Explain.stages());
+    g.usage = (room?: string) => show((room ? SpawnReport.lines(room) : SpawnReport.all()).join("\n"));
     g.log = {
       level: (level: LogLevel, tag?: string) => {
         Logger.setLevel(level, tag);

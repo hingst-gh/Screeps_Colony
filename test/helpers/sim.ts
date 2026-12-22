@@ -48,6 +48,8 @@ const C = {
   EVENT_ATTACK: 1,
   EVENT_ATTACK_CONTROLLER: 3,
   EVENT_ATTACK_TYPE_HIT_BACK: 5,
+  CREEP_SPAWN_TIME: 3,
+  CREEP_LIFE_TIME: 1500,
   BODYPART_COST: { work: 100, carry: 50, move: 50, attack: 80, ranged_attack: 150, heal: 250, tough: 10, claim: 600 },
   CONTROLLER_STRUCTURES: {
     extension: { 0: 0, 1: 0, 2: 5, 3: 10, 4: 20, 5: 30, 6: 40, 7: 50, 8: 60 },

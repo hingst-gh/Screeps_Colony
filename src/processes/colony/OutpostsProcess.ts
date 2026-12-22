@@ -1,4 +1,6 @@
 import { ColonyStore } from "../../colony/ColonyStore";
+import { SpawnLedger } from "../../colony/SpawnLedger";
+import { SpawnReport } from "../../colony/SpawnReport";
 import { Tuning } from "../../config/Tuning";
 import { Bodies } from "../../creeps/Bodies";
 import { Lifecycle } from "../../creeps/Lifecycle";
@@ -122,8 +124,13 @@ export class OutpostsProcess extends ColonyChild {
         haulers: crewOf("remoteHauler", s.id),
         minerCost: Bodies.cost(minerBody),
         haulerCost: Bodies.cost(haulerBody),
+        share:
+          ((minerBody.length + s.haulers * haulerBody.length) * CREEP_SPAWN_TIME) /
+          CREEP_LIFE_TIME /
+          Math.max(1, view.spawns.length),
       })),
       unfinished.length > 0 ? Math.min(...unfinished) : undefined,
+      Tuning.SPAWN_BUSY_MAX - SpawnReport.plannedWithoutRemotes(home, capacity, view.spawns.length),
     );
     this.state.waiting = staffing
       .filter((s) => s.wait)
@@ -169,6 +176,16 @@ export class OutpostsProcess extends ColonyChild {
 
     const miners = ColonyStore.byRole(home, "remoteMiner");
     const haulers = ColonyStore.byRole(home, "remoteHauler");
+    // The books: whatever a remote hauler carried last tick and no longer
+    // carries, while it stands in the home room, was handed in.
+    for (const creep of haulers) {
+      const carried = creep.store.getUsedCapacity(RESOURCE_ENERGY);
+      const handedIn = (creep.memory.had ?? 0) - carried;
+      if (handedIn > 0 && creep.room.name === home && creep.memory.src) {
+        SpawnLedger.delivered(ColonyStore.ledger(home), `remote:${creep.memory.src}`, handedIn);
+      }
+      creep.memory.had = carried;
+    }
     for (const creep of [...miners, ...haulers]) this.direct(creep, view, sources, boxed);
 
     this.state.wanted = wanted;

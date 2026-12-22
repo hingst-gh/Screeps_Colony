@@ -1,3 +1,5 @@
+import { SpawnLedger } from "../../src/colony/SpawnLedger";
+import { SpawnReport } from "../../src/colony/SpawnReport";
 import { describe, expect, it } from "vitest";
 import { Conduct } from "../../src/conduct/Conduct";
 import { Tuning } from "../../src/config/Tuning";
@@ -629,6 +631,33 @@ describe("a colony whose room has one source", () => {
     kernel.tick();
     expect(Conduct.stanceOf("Neighbor")).toBe("hostile");
     expect(Memory.intel!.W23S27.danger).toBeGreaterThan(sim.time);
+  }, 60000);
+});
+
+describe("the spawn's books", () => {
+  it("record spawn time and cost per job, home income, and what each remote source brings home", () => {
+    const sim = oneSourceRoom();
+    const kernel = newKernel();
+    run(sim, kernel, 2500);
+    const colony = Memory.colonies!.W24S27;
+    const totals = SpawnLedger.totals(colony.ledger!, Game.time);
+    expect(totals.home).toBeGreaterThan(1000);
+    expect(totals.jobs.pioneer.n).toBeGreaterThan(0);
+    const remote = Object.entries(totals.jobs).filter(([job]) => job.startsWith("remote:"));
+    expect(remote.length).toBe(2);
+    for (const [, job] of remote) {
+      expect(job.t).toBeGreaterThan(0);
+      expect(job.e).toBeGreaterThan(0);
+    }
+    expect(remote.some(([, job]) => job.got > 0)).toBe(true);
+    // Everything the spawn made is on the books: 3 ticks per body part.
+    const booked = Object.values(totals.jobs).reduce((sum, j) => sum + j.t, 0);
+    expect(booked).toBeLessThanOrEqual(totals.ticks);
+    const text = SpawnReport.lines("W24S27").join("\n");
+    expect(text).toContain("Planned:");
+    expect(text).toContain("remote source at");
+    expect(text).toContain("times its cost so far");
+    expect(colony.ledger!.past.length).toBeLessThanOrEqual(3);
   }, 60000);
 });
 

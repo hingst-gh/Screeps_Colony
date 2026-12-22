@@ -122,6 +122,35 @@ ordered early. How early is worked out per creep: the time to build it,
 plus the walk to its work at its own speed, plus 15 ticks
 (`src/creeps/Lifecycle.ts`). `explain("Spawn W24S27")` shows the queue.
 
+## What the spawn is used for
+
+Every creep is made for a job: pioneer, miner, hauler, builder, upgrader,
+defender, scout, or one particular remote source. The colony keeps books
+per job (`src/colony/SpawnLedger.ts`):
+
+- how many creeps were made, the spawn time they took (3 ticks per body
+  part) and the energy they cost;
+- for each remote source, the energy its haulers handed in at home;
+- the energy dug from the room's own sources.
+
+The books cover the last 1,500 to 2,000 ticks, about one creep lifetime,
+in periods of 500 ticks (`LEDGER_PERIOD_TICKS`, `LEDGER_PERIODS`).
+
+`usage()` prints two views. **Planned** is the share of the spawn's time
+needed to keep every standing wish filled for good, split into upkeep
+(pioneers, miners, haulers: what the room cannot run without), growth
+(builders, upgraders), remote work and defense. **Measured** is what
+really happened: how busy the spawn was, energy in and out, and for each
+remote source its cost, what it brought home, the net, net energy per
+spawn tick, and how that compares with the forecast it was chosen on.
+
+**How the queue uses it.** Wishes are still served by priority, with
+upkeep above remote work. On top of that, the plan may fill at most 70%
+of the spawn's time (`SPAWN_BUSY_MAX`); the rest is margin for
+emergencies, defenders and waiting for energy. A remote source whose
+crew would push the plan past that is not crewed, nearest sources first,
+so the room's own upkeep always has the spawn time it needs.
+
 ## Harvesting other rooms
 
 A colony aims for a set income, counted in full sources: 2 in stage 1 and
@@ -317,6 +346,8 @@ Inside a level, whoever has waited longest goes first.
 ```
 why("hauler_1234_1")           what one creep is doing, who told it, why
 stages()                       each colony's stage and aim
+usage()                        what the spawn's time and energy go to, per job
+usage("W24S27")                the same for one colony
 players()                      every player on record, their stance and what they did
 ally("name")                   treat a player as cooperative
 unally("name")                 back to neutral

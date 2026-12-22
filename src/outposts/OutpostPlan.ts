@@ -63,10 +63,24 @@ export class OutpostPlan {
   // while an extension could be finished for less than the creeps this
   // source still lacks would cost: the extension makes every later creep
   // bigger, so it goes first.
-  static staffing(crews: Crew[], cheapestFinish?: number): Staffing[] {
+  //   spawnRoom: the share of the spawns' time left for remote crews once
+  //     the colony's other wishes are planned for. A crew that does not
+  //     fit is not ordered, nearest sources first, so the room's own
+  //     upkeep always has the spawn time it needs.
+  static staffing(crews: Crew[], cheapestFinish?: number, spawnRoom = Infinity): Staffing[] {
     const result: Staffing[] = [];
     let earlierShort = false;
+    let room = spawnRoom;
     for (const crew of crews) {
+      const share = crew.share ?? 0;
+      if (share > room) {
+        result.push({
+          id: crew.id,
+          wait: `the spawn has no time left for it: its crew needs ${Math.round(share * 100)}% of the spawn's time and ${Math.max(0, Math.round(room * 100))}% is free`,
+        });
+        continue;
+      }
+      room -= share;
       const lacking =
         Math.max(0, 1 - crew.miners) * crew.minerCost + Math.max(0, crew.wanted - crew.haulers) * crew.haulerCost;
       let wait: string | undefined;
@@ -88,6 +102,8 @@ export interface Crew {
   haulers: number;
   minerCost: number;
   haulerCost: number;
+  // The share of the spawns' time needed to keep this crew alive for good.
+  share?: number;
 }
 
 export interface Staffing {
