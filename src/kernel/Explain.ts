@@ -1,0 +1,121 @@
+import type { Kernel } from "./Kernel";
+import { Logger } from "./Logger";
+import { ProcessRecord } from "./ProcessRecord";
+
+// The owner's window into the bot. These functions turn the process table
+// into text for the game console:
+//
+//   tree()               everything that is running
+//   tree("W24S27")       one branch
+//   explain("Mining B")  what one process is doing and why
+//   log.level("debug", "Hauling")   more detail from one kind of process
+export class Explain {
+  static tree(kernel: Kernel, filter?: string): string {
+    const table = kernel.table;
+    let roots: ProcessRecord[];
+    if (filter) {
+      const wanted = filter.toLowerCase();
+      roots = table.all().filter((r) => r.label.toLowerCase().includes(wanted));
+      // Show each match once: drop matches that sit under another match.
+      roots = roots.filter((r) => !roots.some((other) => other !== r && Explain.isAncestor(kernel, other, r)));
+      if (roots.length === 0) return `No process label contains "${filter}".`;
+    } else {
+      roots = table.all().filter((r) => r.parent === null);
+    }
+
+    const lines: string[] = [];
+    const visit = (record: ProcessRecord, prefix: string, branch: string, childPrefix: string): void => {
+      lines.push(prefix + branch + Explain.line(kernel, record));
+      const children = table.children(record.pid);
+      children.forEach((child, i) => {
+        const last = i === children.length - 1;
+        visit(child, childPrefix, last ? "└─ " : "├─ ", childPrefix + (last ? "   " : "│  "));
+      });
+    };
+    for (const root of roots) visit(root, "", "", "");
+
+    const t = kernel.lastTick;
+    lines.push(
+      `Last tick ${t.tick}: ran ${t.ran}, skipped ${t.skipped}, crashed ${t.crashed}, ` +
+        `cpu ${t.cpu.toFixed(1)}/${Game.cpu.limit}, bucket ${Game.cpu.bucket}`,
+    );
+    return lines.join("\n");
+  }
+
+  static explain(kernel: Kernel, target: string | number): string {
+    const table = kernel.table;
+    const record = typeof target === "number" ? table.get(target) : table.findByLabel(target);
+    if (!record) {
+      const wanted = String(target).toLowerCase();
+      const close = table
+        .all()
+        .filter((r) => r.label.toLowerCase().includes(wanted))
+        .map((r) => `"${r.label}"`);
+      return close.length > 0
+        ? `Nothing is called "${target}". Did you mean: ${close.join(", ")}?`
+        : `Nothing is called "${target}". Run tree() to see every name.`;
+    }
+
+    const lines: string[] = [];
+    const parent = record.parent === null ? undefined : table.get(record.parent);
+    lines.push(`${record.label}  (pid ${record.pid}, type ${record.type}, priority ${record.priority})`);
+    lines.push(`  Started by: ${parent ? parent.label : "the kernel"}`);
+    lines.push(`  Last ran: tick ${record.lastRun} (${Game.time - record.lastRun} ticks ago)`);
+    if (record.sleepUntil > Game.time) {
+      lines.push(`  Sleeping until tick ${record.sleepUntil} (${record.sleepUntil - Game.time} more ticks)`);
+    }
+    if (record.skipped > 0) lines.push(`  Skipped ${record.skipped} times in a row because CPU was short`);
+    if (record.crashes > 0) lines.push(`  Crashed ${record.crashes} times in a row`);
+    lines.push(`  Average CPU: ${kernel.profiler.average(record.pid).toFixed(2)}`);
+
+    const instance = kernel.instance(record.pid);
+    if (instance) {
+      lines.push("  What it is doing:");
+      for (const line of instance.explain()) lines.push(`    ${line}`);
+      const decisions = instance.decisions();
+      if (decisions.length > 0) {
+        lines.push("  Recent decisions:");
+        for (const decision of decisions) lines.push(`    ${decision}`);
+      }
+    }
+    return lines.join("\n");
+  }
+
+  // Puts the commands on the game console. Each prints its text and also
+  // returns it, so the web API can read the answer.
+  static install(kernel: Kernel): void {
+    const g = global as unknown as Record<string, unknown>;
+    const show = (text: string): string => {
+      console.log(text);
+      return text;
+    };
+    g.tree = (filter?: string) => show(Explain.tree(kernel, filter));
+    g.explain = (target: string | number) => show(Explain.explain(kernel, target));
+    g.log = {
+      level: (level: LogLevel, tag?: string) => {
+        Logger.setLevel(level, tag);
+        return show(tag ? `Log level for "${tag}" is now ${level}` : `Default log level is now ${level}`);
+      },
+    };
+  }
+
+  private static line(kernel: Kernel, record: ProcessRecord): string {
+    const parts: string[] = [record.label];
+    if (record.crashes > 0) parts.push(`CRASHED x${record.crashes}`);
+    if (record.skipped > 0) parts.push(`WAITING for CPU x${record.skipped}`);
+    if (record.sleepUntil > Game.time) parts.push(`sleeping ${record.sleepUntil - Game.time}`);
+    parts.push(`cpu ${kernel.profiler.average(record.pid).toFixed(1)}`);
+    const status = kernel.instance(record.pid)?.status();
+    if (status) parts.push(status);
+    return parts.join("   ");
+  }
+
+  private static isAncestor(kernel: Kernel, ancestor: ProcessRecord, record: ProcessRecord): boolean {
+    let current = record.parent;
+    while (current !== null) {
+      if (current === ancestor.pid) return true;
+      current = kernel.table.get(current)?.parent ?? null;
+    }
+    return false;
+  }
+}
