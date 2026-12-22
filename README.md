@@ -41,7 +41,14 @@ are the separate `activate` command.
 
     npm run live -- console "tree()"       run a console command in game
     npm run live -- memory colonies        read part of Memory
+    npm run live -- look W24S27            everything in the room right now
     npm run live -- room W24S27            server-side room totals
+    npm run live -- limits                 how much API quota is left
+
+The Screeps API limits how often it may be called. The tool reads what is
+left from the server's answers, waits when a limit renews within a minute,
+and otherwise refuses. The last quarter of each limit is kept for `deploy`
+and `activate`, so watching the room can never block a rollback.
 
 Optional settings: `SCREEPS_SHARD` (default `shard1`), `SCREEPS_BRANCH`
 (default `colony`), `SCREEPS_SERVER` (default `https://screeps.com`).
