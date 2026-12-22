@@ -61,8 +61,7 @@ hauler while haulers waited.
 - **Upkeep counts every tile of the route.** Tiles shared with another
   road are free only in the building cost.
 - **At 300 capacity the remote miner has one MOVE** (2 WORK, 1 CARRY,
-  1 MOVE), so it walks to its source at a third of the speed on open
-  ground. From 350 capacity it has two.
+  1 MOVE), so it walks to its source at half speed on open ground. From 350 capacity it has two.
 
 ## What the numbers look like
 
