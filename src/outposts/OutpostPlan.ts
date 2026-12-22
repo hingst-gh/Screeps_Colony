@@ -8,6 +8,7 @@ export interface Candidate {
   spots: number;
   capacity: number;
   distance: number;
+  swamp?: number; // tiles of the route that are swamp with no road
   pays: boolean;
   // Forecast net return on whichever is scarce: energy gained per energy
   // spent, or net energy per tick of spawn time. Higher is better.

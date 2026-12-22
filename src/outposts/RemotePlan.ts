@@ -23,6 +23,9 @@ export interface RemoteSetup {
   // A road the whole way, with the number of its tiles on plain ground
   // and on swamp. Left out: no road.
   road?: { plain: number; swamp: number };
+  // How many tiles of the route are swamp with no road on them. They
+  // slow every trip while there is no road the whole way.
+  swamp?: number;
 }
 
 export interface RoadVerdict {
@@ -43,33 +46,43 @@ export interface RoadChoice {
 // point. Plain numbers in, plain numbers out.
 export class RemotePlan {
   // Ticks per tile. Every part that is not MOVE tires the creep (CARRY
-  // only when it holds something), two units per step on open ground and
-  // one on a road; each MOVE takes two units away per tick.
-  static pace(body: BodyPartConstant[], loaded: boolean, road = false): number {
+  // only when it holds something): one unit per step on a road, two on
+  // open ground and ten on swamp. Each MOVE takes two units away per tick.
+  //   ground: true for a road, false for open ground, "swamp" for swamp
+  static pace(body: BodyPartConstant[], loaded: boolean, ground: boolean | "swamp" = false): number {
     const moves = body.filter((p) => p === "move").length;
     const heavy = body.filter((p) => p !== "move" && (loaded || p !== "carry")).length;
     if (moves === 0) return Infinity;
-    return Math.max(1, Math.ceil((heavy * (road ? 1 : 2)) / (moves * 2)));
+    const tiring = ground === "swamp" ? 10 : ground ? 1 : 2;
+    return Math.max(1, Math.ceil((heavy * tiring) / (moves * 2)));
+  }
+
+  // Ticks to walk a route one way.
+  //   swamp: how many of its tiles are swamp with no road on them
+  static walk(distance: number, body: BodyPartConstant[], loaded: boolean, road = false, swamp = 0): number {
+    if (road) return distance * RemotePlan.pace(body, loaded, true);
+    const wet = Math.min(distance, Math.max(0, swamp));
+    return (distance - wet) * RemotePlan.pace(body, loaded) + wet * RemotePlan.pace(body, loaded, "swamp");
   }
 
   // Ticks for one hauler round trip: out empty, back loaded, and the
   // turning around.
-  static round(distance: number, hauler: BodyPartConstant[], road = false): number {
-    return distance * (RemotePlan.pace(hauler, false, road) + RemotePlan.pace(hauler, true, road)) + Tuning.REMOTE_TURNAROUND_TICKS;
+  static round(distance: number, hauler: BodyPartConstant[], road = false, swamp = 0): number {
+    return RemotePlan.walk(distance, hauler, false, road, swamp) + RemotePlan.walk(distance, hauler, true, road, swamp) + Tuning.REMOTE_TURNAROUND_TICKS;
   }
 
   // Whether a hauler standing at home has enough life left to fetch one
   // more load. One that has not would die on the way and leave its load
   // on the ground in another room.
-  static canFetch(ticksToLive: number | undefined, distance: number, hauler: BodyPartConstant[], road = false): boolean {
-    return ticksToLive === undefined || ticksToLive >= RemotePlan.round(distance, hauler, road) + Tuning.REMOTE_TRIP_MARGIN_TICKS;
+  static canFetch(ticksToLive: number | undefined, distance: number, hauler: BodyPartConstant[], road = false, swamp = 0): boolean {
+    return ticksToLive === undefined || ticksToLive >= RemotePlan.round(distance, hauler, road, swamp) + Tuning.REMOTE_TRIP_MARGIN_TICKS;
   }
 
   // How long before its death a hauler's successor must be ordered: the
   // old one stops fetching when it cannot finish a trip, and the new one
   // takes its spawn time to appear.
-  static haulerLead(distance: number, hauler: BodyPartConstant[], road = false): number {
-    return hauler.length * CREEP_SPAWN_TIME + RemotePlan.round(distance, hauler, road) + Tuning.REMOTE_TRIP_MARGIN_TICKS;
+  static haulerLead(distance: number, hauler: BodyPartConstant[], road = false, swamp = 0): number {
+    return hauler.length * CREEP_SPAWN_TIME + RemotePlan.round(distance, hauler, road, swamp) + Tuning.REMOTE_TRIP_MARGIN_TICKS;
   }
 
   //   distance: tiles from the drop-off point to the source
@@ -92,11 +105,11 @@ export class RemotePlan {
     // Energy on the ground decays: beside the miner when it has no
     // container, and at home while the drop-off point has none.
     const lost = Math.min(dug, Tuning.PILE_DECAY * ((setup.container ? 0 : 1) + (setup.boxed ? 0 : 1)));
-    const round = RemotePlan.round(distance, hauler, road);
+    const round = RemotePlan.round(distance, hauler, road, setup.swamp);
     const haulers = Math.max(1, Math.min(Tuning.REMOTE_HAULERS_PER_SOURCE_MAX, Math.ceil(((dug - lost) * round) / carry)));
     const delivered = Math.min(dug - lost, (haulers * carry) / round);
     // The miner digs for its life less the walk there.
-    const working = Math.max(0, life - distance * RemotePlan.pace(miner, false, road));
+    const working = Math.max(0, life - RemotePlan.walk(distance, miner, false, road, setup.swamp));
     const income = delivered * working;
 
     // One hauler on a road carries a WORK part to build and mend it.
@@ -132,6 +145,15 @@ export class RemotePlan {
     const keeps = rounded(withRoad.ratio) >= rounded(without.ratio);
     const gain = (withRoad.net - without.net) / CREEP_LIFE_TIME;
     return { keeps, gain, payback: gain > 0 ? capital / gain : undefined };
+  }
+
+  // The order to lay a road's tiles in: swamp first, then the rest, each
+  // from the drop-off point outward. A loaded hauler needs five times as
+  // long for a swamp tile as for open ground, so a road tile on swamp
+  // saves the most walking for what it costs, though it costs five times
+  // as much to build.
+  static tileOrder<T extends { swamp: boolean }>(tiles: T[]): T[] {
+    return [...tiles.filter((t) => t.swamp), ...tiles.filter((t) => !t.swamp)];
   }
 
   // Which road site a hauler with a WORK part builds next: the one

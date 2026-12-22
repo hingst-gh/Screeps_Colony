@@ -205,6 +205,15 @@ from it, and the miner mends it when it falls under 90% of its health
 loses 5,000 hits every 100 ticks, which costs about 750 energy per miner
 lifetime; that upkeep is in the source's return.
 
+**Swamp on the way.** The forecast counts the route's swamp tiles that
+have no road on them. A loaded creep needs five times as long over
+swamp as over open ground, so those tiles lengthen every round trip,
+call for more haulers and lower the source's return; a source can fall
+under the 1.5 needed because of them. A road the whole way takes the
+slowness away, so on a swampy route the road shows a bigger gain and a
+shorter payback. As swamp tiles get their road (they are built first)
+the count falls and the forecast improves.
+
 **A miner's idle time.** A remote source holds 1,500 energy per 300
 ticks while the room is not reserved, and a miner with 3 WORK parts digs
 that out in 250. Until the source refills the miner works on its
@@ -248,8 +257,10 @@ without. What was spent is not left to wear away, and a road also speeds
 up everything else that walks it, defenders included. If the source
 itself is given up, nothing more is spent on its road.
 
-**Who builds and mends the road.** Sites are placed from the drop-off
-point outward, 3 at a time. In the home room builders build them and
+**Who builds and mends the road.** Sites are placed 3 at a time: the
+road's swamp tiles first, then the rest, each from the drop-off point
+outward. A loaded hauler takes five times as long over swamp as over
+open ground, so a swamp tile saves the most walking for its cost. In the home room builders build them and
 builders and towers mend them. Outside it, one of the source's haulers
 is made with a WORK part: on its way home with a load it walks to the
 road site closest to done (the nearest among equals) and puts the load

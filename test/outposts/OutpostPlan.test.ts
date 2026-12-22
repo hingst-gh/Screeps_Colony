@@ -151,6 +151,77 @@ describe("the arithmetic of a remote source", () => {
   });
 });
 
+describe("swamp on the way to a remote source", () => {
+  const hauler = Bodies.build("hauler", 450);
+  const miner = Bodies.build("remoteMiner", 450);
+  const setup = { boxed: true, container: true };
+
+  it("slows a loaded hauler five times as much as open ground, and not at all on a road", () => {
+    expect(RemotePlan.pace(hauler, true)).toBe(2);
+    expect(RemotePlan.pace(hauler, true, "swamp")).toBe(10);
+    expect(RemotePlan.pace(hauler, true, true)).toBe(1);
+    // Empty CARRY parts weigh nothing, so an empty hauler is not slowed.
+    expect(RemotePlan.pace(hauler, false, "swamp")).toBe(1);
+  });
+
+  it("adds the slow tiles to the round trip only while there is no road", () => {
+    const dry = RemotePlan.round(50, hauler);
+    expect(RemotePlan.round(50, hauler, false, 10)).toBe(dry + 10 * (10 - 2));
+    expect(RemotePlan.round(50, hauler, true, 10)).toBe(RemotePlan.round(50, hauler, true));
+    // Never more swamp than there are tiles.
+    expect(RemotePlan.round(5, hauler, false, 99)).toBe(RemotePlan.round(5, hauler, false, 5));
+  });
+
+  it("lowers the return of a source, and can take it under what is needed", () => {
+    const dry = RemotePlan.estimate(60, 1500, miner, hauler, setup);
+    const wet = RemotePlan.estimate(60, 1500, miner, hauler, { ...setup, swamp: 15 });
+    expect(wet.round).toBeGreaterThan(dry.round);
+    expect(wet.haulers).toBeGreaterThanOrEqual(dry.haulers);
+    expect(wet.ratio).toBeLessThan(dry.ratio);
+    expect(dry.pays).toBe(true);
+    expect(RemotePlan.estimate(60, 1500, miner, hauler, { ...setup, swamp: 60 }).pays).toBe(false);
+  });
+
+  it("makes a road worth more on a swampy route", () => {
+    const road = { plain: 45, swamp: 15 };
+    const withRoad = RemotePlan.estimate(60, 1500, miner, hauler, { ...setup, road });
+    const gainDry = withRoad.net - RemotePlan.estimate(60, 1500, miner, hauler, setup).net;
+    const gainWet = withRoad.net - RemotePlan.estimate(60, 1500, miner, hauler, { ...setup, swamp: 15 }).net;
+    expect(gainWet).toBeGreaterThan(gainDry);
+  });
+
+  it("keeps an old hauler home sooner when the trip is slower", () => {
+    const ticks = RemotePlan.round(50, hauler) + Tuning.REMOTE_TRIP_MARGIN_TICKS;
+    expect(RemotePlan.canFetch(ticks, 50, hauler)).toBe(true);
+    expect(RemotePlan.canFetch(ticks, 50, hauler, false, 10)).toBe(false);
+  });
+});
+
+describe("the order a road's tiles are laid in", () => {
+  it("puts swamp tiles first and keeps the route's order within each kind", () => {
+    const tiles = [
+      { n: 1, swamp: false },
+      { n: 2, swamp: true },
+      { n: 3, swamp: false },
+      { n: 4, swamp: true },
+    ];
+    expect(RemotePlan.tileOrder(tiles).map((t) => t.n)).toEqual([2, 4, 1, 3]);
+    expect(RemotePlan.tileOrder([])).toEqual([]);
+  });
+
+  it("is worth it: a swamp tile saves more hauler time per energy than a plain one", () => {
+    // The 450-energy hauler: 6 CARRY, 3 MOVE. Loaded it needs 2 ticks on
+    // open ground and 1 on a road; swamp tires it five times as much.
+    const body = Bodies.build("hauler", 450);
+    const plain = RemotePlan.pace(body, true);
+    const road = RemotePlan.pace(body, true, true);
+    const swamp = plain * 5;
+    const savedPerEnergyPlain = (plain - road) / CONSTRUCTION_COST.road;
+    const savedPerEnergySwamp = (swamp - road) / (CONSTRUCTION_COST.road * CONSTRUCTION_COST_ROAD_SWAMP_RATIO);
+    expect(savedPerEnergySwamp).toBeGreaterThan(savedPerEnergyPlain);
+  });
+});
+
 describe("which road site is built next", () => {
   const site = (id: string, x: number, progress: number, progressTotal = 300) => ({ id, progress, progressTotal, pos: { x, y: 10 } });
 
