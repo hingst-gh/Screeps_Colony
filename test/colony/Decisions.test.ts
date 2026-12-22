@@ -1,12 +1,10 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { SpawnChoice } from "../../src/colony/SpawnChoice";
-import { Conduct } from "../../src/conduct/Conduct";
 import { HostileActs, Party } from "../../src/conduct/HostileActs";
 import { Stages } from "../../src/config/Stages";
 import { TowerPlan } from "../../src/defense/TowerPlan";
 import { Matcher } from "../../src/hauling/Matcher";
 import { Placement } from "../../src/layout/Placement";
-import { mockGame, MockGame } from "../helpers/mockGame";
 
 function req(key: string, kind: SpawnRequest["kind"], want: number, priority: number): SpawnRequest {
   return { key, role: "hauler", kind, want, priority, by: "Test", reason: "test", tick: 0 };
@@ -130,7 +128,7 @@ describe("HostileActs.fromEvents", () => {
 
   it("counts an attack by another player on our property", () => {
     const acts = HostileActs.fromEvents([{ event: 1, objectId: "theirs", data: { targetId: "spawn", attackType: 1 } }], resolve, codes, true);
-    expect(acts).toEqual([{ player: "Neighbor", what: "attacked our spawn" }]);
+    expect(acts).toEqual([{ player: "Neighbor", what: "attacked our spawn", kind: "structure" }]);
   });
   it("does not count our own attacks, fights between others, or vanished attackers", () => {
     const events = [
@@ -145,48 +143,8 @@ describe("HostileActs.fromEvents", () => {
   });
   it("counts an attack on our controller, but not on someone else's", () => {
     const event = [{ event: 3, objectId: "theirs" }];
-    expect(HostileActs.fromEvents(event, resolve, codes, true)).toEqual([{ player: "Neighbor", what: "attacked our controller" }]);
+    expect(HostileActs.fromEvents(event, resolve, codes, true)).toEqual([{ player: "Neighbor", what: "attacked our controller", kind: "controller" }]);
     expect(HostileActs.fromEvents(event, resolve, codes, false)).toEqual([]);
-  });
-});
-
-describe("Conduct", () => {
-  let game: MockGame;
-  beforeEach(() => (game = mockGame({ memory: { schema: 1 } })));
-
-  it("treats everyone as neutral until they act", () => {
-    expect(Conduct.mayTarget("Neighbor")).toBe(false);
-    expect(Conduct.describe()).toEqual(["No player has ever acted hostile. Everyone is neutral."]);
-  });
-  it("always allows firing on Invaders and Source Keepers, never on the Screeps NPC", () => {
-    expect(Conduct.mayTarget("Invader")).toBe(true);
-    expect(Conduct.mayTarget("Source Keeper")).toBe(true);
-    expect(Conduct.mayTarget("Screeps")).toBe(false);
-    Conduct.record("Screeps", "W1N1", "something");
-    expect(Memory.players ?? {}).toEqual({});
-  });
-  it("makes a player hostile for 1,500 ticks after their latest act, then neutral again", () => {
-    Conduct.record("Neighbor", "W24S27", "attacked our spawn");
-    expect(Conduct.mayTarget("Neighbor")).toBe(true);
-    game.setTick(1000 + 1499);
-    expect(Conduct.mayTarget("Neighbor")).toBe(true);
-    Conduct.record("Neighbor", "W24S27", "attacked our tower");
-    game.setTick(1000 + 1499 + 1499);
-    expect(Conduct.mayTarget("Neighbor")).toBe(true);
-    game.setTick(1000 + 1499 + 1500);
-    expect(Conduct.mayTarget("Neighbor")).toBe(false);
-  });
-  it("emails the owner when a player turns hostile, not for every act after", () => {
-    Conduct.record("Neighbor", "W24S27", "attacked our spawn");
-    Conduct.record("Neighbor", "W24S27", "attacked our spawn");
-    expect(game.notifications).toHaveLength(1);
-  });
-  it("keeps only the last 5 acts and can forgive", () => {
-    for (let i = 0; i < 7; i++) Conduct.record("Neighbor", "W24S27", `act ${i}`);
-    expect(Memory.players!.Neighbor.acts.map((a) => a.what)).toEqual(["act 2", "act 3", "act 4", "act 5", "act 6"]);
-    expect(Conduct.forgive("Neighbor")).toBe(true);
-    expect(Conduct.mayTarget("Neighbor")).toBe(false);
-    expect(Conduct.forgive("Nobody")).toBe(false);
   });
 });
 

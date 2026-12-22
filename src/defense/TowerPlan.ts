@@ -1,5 +1,6 @@
 import { Tuning } from "../config/Tuning";
 import { Matcher, Point } from "../hauling/Matcher";
+import { Attacker, ThreatModel } from "./ThreatModel";
 
 export interface TowerInfo {
   id: string;
@@ -9,6 +10,14 @@ export interface TowerInfo {
 export interface Mark {
   id: string;
   pos: Point;
+}
+// A hostile the towers may shoot. The fighting details are optional: with
+// them, towers pick the target they can hurt most after its healing.
+export interface HostileMark extends Mark {
+  attack?: number;
+  ranged?: number;
+  work?: number;
+  heal?: number;
 }
 export interface TowerOrder {
   tower: string;
@@ -20,7 +29,7 @@ export interface TowerOrder {
 // already been through the conduct rules; this class never judges who may
 // be attacked.
 export class TowerPlan {
-  static choose(towers: TowerInfo[], hostiles: Mark[], wounded: Mark[], repairs: Mark[]): TowerOrder[] {
+  static choose(towers: TowerInfo[], hostiles: HostileMark[], wounded: Mark[], repairs: Mark[]): TowerOrder[] {
     const closest = (marks: Mark[], from: Point[]): Mark | undefined => {
       let best: Mark | undefined;
       let bestRange = Infinity;
@@ -35,13 +44,34 @@ export class TowerPlan {
     };
 
     const orders: TowerOrder[] = [];
-    const positions = towers.map((t) => t.pos);
-    // All towers shoot the same enemy: the one closest to any tower, where
-    // tower damage is highest. Split fire gets healed through.
-    const enemy = closest(hostiles, positions);
+    // All towers shoot the same enemy, because split fire gets healed
+    // through: the one they hurt most after its healing, which favours
+    // those close to the towers and far from their healers. With equal
+    // damage, the nearest.
+    const attackers: Attacker[] = hostiles.map((h) => ({
+      id: h.id,
+      pos: h.pos,
+      attack: h.attack ?? 0,
+      ranged: h.ranged ?? 0,
+      work: h.work ?? 0,
+      heal: h.heal ?? 0,
+    }));
+    const posts = towers.map((t) => ({ pos: t.pos, energy: t.energy }));
+    let enemy: Mark | undefined;
+    let bestNet = -Infinity;
+    for (const candidate of attackers) {
+      const net = ThreatModel.netTowerDamage(candidate, attackers, posts);
+      if (net > bestNet) {
+        enemy = candidate;
+        bestNet = net;
+      }
+    }
+    // Shots that are healed straight away only burn energy. Keep firing
+    // through healing only from energy above the reserve.
+    const futile = enemy !== undefined && bestNet <= 0;
     for (const tower of towers) {
       if (tower.energy < 10) continue; // one action costs 10 energy
-      if (enemy) {
+      if (enemy && (!futile || tower.energy > Tuning.TOWER_REPAIR_RESERVE)) {
         orders.push({ tower: tower.id, action: "attack", target: enemy.id });
         continue;
       }

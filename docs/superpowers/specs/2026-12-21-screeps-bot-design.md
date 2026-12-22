@@ -330,7 +330,18 @@ fought.
 ### 8.2 What counts as a hostile act
 
 Judged from the game's room event log and what the bot can see. Presence
-alone never counts, whatever the creep's body.
+alone never counts, whatever the creep's body, with the one exception of
+staging.
+
+- **Staging** (owner's rule, 2026-12-21). A Neutral player's combat creeps
+  waiting in a room the bot owns: several creeps with several combat roles
+  between them (attack, ranged attack, healing) that stay still or only
+  circle a small area. Thresholds are tuning values (2 creeps, 2 roles,
+  3 tiles, 25 ticks). A group walking through does not count. It does not
+  apply to Cooperative players. One limit (owner, 2026-12-22): a player
+  who was ever hostile keeps a lasting mark and, whatever their standing,
+  may keep only a limited number of offensive parts waiting in an owned
+  room (tuning value, 10); more counts as staging.
 
 - Damaging, dismantling or attacking any of the bot's creeps or
   structures, in any room.
@@ -349,7 +360,10 @@ alone never counts, whatever the creep's body.
 
 Each act adds weight to the player's record. Weight fades with time, so a
 single incident is forgiven and repeat offenders stay Hostile for longer.
-A Hostile player returns to Neutral when the weight has faded.
+A Hostile player returns to Neutral when the weight has faded. By the
+owner's rule one ordinary act (an attack on a creep) takes three times as
+long to fade as cooperation takes to earn; the code derives one from the
+other (2,000 and 6,000 ticks).
 
 ### 8.3 What the bot does
 
@@ -357,7 +371,7 @@ A Hostile player returns to Neutral when the weight has faded.
 |---|---|---|---|
 | Their creeps passing through its rooms | Left alone | Left alone | Attacked inside its territory |
 | Their harvesters in a shared neutral room | Coexist; take free sources, never attack | Coexist | Bot's creeps defend themselves, escorts added |
-| Armed creeps in a room it owns | Watched, alert raised, defenders readied, towers hold fire until a hostile act * | Left alone | Fired on |
+| Armed creeps in a room it owns | Watched, owner alerted, towers hold fire until a hostile act or staging * | Left alone | Fired on |
 | Armed creeps in one of its outposts | Watched; civilians keep working and step away if approached | Left alone | Attacked |
 | Resources | None sent | Small gifts from surplus, capped per player per day * | None |
 | Rooms they own or reserve | Never entered with combat creeps, never chosen as outpost or claim | Same | Same: no attacks on their home rooms |
@@ -398,9 +412,10 @@ rule a named function covered by tests. Defense and squads ask conduct
   attackers' real damage and healing versus towers and defenders.
 - Towers focus fire by expected damage after healing, and keep an energy
   reserve for combat before any repair.
-- `LayoutProcess` places ramparts over spawn, storage, terminal, towers
-  and the controller's surroundings from stage 3, and `BuildProcess`
-  raises their strength with the stage.
+- Ramparts go over the spawn and towers from stage 2 (brought forward from
+  stage 3 so a room is protected before it has a tower), and over storage,
+  terminal and the controller's surroundings later. Their strength rises
+  with the controller level.
 - Defenders are spawned when towers cannot hold. Civilians retreat from a
   Threatened outpost and return when it is clear.
 - Safe mode is used when a spawn, storage or terminal is about to fall and
@@ -490,16 +505,20 @@ owner can watch.
 ## 13. Calls made by the designer, for the owner to check
 
 1. Towers hold fire on armed strangers in an owned room until a hostile
-   act, while closing ramparts and raising an alert. This follows "passive
-   unless hostile first" strictly. It gives an attacker the first shot.
+   act, while raising an alert. This follows "passive unless hostile
+   first" strictly. It gives an attacker the first shot.
+   **Owner's answer (2026-12-21): accepted, except for staging, which
+   counts as a hostile act (section 8.2), and never for Cooperative
+   players.**
 2. Taking a room on the planned-claim list counts as hostile only after
    the bot has signed that room's controller. Before that, the bot yields
    and picks another room.
 3. Gifts to Cooperative players are small, from surplus only, and capped.
    Exact amounts are tuning values.
 4. A player can become Cooperative automatically through gifts or long
-   peaceful contact, not only by the owner's command.
-5. Hostility fades with time rather than lasting forever.
+   peaceful contact, not only by the owner's command. **Owner: yes.**
+5. Hostility fades with time rather than lasting forever. **Owner: yes,
+   and it takes three times as long as cooperation takes to earn.**
 6. The bot never attacks a Hostile player's own rooms, even in response to
    repeated attacks.
 7. Stage boundaries in section 6, including that a colony can sponsor a

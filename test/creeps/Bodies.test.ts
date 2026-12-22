@@ -54,7 +54,7 @@ describe("Roles.forBody", () => {
     expect(Roles.forBody(["work", "carry", "move"])).toBe("pioneer");
     expect(Roles.forBody(["work", "work", "move"])).toBe("miner");
     expect(Roles.forBody(["carry", "carry", "move"])).toBe("hauler");
-    expect(Roles.forBody(["attack", "move"])).toBe("idle");
+    expect(Roles.forBody(["attack", "move"])).toBe("defender");
     expect(Roles.forBody(["work", "carry"])).toBe("idle");
   });
 });

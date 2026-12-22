@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { Conduct } from "../../src/conduct/Conduct";
+import { Tuning } from "../../src/config/Tuning";
 import { CreepRunner } from "../../src/creeps/CreepRunner";
 import { Explain } from "../../src/kernel/Explain";
 import { Kernel } from "../../src/kernel/Kernel";
@@ -162,7 +164,9 @@ describe("the conduct gate", () => {
     expect(tower.shots).toEqual([]);
     expect(Memory.colonies!.W24S27.threat).toBe(0);
     expect(Explain.explain(kernel, "Defense W24S27")).toContain("Watching but not firing on: Neighbor's stranger");
-    expect(sim.notifications).toEqual([]);
+    // The owner is told once that armed creeps are here; nothing is done to them.
+    expect(sim.notifications).toHaveLength(1);
+    expect(sim.notifications[0]).toContain("Neighbor has 1 armed creep in W24S27");
   });
 
   it("fires once the stranger attacks, tells the owner once, and forgives on command", () => {
@@ -175,9 +179,9 @@ describe("the conduct gate", () => {
     run(sim, kernel, 3);
     expect(tower.shots.length).toBeGreaterThan(0);
     expect(tower.shots.every((name) => name === "stranger")).toBe(true);
-    expect(Memory.colonies!.W24S27.threat).toBe(1);
-    expect(sim.notifications).toHaveLength(1);
-    expect(sim.notifications[0]).toContain("Neighbor is now treated as hostile: attacked our spawn");
+    expect(Memory.colonies!.W24S27.threat).toBe(2);
+    expect(sim.notifications).toHaveLength(2);
+    expect(sim.notifications[1]).toContain("Neighbor is now treated as hostile: attacked our spawn");
     expect(Explain.explain(kernel, "Defense W24S27")).toContain("Neighbor attacked our spawn");
 
     const g = globalThis as unknown as { forgive: (n: string) => string; players: () => string };
@@ -393,4 +397,132 @@ describe("energy piling up in stage 1", () => {
     run(sim, kernel, 300);
     expect(wish().want).toBe(normal);
   });
+});
+
+describe("staging by a player who has not attacked", () => {
+  function staged(ally: boolean) {
+    const sim = bareRoom();
+    sim.controller.level = 3;
+    const tower = sim.addStructure("tower", 27, 25, 1000);
+    const kernel = newKernel();
+    run(sim, kernel, 3);
+    if (ally) {
+      Explain.install(kernel);
+      (globalThis as unknown as { ally: (n: string) => string }).ally("Neighbor");
+    }
+    const a = sim.addCreep("fighter", ["attack", "attack", "move", "move"], 30, 30, "Neighbor");
+    const h = sim.addCreep("medic", ["heal", "move"], 31, 30, "Neighbor");
+    a.hitsMax = a.hits = 100000;
+    h.hitsMax = h.hits = 100000;
+    return { sim, kernel, tower, a, h };
+  }
+
+  it("turns them hostile once several combat roles have waited in one place", () => {
+    const { sim, kernel, tower } = staged(false);
+    run(sim, kernel, 20);
+    expect(tower.shots).toEqual([]);
+    run(sim, kernel, 12);
+    expect(tower.shots.length).toBeGreaterThan(0);
+    expect(sim.notifications.join("\n")).toContain("Neighbor is now treated as hostile: staged 2 combat creeps in our room");
+  });
+
+  it("does not count a group that keeps moving through", () => {
+    const { sim, kernel, tower, a, h } = staged(false);
+    let x = 5;
+    run(sim, kernel, 40, () => {
+      x++;
+      a.pos = new SimPos(x, 30, "W24S27");
+      h.pos = new SimPos(x + 1, 30, "W24S27");
+    });
+    expect(tower.shots).toEqual([]);
+  });
+
+  it("does not apply to a cooperative player", () => {
+    const { sim, kernel, tower } = staged(true);
+    run(sim, kernel, 60);
+    expect(tower.shots).toEqual([]);
+    expect(sim.notifications).toEqual([]);
+  });
+});
+
+describe("a cooperative player who was hostile before", () => {
+  function room(parts: number) {
+    const sim = bareRoom();
+    sim.controller.level = 3;
+    const tower = sim.addStructure("tower", 27, 25, 1000);
+    const kernel = newKernel();
+    run(sim, kernel, 3);
+    Conduct.record("Neighbor", "W24S27", "attacked a creep", "creep");
+    // Long afterwards the hostility has faded and you have named them an ally.
+    Memory.players!.Neighbor.weight = 0;
+    Conduct.ally("Neighbor");
+    expect(Conduct.stanceOf("Neighbor")).toBe("cooperative");
+    const body = [...Array(parts).fill("attack"), "move"];
+    const big = sim.addCreep("brute", body, 30, 30, "Neighbor");
+    big.hitsMax = big.hits = 100000;
+    return { sim, kernel, tower };
+  }
+
+  it("may keep offensive parts waiting up to the limit", () => {
+    const { sim, kernel, tower } = room(Tuning.STAGING_PARTS_ONCE_HOSTILE);
+    run(sim, kernel, 60);
+    expect(tower.shots).toEqual([]);
+  });
+
+  it("is treated as hostile when more than the limit waits", () => {
+    const { sim, kernel, tower } = room(Tuning.STAGING_PARTS_ONCE_HOSTILE + 1);
+    run(sim, kernel, 40);
+    expect(tower.shots.length).toBeGreaterThan(0);
+    expect(Conduct.stanceOf("Neighbor")).toBe("hostile");
+  });
+});
+
+describe("defending a room that has no tower", () => {
+  it("moves workers away from a raider, makes defenders, and they attack it", () => {
+    const sim = bareRoom();
+    const kernel = newKernel();
+    run(sim, kernel, 200);
+    const worker = sim.creeps.find((c) => c.my && !c.spawning)!;
+    const raider = sim.addCreep("invader1", ["attack", "attack", "move", "move"], worker.pos.x + 1, worker.pos.y, "Invader");
+    raider.hitsMax = raider.hits = 600;
+    run(sim, kernel, 3);
+    expect(Memory.colonies!.W24S27.threat).toBe(3);
+    expect(worker.memory.task?.t).toBe("flee");
+    run(sim, kernel, 12);
+    expect(worker.pos.getRangeTo(raider)).toBeGreaterThan(4);
+    expect(Explain.explain(kernel, "Spawn W24S27")).toContain("defender");
+    run(sim, kernel, 150);
+    expect(sim.spawned.some((n) => n.startsWith("defender"))).toBe(true);
+    expect(sim.attacks.some((a) => a.endsWith(">invader1"))).toBe(true);
+    expect(sim.creeps.some((c) => c.name === "invader1")).toBe(false);
+    // With the raider gone, no more defenders are wanted.
+    run(sim, kernel, 60);
+    expect(Memory.colonies!.W24S27.spawn.defender).toBeUndefined();
+    expect(Memory.colonies!.W24S27.threat).toBe(0);
+  }, 60000);
+
+  it("leaves an unarmed visitor's presence alone: nobody flees, nobody is made", () => {
+    const sim = bareRoom();
+    const kernel = newKernel();
+    run(sim, kernel, 100);
+    sim.addCreep("visitor", ["work", "carry", "move"], 20, 20, "Neighbor");
+    run(sim, kernel, 100);
+    expect(sim.spawned.some((n) => n.startsWith("defender"))).toBe(false);
+    expect(sim.creeps.some((c) => c.memory.task?.t === "flee")).toBe(false);
+    expect(sim.notifications).toEqual([]);
+  });
+});
+
+describe("ramparts and the controller sign", () => {
+  it("covers the spawn with a rampart in stage 2, keeps it up, and signs the controller", () => {
+    const sim = bareRoom();
+    const kernel = newKernel();
+    run(sim, kernel, 7000);
+    const ramparts = sim.structures.filter((s) => s.structureType === "rampart");
+    expect(ramparts.length).toBeGreaterThanOrEqual(1);
+    const spawn = sim.structures.find((s) => s.structureType === "spawn")!;
+    expect(ramparts.some((r) => r.pos.x === spawn.pos.x && r.pos.y === spawn.pos.y)).toBe(true);
+    expect(ramparts.every((r) => r.hits >= 2000)).toBe(true);
+    expect(sim.controller.sign?.text).toContain("Peaceful colony");
+  }, 60000);
 });

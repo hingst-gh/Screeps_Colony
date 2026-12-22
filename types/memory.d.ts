@@ -12,12 +12,12 @@ interface LogMemory {
   tags: { [tag: string]: LogLevel };
 }
 
-type Role = "pioneer" | "miner" | "hauler" | "builder" | "upgrader" | "idle";
+type Role = "pioneer" | "miner" | "hauler" | "builder" | "upgrader" | "defender" | "idle";
 
 // One job a creep is carrying out. Written by a process, performed by the
 // creep runner, deleted when finished.
 interface TaskMemory {
-  t: "harvest" | "mine" | "pickup" | "withdraw" | "transfer" | "build" | "repair" | "upgrade" | "park";
+  t: "harvest" | "mine" | "pickup" | "withdraw" | "transfer" | "build" | "repair" | "upgrade" | "park" | "attack" | "flee";
   id: string; // the game object the task is about ("" for "park")
   x?: number; // for "mine": the tile to stand on; for "park": the tile to wait near
   y?: number;
@@ -31,6 +31,7 @@ interface CreepMemory {
   role?: Role;
   req?: string; // the spawn request this creep fills (see SpawnRequest.key)
   src?: string; // miners: the source they work
+  gone?: string; // set when the bot itself removes the creep, e.g. "made way"
   task?: TaskMemory;
 }
 
@@ -38,7 +39,7 @@ interface CreepMemory {
 interface SpawnRequest {
   key: string; // "hauler", or "miner:<sourceId>"
   role: Role;
-  kind: "worker" | "miner" | "hauler" | "upgrader"; // which body recipe
+  kind: "worker" | "miner" | "hauler" | "upgrader" | "defender"; // which body recipe
   want: number; // how many should be alive
   priority: number;
   memory?: CreepMemory;
@@ -63,8 +64,16 @@ interface HostileActRecord {
 }
 
 interface PlayerMemory {
-  hostileUntil: number;
-  acts: HostileActRecord[];
+  weight?: number; // hostility as of tick `at`; it fades with time (conduct/Rules.ts)
+  at?: number;
+  acts: HostileActRecord[]; // the latest few, for players()
+  ally?: boolean; // cooperative by the owner's command
+  earned?: boolean; // cooperative through long peaceful contact
+  once?: boolean; // was hostile at some point; this mark does not fade
+  peace?: number; // ticks seen in our rooms without a hostile act
+  seen?: number; // last tick their creeps were seen in our rooms
+  alerted?: number; // last tick the owner was told about their armed creeps
+  hostileUntil?: number; // from the first version of the rules; converted on first use
 }
 
 interface Memory {

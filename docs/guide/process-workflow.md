@@ -15,7 +15,7 @@ flowchart TD
   E -.-> OA[Outpost assignment]:::planned
   E -.-> CX[Contract exchange]:::planned
   E -.-> X[Expansion]:::planned
-  E -.-> CD[Conduct process<br/>full rules]:::planned
+  E --> CD[Conduct<br/>low, every 10 ticks]
 
   C --> DE[Defense<br/>critical]
   C --> SP[Spawn<br/>critical]
@@ -34,7 +34,8 @@ flowchart TD
 |---|---|---|---|---|
 | Empire | the kernel, on the first tick | critical | every 10 ticks | Start a Colony for each owned room, stop it when the room is lost. Send stray creeps outside owned rooms to the nearest colony. |
 | Colony ROOM | Empire | critical | every tick | Keep the room's processes below running; adopt stray creeps in the room. |
-| Defense ROOM | Colony | critical | every tick | Record hostile acts, direct towers, safe mode. |
+| Conduct | Empire | low | every 10 ticks | Count each visiting player's peaceful time in owned rooms; make them cooperative when they have earned it. |
+| Defense ROOM | Colony | critical | every tick | Record hostile acts and staging, rate the threat, direct towers, move workers away, order and direct defenders, safe mode. |
 | Spawn ROOM | Colony | critical | every tick | Make the most important missing creep. |
 | Pioneers ROOM | Colony | critical | every tick | Direct pioneers; order them in stage 1. |
 | Mining ROOM A, B | Colony | high | every tick | Keep one miner on the source (stage 2). |
@@ -57,8 +58,11 @@ flowchart LR
   SP -- new creeps --> CR((Creeps))
   DE[Defense] -- threat level --> M
   M -- threat --> HA
-  DE -- hostile acts --> CO[(Conduct: player records)]
-  CO -- may I fire? --> DE
+  DE -- hostile acts, staging --> CO[(Conduct: player records)]
+  CO -- may I attack this creep here? --> DE
+  CDP[Conduct process] -- peaceful time --> CO
+  DE -- defender wish --> M
+  DE -- flee and attack tasks --> CR
   PI & MI & HA & BU & UP -- tasks --> CR
   CR -- carried out by --> RUN[Creep runner<br/>end of every tick]
 ```
