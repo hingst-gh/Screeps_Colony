@@ -49,7 +49,7 @@ All are in `src/processes/colony/`. Each name in the tree ends with the room.
 | Stage | Works out the colony's stage from what it has built. | Other processes read the stage to decide what to order. A damaged colony drops back and recovers by the same rules. |
 | Spawn | Reads the standing wishes of the other processes ("keep 2 haulers alive") and makes whatever is most important and missing. | Processes never fight over the spawn. One place decides, and it can tell you the queue and the reasons. |
 | Pioneers | Directs do-everything creeps that dig, carry, build and upgrade. Orders them only in stage 1 and in an emergency. While the controller is level 1 they only fill the spawn and upgrade, because nothing useful can be built before level 2. | Pioneers need nothing else to exist, so they are how a colony starts and restarts. |
-| Mining (one per source) | From stage 2, keeps one miner parked on the source's container. | 5 WORK parts drain a source exactly as fast as it refills, so one fixed miner per source is the efficient form. |
+| Mining (one per source) | Keeps one miner on each source, as big as the room can build up to 6 WORK. Orders a successor when a bigger one becomes possible or the old one nears death, and has the old one step aside when the new one arrives. In stage 1 only sources with one or two digging tiles get a miner. | 5 WORK parts dig exactly what a source refills; the sixth is the margin (`MINING_OVERSHOOT`) so lost ticks leave nothing in the ground. |
 | Hauling | Sizes the hauler fleet and gives each hauler a contract: take energy from here to there. Energy is collected only when a recipient needs it; haulers with nothing to move wait in the room's waiting area. | Miners never walk, so something must carry. Reservations stop two haulers chasing the same pile. |
 | Build | Places construction sites (source containers, a controller container, extensions, towers) and directs builders. | Placement is separate from doing, so layouts can improve later without touching creeps. |
 | Upgrade | Keeps the controller upgrading; adds upgraders when energy piles up unused. | Surplus becomes progress instead of sitting in containers. |
@@ -109,8 +109,10 @@ most important unfilled wish:
 
 Wishes at 90 or above spawn at once with whatever energy there is. Others
 wait until the room can afford the full-size body, for at most 150 ticks.
-A creep within 80 ticks of dying of age no longer counts, so its
-replacement arrives in time. `explain("Spawn W24S27")` shows the queue.
+A creep close to dying of age no longer counts, so its replacement is
+ordered early. How early is worked out per creep: the time to build it,
+plus the walk to its work at its own speed, plus 15 ticks
+(`src/creeps/Lifecycle.ts`). `explain("Spawn W24S27")` shows the queue.
 
 ## How other players are treated (minimal version)
 
@@ -227,6 +229,10 @@ Core colony:
 - **Extension placement is a simple checkerboard around the first spawn.**
   It avoids sources, the controller and the mineral but knows nothing
   about exits or future roads.
+- **A source with one or two digging spots is slow in stage 1.** It gets
+  a miner straight away, but the spawn can only afford a 2-WORK miner
+  (4 energy a tick) at first. A bigger one takes over each time the room
+  can build one.
 - **Idle haulers walk to a waiting area** 7 to 10 tiles from the spawn,
   chosen once per room to be clear of the sources and controller
   (`src/layout/Parking.ts`). Other idle creeps still stand where they

@@ -5,6 +5,8 @@
 // the target, no collisions or fatigue), so timings are optimistic, but the
 // bot's decisions are exercised for real.
 
+import { RoomView } from "../../src/world/RoomView";
+
 const C = {
   OK: 0,
   ERR_NOT_OWNER: -1,
@@ -128,8 +130,29 @@ export class SimCreep implements SimObject {
   }
   moveTo(target: SimPos | { pos: SimPos }, _opts?: unknown): number {
     const p = "pos" in target ? target.pos : target;
-    this.pos = new SimPos(this.pos.x + Math.sign(p.x - this.pos.x), this.pos.y + Math.sign(p.y - this.pos.y), this.pos.roomName);
-    this.sim.moves++;
+    const dx = Math.sign(p.x - this.pos.x);
+    const dy = Math.sign(p.y - this.pos.y);
+    if (!this.sim.collisions) {
+      this.pos = new SimPos(this.pos.x + dx, this.pos.y + dy, this.pos.roomName);
+      this.sim.moves++;
+      return C.OK;
+    }
+    // With collisions on: straight at the target, or a step to either side
+    // of that, whichever is first free of walls and other creeps.
+    const steps = dx !== 0 && dy !== 0 ? [[dx, dy], [dx, 0], [0, dy]] : dx !== 0 ? [[dx, 0], [dx, 1], [dx, -1]] : [[0, dy], [1, dy], [-1, dy]];
+    for (const [sx, sy] of steps) {
+      const x = this.pos.x + sx;
+      const y = this.pos.y + sy;
+      if (this.sim.walls.has(`${x},${y}`)) continue;
+      if (this.sim.creeps.some((c) => c !== this && !c.spawning && c.pos.x === x && c.pos.y === y)) continue;
+      this.pos = new SimPos(x, y, this.pos.roomName);
+      this.sim.moves++;
+      break;
+    }
+    return C.OK;
+  }
+  suicide(): number {
+    this.hits = 0;
     return C.OK;
   }
   harvest(source: SimSource): number {
@@ -329,6 +352,7 @@ export class Sim {
   upgraded = 0;
   moves = 0;
   walls = new Set<string>();
+  collisions = false; // when true, creeps cannot share a tile or enter walls
   controller: SimController;
   room: {
     name: string;
@@ -346,6 +370,7 @@ export class Sim {
 
   constructor(readonly roomName = "W24S27", memory: object = {}) {
     Sim.current = this;
+    RoomView.forgetTerrain();
     const sim = this;
     this.controller = new SimController(this, new SimPos(40, 10, roomName));
     this.room = {
@@ -445,6 +470,9 @@ export class Sim {
   // Advance the world one tick, after the bot has run.
   step(): void {
     this.time++;
+    // The real server turns Memory into text after every tick and parses it
+    // afresh before the next, so no object taken from Memory survives a tick.
+    (globalThis as unknown as { Memory: unknown }).Memory = JSON.parse(JSON.stringify((globalThis as unknown as { Memory: unknown }).Memory));
     this.events = [];
     for (const spawn of this.structures.filter((s) => s.structureType === "spawn")) {
       if (spawn.spawning && --spawn.spawning.remainingTime <= 0) {

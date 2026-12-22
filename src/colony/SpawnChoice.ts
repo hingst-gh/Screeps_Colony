@@ -35,6 +35,9 @@ export class SpawnChoice {
     // Urgent, or patience has run out: take whatever body is affordable.
     const urgent = top.priority >= Tuning.SPAWN_URGENT_PRIORITY;
     const tired = waited >= Tuning.SPAWN_PATIENCE;
+    if (top.fullOnly) {
+      return { action: "wait", request: top, reason: `only worth making at full size: ${energy} of ${fullCost} energy` };
+    }
     if (now.length > 0 && (urgent || tired)) {
       return {
         action: "spawn",

@@ -1,0 +1,39 @@
+import { describe, expect, it } from "vitest";
+import { Lifecycle } from "../../src/creeps/Lifecycle";
+import { MiningPlan } from "../../src/mining/MiningPlan";
+
+const base = { spots: 3, stage: 2, works: [] as number[], bestWork: 5 };
+
+describe("MiningPlan", () => {
+  it("aims above break-even", () => {
+    expect(MiningPlan.targetWork()).toBe(6);
+  });
+  it("wants one miner per source from stage 2", () => {
+    expect(MiningPlan.decide(base).want).toBe(1);
+    expect(MiningPlan.decide({ ...base, works: [5] }).want).toBe(1);
+    expect(MiningPlan.decide({ ...base, works: [6], bestWork: 6 }).want).toBe(1);
+  });
+  it("never keeps a second miner beside a small one, however many spots there are", () => {
+    expect(MiningPlan.decide({ ...base, spots: 8, works: [2], bestWork: 2 }).want).toBe(1);
+  });
+  it("orders a successor when the room can build and pay for a bigger miner", () => {
+    expect(MiningPlan.decide({ ...base, works: [2], bestWork: 5 }).want).toBe(2);
+    expect(MiningPlan.decide({ ...base, works: [5], bestWork: 6 }).want).toBe(2);
+    // While the two overlap, no third is ordered.
+    expect(MiningPlan.decide({ ...base, works: [2, 5], bestWork: 5 }).want).toBe(2);
+  });
+  it("leaves roomy sources to pioneers in stage 1 but mines cramped ones at once", () => {
+    expect(MiningPlan.decide({ ...base, stage: 1, spots: 5 }).want).toBe(0);
+    expect(MiningPlan.decide({ ...base, stage: 1, spots: 1, bestWork: 2 }).want).toBe(1);
+    expect(MiningPlan.decide({ ...base, stage: 1, spots: 2, bestWork: 2 }).want).toBe(1);
+  });
+});
+
+describe("Lifecycle.lead", () => {
+  it("adds build time, the walk at the creep's own speed, and a margin", () => {
+    // 6 parts take 18 ticks; 5 WORK on 1 MOVE walk a tile in 5 ticks.
+    expect(Lifecycle.lead(["work", "work", "work", "work", "work", "move"], 10)).toBe(18 + 50 + 15);
+    // An empty hauler walks a tile a tick.
+    expect(Lifecycle.lead(["carry", "carry", "move"], 20)).toBe(9 + 20 + 15);
+  });
+});

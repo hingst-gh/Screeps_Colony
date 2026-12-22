@@ -1,10 +1,16 @@
 import { ColonyStore } from "../../colony/ColonyStore";
 import { Tuning } from "../../config/Tuning";
+import { Bodies } from "../../creeps/Bodies";
+import { Lifecycle } from "../../creeps/Lifecycle";
+import { Matcher } from "../../hauling/Matcher";
+import { MiningPlan } from "../../mining/MiningPlan";
 import { ColonyChild } from "./ColonyChild";
 
-// One per energy source. From stage 2 it keeps one miner parked on the
-// source's container, digging without pause. The miner never carries
-// anything: what it digs drops into the container for haulers to collect.
+// One per energy source. It keeps enough miners on the source to dig a
+// little more than the source refills, as far as there are tiles to stand
+// on, and hands the tile over when a bigger or younger miner arrives.
+// Miners never carry anything: what they dig drops into the container, or
+// onto the ground, for haulers and pioneers to collect.
 export class MiningProcess extends ColonyChild {
   static readonly TYPE = "mining";
 
@@ -32,17 +38,55 @@ export class MiningProcess extends ColonyChild {
       }
     }
 
-    if (this.stage >= 2) {
+    // How many miners this source should have, from its digging spots,
+    // the WORK already on it and what the room can build (mining/MiningPlan.ts).
+    const spots = view.spotsAt(source);
+    const capacity = view.room.energyCapacityAvailable;
+    const best = Bodies.build("miner", capacity);
+    const anchor = view.spawns[0];
+    const lead = Lifecycle.lead(best, anchor ? Matcher.range(anchor.pos, source.pos) : Tuning.REPLACE_DEFAULT_DISTANCE);
+    const works = (c: Creep): number => c.body.filter((p) => p.type === "work").length;
+    const counted = mine.filter((c) => Lifecycle.counts(c, lead));
+    const plan = MiningPlan.decide({
+      spots,
+      stage: this.stage,
+      works: counted.map(works),
+      bestWork: best.filter((p) => p === "work").length,
+    });
+    if (plan.want > 0) {
       ColonyStore.request(this.roomName, {
         key: `miner:${this.sourceId}`,
         role: "miner",
         kind: "miner",
-        want: 1,
-        priority: Tuning.SPAWN_PRIORITY_MINER,
+        want: plan.want,
+        // In stage 1 the pioneers come first: a miner alone carries nothing.
+        priority: this.stage >= 2 ? Tuning.SPAWN_PRIORITY_MINER : Tuning.SPAWN_PRIORITY_EARLY_MINER,
         memory: { src: this.sourceId },
+        lead,
+        // A successor is only worth building at full size; a first miner
+        // may be whatever the room can afford.
+        fullOnly: counted.length > 0,
         by: this.label,
-        reason: "one miner per source from stage 2",
+        reason: plan.reason,
       });
+    }
+    if (plan.want > counted.length && this.state.plan !== plan.reason) this.decide(`Wants ${plan.want} miners: ${plan.reason}`);
+    this.state.plan = plan.reason;
+    this.state.want = plan.want;
+    this.state.work = mine.reduce((sum, c) => sum + works(c), 0);
+
+    // Handover. When more miners have arrived than the source should have,
+    // the weakest, then oldest, of those on a digging spot steps aside for
+    // good. On a source with a single tile that is what lets the successor in.
+    const places = Math.min(spots, Tuning.MINERS_PER_SOURCE_MAX);
+    const arrived = mine.filter((c) => !c.spawning && c.pos.getRangeTo(source) <= 2);
+    const digging = arrived.filter((c) => c.pos.isNearTo(source));
+    if (arrived.length > places && digging.length > 0 && (digging.length > places || arrived.length > digging.length)) {
+      const out = [...digging].sort((x, y) => works(x) - works(y) || (x.ticksToLive ?? 0) - (y.ticksToLive ?? 0))[0];
+      const successor = arrived.find((c) => c !== out)!;
+      this.decide(`${out.name} (${works(out)} WORK, ${out.ticksToLive} ticks left) made way for ${successor.name} (${works(successor)} WORK)`);
+      out.suicide();
+      mine = mine.filter((c) => c !== out);
     }
 
     // The container (or its building site) beside the source, if any.
@@ -78,16 +122,15 @@ export class MiningProcess extends ColonyChild {
   override status(): string {
     const miners = (this.state.miners as string[] | undefined) ?? [];
     if (miners.length > 0) return `ok, miner ${miners[0]}, container ${this.state.container}`;
-    return this.stage >= 2 ? "WAITING no miner alive" : "dug by pioneers (stage 1)";
+    return ((this.state.want as number) ?? 0) > 0 ? "WAITING no miner alive" : "dug by pioneers (stage 1)";
   }
 
   explain(): string[] {
     const miners = (this.state.miners as string[] | undefined) ?? [];
     const lines = [`Source ${this.sourceId} in ${this.roomName}, ${this.state.energy ?? "?"} energy left in it.`];
     lines.push(`Container: ${this.state.container ?? "unknown"}.`);
-    if (miners.length > 0) lines.push(`Miner: ${miners.join(", ")}.`);
-    else if (this.stage >= 2) lines.push(`Needs 1 miner, has 0. Asked Spawn ${this.roomName} for one (priority ${Tuning.SPAWN_PRIORITY_MINER}).`);
-    else lines.push("Stage 1: no miner is ordered yet. Pioneers dig this source themselves.");
+    if (miners.length > 0) lines.push(`Miners: ${miners.join(", ")} with ${this.state.work ?? 0} WORK together. A source refills what ${MiningPlan.BREAK_EVEN_WORK} WORK dig; the aim is ${MiningPlan.targetWork()}.`);
+    lines.push(`Wants ${this.state.want ?? 0} miners: ${this.state.plan ?? "not decided yet"}.`);
     return lines;
   }
 }

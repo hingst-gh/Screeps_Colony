@@ -21,6 +21,7 @@ interface TaskMemory {
   id: string; // the game object the task is about ("" for "park")
   x?: number; // for "mine": the tile to stand on; for "park": the tile to wait near
   y?: number;
+  n?: number; // for "harvest": ticks spent unable to reach a free tile beside the source
   by?: string; // label of the process that gave the task
   why?: string; // its reason, shown by why(creepName)
 }
@@ -41,6 +42,8 @@ interface SpawnRequest {
   want: number; // how many should be alive
   priority: number;
   memory?: CreepMemory;
+  lead?: number; // ticks before death at which one of its creeps stops counting (default: worked out from its body)
+  fullOnly?: boolean; // never settle for a smaller body, however long the wait
   by: string; // label of the requesting process
   reason: string;
   tick: number; // last renewed
