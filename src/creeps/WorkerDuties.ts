@@ -1,3 +1,4 @@
+import { BuildOrder } from "../build/BuildOrder";
 import { Tuning } from "../config/Tuning";
 import { Matcher } from "../hauling/Matcher";
 import { RoomView } from "../world/RoomView";
@@ -24,9 +25,6 @@ export interface DutyOptions {
   only?: { x: number; y: number; range: number }; // fetch energy only from within this range of a point
   skip?: string; // id of a store it must not take from
 }
-
-// Build order for construction sites: what the colony needs soonest first.
-const SITE_ORDER: string[] = ["spawn", "rampart", "extension", "container", "tower", "storage", "road"];
 
 // Gives a worker creep its next task. With an empty creep that means going
 // to get energy; with a loaded one it means the first duty on its list that
@@ -160,15 +158,9 @@ export class WorkerDuties {
         return { t: "repair", id: target.id, why: "a rampart is about to decay away" };
       }
       case "build": {
-        const rank = (site: ConstructionSite): number => {
-          const index = SITE_ORDER.indexOf(site.structureType);
-          return index === -1 ? SITE_ORDER.length : index;
-        };
-        // Most important kind first; within a kind, the one closest to done,
-        // so sites get finished one after another instead of all at once.
-        const site = [...view.sites].sort(
-          (a, b) => rank(a) - rank(b) || b.progress / b.progressTotal - a.progress / a.progressTotal || a.id.localeCompare(b.id),
-        )[0];
+        // The order is in BuildOrder: a nearly finished site, then the most
+        // important kind, then the one closest to done.
+        const site = BuildOrder.next(view.sites);
         if (!site) return undefined;
         return { t: "build", id: site.id, why: `building a ${site.structureType}` };
       }

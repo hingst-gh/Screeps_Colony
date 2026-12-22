@@ -1,3 +1,4 @@
+import { BuildOrder } from "../../build/BuildOrder";
 import { ColonyStore } from "../../colony/ColonyStore";
 import { Tuning } from "../../config/Tuning";
 import { Demand, Matcher, Supply } from "../../hauling/Matcher";
@@ -58,13 +59,22 @@ export class HaulingProcess extends ColonyChild {
       });
     }
     const upgradeBox = view.controllerContainer;
+    // While a spawn, tower or extension waits to be built, the upgraders'
+    // container is filled last: the drop-off container, where builders
+    // load, comes first. Not when the controller is close to losing a
+    // level, and storage, once there is one, serves builders regardless.
+    const controller = view.room.controller;
+    const waiting = BuildOrder.urgent(view.sites).length;
+    const guarded = controller !== undefined && controller.ticksToDowngrade < Tuning.CONTROLLER_GUARD_TICKS;
+    const held = waiting > 0 && !guarded;
+    this.state.held = held ? waiting : 0;
     if (upgradeBox) {
       demands.push({
         id: upgradeBox.id,
         pos: upgradeBox.pos,
         need: upgradeBox.store.getFreeCapacity(RESOURCE_ENERGY) - view.incoming(upgradeBox.id),
-        priority: 3,
-        what: "the upgraders' container",
+        priority: held ? 0 : 3,
+        what: held ? "the upgraders' container, last while building waits" : "the upgraders' container",
       });
     }
     // The drop-off container takes what nobody else needs, so that source
@@ -99,7 +109,11 @@ export class HaulingProcess extends ColonyChild {
     }
     // The same, leaving the drop-off container out: energy is taken from
     // it only for someone else, never to be carried straight back.
-    let unmetElsewhere = unmet - Math.max(0, demands.find((d) => d.id === hubBox?.id)?.need ?? 0);
+    const hubNeed = Math.max(0, demands.find((d) => d.id === hubBox?.id)?.need ?? 0);
+    let unmetElsewhere = unmet - hubNeed;
+    // While building waits, the upgraders' container is no reason to empty
+    // the drop-off container either, unless that one is full.
+    if (held && hubNeed > 0) unmetElsewhere -= Math.max(0, demands.find((d) => d.id === upgradeBox?.id)?.need ?? 0);
 
     const supplies: Supply[] = [];
     for (const pile of view.dropped) {
@@ -213,6 +227,9 @@ export class HaulingProcess extends ColonyChild {
     ];
     if (this.stage < 2) lines.push("Stage 1: no haulers are ordered. Pioneers carry their own energy.");
     lines.push("Delivery order: towers under threat, spawn and extensions, towers, the upgraders' container, then the drop-off container or storage.");
+    if ((this.state.held as number) > 0) {
+      lines.push(`${this.state.held} spawn, tower or extension sites are waiting to be built, so the upgraders' container is filled last, after the drop-off container where builders load.`);
+    }
     const park = this.state.park as { x: number; y: number } | undefined;
     if ((this.state.parked as number) > 0) {
       lines.push(`${this.state.parked} haulers have nothing to move and are waiting${park ? ` near ${park.x},${park.y}` : ""}. Energy is collected only when a recipient needs it.`);

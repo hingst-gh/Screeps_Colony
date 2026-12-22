@@ -289,6 +289,24 @@ bot does not fight in outposts yet.
 for every neighbouring room either the trip estimate or the reason it is
 not used. `explain("Intel")` lists everything known about other rooms.
 
+## What gets built first, and who gets the energy
+
+Builders put their energy into one site at a time, in this order: a site
+that is at least 90% done (whatever it is), then the spawn, ramparts,
+**towers**, extensions, containers, storage and roads. A tower comes
+before extensions because a room that may have a tower and has none is
+defended by nothing once safe mode ends.
+
+At most 3 extension sites are open at a time. A tower's site does not
+count toward that limit: it is placed as soon as the controller level
+allows a tower.
+
+While a spawn, tower or extension site is waiting, haulers fill the
+container by the controller **last**, after the drop-off container where
+builders load. Upgraders then use only what is left over. This is lifted
+when the controller is within 5,000 ticks of losing a level.
+`explain("Hauling W24S27")` says when this is in force.
+
 ## Roads
 
 From stage 2 the Build process lays roads in the colony's own room, once
@@ -460,6 +478,7 @@ ticks), `WAITING for CPU x3` (skipped 3 ticks running), `CRASHED x2`.
 | You want | Edit |
 |---|---|
 | More or fewer creeps of a kind, spawn priorities, patience | `src/config/Tuning.ts` |
+| Which site is built first, what building takes ahead of upgrading | `src/build/BuildOrder.ts`; `SITE_NEARLY_DONE_SHARE` and `BUILD_BEFORE_UPGRADE` in `src/config/Tuning.ts` |
 | A different order of jobs for pioneers or builders | the `DUTIES` list at the top of `PioneerProcess.ts` or `BuildProcess.ts` |
 | Different body shapes | `src/creeps/Bodies.ts` |
 | Different delivery priorities for haulers | the demand list in `HaulingProcess.ts` |
