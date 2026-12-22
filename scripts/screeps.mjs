@@ -13,11 +13,19 @@
 //   SCREEPS_BRANCH   optional  default colony (the code branch deploys go to)
 import { readFileSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
+import { tmpdir } from "node:os";
 import { gunzipSync } from "node:zlib";
+import { RateMeter } from "./rateMeter.mjs";
 
 const SERVER = (process.env.SCREEPS_SERVER || "https://screeps.com").replace(/\/$/, "");
 const SHARD = process.env.SCREEPS_SHARD || "shard1";
 const BRANCH = process.env.SCREEPS_BRANCH || "colony";
+
+const meter = new RateMeter(join(tmpdir(), "screeps-api-limits.json"));
+
+// Deploying and switching branches may use the quota that is held back from
+// every other command, including the reads they check their work with.
+const ESSENTIAL = ["deploy", "activate"].includes(process.argv[2]);
 
 function fail(message) {
   console.error(`error: ${message}`);
@@ -27,6 +35,12 @@ function fail(message) {
 async function api(method, path, { query, body } = {}) {
   const token = process.env.SCREEPS_TOKEN;
   if (!token) fail("SCREEPS_TOKEN is not set");
+  const allowed = meter.check(method, path, ESSENTIAL);
+  if (allowed.refuse) fail(`not sent, to stay inside the API limits. ${allowed.refuse}`);
+  if (allowed.wait > 0) {
+    console.error(`waiting ${Math.ceil(allowed.wait / 1000)}s for the API limit to renew`);
+    await new Promise((done) => setTimeout(done, allowed.wait + 500));
+  }
   const url = new URL(`${SERVER}/api/${path}`);
   for (const [k, v] of Object.entries(query || {})) url.searchParams.set(k, v);
   const res = await fetch(url, {
@@ -34,6 +48,7 @@ async function api(method, path, { query, body } = {}) {
     headers: { "X-Token": token, "Content-Type": "application/json; charset=utf-8" },
     body: body ? JSON.stringify(body) : undefined,
   });
+  meter.record(method, path, res.status, (name) => res.headers.get(name));
   const text = await res.text();
   if (res.status === 429) fail(`rate limited by the server: ${text}`);
   let data;
@@ -151,6 +166,27 @@ const commands = {
     if (id === undefined) fail("usage: segment <0-99>");
     const data = await api("GET", "user/memory-segment", { query: { segment: id, shard: SHARD } });
     console.log(unpack(data.data));
+  },
+
+  // What is left of each API limit, as the server last reported it. Makes
+  // no call of its own.
+  async limits() {
+    for (const line of meter.describe()) console.log(line);
+  },
+
+  // What is in a room right now: structures, sites and creeps.
+  async look(name) {
+    if (!name) fail("usage: look <room>");
+    const { time } = await api("GET", "game/time", { query: { shard: SHARD } });
+    const { objects } = await api("GET", "game/room-objects", { query: { room: name, shard: SHARD } });
+    console.log(`tick ${time}`);
+    for (const o of [...objects].sort((a, b) => a.type.localeCompare(b.type))) {
+      const kind = o.type === "constructionSite" ? `site ${o.structureType}` : o.type;
+      const facts = [o.name, o.level && `level ${o.level}`, o.progress !== undefined && `progress ${o.progress}`];
+      const energy = o.store ? (o.store.energy ?? 0) : o.energy;
+      if (energy !== undefined) facts.push(`energy ${energy}`);
+      console.log(`${kind} ${o.x},${o.y}  ${facts.filter(Boolean).join("  ")}`);
+    }
   },
 
   // Room summary: controller, energy and creep counts as the server sees them.
