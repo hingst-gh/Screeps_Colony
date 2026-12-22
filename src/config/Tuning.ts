@@ -90,9 +90,19 @@ export const Tuning = {
   MIN_PICKUP: 50,
   // A partly full pioneer between two jobs stops for loose energy within
   // this many tiles, when at least this much is unclaimed and fits.
+  // The spawn's books: figures are kept in periods of this many ticks,
+  // and this many closed periods are remembered (about one creep life).
+  LEDGER_PERIOD_TICKS: 500,
+  LEDGER_PERIODS: 3,
+  // Standing wishes may plan for at most this share of the spawns' time.
+  // The rest is margin for emergencies, defenders and waiting for energy.
+  // A remote source that would push the plan past it is not crewed.
+  SPAWN_BUSY_MAX: 0.7,
   TOP_UP_RANGE: 2,
   TOP_UP_MIN: 25,
   MAX_CONSTRUCTION_SITES: 3,
+  // Road sites open at once.
+  ROAD_SITES_MAX: 3,
   // A creep that cannot get beside its source for this many ticks gives up digging.
   HARVEST_BLOCKED_TICKS: 5,
   // A source with this few digging spots gets a dedicated miner even in

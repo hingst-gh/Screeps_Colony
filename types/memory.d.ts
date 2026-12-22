@@ -34,6 +34,7 @@ interface CreepMemory {
   src?: string; // miners, remote miners and remote haulers: the source they work
   out?: string; // remote miners and haulers: the outpost room that source is in
   gone?: string; // set when the bot itself removes the creep, e.g. "made way"
+  had?: number; // remote haulers: energy carried last tick, to count what they hand in
   task?: TaskMemory;
 }
 
@@ -59,6 +60,27 @@ interface ColonyMemory {
   threat: number; // hostiles the bot may fire on, seen last check
   outposts?: OutpostMemory;
   hub?: HubMemory;
+  ledger?: LedgerMemory;
+}
+
+// The colony's books on its spawn (see src/colony/SpawnLedger.ts).
+interface LedgerMemory {
+  now: LedgerPeriod; // the running period
+  past: LedgerPeriod[]; // closed periods, oldest first
+}
+
+interface LedgerPeriod {
+  start: number; // tick it began
+  end?: number; // tick it was closed
+  home: number; // energy dug from the colony's own sources
+  jobs: { [job: string]: LedgerJob };
+}
+
+interface LedgerJob {
+  n: number; // creeps started
+  t: number; // spawn ticks they took
+  e: number; // energy they cost
+  got: number; // energy the job brought to the colony's room
 }
 
 // The colony's drop-off point. Storage is planned at (sx, sy); until it

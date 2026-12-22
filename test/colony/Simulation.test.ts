@@ -1,3 +1,5 @@
+import { SpawnLedger } from "../../src/colony/SpawnLedger";
+import { SpawnReport } from "../../src/colony/SpawnReport";
 import { describe, expect, it } from "vitest";
 import { Conduct } from "../../src/conduct/Conduct";
 import { Tuning } from "../../src/config/Tuning";
@@ -632,6 +634,55 @@ describe("a colony whose room has one source", () => {
   }, 60000);
 });
 
+describe("the spawn's books", () => {
+  it("record spawn time and cost per job, home income, and what each remote source brings home", () => {
+    const sim = oneSourceRoom();
+    const kernel = newKernel();
+    run(sim, kernel, 2500);
+    const colony = Memory.colonies!.W24S27;
+    const totals = SpawnLedger.totals(colony.ledger!, Game.time);
+    expect(totals.home).toBeGreaterThan(1000);
+    expect(totals.jobs.pioneer.n).toBeGreaterThan(0);
+    const remote = Object.entries(totals.jobs).filter(([job]) => job.startsWith("remote:"));
+    expect(remote.length).toBe(2);
+    for (const [, job] of remote) {
+      expect(job.t).toBeGreaterThan(0);
+      expect(job.e).toBeGreaterThan(0);
+    }
+    expect(remote.some(([, job]) => job.got > 0)).toBe(true);
+    // Everything the spawn made is on the books: 3 ticks per body part.
+    const booked = Object.values(totals.jobs).reduce((sum, j) => sum + j.t, 0);
+    expect(booked).toBeLessThanOrEqual(totals.ticks);
+    const text = SpawnReport.lines("W24S27").join("\n");
+    expect(text).toContain("Planned:");
+    expect(text).toContain("remote source at");
+    expect(text).toContain("times its cost so far");
+    expect(colony.ledger!.past.length).toBeLessThanOrEqual(3);
+  }, 60000);
+});
+
+describe("ordering remote crews", () => {
+  it("never keeps wishes for two under-crewed sources at once", () => {
+    const sim = oneSourceRoom();
+    const kernel = newKernel();
+    let checked = 0;
+    run(sim, kernel, 1500, () => {
+      const colony = Memory.colonies?.W24S27;
+      if (!colony) return;
+      const short = (colony.outposts?.sources ?? []).filter((source) => {
+        const crew = Object.values(Game.creeps).filter((c) => c.memory.src === source.id);
+        const miners = crew.filter((c) => c.memory.role === "remoteMiner").length;
+        const haulers = crew.filter((c) => c.memory.role === "remoteHauler").length;
+        return miners < 1 || haulers < source.haulers;
+      });
+      const wished = short.filter((source) => colony.spawn[`rminer:${source.id}`] || colony.spawn[`rhaul:${source.id}`]);
+      if (short.length > 1) checked++;
+      expect(wished.length, `tick ${sim.time}`).toBeLessThanOrEqual(1);
+    });
+    expect(checked).toBeGreaterThan(0);
+  }, 60000);
+});
+
 describe("a colony with two sources of its own", () => {
   it("does not look next door in stage 1", () => {
     const sim = bareRoom();
@@ -670,4 +721,29 @@ describe("a partly full pioneer between jobs", () => {
     expect(scene(4, 100).join("; ")).not.toContain("topping up");
     expect(scene(1, 10).join("; ")).not.toContain("topping up");
   });
+});
+
+describe("roads in a colony's own room", () => {
+  it("come after extensions and containers, a few sites at a time, from the drop-off point outward", () => {
+    const sim = bareRoom();
+    const kernel = newKernel();
+    let mostRoadSites = 0;
+    let roadBeforeExtensions = false;
+    run(sim, kernel, 9000, () => {
+      const roadSites = sim.sites.filter((s) => s.structureType === "road").length;
+      mostRoadSites = Math.max(mostRoadSites, roadSites);
+      const extensions = sim.structures.filter((s) => s.structureType === "extension").length;
+      if (roadSites > 0 && extensions < 5) roadBeforeExtensions = true;
+    });
+    const roads = sim.structures.filter((s) => s.structureType === "road");
+    expect(roads.length).toBeGreaterThan(5);
+    expect(mostRoadSites).toBeLessThanOrEqual(3);
+    expect(roadBeforeExtensions).toBe(false);
+    // The first tiles laid touch the drop-off point.
+    const hub = Memory.colonies!.W24S27.hub!;
+    expect(roads.some((r) => Math.max(Math.abs(r.pos.x - hub.x), Math.abs(r.pos.y - hub.y)) <= 1)).toBe(true);
+    // Nothing is built on top of another structure.
+    const tiles = sim.structures.filter((s) => s.structureType !== "rampart").map((s) => `${s.pos.x},${s.pos.y}`);
+    expect(new Set(tiles).size).toBe(tiles.length);
+  }, 90000);
 });

@@ -1,4 +1,6 @@
 import { ColonyStore } from "../../colony/ColonyStore";
+import { SpawnLedger } from "../../colony/SpawnLedger";
+import { SpawnReport } from "../../colony/SpawnReport";
 import { Tuning } from "../../config/Tuning";
 import { Bodies } from "../../creeps/Bodies";
 import { Lifecycle } from "../../creeps/Lifecycle";
@@ -53,6 +55,16 @@ export class OutpostsProcess extends ColonyChild {
     const dropOff = hub && spawn ? { x: hub.x, y: hub.y, roomName: home } : spawn?.pos;
     const verdicts: string[] = [];
     const candidates: Candidate[] = [];
+    // Remote sources compete on what is scarce: energy while making
+    // creeps eats more of the income than the spawn's plan is full, spawn
+    // time otherwise.
+    const spawnCount = Math.max(1, view.spawns.length);
+    const timeUse = SpawnReport.plannedWithoutRemotes(home, capacity, spawnCount) / Tuning.SPAWN_BUSY_MAX;
+    const books = this.colony.ledger ? SpawnLedger.totals(this.colony.ledger, Game.time) : undefined;
+    const spent = books ? Object.values(books.jobs).reduce((sum, j) => sum + j.e, 0) : 0;
+    const cameIn = books ? books.home + Object.values(books.jobs).reduce((sum, j) => sum + j.got, 0) : 0;
+    const scarce = OutpostPlan.scarce(timeUse, cameIn > 0 ? spent / cameIn : undefined);
+    this.state.scarce = scarce;
     if (wanted > 0 && spawn && dropOff) {
       const me = spawn.owner.username;
       for (const room of ScoutProcess.neighbours(home)) {
@@ -68,9 +80,12 @@ export class OutpostsProcess extends ColonyChild {
             WorldPos.range(dropOff, { x: source.x, y: source.y, roomName: room }) * Tuning.HAUL_DETOUR,
           );
           const estimate = RemotePlan.estimate(distance, source.capacity, minerBody, haulerBody, boxed);
-          candidates.push({ room, ...source, distance, pays: estimate.pays });
+          const spawnTicks = (minerBody.length + estimate.haulers * haulerBody.length) * CREEP_SPAWN_TIME;
+          const perSpawnTick = spawnTicks > 0 ? (estimate.income - estimate.cost) / spawnTicks : 0;
+          const score = scarce === "time" ? perSpawnTick : estimate.ratio;
+          candidates.push({ room, ...source, distance, pays: estimate.pays, score });
           verdicts.push(
-            `${room} source at ${source.x},${source.y}: about ${distance} tiles from the drop-off point. A miner and ${estimate.haulers} haulers cost ${estimate.cost} and should bring home about ${Math.round(estimate.income)} in the miner's life, ${estimate.ratio.toFixed(1)} times their cost` +
+            `${room} source at ${source.x},${source.y}: about ${distance} tiles from the drop-off point. A miner and ${estimate.haulers} haulers cost ${estimate.cost} and should bring home about ${Math.round(estimate.income)} in the miner's life, ${estimate.ratio.toFixed(1)} times their cost, a net ${perSpawnTick.toFixed(1)} energy per tick of spawn time` +
               (estimate.pays ? "" : `, under the ${Tuning.REMOTE_MIN_RETURN} needed`),
           );
         }
@@ -122,8 +137,13 @@ export class OutpostsProcess extends ColonyChild {
         haulers: crewOf("remoteHauler", s.id),
         minerCost: Bodies.cost(minerBody),
         haulerCost: Bodies.cost(haulerBody),
+        share:
+          ((minerBody.length + s.haulers * haulerBody.length) * CREEP_SPAWN_TIME) /
+          CREEP_LIFE_TIME /
+          Math.max(1, view.spawns.length),
       })),
       unfinished.length > 0 ? Math.min(...unfinished) : undefined,
+      Tuning.SPAWN_BUSY_MAX - SpawnReport.plannedWithoutRemotes(home, capacity, view.spawns.length),
     );
     this.state.waiting = staffing
       .filter((s) => s.wait)
@@ -132,8 +152,16 @@ export class OutpostsProcess extends ColonyChild {
         return `No creeps are being ordered for the source at ${source?.x},${source?.y} in ${source?.room}: ${s.wait}.`;
       });
     for (const source of sources) {
-      if (!calm) continue;
-      if (staffing.find((s) => s.id === source.id)?.wait) continue;
+      if (!calm) {
+        ColonyStore.withdraw(home, `rminer:${source.id}`);
+        ColonyStore.withdraw(home, `rhaul:${source.id}`);
+        continue;
+      }
+      if (staffing.find((s) => s.id === source.id)?.wait) {
+        ColonyStore.withdraw(home, `rminer:${source.id}`);
+        ColonyStore.withdraw(home, `rhaul:${source.id}`);
+        continue;
+      }
       const where = `the source at ${source.x},${source.y} in ${source.room}, about ${source.distance} tiles away`;
       ColonyStore.request(home, {
         key: `rminer:${source.id}`,
@@ -161,6 +189,16 @@ export class OutpostsProcess extends ColonyChild {
 
     const miners = ColonyStore.byRole(home, "remoteMiner");
     const haulers = ColonyStore.byRole(home, "remoteHauler");
+    // The books: whatever a remote hauler carried last tick and no longer
+    // carries, while it stands in the home room, was handed in.
+    for (const creep of haulers) {
+      const carried = creep.store.getUsedCapacity(RESOURCE_ENERGY);
+      const handedIn = (creep.memory.had ?? 0) - carried;
+      if (handedIn > 0 && creep.room.name === home && creep.memory.src) {
+        SpawnLedger.delivered(ColonyStore.ledger(home), `remote:${creep.memory.src}`, handedIn);
+      }
+      creep.memory.had = carried;
+    }
     for (const creep of [...miners, ...haulers]) this.direct(creep, view, sources, boxed);
 
     this.state.wanted = wanted;
@@ -280,7 +318,12 @@ export class OutpostsProcess extends ColonyChild {
     lines.push("While a room is unsafe its miner and haulers come home and wait.");
     lines.push("What it found in the neighbouring rooms:");
     for (const verdict of (this.state.verdicts as string[] | undefined) ?? []) lines.push(`  ${verdict}`);
-    lines.push("Sources are crewed one at a time, nearest first, and a source short of creeps waits while an extension could be finished for less than its missing creeps cost.");
+    lines.push(
+      this.state.scarce === "time"
+        ? "Spawn time is the scarcer thing now, so sources are ranked by net energy per tick of spawn time."
+        : "Energy is the scarcer thing now, so sources are ranked by energy brought home per energy spent on their crew.",
+    );
+    lines.push("Sources are crewed one at a time, best first, and a source short of creeps waits while an extension could be finished for less than its missing creeps cost.");
     for (const line of (this.state.waiting as string[] | undefined) ?? []) lines.push(line);
     if (this.colony.threat >= 2) lines.push("The home room is under attack, so no new remote creeps are ordered.");
     return lines;

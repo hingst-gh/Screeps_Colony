@@ -1,3 +1,4 @@
+import { SpawnLedger } from "./SpawnLedger";
 import { Tuning } from "../config/Tuning";
 
 // Reads and writes one colony's section of Memory. Processes of a colony
@@ -16,6 +17,21 @@ export class ColonyStore {
   // being renewed fades away on its own.
   static request(room: string, request: Omit<SpawnRequest, "tick">): void {
     ColonyStore.of(room).spawn[request.key] = { ...request, tick: Game.time };
+  }
+
+  // The colony's books on its spawn, with the running period kept current.
+  static ledger(room: string): LedgerMemory {
+    const colony = ColonyStore.of(room);
+    const ledger = (colony.ledger ??= SpawnLedger.empty(Game.time));
+    SpawnLedger.roll(ledger, Game.time);
+    return ledger;
+  }
+
+  // Take a wish back at once, when its process no longer wants it.
+  // Without this the wish would stay for SPAWN_REQUEST_TTL ticks and the
+  // spawn would go on honouring it.
+  static withdraw(room: string, key: string): void {
+    delete ColonyStore.of(room).spawn[key];
   }
 
   static dropStaleRequests(room: string): void {

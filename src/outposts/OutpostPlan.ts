@@ -9,6 +9,9 @@ export interface Candidate {
   capacity: number;
   distance: number;
   pays: boolean;
+  // Forecast net return on whichever is scarce: energy gained per energy
+  // spent, or net energy per tick of spawn time. Higher is better.
+  score?: number;
 }
 
 // Decides which neighbouring rooms a colony may harvest. Plain data in, a
@@ -45,10 +48,22 @@ export class OutpostPlan {
   // harvesters are not sent back and forth; free places go to the nearest.
   static choose(candidates: Candidate[], wanted: number, current: string[]): Candidate[] {
     const usable = candidates.filter((c) => c.pays);
-    const order = (a: Candidate, b: Candidate): number => a.distance - b.distance || a.id.localeCompare(b.id);
+    // Best forecast return first; the nearer one when returns are equal.
+    const order = (a: Candidate, b: Candidate): number =>
+      (b.score ?? 0) - (a.score ?? 0) || a.distance - b.distance || a.id.localeCompare(b.id);
     const kept = usable.filter((c) => current.includes(c.id)).sort(order);
     const fresh = usable.filter((c) => !current.includes(c.id)).sort(order);
     return [...kept, ...fresh].slice(0, wanted);
+  }
+
+  // Which of the two things a remote crew uses up is in shorter supply.
+  //   timeUse: how full the spawn's plan is, as a share of what it may be.
+  //   energyUse: the share of the colony's energy income that goes into
+  //     making creeps (unknown before anything is measured).
+  // With nothing measured yet, energy is taken to be the scarce one: a
+  // young colony always has spawn time to spare.
+  static scarce(timeUse: number, energyUse?: number): "time" | "energy" {
+    return energyUse !== undefined && timeUse > energyUse ? "time" : "energy";
   }
 
   // Which of the chosen sources may order creeps right now. Sources are
@@ -63,10 +78,24 @@ export class OutpostPlan {
   // while an extension could be finished for less than the creeps this
   // source still lacks would cost: the extension makes every later creep
   // bigger, so it goes first.
-  static staffing(crews: Crew[], cheapestFinish?: number): Staffing[] {
+  //   spawnRoom: the share of the spawns' time left for remote crews once
+  //     the colony's other wishes are planned for. A crew that does not
+  //     fit is not ordered, nearest sources first, so the room's own
+  //     upkeep always has the spawn time it needs.
+  static staffing(crews: Crew[], cheapestFinish?: number, spawnRoom = Infinity): Staffing[] {
     const result: Staffing[] = [];
     let earlierShort = false;
+    let room = spawnRoom;
     for (const crew of crews) {
+      const share = crew.share ?? 0;
+      if (share > room) {
+        result.push({
+          id: crew.id,
+          wait: `the spawn has no time left for it: its crew needs ${Math.round(share * 100)}% of the spawn's time and ${Math.max(0, Math.round(room * 100))}% is free`,
+        });
+        continue;
+      }
+      room -= share;
       const lacking =
         Math.max(0, 1 - crew.miners) * crew.minerCost + Math.max(0, crew.wanted - crew.haulers) * crew.haulerCost;
       let wait: string | undefined;
@@ -88,6 +117,8 @@ export interface Crew {
   haulers: number;
   minerCost: number;
   haulerCost: number;
+  // The share of the spawns' time needed to keep this crew alive for good.
+  share?: number;
 }
 
 export interface Staffing {

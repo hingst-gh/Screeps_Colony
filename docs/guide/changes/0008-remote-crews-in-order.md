@@ -48,3 +48,12 @@ for example "waiting until the source before it has its full crew".
 - Tested by 4 rule tests and the whole-room simulation, where a
   one-source room still puts more than 1.2 times as much energy to use
   with a neighbour as without. Not yet watched on the live server.
+
+## Follow-up, shipped with change 9
+
+On the live room a held-back wish stayed in the spawn's queue for up to
+50 ticks (`SPAWN_REQUEST_TTL`), so one more remote hauler was made after
+the rule said to wait. Outposts now takes a wish back the moment it is
+held (`ColonyStore.withdraw`). Pioneers still fill the spawn before they
+build, so the spawn is topped up once before building resumes; that is
+left as it is.

@@ -10,8 +10,9 @@ Current state: **core colony**. The bot runs one owned room by itself:
 it starts from a bare spawn with pioneers, moves to miners, haulers,
 builders and upgraders, builds extensions, containers and towers, and
 defends with towers, defenders and ramparts under the conduct rules. It
-handles any number of owned rooms the same way, but it does not yet claim
-rooms, mine other rooms, or build storage and roads.
+handles any number of owned rooms the same way, mines neighbouring rooms
+and lays roads in its own, but it does not yet claim rooms or build
+storage.
 
 ## The idea in one paragraph
 
@@ -121,6 +122,38 @@ ordered early. How early is worked out per creep: the time to build it,
 plus the walk to its work at its own speed, plus 15 ticks
 (`src/creeps/Lifecycle.ts`). `explain("Spawn W24S27")` shows the queue.
 
+## What the spawn is used for
+
+Every creep is made for a job: pioneer, miner, hauler, builder, upgrader,
+defender, scout, or one particular remote source. The colony keeps books
+per job (`src/colony/SpawnLedger.ts`):
+
+- how many creeps were made, the spawn time they took (3 ticks per body
+  part) and the energy they cost;
+- for each remote source, the energy its haulers handed in at home;
+- the energy dug from the room's own sources.
+
+The books cover the last 1,500 to 2,000 ticks, about one creep lifetime,
+in periods of 500 ticks (`LEDGER_PERIOD_TICKS`, `LEDGER_PERIODS`).
+
+`usage()` prints two views. **Planned** is the share of the spawn's time
+needed to keep every standing wish filled for good, split into upkeep
+(pioneers, miners, haulers: what the room cannot run without), growth
+(builders, upgraders), remote work and defense. **Measured** is what
+really happened: how busy the spawn was, energy in and out, and for each
+remote source its cost, what it brought home, the net, net energy per
+spawn tick, and how that compares with the forecast it was chosen on.
+
+**How the queue uses it.** Wishes are still served by priority, with
+upkeep above remote work. On top of that, the plan may fill at most 70%
+of the spawn's time (`SPAWN_BUSY_MAX`); the rest is margin for
+emergencies, defenders and waiting for energy. A remote source whose
+crew would push the plan past that is not crewed, nearest sources first,
+so the room's own upkeep always has the spawn time it needs. Remote
+sources themselves are ranked by forecast net return on whichever is
+scarcer, energy or spawn time (`OutpostPlan.scarce`), and builders and
+upgraders keep their fixed priorities.
+
 ## Harvesting other rooms
 
 A colony aims for a set income, counted in full sources: 2 in stage 1 and
@@ -130,7 +163,8 @@ A room with one source therefore looks for 2 remote sources in stage 1
 and 4 from stage 2; a room with two looks for none in stage 1 and 2 from
 stage 2. It never takes more than 4.
 
-**In what order.** Remote sources are crewed one at a time, nearest first.
+**In what order.** Remote sources are crewed one at a time, best forecast
+return first.
 A source that is short of creeps gets none ordered while a nearer source
 is short too, so the first is earning before the spawn pays for the
 second. It also waits while an extension could be finished for less
@@ -178,6 +212,25 @@ bot does not fight in outposts yet.
 `explain("Outposts W24S27")` shows how many sources it wants and why, and
 for every neighbouring room either the trip estimate or the reason it is
 not used. `explain("Intel")` lists everything known about other rooms.
+
+## Roads
+
+From stage 2 the Build process lays roads in the colony's own room, once
+every container, extension and tower the controller level allows is
+standing. Until then energy goes to those first.
+
+Roads follow the paths creeps walk most, in this order: from the drop-off
+point (or the spawn, before one is planned) to the spawn, to each source,
+to the controller, and to the room edge toward each remote source. They
+grow outward from the centre, so a half-built road is already used. At
+most 3 road sites are open at a time (`ROAD_SITES_MAX`). Tiles that hold
+or are planned for another structure are skipped.
+
+Roads wear out. Builders and towers mend a road when it falls under half
+its health (`REPAIR_BELOW`), and a builder is kept for that even when
+nothing else is left to build. `explain("Build <room>")` says how many
+road tiles are still to come, or why roads are waiting. The choice of
+tiles is in `src/layout/RoadPlan.ts`; the routes are in `BuildProcess`.
 
 ## How other players are treated
 
@@ -297,6 +350,8 @@ Inside a level, whoever has waited longest goes first.
 ```
 why("hauler_1234_1")           what one creep is doing, who told it, why
 stages()                       each colony's stage and aim
+usage()                        what the spawn's time and energy go to, per job
+usage("W24S27")                the same for one colony
 players()                      every player on record, their stance and what they did
 ally("name")                   treat a player as cooperative
 unally("name")                 back to neutral
@@ -347,8 +402,8 @@ ticks), `WAITING for CPU x3` (skipped 3 ticks running), `CRASHED x2`.
 
 Core colony:
 
-- **No roads, walls, storage or links are planned yet.** Creeps
-  walk on bare ground, which wears swamp-heavy rooms down in speed.
+- **No walls, storage or links are planned yet,** and roads stop at the
+  room edge. Creep bodies do not yet use fewer MOVE parts on roads.
 - **Towers hold fire until attacked or staged against**, by your rule. An
   attacker who does not wait around gets the first shot, and a creep killed
   in one hit by an unseen attacker is not attributed to anyone yet.

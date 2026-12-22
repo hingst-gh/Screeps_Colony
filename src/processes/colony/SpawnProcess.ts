@@ -1,5 +1,6 @@
 import { ColonyStore } from "../../colony/ColonyStore";
 import { SpawnChoice } from "../../colony/SpawnChoice";
+import { SpawnLedger } from "../../colony/SpawnLedger";
 import { Tuning } from "../../config/Tuning";
 import { Lifecycle } from "../../creeps/Lifecycle";
 import { ColonyChild } from "./ColonyChild";
@@ -15,6 +16,18 @@ export class SpawnProcess extends ColonyChild {
     if (!view) return;
     const room = this.roomName;
     ColonyStore.dropStaleRequests(room);
+
+    // The books: what this room's own sources gave this tick. A source's
+    // energy only goes down by being dug; going up is its refill.
+    const ledger = ColonyStore.ledger(room);
+    const before = (this.state.sources as Record<string, number> | undefined) ?? {};
+    const after: Record<string, number> = {};
+    for (const source of view.sources) {
+      after[source.id] = source.energy;
+      const dug = (before[source.id] ?? source.energy) - source.energy;
+      if (dug > 0) SpawnLedger.harvested(ledger, dug);
+    }
+    this.state.sources = after;
 
     const creeps = ColonyStore.creeps(room);
     // Emergency: nobody left who can bring energy to the spawn. Without
@@ -79,6 +92,7 @@ export class SpawnProcess extends ColonyChild {
         alive[request.key] = (alive[request.key] ?? 0) + 1;
         energy -= decision.body.length > 0 ? this.costOf(decision.body) : 0;
         delete this.state.waiting;
+        SpawnLedger.spawned(ledger, SpawnLedger.job(request.key, request.role), decision.body);
         this.decide(
           `Made ${name} (${decision.body.length} parts, ${decision.reason}) for ${request.by}: ${request.reason}`,
         );
@@ -111,6 +125,7 @@ export class SpawnProcess extends ColonyChild {
     const queue = (this.state.queue as string[] | undefined) ?? [];
     lines.push(queue.length > 0 ? "Still wanted, most important first:" : "Nothing else is wanted.");
     queue.forEach((entry, i) => lines.push(`  ${i + 1}. ${entry}`));
+    lines.push('usage() shows what the spawn\'s time and energy go to, and what each remote source gives back.');
     return lines;
   }
 }

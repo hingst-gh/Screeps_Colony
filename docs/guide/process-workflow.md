@@ -44,7 +44,7 @@ flowchart TD
 | Pioneers ROOM | Colony | critical | every tick | Direct pioneers; order them in stage 1. |
 | Mining ROOM A, B | Colony | high | every tick | Keep one miner on the source (stage 2). |
 | Hauling ROOM | Colony | high | every tick | Size the hauler fleet; hand out contracts. |
-| Build ROOM | Colony | normal | every tick, plans every 25 | Place sites; direct builders. |
+| Build ROOM | Colony | normal | every tick, plans every 25 | Place sites, roads last; direct builders. |
 | Upgrade ROOM | Colony | normal | every tick | Direct and size upgraders. |
 | Stage ROOM | Colony | normal | every 10 ticks | Work out the colony's stage. |
 
@@ -91,6 +91,19 @@ flowchart TD
   G --> M
   G -- armed enemy seen --> H[All come home.<br/>Room avoided 500 ticks]
   H --> D
+```
+
+## What gets built, in order
+
+```mermaid
+flowchart TD
+  A[Build plans every 25 ticks] --> B[Containers at sources and controller,<br/>drop-off container, ramparts]
+  B --> C[Extensions, then towers,<br/>3 sites at a time]
+  C --> D{Stage 2, and everything this<br/>level allows is standing?}
+  D -- no --> W[Roads wait. Reason in explain]
+  D -- yes --> E[Road routes from the drop-off point:<br/>spawn, sources, controller,<br/>edge toward remote sources]
+  E --> F[Next 3 missing tiles,<br/>nearest the centre first]
+  F --> G[Builders build; builders and<br/>towers mend worn roads]
 ```
 
 ## Energy flow by stage
