@@ -35,7 +35,7 @@ export class HaulingProcess extends ColonyChild {
       });
     }
 
-    const underThreat = this.colony.threat > 0;
+    const underThreat = this.colony.threat >= 2;
     const demands: Demand[] = [];
     for (const target of [...view.spawns, ...view.extensions]) {
       demands.push({

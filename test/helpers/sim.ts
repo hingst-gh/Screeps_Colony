@@ -50,7 +50,7 @@ const C = {
   },
 };
 const LEVEL_PROGRESS: Record<number, number> = { 1: 200, 2: 45000, 3: 135000, 4: 405000 };
-const SITE_COST: Record<string, number> = { extension: 3000, container: 5000, tower: 5000, spawn: 15000, road: 300 };
+const SITE_COST: Record<string, number> = { extension: 3000, container: 5000, tower: 5000, spawn: 15000, road: 300, rampart: 1 };
 const STORE_CAPACITY: Record<string, number> = { spawn: 300, extension: 50, tower: 1000, container: 2000 };
 const HITS: Record<string, number> = { spawn: 5000, extension: 1000, tower: 3000, container: 250000, road: 5000 };
 
@@ -149,6 +149,18 @@ export class SimCreep implements SimObject {
       this.sim.moves++;
       break;
     }
+    return C.OK;
+  }
+  attack(target: SimCreep): number {
+    if (this.count("attack") === 0) return C.ERR_INVALID_ARGS;
+    if (!this.pos.isNearTo(target)) return C.ERR_NOT_IN_RANGE;
+    target.hits -= this.count("attack") * 30;
+    this.sim.attacks.push(`${this.name}>${target.name}`);
+    return C.OK;
+  }
+  signController(controller: SimController, text: string): number {
+    if (!this.pos.isNearTo(controller)) return C.ERR_NOT_IN_RANGE;
+    controller.sign = { username: "me", text };
     return C.OK;
   }
   suicide(): number {
@@ -264,6 +276,10 @@ export class SimStructure implements SimObject {
   constructor(private sim: Sim, public pos: SimPos, public structureType: string) {
     this.id = sim.nextId(structureType);
     this.hitsMax = this.hits = HITS[structureType] ?? 1000;
+    if (structureType === "rampart") {
+      this.hits = 1;
+      this.hitsMax = 300000;
+    }
     if (STORE_CAPACITY[structureType]) this.store = makeStore(STORE_CAPACITY[structureType]);
     if (structureType !== "container" && structureType !== "road") {
       this.my = true;
@@ -313,6 +329,7 @@ export class SimController implements SimObject {
   safeMode?: number;
   safeModeAvailable = 1;
   safeModeCooldown?: number;
+  sign?: { username: string; text: string };
   structureType = "controller";
   constructor(sim: Sim, public pos: SimPos) {
     this.id = sim.nextId("controller");
@@ -352,6 +369,7 @@ export class Sim {
   upgraded = 0;
   moves = 0;
   walls = new Set<string>();
+  attacks: string[] = [];
   collisions = false; // when true, creeps cannot share a tile or enter walls
   controller: SimController;
   room: {
@@ -400,7 +418,9 @@ export class Sim {
         const have = sim.structures.filter((s) => s.structureType === type).length + sim.sites.filter((s) => s.structureType === type).length;
         if (allowed && have >= allowed[sim.controller.level]) return C.ERR_RCL_NOT_ENOUGH;
         if (sim.walls.has(`${x},${y}`)) return C.ERR_INVALID_TARGET;
-        if ([...sim.structures, ...sim.sites].some((s) => s.pos.x === x && s.pos.y === y)) return C.ERR_INVALID_TARGET;
+        const here = [...sim.structures, ...sim.sites].filter((s) => s.pos.x === x && s.pos.y === y);
+        // A rampart goes over another structure; nothing else shares a tile.
+        if (type === "rampart" ? here.some((s) => s.structureType === "rampart") : here.length > 0) return C.ERR_INVALID_TARGET;
         sim.sites.push(new SimSite(sim, new SimPos(x, y, roomName), type));
         return C.OK;
       },

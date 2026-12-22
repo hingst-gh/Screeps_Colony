@@ -110,8 +110,51 @@ export const Tuning = {
   TOWER_REFILL_BELOW: 800,
   // Safe mode is considered when a spawn or tower is under this health share.
   SAFE_MODE_HEALTH: 0.5,
-  // How long (ticks) a player stays hostile after their latest hostile act.
-  // 1,500 is one creep lifetime.
-  HOSTILE_TICKS: 1500,
   ACTS_KEPT: 5,
+
+  // --- Conduct toward other players (rules in src/conduct/Rules.ts) ---------
+  // Ticks of peaceful presence in our rooms after which a Neutral player
+  // becomes Cooperative without being named an ally.
+  COOPERATIVE_AFTER_PEACE_TICKS: 2000,
+  // The owner's rule: hostility takes this many times as long to fade as
+  // cooperation takes to earn. One ordinary hostile act (an attack on a
+  // creep) therefore lasts 3 x 2,000 = 6,000 ticks. Change either number
+  // and the other time follows.
+  HOSTILITY_TO_PEACE_RATIO: 3,
+  // Hostility is a weight. Each hostile act adds to it and time wears it
+  // away. An attack on a creep is the ordinary act; the others are
+  // measured against it, so harming a building lasts twice as long.
+  ACT_WEIGHT: { creep: 10, structure: 20, controller: 30, staging: 10, inferred: 5 },
+  // The most weight a player can carry: five ordinary acts' worth.
+  HOSTILITY_MAX_WEIGHT: 50,
+  // Staging: combat creeps of a player who has not attacked, waiting in
+  // one of our rooms. It counts as a hostile act when at least this many
+  // of them, with at least this many different combat roles between them
+  // (attack, ranged attack, healing), have each stayed within STAGING_AREA
+  // tiles of one spot for STAGING_TICKS ticks. A group walking through
+  // never triggers it.
+  STAGING_MIN_CREEPS: 2,
+  STAGING_MIN_ROLES: 2,
+  STAGING_AREA: 3,
+  STAGING_TICKS: 25,
+  // The owner is told about a player's armed creeps in an owned room at
+  // most once per this many ticks.
+  ALERT_COOLDOWN_TICKS: 5000,
+  // Written on the bot's controllers so neighbours know what to expect.
+  CONTROLLER_SIGN: "Peaceful colony. Harvest in peace and you are welcome. Attack us and we defend.",
+
+  // --- Defense: creeps ----------------------------------------------------
+  // Civilians step away from a hostile armed creep this close, and stop
+  // retreating once this far.
+  FLEE_RANGE: 5,
+  FLEE_SAFE_RANGE: 8,
+  // Defenders are made when towers cannot hold the room alone.
+  DEFENDERS_MAX: 3,
+  DEFENDERS_PER_ATTACKER: 1.5,
+  SPAWN_PRIORITY_DEFENDER: 95,
+  // How strong ramparts are kept, by controller level.
+  RAMPART_HITS: { 2: 10000, 3: 30000, 4: 100000, 5: 300000, 6: 1000000, 7: 3000000, 8: 10000000 } as Record<number, number>,
+  // A rampart under this is mended before anything is built: a new one
+  // starts at 1 hit point and decays within 100 ticks.
+  RAMPART_URGENT_HITS: 2000,
 } as const;

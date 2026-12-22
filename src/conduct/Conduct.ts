@@ -1,68 +1,131 @@
 import { Tuning } from "../config/Tuning";
 import { Logger } from "../kernel/Logger";
+import { ActKind, Rules, Stance } from "./Rules";
 
-// Computer-run owners. Invaders and Source Keepers always attack, so they
-// are always fair targets. "Screeps" owns neutral things such as caravans
-// and is never a target.
-const ALWAYS_HOSTILE = ["Invader", "Source Keeper"];
-const NEVER_HOSTILE = ["Screeps"];
-
-// The rules for how other players are treated. Every part of the bot that
-// could harm someone asks here first; nothing else decides who is hostile.
-//
-// This is the minimal version: a player is Neutral until they commit a
-// hostile act, then Hostile for a while, then Neutral again. Cooperative
-// players, gifts and territory rules come in a later change.
+// Keeps the bot's record of every other player and answers the one
+// question the rest of the bot may ask: "may I attack this owner's creep
+// in this room?" Nothing else decides who is hostile. The rules themselves
+// are in Rules.ts.
 export class Conduct {
   private static players(): { [name: string]: PlayerMemory } {
     if (!Memory.players) Memory.players = {};
     return Memory.players;
   }
 
-  // May the bot fire on a creep belonging to this owner?
-  static mayTarget(owner: string): boolean {
-    if (ALWAYS_HOSTILE.includes(owner)) return true;
-    if (NEVER_HOSTILE.includes(owner)) return false;
-    return Conduct.isHostile(owner);
+  private static entry(player: string): PlayerMemory {
+    const players = Conduct.players();
+    const record = players[player] ?? (players[player] = { weight: 0, at: Game.time, acts: [] });
+    // A record written by the first version of the rules.
+    if (record.weight === undefined) {
+      const left = Math.max(0, (record.hostileUntil ?? 0) - Game.time);
+      record.weight = left / Rules.fadeTicksPerPoint();
+      record.at = Game.time;
+      delete record.hostileUntil;
+    }
+    return record;
+  }
+
+  // The bot's territory: rooms it owns. Reserved rooms, outposts and rooms
+  // marked for claiming join this list when those features exist.
+  static inTerritory(roomName: string): boolean {
+    return Game.rooms[roomName]?.controller?.my === true;
+  }
+
+  static stanceOf(player: string): Stance {
+    return Rules.stance(Conduct.players()[player], Game.time);
   }
 
   static isHostile(player: string): boolean {
-    const record = Conduct.players()[player];
-    return record !== undefined && record.hostileUntil > Game.time;
+    return Conduct.stanceOf(player) === "hostile";
   }
 
-  // Note a hostile act. The player is hostile from now until
-  // HOSTILE_TICKS after their most recent act.
-  static record(player: string, room: string, what: string): void {
-    if (ALWAYS_HOSTILE.includes(player) || NEVER_HOSTILE.includes(player)) return;
-    const players = Conduct.players();
-    const wasHostile = Conduct.isHostile(player);
-    const record = players[player] ?? (players[player] = { hostileUntil: 0, acts: [] });
-    record.hostileUntil = Game.time + Tuning.HOSTILE_TICKS;
+  // May the bot attack a creep of this owner standing in this room?
+  static mayTarget(owner: string, roomName: string): boolean {
+    return Rules.mayTarget(owner, Conduct.stanceOf(owner), Conduct.inTerritory(roomName));
+  }
+
+  // Note a hostile act. Returns how many ticks the player is now hostile for.
+  static record(player: string, room: string, what: string, kind: ActKind = "creep"): number {
+    if (Rules.isNpcEnemy(player) || Rules.isProtectedNpc(player)) return 0;
+    const before = Conduct.stanceOf(player);
+    const record = Conduct.entry(player);
+    record.weight = Rules.weightAfterAct(record, kind, Game.time);
+    record.at = Game.time;
+    record.peace = 0;
     record.acts.push({ tick: Game.time, room, what });
     while (record.acts.length > Tuning.ACTS_KEPT) record.acts.shift();
-    if (!wasHostile) {
-      Logger.notify(`Player ${player} is now treated as hostile: ${what} in ${room} at tick ${Game.time}.`);
+    const lostTrust = record.ally === true || record.earned === true;
+    delete record.ally;
+    delete record.earned;
+    const ticks = Rules.hostileTicksLeft(record, Game.time);
+    if (before !== "hostile") {
+      Logger.notify(
+        `Player ${player} is now treated as hostile: ${what} in ${room} at tick ${Game.time}.` +
+          (lostTrust ? " They were cooperative until now." : "") +
+          ` Hostile for about ${ticks} ticks unless they act again.`,
+      );
+    }
+    return ticks;
+  }
+
+  // Time a player's creeps spent in the bot's rooms without a hostile act.
+  static notePeace(player: string, ticks: number): void {
+    if (Rules.isNpcEnemy(player) || Rules.isProtectedNpc(player)) return;
+    const record = Conduct.entry(player);
+    if (Rules.weightNow(record, Game.time) > 0) return;
+    record.peace = (record.peace ?? 0) + ticks;
+    record.seen = Game.time;
+    if (Rules.earnsCooperation(record, Game.time)) {
+      record.earned = true;
+      Logger.notify(`Player ${player} is now treated as cooperative: ${record.peace} ticks in our rooms without a hostile act.`);
     }
   }
 
-  // Owner override: treat the player as neutral again from now.
+  // Has the owner been told lately that this player has armed creeps here?
+  // Returns true when an alert is due, and notes that it was given.
+  static alertDue(player: string): boolean {
+    const record = Conduct.entry(player);
+    if (record.alerted !== undefined && Game.time - record.alerted < Tuning.ALERT_COOLDOWN_TICKS) return false;
+    record.alerted = Game.time;
+    return true;
+  }
+
+  // Owner commands.
   static forgive(player: string): boolean {
     const record = Conduct.players()[player];
     if (!record) return false;
-    record.hostileUntil = 0;
+    record.weight = 0;
+    record.at = Game.time;
+    delete record.hostileUntil;
+    return true;
+  }
+
+  static ally(player: string): void {
+    Conduct.entry(player).ally = true;
+  }
+
+  static unally(player: string): boolean {
+    const record = Conduct.players()[player];
+    if (!record || (!record.ally && !record.earned)) return false;
+    delete record.ally;
+    delete record.earned;
+    record.peace = 0;
     return true;
   }
 
   static describe(): string[] {
     const players = Conduct.players();
     const names = Object.keys(players).sort();
-    if (names.length === 0) return ["No player has ever acted hostile. Everyone is neutral."];
+    if (names.length === 0) return ["No other player is on record. Everyone is neutral."];
     const lines: string[] = [];
     for (const name of names) {
-      const record = players[name];
-      const left = record.hostileUntil - Game.time;
-      lines.push(`${name}: ${left > 0 ? `HOSTILE for ${left} more ticks` : "neutral (forgiven or expired)"}`);
+      const record = Conduct.entry(name);
+      const stance = Rules.stance(record, Game.time);
+      let text = `${name}: `;
+      if (stance === "hostile") text += `HOSTILE for ${Rules.hostileTicksLeft(record, Game.time)} more ticks`;
+      else if (stance === "cooperative") text += record.ally ? "cooperative (set by you)" : "cooperative (earned by peaceful contact)";
+      else text += `neutral, ${record.peace ?? 0} of ${Tuning.COOPERATIVE_AFTER_PEACE_TICKS} peaceful ticks toward cooperative`;
+      lines.push(text);
       for (const act of record.acts) lines.push(`  tick ${act.tick} in ${act.room}: ${act.what}`);
     }
     return lines;

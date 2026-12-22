@@ -1,8 +1,8 @@
 import { Tuning } from "../config/Tuning";
 
-export type BodyKind = "worker" | "miner" | "hauler" | "upgrader";
+export type BodyKind = "worker" | "miner" | "hauler" | "upgrader" | "defender";
 
-const COST: Record<string, number> = { work: 100, carry: 50, move: 50 };
+const COST: Record<string, number> = { work: 100, carry: 50, move: 50, attack: 80 };
 
 // Recipes for creep bodies. Each takes the energy the spawn may spend and
 // returns the biggest body of that kind it can afford, or nothing when even
@@ -13,7 +13,7 @@ export class Bodies {
   }
 
   static minimumCost(kind: BodyKind): number {
-    return kind === "worker" ? 200 : kind === "miner" ? 250 : kind === "upgrader" ? 300 : 150;
+    return kind === "worker" ? 200 : kind === "miner" ? 250 : kind === "upgrader" ? 300 : kind === "defender" ? 130 : 150;
   }
 
   static build(kind: BodyKind, energy: number): BodyPartConstant[] {
@@ -21,6 +21,7 @@ export class Bodies {
     if (kind === "worker") return Bodies.worker(energy);
     if (kind === "miner") return Bodies.miner(energy);
     if (kind === "upgrader") return Bodies.upgrader(energy);
+    if (kind === "defender") return Bodies.defender(energy);
     return Bodies.hauler(energy);
   }
 
@@ -62,6 +63,14 @@ export class Bodies {
   private static hauler(energy: number): BodyPartConstant[] {
     const sets = Math.min(8, Math.floor(energy / 150));
     return Bodies.repeat(["carry", "carry", "move"], sets);
+  }
+
+  // Close-combat guard: one MOVE per ATTACK so it keeps full speed, up to
+  // 10 of each (1,300 energy). MOVE parts come last so it can still walk
+  // when hurt.
+  private static defender(energy: number): BodyPartConstant[] {
+    const sets = Math.min(10, Math.floor(energy / 130));
+    return Bodies.repeat(["attack", "move"], sets);
   }
 
   // Parts of one type are grouped (all WORK, then CARRY, then MOVE) so that

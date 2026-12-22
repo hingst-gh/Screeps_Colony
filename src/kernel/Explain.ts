@@ -97,6 +97,12 @@ export class Explain {
     g.players = () => show(Conduct.describe().join("\n"));
     g.forgive = (name: string) =>
       show(Conduct.forgive(name) ? `${name} is treated as neutral again.` : `No record of a player called "${name}".`);
+    g.ally = (name: string) => {
+      Conduct.ally(name);
+      return show(`${name} is now treated as cooperative. A hostile act by them ends that at once.`);
+    };
+    g.unally = (name: string) =>
+      show(Conduct.unally(name) ? `${name} is neutral again.` : `${name} was not cooperative.`);
     g.stages = () => show(Explain.stages());
     g.log = {
       level: (level: LogLevel, tag?: string) => {

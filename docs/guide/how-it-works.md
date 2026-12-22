@@ -9,9 +9,9 @@ every pull request. The history of what each pull request added is in
 Current state: **core colony**. The bot runs one owned room by itself:
 it starts from a bare spawn with pioneers, moves to miners, haulers,
 builders and upgraders, builds extensions, containers and towers, and
-defends with towers. It handles any number of owned rooms the same way, but
-it does not yet claim rooms, mine other rooms, or build storage, roads and
-ramparts.
+defends with towers, defenders and ramparts under the conduct rules. It
+handles any number of owned rooms the same way, but it does not yet claim
+rooms, mine other rooms, or build storage and roads.
 
 ## The idea in one paragraph
 
@@ -53,7 +53,7 @@ All are in `src/processes/colony/`. Each name in the tree ends with the room.
 | Hauling | Sizes the hauler fleet and gives each hauler a contract: take energy from here to there. Energy is collected only when a recipient needs it; haulers with nothing to move wait in the room's waiting area. | Miners never walk, so something must carry. Reservations stop two haulers chasing the same pile. |
 | Build | Places construction sites (source containers, a controller container, extensions, towers) and directs builders. | Placement is separate from doing, so layouts can improve later without touching creeps. |
 | Upgrade | Keeps the controller upgrading; adds upgraders when energy piles up unused. | Surplus becomes progress instead of sitting in containers. |
-| Defense | Reads the event log for hostile acts, directs towers, uses safe mode as a last resort. | Asks the conduct rules before any shot. |
+| Defense | Reads the event log for hostile acts, watches for staging, rates the threat, directs towers, moves workers away from attackers, orders and directs defenders, uses safe mode as a last resort. | Asks the conduct rules before any shot. |
 
 ### Supporting parts
 
@@ -68,7 +68,7 @@ All are in `src/processes/colony/`. Each name in the tree ends with the room.
 | Spawn choice | `src/colony/SpawnChoice.ts` | The rule for what to spawn next and whether to wait for a bigger body. |
 | Matcher | `src/hauling/Matcher.ts` | The rule for which pickup and which delivery a hauler takes. |
 | Placement | `src/layout/Placement.ts` | Where extensions, towers and containers go. |
-| Conduct | `src/conduct/Conduct.ts`, `HostileActs.ts` | Who may be fired on, and what counts as a hostile act. |
+| Conduct | `src/conduct/Rules.ts`, `Conduct.ts`, `HostileActs.ts` | The rules toward other players, the record of each player, and reading hostile acts from the game's log. |
 | Tower plan | `src/defense/TowerPlan.ts` | What each tower does this tick. |
 | Stages | `src/config/Stages.ts` | The stage definitions. |
 
@@ -114,22 +114,76 @@ ordered early. How early is worked out per creep: the time to build it,
 plus the walk to its work at its own speed, plus 15 ticks
 (`src/creeps/Lifecycle.ts`). `explain("Spawn W24S27")` shows the queue.
 
-## How other players are treated (minimal version)
+## How other players are treated
 
-- Everyone starts neutral. A neutral creep is never fired on, whatever it
-  carries. Defense lists it as "watched".
-- A player becomes hostile only through a logged act: attacking your
-  creeps or structures, or attacking your controller. Being present is
-  never an act. The automatic hit-back the game logs when your own creep
-  strikes first does not count.
-- A hostile player's creeps are fired on for 1,500 ticks after their
-  latest act, then they are neutral again. You are emailed once when a
-  player turns hostile.
-- Invaders and Source Keepers are always fired on.
-- `players()` lists who is hostile and why. `forgive("name")` resets one.
+Every rule is one small function in `src/conduct/Rules.ts`. The records
+are kept by `src/conduct/Conduct.ts`, and every part of the bot that could
+harm someone asks it first.
 
-Cooperative players, gifts, territory rules and inferred acts from the
-design are not built yet.
+**Stances.** Everyone starts **Neutral**. A player is **Hostile** only
+because of something they did, and only for a time. A player is
+**Cooperative** when you name them (`ally("name")`) or after their creeps
+have spent 2,000 ticks in your rooms without a hostile act.
+
+**What counts as a hostile act.**
+
+- Attacking your creeps, your structures or your controller. The automatic
+  hit-back the game logs when your own creep strikes first does not count.
+- Staging, by a Neutral player: two or more combat creeps, with two or more
+  combat roles between them (attack, ranged attack, healing), each staying
+  within 3 tiles of one spot in your room for 25 ticks. A group walking
+  through never counts, and neither does anything a Cooperative player's
+  creeps do short of attacking.
+
+Being present is otherwise never an act, whatever the creep carries.
+
+**How long hostility lasts.** Each act adds weight to the player's record
+and time wears it away. One attack on a creep lasts 6,000 ticks, which is
+always three times the 2,000 ticks cooperation takes to earn. Harming a
+building lasts twice as long, attacking the controller three times as
+long. Repeated acts add up, to at most five ordinary acts' worth. A
+Cooperative player who commits a hostile act is Hostile at once and has to
+earn cooperation again from zero.
+
+**What the bot does.**
+
+| | Neutral | Cooperative | Hostile |
+|---|---|---|---|
+| Their creeps in your rooms | Left alone | Left alone | Attacked |
+| Their armed creeps in your rooms | Left alone; you are emailed once | Left alone | Attacked |
+| Anywhere outside your rooms | Left alone | Left alone | Left alone |
+
+Invaders and Source Keepers are always fought. You are emailed when a
+player turns Hostile or Cooperative.
+
+**Not active yet**, because they need parts of the bot that do not exist:
+gifts to Cooperative players (needs a terminal), territory beyond owned
+rooms and rules for shared harvesting rooms (need outposts), hostile acts
+inferred from an unexplained death (needs creeps working outside owned
+rooms), claims and nukes (need expansion and intel).
+
+## How a room defends itself
+
+Defense rates the threat each tick: 0 nobody it may attack, 1 visitors
+that cannot do damage, 2 attackers the towers out-damage, 3 attackers the
+towers cannot hold (or no tower). `explain("Defense W24S27")` shows it.
+
+- **Towers** all shoot the same attacker: the one they hurt most after its
+  healing. Shots that are healed straight away stop once a tower is down
+  to its fighting reserve. With nobody to shoot they heal your creeps, then
+  repair.
+- **Workers step away** from an attacker that can hurt creeps when it comes
+  within 5 tiles, and go back to work when it is 8 or more away.
+- **Defenders** are ordered only at threat level 3, up to 3 of them, built
+  at once from whatever energy the room has. They attack what Conduct
+  allows, in that room only, and are not replaced when the threat is gone.
+  This is what protects a room before it has a tower.
+- **Ramparts** go over the spawn and towers from stage 2 and are kept at a
+  strength that rises with the controller level (10,000 at level 2). They
+  are private: other players cannot walk through.
+- **Safe mode** is used only when an attacker that can do damage is present
+  and a spawn or tower is under half health.
+- The controller is signed with a one-line statement of these rules.
 
 ## CPU: what runs when things get tight
 
@@ -173,8 +227,10 @@ Inside a level, whoever has waited longest goes first.
 ```
 why("hauler_1234_1")           what one creep is doing, who told it, why
 stages()                       each colony's stage and aim
-players()                      who is hostile and what they did
-forgive("name")                treat a player as neutral again
+players()                      every player on record, their stance and what they did
+ally("name")                   treat a player as cooperative
+unally("name")                 back to neutral
+forgive("name")                clear a player's hostility now
 tree()                         everything running
 tree("W24S27")                 only lines whose name contains this
 explain("Colony W24S27")       what one process is doing and why
@@ -203,7 +259,10 @@ ticks), `WAITING for CPU x3` (skipped 3 ticks running), `CRASHED x2`.
 | Different body shapes | `src/creeps/Bodies.ts` |
 | Different delivery priorities for haulers | the demand list in `HaulingProcess.ts` |
 | Where structures are placed | `src/layout/Placement.ts` and `BuildProcess.ts` |
-| What counts as a hostile act, or how long hostility lasts | `src/conduct/HostileActs.ts`, `HOSTILE_TICKS` in `Tuning.ts` |
+| What counts as a hostile act, who may be attacked, when a player becomes cooperative | `src/conduct/Rules.ts` (one function per rule) |
+| How long hostility lasts, staging thresholds, the controller sign | the Conduct block in `src/config/Tuning.ts` |
+| Threat levels, tower targeting | `src/defense/ThreatModel.ts`, `TowerPlan.ts` |
+| Defender numbers, flee distances, rampart strength | the Defense block in `src/config/Tuning.ts` |
 | Stage boundaries | `src/config/Stages.ts` |
 | Different CPU limits, aging, crash tolerance | `src/config/Tuning.ts` |
 | A new behaviour | Add a process class under `src/processes/`, register it in `registerAll.ts`, and have its parent call `ensureChild` |
@@ -214,12 +273,12 @@ ticks), `WAITING for CPU x3` (skipped 3 ticks running), `CRASHED x2`.
 
 Core colony:
 
-- **No roads, ramparts, walls, storage or links are planned yet.** Creeps
+- **No roads, walls, storage or links are planned yet.** Creeps
   walk on bare ground, which wears swamp-heavy rooms down in speed.
 - **Towers hold fire until attacked**, by your rule. An attacker gets the
   first shot, and a creep killed in one hit by an unseen attacker is not
   attributed to anyone yet.
-- **Creeps do not flee** from hostiles and no defender creeps are spawned.
+- **Defenders are close-combat only** and do not kite or work with towers. Workers that step away may walk back toward the same attacker.
   Towers and safe mode are the whole defense for now.
 - **A room with no spawn is not rebuilt.** The bot cannot yet place a
   spawn or send help from another colony.

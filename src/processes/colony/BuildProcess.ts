@@ -13,7 +13,7 @@ import { ColonyChild } from "./ColonyChild";
 // Structures the old bot or the player placed are counted, never moved.
 export class BuildProcess extends ColonyChild {
   static readonly TYPE = "build";
-  private static readonly DUTIES: Duty[] = ["guard", "build", "repair", "upgrade"];
+  private static readonly DUTIES: Duty[] = ["guard", "fortify", "build", "repair", "upgrade"];
 
   run(): void {
     const view = this.view;
@@ -31,8 +31,11 @@ export class BuildProcess extends ColonyChild {
 
     const sites = view.sites;
     const builders = ColonyStore.byRole(room, "builder");
-    if (this.stage >= 2 && sites.length > 0) {
-      const want = view.room.energyCapacityAvailable < Tuning.SMALL_ROOM_CAPACITY ? 1 : Tuning.BUILDERS;
+    const rampartGoal = Tuning.RAMPART_HITS[level] ?? 0;
+    const weakRamparts = view.structures.filter((s) => s.structureType === STRUCTURE_RAMPART && s.hits < 0.8 * rampartGoal).length;
+    if (this.stage >= 2 && (sites.length > 0 || weakRamparts > 0)) {
+      const want =
+        view.room.energyCapacityAvailable < Tuning.SMALL_ROOM_CAPACITY || sites.length === 0 ? 1 : Tuning.BUILDERS;
       ColonyStore.request(room, {
         key: "builder",
         role: "builder",
@@ -40,7 +43,7 @@ export class BuildProcess extends ColonyChild {
         want,
         priority: Tuning.SPAWN_PRIORITY_BUILDER,
         by: this.label,
-        reason: `${sites.length} construction sites to build`,
+        reason: sites.length > 0 ? `${sites.length} construction sites to build` : `${weakRamparts} ramparts below their goal`,
       });
     }
 
@@ -132,6 +135,21 @@ export class BuildProcess extends ColonyChild {
       }
     }
 
+    // Ramparts over the spawn and towers, from stage 2, one at a time. A
+    // rampart keeps what is under it from being damaged until it is broken.
+    // They are private: other players' creeps cannot walk through.
+    if (this.stage >= 2 && !allSites.some((s) => s.structureType === STRUCTURE_RAMPART)) {
+      const covered = new Set(
+        view.structures.filter((s) => s.structureType === STRUCTURE_RAMPART).map((s) => `${s.pos.x},${s.pos.y}`),
+      );
+      const bare = [...view.spawns, ...view.towers, ...(view.storage ? [view.storage] : [])].find(
+        (s) => !covered.has(`${s.pos.x},${s.pos.y}`),
+      );
+      if (bare && room.createConstructionSite(bare.pos.x, bare.pos.y, STRUCTURE_RAMPART) === OK) {
+        this.decide(`Placed a rampart site over the ${bare.structureType} at ${bare.pos.x},${bare.pos.y}`);
+      }
+    }
+
     // 3. Extensions, then towers, up to what this controller level allows.
     const wanted: Array<[BuildableStructureConstant, string]> = [
       [STRUCTURE_EXTENSION, "more spawn capacity"],
@@ -165,7 +183,7 @@ export class BuildProcess extends ColonyChild {
         ? "Stage 1: pioneers do the building, so no builders are ordered."
         : "Builders are ordered only while there is something to build. Order of work: save the controller if needed, build, repair containers and roads, upgrade.",
     );
-    lines.push("Places: source containers and a controller container (stage 2), extensions, towers. Roads, ramparts and storage are not planned yet.");
+    lines.push("Places: source containers and a controller container (stage 2), extensions, towers, and ramparts over the spawn and towers (stage 2). Roads and storage are not planned yet.");
     return lines;
   }
 }

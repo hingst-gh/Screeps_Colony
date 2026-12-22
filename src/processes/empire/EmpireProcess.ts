@@ -16,6 +16,8 @@ export class EmpireProcess extends Process {
       .filter((room) => room.controller?.my)
       .map((room) => room.name);
 
+    this.ensureChild("conduct", "Conduct", "low");
+
     for (const name of owned) {
       const label = `Colony ${name}`;
       if (!this.kernel.table.findChild(this.pid, "colony", label)) {
@@ -53,7 +55,7 @@ export class EmpireProcess extends Process {
     return [
       rooms.length > 0 ? `Owns: ${rooms.join(", ")}.` : "Owns no rooms yet.",
       `Checks for gained or lost rooms every ${Tuning.EMPIRE_ROOM_CHECK_INTERVAL} ticks.`,
-      "Keeps one Colony process per owned room.",
+      "Keeps one Colony process per owned room, and the Conduct process that keeps the record of other players.",
     ];
   }
 }

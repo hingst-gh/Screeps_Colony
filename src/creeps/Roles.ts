@@ -7,6 +7,7 @@ export class Roles {
     const carry = parts.includes("carry");
     const move = parts.includes("move");
     if (!move) return "idle";
+    if (parts.includes("attack")) return "defender";
     if (work && carry) return "pioneer";
     if (work) return "miner";
     if (carry) return "hauler";

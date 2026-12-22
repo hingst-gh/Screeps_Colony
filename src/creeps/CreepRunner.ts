@@ -100,7 +100,32 @@ export class CreepRunner {
       case "upgrade": {
         if (energy === 0) return "done";
         const controller = target as StructureController;
+        // Keep the controller signed with the bot's statement of conduct.
+        // Signing needs the creep right beside it, so walk the last steps.
+        if (controller.sign?.text !== Tuning.CONTROLLER_SIGN && creep.signController(controller, Tuning.CONTROLLER_SIGN) === ERR_NOT_IN_RANGE) {
+          creep.upgradeController(controller);
+          creep.moveTo(controller.pos, { reusePath: 10, range: 1 });
+          return "busy";
+        }
         return CreepRunner.act(creep, creep.upgradeController(controller), controller, 3, "busy");
+      }
+      case "attack": {
+        const enemy = target as Creep;
+        return CreepRunner.act(creep, creep.attack(enemy), enemy, 1, "busy");
+      }
+      case "flee": {
+        // Step directly away from the threat until well clear of it.
+        const threat = target as Creep;
+        const range = creep.pos.getRangeTo(threat);
+        if (creep.pos.roomName !== threat.pos.roomName || range >= Tuning.FLEE_SAFE_RANGE) return "done";
+        const clamp = (v: number): number => Math.max(2, Math.min(47, v));
+        const away = new RoomPosition(
+          clamp(creep.pos.x + Math.sign(creep.pos.x - threat.pos.x || 1) * 6),
+          clamp(creep.pos.y + Math.sign(creep.pos.y - threat.pos.y || 1) * 6),
+          creep.pos.roomName,
+        );
+        creep.moveTo(away, { reusePath: 0 });
+        return "busy";
       }
       default:
         return "done";

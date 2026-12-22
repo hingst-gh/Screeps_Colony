@@ -85,6 +85,7 @@ export class MiningProcess extends ColonyChild {
       const out = [...digging].sort((x, y) => works(x) - works(y) || (x.ticksToLive ?? 0) - (y.ticksToLive ?? 0))[0];
       const successor = arrived.find((c) => c !== out)!;
       this.decide(`${out.name} (${works(out)} WORK, ${out.ticksToLive} ticks left) made way for ${successor.name} (${works(successor)} WORK)`);
+      out.memory.gone = "made way";
       out.suicide();
       mine = mine.filter((c) => c !== out);
     }

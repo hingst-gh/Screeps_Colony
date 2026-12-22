@@ -7,10 +7,11 @@ import { RoomView } from "../world/RoomView";
 //   fill    top up the spawn and extensions
 //   guard   upgrade the controller, but only when it is close to downgrading
 //   tower   top up towers
+//   fortify mend a rampart that is about to decay away
 //   build   work on construction sites
 //   repair  mend containers and roads
 //   upgrade upgrade the controller
-export type Duty = "fill" | "guard" | "tower" | "build" | "repair" | "upgrade";
+export type Duty = "fill" | "guard" | "tower" | "fortify" | "build" | "repair" | "upgrade";
 
 export interface DutyOptions {
   by: string; // label of the process giving the orders
@@ -18,7 +19,7 @@ export interface DutyOptions {
 }
 
 // Build order for construction sites: what the colony needs soonest first.
-const SITE_ORDER: string[] = ["spawn", "extension", "container", "tower", "storage", "road"];
+const SITE_ORDER: string[] = ["spawn", "rampart", "extension", "container", "tower", "storage", "road"];
 
 // Gives a worker creep its next task. With an empty creep that means going
 // to get energy; with a loaded one it means the first duty on its list that
@@ -122,6 +123,13 @@ export class WorkerDuties {
         view.promise(target.id, carried);
         return { t: "transfer", id: target.id, why: "a tower is low on energy" };
       }
+      case "fortify": {
+        const target = nearest(
+          view.structures.filter((s) => s.structureType === STRUCTURE_RAMPART && s.hits < Tuning.RAMPART_URGENT_HITS),
+        );
+        if (!target) return undefined;
+        return { t: "repair", id: target.id, why: "a rampart is about to decay away" };
+      }
       case "build": {
         const rank = (site: ConstructionSite): number => {
           const index = SITE_ORDER.indexOf(site.structureType);
@@ -139,12 +147,18 @@ export class WorkerDuties {
         const target = nearest(
           view.structures.filter(
             (s) =>
-              (s.structureType === STRUCTURE_CONTAINER || s.structureType === STRUCTURE_ROAD) &&
-              s.hits < s.hitsMax * Tuning.REPAIR_BELOW,
+              ((s.structureType === STRUCTURE_CONTAINER || s.structureType === STRUCTURE_ROAD) &&
+                s.hits < s.hitsMax * Tuning.REPAIR_BELOW) ||
+              // Ramparts are topped up once they fall a fifth below their goal.
+              (s.structureType === STRUCTURE_RAMPART && s.my && s.hits < 0.8 * (Tuning.RAMPART_HITS[controller?.level ?? 0] ?? 0)),
           ),
         );
         if (!target) return undefined;
-        return { t: "repair", id: target.id, why: `a ${target.structureType} is under half health` };
+        return {
+          t: "repair",
+          id: target.id,
+          why: target.structureType === STRUCTURE_RAMPART ? "a rampart is below its goal" : `a ${target.structureType} is under half health`,
+        };
       }
       case "upgrade": {
         if (!controller?.my) return undefined;

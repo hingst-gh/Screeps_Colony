@@ -1,3 +1,5 @@
+import { ActKind } from "./Rules";
+
 export interface GameEvent {
   event: number;
   objectId: string;
@@ -14,6 +16,7 @@ export interface Party {
 export interface HostileAct {
   player: string;
   what: string;
+  kind: ActKind; // how heavily it weighs (conduct/Rules.ts)
 }
 
 export interface EventCodes {
@@ -44,9 +47,15 @@ export class HostileActs {
         // "hit back". That is our doing, not an act of theirs.
         if (event.data?.attackType === codes.hitBack) continue;
         const target = event.data?.targetId ? resolve(event.data.targetId) : null;
-        if (target?.mine) acts.push({ player: attacker.owner, what: `attacked our ${target.kind}` });
+        if (target?.mine) {
+          acts.push({
+            player: attacker.owner,
+            what: `attacked our ${target.kind}`,
+            kind: target.kind === "creep" ? "creep" : "structure",
+          });
+        }
       } else if (event.event === codes.attackController && controllerIsOurs) {
-        acts.push({ player: attacker.owner, what: "attacked our controller" });
+        acts.push({ player: attacker.owner, what: "attacked our controller", kind: "controller" });
       }
     }
     return acts;
