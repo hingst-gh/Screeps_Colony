@@ -57,6 +57,7 @@ export const Tuning = {
   SPAWN_PRIORITY_PIONEER: 60,
   SPAWN_PRIORITY_BUILDER: 50,
   SPAWN_PRIORITY_UPGRADER: 40,
+  SPAWN_PRIORITY_EXCESS_UPGRADER: 30,
   SPAWN_PRIORITY_SCOUT: 57,
   SPAWN_PRIORITY_REMOTE_MINER: 46,
   SPAWN_PRIORITY_REMOTE_HAULER: 45,
@@ -75,11 +76,18 @@ export const Tuning = {
   BUILDERS: 2,
   // Below this spawn capacity the room is too poor for two of each.
   SMALL_ROOM_CAPACITY: 400,
-  UPGRADERS_MAX: 6,
-  // One extra upgrader per this much energy sitting unused in containers.
-  // With three containers of 2,000 the limit above is reached when they
-  // are nearly full, so energy does not sit unused.
-  UPGRADER_PER_SPARE_ENERGY: 1000,
+  // Standard upgraders stand by the controller and are fed there.
+  UPGRADERS_STANDARD: 1,
+  // Excess upgraders roam for energy that piles up unused. Energy beyond
+  // this reserve (kept for the spawn and builders), not counting the
+  // controller's own container, is excess...
+  EXCESS_RESERVE_ENERGY: 500,
+  // ...to be spent within this many ticks. Excess divided by this is the
+  // energy per tick, and so the WORK parts, the excess upgraders get.
+  EXCESS_SPEND_TICKS: 300,
+  // The most excess upgraders at once, and the most WORK parts on one.
+  EXCESS_UPGRADERS_MAX: 6,
+  EXCESS_UPGRADER_WORK_MAX: 5,
 
   // --- Stages -------------------------------------------------------------
   // Spawn capacity needed for stage 2. 550 pays for a full miner (5 WORK).

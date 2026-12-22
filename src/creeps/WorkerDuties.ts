@@ -21,6 +21,8 @@ export interface DutyOptions {
   by: string; // label of the process giving the orders
   allowHarvest: boolean; // may it dig energy itself when none is lying ready?
   topUp?: boolean; // may it stop for loose energy lying right beside it when partly full?
+  only?: { x: number; y: number; range: number }; // fetch energy only from within this range of a point
+  skip?: string; // id of a store it must not take from
 }
 
 // Build order for construction sites: what the colony needs soonest first.
@@ -34,7 +36,7 @@ export class WorkerDuties {
     if (creep.memory.task || creep.spawning) return undefined;
     const task =
       creep.store[RESOURCE_ENERGY] === 0
-        ? WorkerDuties.fetch(creep, view, options.allowHarvest)
+        ? WorkerDuties.fetch(creep, view, options.allowHarvest, options)
         : (options.topUp ? WorkerDuties.topUp(creep, view) : undefined) ?? WorkerDuties.deliver(creep, view, duties);
     if (!task) return undefined;
     task.by = options.by;
@@ -45,11 +47,13 @@ export class WorkerDuties {
   // Where to get energy: the option that fills the creep best for the least
   // walking, among piles on the ground, tombstones, ruins, containers and
   // storage. Digging it out of a source is the fallback.
-  private static fetch(creep: Creep, view: RoomView, allowHarvest: boolean): TaskMemory | undefined {
+  private static fetch(creep: Creep, view: RoomView, allowHarvest: boolean, limits: Pick<DutyOptions, "only" | "skip"> = {}): TaskMemory | undefined {
     const free = creep.store.getFreeCapacity();
     let best: TaskMemory | undefined;
     let bestScore = 0;
     const consider = (id: string, pos: RoomPosition, amount: number, t: "pickup" | "withdraw", why: string): void => {
+      if (id === limits.skip) return;
+      if (limits.only && Matcher.range(pos, limits.only) > limits.only.range) return;
       const available = amount - view.reserved(id);
       if (available < Tuning.MIN_PICKUP) return;
       const score = Math.min(free, available) / (Matcher.range(creep.pos, pos) + 5);

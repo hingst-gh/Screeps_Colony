@@ -46,11 +46,12 @@ export class Bodies {
   }
 
   // Stands by the controller and upgrades from a container beside it, so
-  // nearly all of its cost goes into WORK. One CARRY to hold energy, two
-  // MOVE to get there. Up to 15 WORK, the most a level 8 controller uses.
+  // nearly all of its cost goes into WORK. One CARRY to hold energy, one
+  // MOVE to get there, slowly: it walks once and then stays. Up to 15
+  // WORK, the most a level 8 controller uses.
   private static upgrader(energy: number): BodyPartConstant[] {
-    const works = Math.min(15, Math.floor((energy - 150) / 100));
-    return [...Bodies.repeat(["work"], works), "carry", "move", "move"];
+    const works = Math.min(15, Math.floor((energy - 100) / 100));
+    return [...Bodies.repeat(["work"], works), "carry", "move"];
   }
 
   // Sits on a container and digs. 5 WORK empties a source exactly as fast

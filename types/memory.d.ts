@@ -12,7 +12,7 @@ interface LogMemory {
   tags: { [tag: string]: LogLevel };
 }
 
-type Role = "pioneer" | "miner" | "hauler" | "builder" | "upgrader" | "defender" | "remoteMiner" | "remoteHauler" | "scout" | "idle";
+type Role = "pioneer" | "miner" | "hauler" | "builder" | "upgrader" | "excessUpgrader" | "defender" | "remoteMiner" | "remoteHauler" | "scout" | "idle";
 
 // One job a creep is carrying out. Written by a process, performed by the
 // creep runner, deleted when finished.
@@ -48,6 +48,7 @@ interface SpawnRequest {
   want: number; // how many should be alive
   priority: number;
   memory?: CreepMemory;
+  max?: number; // the most energy its body may cost, when a smaller body than the room could make is wanted
   lead?: number; // ticks before death at which one of its creeps stops counting (default: worked out from its body)
   fullOnly?: boolean; // never settle for a smaller body, however long the wait
   by: string; // label of the requesting process

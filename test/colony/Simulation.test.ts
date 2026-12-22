@@ -807,3 +807,39 @@ describe("roads in a colony's own room", () => {
     expect(new Set(tiles).size).toBe(tiles.length);
   }, 90000);
 });
+
+describe("upgraders in a room with energy to spare", () => {
+  it("keeps one standard upgrader standing by the controller, and sends roaming ones for the excess", () => {
+    const sim = bareRoom();
+    const kernel = newKernel();
+    run(sim, kernel, 4000);
+    let mostStandard = 0;
+    let mostRoamers = 0;
+    let strayed = 0;
+    const before = sim.spentBy.excessUpgrader ?? 0;
+    run(sim, kernel, 5000, () => {
+      const mine = sim.creeps.filter((c) => c.my);
+      const standard = mine.filter((c) => c.memory.role === "upgrader");
+      mostStandard = Math.max(mostStandard, standard.length);
+      mostRoamers = Math.max(mostRoamers, mine.filter((c) => c.memory.role === "excessUpgrader").length);
+      // A standard upgrader with the heavy body never fetches from far off.
+      const box = sim.structures.find((s) => s.structureType === "container" && Math.max(Math.abs(s.pos.x - sim.controller.pos.x), Math.abs(s.pos.y - sim.controller.pos.y)) <= 3);
+      for (const creep of standard) {
+        const task = creep.memory.task;
+        if (!box || creep.body.filter((p) => p.type === "move").length !== 1 || !task || (task.t !== "withdraw" && task.t !== "pickup")) continue;
+        const target = [...sim.structures, ...sim.piles].find((s) => s.id === task.id);
+        if (target && Math.max(Math.abs(target.pos.x - box.pos.x), Math.abs(target.pos.y - box.pos.y)) > 1) strayed++;
+      }
+    });
+    // One, or two for the moment a successor overlaps.
+    expect(mostStandard).toBeGreaterThanOrEqual(1);
+    expect(mostStandard).toBeLessThanOrEqual(2);
+    expect(strayed).toBe(0);
+    // Two sources give more than one upgrader uses, so roamers were made
+    // and put energy into the controller.
+    expect(mostRoamers).toBeGreaterThanOrEqual(1);
+    expect(mostRoamers).toBeLessThanOrEqual(Tuning.EXCESS_UPGRADERS_MAX + 1);
+    expect((sim.spentBy.excessUpgrader ?? 0) - before).toBeGreaterThan(0);
+    expect(Explain.explain(kernel, "Upgrade W24S27")).toContain("excess upgraders");
+  }, 120000);
+});

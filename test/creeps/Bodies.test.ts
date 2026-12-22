@@ -44,7 +44,7 @@ describe("Bodies", () => {
   });
 
   it("puts nearly all of an upgrader's cost into WORK", () => {
-    expect(Bodies.build("upgrader", 550)).toEqual(["work", "work", "work", "work", "carry", "move", "move"]);
+    expect(Bodies.build("upgrader", 550)).toEqual(["work", "work", "work", "work", "carry", "move"]);
     expect(count(Bodies.build("upgrader", 5000), "work")).toBe(15);
   });
 });

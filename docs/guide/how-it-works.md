@@ -53,7 +53,7 @@ All are in `src/processes/colony/`. Each name in the tree ends with the room.
 | Mining (one per source) | Keeps one miner on each source, as big as the room can build up to 6 WORK. Orders a successor when a bigger one becomes possible or the old one nears death, and has the old one step aside when the new one arrives. In stage 1 only sources with one or two digging tiles get a miner. | 5 WORK parts dig exactly what a source refills; the sixth is the margin (`MINING_OVERSHOOT`) so lost ticks leave nothing in the ground. |
 | Hauling | Sizes the hauler fleet and gives each hauler a contract: take energy from here to there. Energy is collected only when a recipient needs it; haulers with nothing to move wait in the room's waiting area. | Miners never walk, so something must carry. Reservations stop two haulers chasing the same pile. |
 | Build | Places construction sites (source containers, a controller container, extensions, towers) and directs builders. | Placement is separate from doing, so layouts can improve later without touching creeps. |
-| Upgrade | Keeps the controller upgrading; adds upgraders when energy piles up unused. | Surplus becomes progress instead of sitting in containers. |
+| Upgrade | Keeps the controller upgrading: one standard upgrader that stays by the controller, and roaming excess upgraders when energy piles up unused. | Surplus becomes progress instead of sitting in containers. |
 | Scout | While the colony is looking for sources next door, keeps one 50-energy creep visiting neighbouring rooms whose notes are missing or over 3,000 ticks old. | A room nobody has looked at is never used. Rooms another player owns are visited ten times less often. |
 | Outposts | Decides how many remote sources the colony should have, picks them from the scout's notes, keeps a miner and haulers on each, and pulls them home when armed enemies appear. See "Harvesting other rooms" below. | A room with one source cannot grow on that alone. |
 | Defense | Reads the event log for hostile acts, watches for staging, rates the threat, directs towers, moves workers away from attackers, orders and directs defenders, uses safe mode as a last resort. | Asks the conduct rules before any shot. |
@@ -113,7 +113,8 @@ most important unfilled wish:
 | 57 | 1 scout | The colony wants remote sources and a neighbouring room has not been seen recently |
 | 46 | remote miner, one per remote source | A remote source is in use and the home room is not under attack |
 | 45 | remote haulers, per remote source | The same |
-| 40 | upgraders | Stage 2: 1, plus 1 per 1,000 spare energy, up to 6 |
+| 40 | standard upgrader | Stage 2: 1, standing at the container by the controller |
+| 30 | excess upgraders | Stage 2: as many WORK parts as unused energy calls for, up to 6 creeps |
 
 Wishes at 90 or above spawn at once with whatever energy there is. Others
 wait until the room can afford the full-size body, for at most 150 ticks.
