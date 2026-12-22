@@ -215,10 +215,13 @@ because a faster route also delivers more evenly.
 **The road, gate 2: the building cost.** Roads that are wanted are built
 one at a time. The energy still needed to finish a road (tiles that
 already have a road cost nothing) is divided by the net energy the road
-gains per tick; the quickest payback is built first. A road with no
-energy gain has no payback and comes after those that have one, cheapest
-first. There is no upper limit on payback; `explain("Outposts <room>")`
-shows it for every road so you can judge. Remote roads are built from
+gains per tick; the quickest payback is built first. A road is only
+started when that payback is at most `ROAD_PAYBACK_MAX_TICKS` (100,000
+ticks, about 5 days). A road over the limit, or one with no energy gain
+and so no payback, waits; it is worked out again every time the plan is
+refreshed, so bigger creeps or tiles shared with a finished road can
+bring it under the limit later. `explain("Outposts <room>")` shows the
+payback for every road and says when one is waiting. Remote roads are built from
 stage 2.
 
 **A started road is kept.** The two gates decide only whether a road is

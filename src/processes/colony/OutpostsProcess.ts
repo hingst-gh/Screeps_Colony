@@ -512,12 +512,22 @@ export class OutpostsProcess extends ColonyChild {
         lines.push(
           `  Road: wanted. Return with it ${road.with.toFixed(1)}, not lower than without. ${road.left} energy still to build, ` +
             (road.payback !== undefined ? `repaid by its gain in about ${road.payback} ticks` : "with no energy gain to repay it, only steadier deliveries") +
-            `. ${road.build ? "Being built now" : this.stage < 2 ? "Roads are built from stage 2" : `Number ${place} in the building order`}.`,
+            `. ${
+              road.build
+                ? "Being built now"
+                : road.kept
+                  ? "Started, and continued after the road being built now"
+                  : !RemotePlan.paysBack(road.payback)
+                    ? `Waiting: a road is only started when it is repaid within ${Tuning.ROAD_PAYBACK_MAX_TICKS} ticks. This is worked out again as the room grows`
+                    : this.stage < 2
+                      ? "Roads are built from stage 2"
+                      : `Number ${place} in the building order`
+            }.`,
         );
       }
     }
     if (sources.length === 0) lines.push("No remote source is in use yet.");
-    lines.push(`Has ${this.state.miners ?? 0} remote miners and ${this.state.haulers ?? 0} remote haulers. A source is only used when, with a container under its miner and no road, it should bring home at least ${Tuning.REMOTE_MIN_RETURN} times the cost of its miner and haulers plus the container's upkeep. Building costs are not part of the return; a road's building cost only decides which road is built first.`);
+    lines.push(`Has ${this.state.miners ?? 0} remote miners and ${this.state.haulers ?? 0} remote haulers. A source is only used when, with a container under its miner and no road, it should bring home at least ${Tuning.REMOTE_MIN_RETURN} times the cost of its miner and haulers plus the container's upkeep. Building costs are not part of the return; a road's building cost decides whether it is repaid soon enough to start, and which road is built first.`);
     const hub = this.colony.hub;
     lines.push(
       this.state.boxed

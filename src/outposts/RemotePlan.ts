@@ -115,17 +115,19 @@ export class RemotePlan {
     return { keeps, gain, payback: gain > 0 ? capital / gain : undefined };
   }
 
-  // Gate 2: the order to build wanted roads in. Quickest payback first;
-  // roads with no energy gain have no payback and come last, cheapest
-  // first. Finished roads and roads that fail gate 1 are left out.
+  // Whether a road's payback lets it be started: its energy gain must
+  // repay what is left to build within the limit. No gain, no payback.
+  static paysBack(payback: number | undefined): boolean {
+    return payback !== undefined && payback <= Tuning.ROAD_PAYBACK_MAX_TICKS;
+  }
+
+  // Gate 2: the order to start wanted roads in, quickest payback first.
+  // Left out: finished roads, roads that fail gate 1, and roads whose
+  // payback is over the limit or that have none; those wait and are
+  // worked out again as the room grows.
   static roadOrder(roads: RoadChoice[]): RoadChoice[] {
     return roads
-      .filter((r) => r.keeps && r.capital > 0)
-      .sort((a, b) => {
-        if (a.payback !== undefined && b.payback !== undefined) return a.payback - b.payback || a.id.localeCompare(b.id);
-        if (a.payback !== undefined) return -1;
-        if (b.payback !== undefined) return 1;
-        return a.capital - b.capital || a.id.localeCompare(b.id);
-      });
+      .filter((r) => r.keeps && r.capital > 0 && RemotePlan.paysBack(r.payback))
+      .sort((a, b) => a.payback! - b.payback! || a.id.localeCompare(b.id));
   }
 }
