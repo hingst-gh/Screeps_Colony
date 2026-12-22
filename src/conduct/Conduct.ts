@@ -22,6 +22,7 @@ export class Conduct {
       record.at = Game.time;
       delete record.hostileUntil;
     }
+    if (record.once === undefined && (record.acts.length > 0 || record.weight > 0)) record.once = true;
     return record;
   }
 
@@ -39,6 +40,12 @@ export class Conduct {
     return Conduct.stanceOf(player) === "hostile";
   }
 
+  // Has this player ever been hostile? The mark outlasts the hostility
+  // itself and is only removed by the owner's forgive().
+  static wasHostile(player: string): boolean {
+    return Conduct.players()[player] !== undefined && Conduct.entry(player).once === true;
+  }
+
   // May the bot attack a creep of this owner standing in this room?
   static mayTarget(owner: string, roomName: string): boolean {
     return Rules.mayTarget(owner, Conduct.stanceOf(owner), Conduct.inTerritory(roomName));
@@ -52,6 +59,7 @@ export class Conduct {
     record.weight = Rules.weightAfterAct(record, kind, Game.time);
     record.at = Game.time;
     record.peace = 0;
+    record.once = true;
     record.acts.push({ tick: Game.time, room, what });
     while (record.acts.length > Tuning.ACTS_KEPT) record.acts.shift();
     const lostTrust = record.ally === true || record.earned === true;
@@ -96,6 +104,7 @@ export class Conduct {
     if (!record) return false;
     record.weight = 0;
     record.at = Game.time;
+    record.once = false;
     delete record.hostileUntil;
     return true;
   }

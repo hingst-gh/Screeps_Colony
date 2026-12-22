@@ -110,24 +110,30 @@ export class DefenseProcess extends ColonyChild {
   private watchForStaging(room: Room, visitors: Creep[]): void {
     const before = (this.state.loiter as Record<string, { x: number; y: number; since: number }> | undefined) ?? {};
     const now: Record<string, { x: number; y: number; since: number }> = {};
-    const byPlayer = new Map<string, { roles: string[]; stayed: number }[]>();
+    const byPlayer = new Map<string, { roles: string[]; stayed: number; parts: number }[]>();
     for (const creep of visitors) {
       const player = creep.owner.username;
-      if (Rules.isNpcEnemy(player) || Rules.isProtectedNpc(player) || !Rules.stagingApplies(Conduct.stanceOf(player))) continue;
-      const roles = Rules.combatRoles(creep.body.map((p) => p.type));
+      if (Rules.isNpcEnemy(player) || Rules.isProtectedNpc(player) || Conduct.isHostile(player)) continue;
+      if (!Rules.stagingApplies(Conduct.stanceOf(player)) && !Conduct.wasHostile(player)) continue;
+      const types = creep.body.map((p) => p.type);
+      const roles = Rules.combatRoles(types);
       if (roles.length === 0) continue;
       const old = before[creep.id];
       const stays = old !== undefined && Math.max(Math.abs(old.x - creep.pos.x), Math.abs(old.y - creep.pos.y)) <= Tuning.STAGING_AREA;
       const anchor = stays ? old : { x: creep.pos.x, y: creep.pos.y, since: Game.time };
       now[creep.id] = anchor;
       const list = byPlayer.get(player) ?? [];
-      list.push({ roles, stayed: Game.time - anchor.since });
+      list.push({ roles, stayed: Game.time - anchor.since, parts: Rules.offensiveParts(types) });
       byPlayer.set(player, list);
     }
     this.state.loiter = now;
     for (const [player, group] of byPlayer) {
-      if (!Rules.isStaging(group)) continue;
-      const what = `staged ${group.length} combat creeps in our room for ${Tuning.STAGING_TICKS} ticks`;
+      const ordinary = Rules.stagingApplies(Conduct.stanceOf(player)) && Rules.isStaging(group);
+      const overLimit = Conduct.wasHostile(player) && Rules.overStagingLimit(group);
+      if (!ordinary && !overLimit) continue;
+      const what = ordinary
+        ? `staged ${group.length} combat creeps in our room for ${Tuning.STAGING_TICKS} ticks`
+        : `kept ${Rules.waitingParts(group)} offensive parts waiting in our room; the limit for a player who was hostile before is ${Tuning.STAGING_PARTS_ONCE_HOSTILE}`;
       const ticks = Conduct.record(player, room.name, what, "staging");
       this.decide(`${player} ${what}. They are hostile for about ${ticks} ticks from now.`);
     }

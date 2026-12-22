@@ -137,6 +137,11 @@ export const Tuning = {
   STAGING_MIN_ROLES: 2,
   STAGING_AREA: 3,
   STAGING_TICKS: 25,
+  // A player who was ever hostile may keep at most this many offensive
+  // parts (attack and ranged attack, all their waiting creeps together)
+  // waiting in one of our rooms, even after becoming Cooperative. More
+  // counts as staging.
+  STAGING_PARTS_ONCE_HOSTILE: 10,
   // The owner is told about a player's armed creeps in an owned room at
   // most once per this many ticks.
   ALERT_COOLDOWN_TICKS: 5000,

@@ -9,6 +9,7 @@ export type ActKind = "creep" | "structure" | "controller" | "staging" | "inferr
 export interface Loiterer {
   roles: string[]; // which of "attack", "ranged_attack", "heal" it carries
   stayed: number; // ticks it has kept within a small area
+  parts?: number; // its offensive parts: attack and ranged attack
 }
 
 // Computer-run owners. Invaders and Source Keepers always attack, so they
@@ -103,6 +104,24 @@ export class Rules {
   // makes them Hostile at once.
   static stagingApplies(stance: Stance): boolean {
     return stance === "neutral";
+  }
+
+  // RULE: a player who was ever hostile keeps a lasting mark. Whatever
+  // their standing now, even Cooperative, they may keep only a limited
+  // number of offensive parts waiting in one of our rooms. More than that
+  // counts as staging, with one creep or many.
+  static overStagingLimit(visitors: Loiterer[]): boolean {
+    return Rules.waitingParts(visitors) > Tuning.STAGING_PARTS_ONCE_HOSTILE;
+  }
+
+  static waitingParts(visitors: Loiterer[]): number {
+    return visitors
+      .filter((v) => v.stayed >= Tuning.STAGING_TICKS)
+      .reduce((sum, v) => sum + (v.parts ?? 0), 0);
+  }
+
+  static offensiveParts(parts: string[]): number {
+    return parts.filter((p) => p === "attack" || p === "ranged_attack").length;
   }
 
   static combatRoles(parts: string[]): string[] {

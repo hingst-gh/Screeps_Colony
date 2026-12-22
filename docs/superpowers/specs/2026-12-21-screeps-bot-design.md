@@ -338,7 +338,10 @@ staging.
   between them (attack, ranged attack, healing) that stay still or only
   circle a small area. Thresholds are tuning values (2 creeps, 2 roles,
   3 tiles, 25 ticks). A group walking through does not count. It does not
-  apply to Cooperative players.
+  apply to Cooperative players. One limit (owner, 2026-12-22): a player
+  who was ever hostile keeps a lasting mark and, whatever their standing,
+  may keep only a limited number of offensive parts waiting in an owned
+  room (tuning value, 10); more counts as staging.
 
 - Damaging, dismantling or attacking any of the bot's creeps or
   structures, in any room.

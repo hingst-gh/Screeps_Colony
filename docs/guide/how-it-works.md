@@ -133,7 +133,12 @@ have spent 2,000 ticks in your rooms without a hostile act.
   combat roles between them (attack, ranged attack, healing), each staying
   within 3 tiles of one spot in your room for 25 ticks. A group walking
   through never counts, and neither does anything a Cooperative player's
-  creeps do short of attacking.
+  creeps do short of attacking, with the one limit below.
+- A player who was ever hostile keeps a lasting mark that does not fade
+  with the hostility. Whatever their standing later, Cooperative included,
+  they may keep at most 10 offensive parts (attack and ranged attack, all
+  their waiting creeps together) waiting in your room. More counts as
+  staging. `forgive("name")` removes the mark.
 
 Being present is otherwise never an act, whatever the creep carries.
 

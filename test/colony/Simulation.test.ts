@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { Conduct } from "../../src/conduct/Conduct";
+import { Tuning } from "../../src/config/Tuning";
 import { CreepRunner } from "../../src/creeps/CreepRunner";
 import { Explain } from "../../src/kernel/Explain";
 import { Kernel } from "../../src/kernel/Kernel";
@@ -440,6 +442,38 @@ describe("staging by a player who has not attacked", () => {
     run(sim, kernel, 60);
     expect(tower.shots).toEqual([]);
     expect(sim.notifications).toEqual([]);
+  });
+});
+
+describe("a cooperative player who was hostile before", () => {
+  function room(parts: number) {
+    const sim = bareRoom();
+    sim.controller.level = 3;
+    const tower = sim.addStructure("tower", 27, 25, 1000);
+    const kernel = newKernel();
+    run(sim, kernel, 3);
+    Conduct.record("Neighbor", "W24S27", "attacked a creep", "creep");
+    // Long afterwards the hostility has faded and you have named them an ally.
+    Memory.players!.Neighbor.weight = 0;
+    Conduct.ally("Neighbor");
+    expect(Conduct.stanceOf("Neighbor")).toBe("cooperative");
+    const body = [...Array(parts).fill("attack"), "move"];
+    const big = sim.addCreep("brute", body, 30, 30, "Neighbor");
+    big.hitsMax = big.hits = 100000;
+    return { sim, kernel, tower };
+  }
+
+  it("may keep offensive parts waiting up to the limit", () => {
+    const { sim, kernel, tower } = room(Tuning.STAGING_PARTS_ONCE_HOSTILE);
+    run(sim, kernel, 60);
+    expect(tower.shots).toEqual([]);
+  });
+
+  it("is treated as hostile when more than the limit waits", () => {
+    const { sim, kernel, tower } = room(Tuning.STAGING_PARTS_ONCE_HOSTILE + 1);
+    run(sim, kernel, 40);
+    expect(tower.shots.length).toBeGreaterThan(0);
+    expect(Conduct.stanceOf("Neighbor")).toBe("hostile");
   });
 });
 

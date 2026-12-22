@@ -20,6 +20,16 @@ between them (attack, ranged attack, healing), each staying within 3 tiles
 of one spot for 25 ticks. A group walking through does not count, and
 staging is never held against a Cooperative player.
 
+**Players who were hostile before.** Your caveat: a player who has ever
+been hostile keeps a lasting mark, which does not fade when the hostility
+does. Whatever their standing afterwards, Cooperative included, they may
+keep at most 10 offensive parts waiting in your room. I count attack and
+ranged attack parts, added up over all their creeps that have waited 25
+ticks, so one big creep counts as much as several small ones. More than
+10 is treated as staging and makes them Hostile again. A player who was
+never hostile and became Cooperative has no such limit, as you accepted.
+`forgive("name")` removes the mark as well as the hostility.
+
 **How long hostility lasts.** One attack on a creep lasts 6,000 ticks,
 three times the 2,000 it takes to become cooperative. The code works one
 out from the other, so changing either keeps the ratio. Harming a building
@@ -76,7 +86,7 @@ nowhere else. Invaders and Source Keepers always.
 
 ## How it was checked
 
-136 tests pass. In simulation: two combat creeps of different roles
+139 tests pass. In simulation: two combat creeps of different roles
 waiting 25 ticks are treated as hostile, the same pair walking through are
 not, and a cooperative player's pair are not; with no tower, a worker next
 to a raider steps away, defenders are made and kill it, and no more are
@@ -93,7 +103,8 @@ In `src/config/Tuning.ts`:
 
 - `COOPERATIVE_AFTER_PEACE_TICKS` (2,000) and `HOSTILITY_TO_PEACE_RATIO` (3).
 - `ACT_WEIGHT` and `HOSTILITY_MAX_WEIGHT`.
-- `STAGING_MIN_CREEPS`, `STAGING_MIN_ROLES`, `STAGING_AREA`, `STAGING_TICKS`.
+- `STAGING_MIN_CREEPS`, `STAGING_MIN_ROLES`, `STAGING_AREA`, `STAGING_TICKS`,
+  `STAGING_PARTS_ONCE_HOSTILE` (10).
 - `DEFENDERS_MAX`, `DEFENDERS_PER_ATTACKER`, `FLEE_RANGE`, `FLEE_SAFE_RANGE`.
 - `RAMPART_HITS` per controller level.
 - `CONTROLLER_SIGN`, `ALERT_COOLDOWN_TICKS`.
@@ -103,5 +114,7 @@ Calls I made that you may see differently:
 - Peaceful time is counted only while a player's creeps are in your own
   rooms, because that is the only contact the bot has today.
 - Staging counts only in rooms you own.
+- Healing parts do not count toward the 10-part limit, and `forgive`
+  clears the once-hostile mark. Say so if you want either the other way.
 - A Hostile player's harvesters in your room are attacked too, like any of
   their creeps.

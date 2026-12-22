@@ -53,6 +53,17 @@ describe("Rules", () => {
     // Unarmed creeps never count.
     expect(Rules.isStaging([{ roles: [], stayed: T }, { roles: [], stayed: T }, { roles: ["attack"], stayed: T }])).toBe(false);
   });
+  it("limits the offensive parts a once-hostile player may keep waiting", () => {
+    const T = Tuning.STAGING_TICKS;
+    const limit = Tuning.STAGING_PARTS_ONCE_HOSTILE;
+    expect(Rules.offensiveParts(["attack", "ranged_attack", "heal", "move", "work"])).toBe(2);
+    expect(Rules.overStagingLimit([{ roles: ["attack"], stayed: T, parts: limit }])).toBe(false);
+    expect(Rules.overStagingLimit([{ roles: ["attack"], stayed: T, parts: limit + 1 }])).toBe(true);
+    // Parts of several waiting creeps add up; creeps still moving do not count.
+    expect(Rules.overStagingLimit([{ roles: ["attack"], stayed: T, parts: limit }, { roles: ["attack"], stayed: T, parts: 1 }])).toBe(true);
+    expect(Rules.overStagingLimit([{ roles: ["attack"], stayed: 3, parts: limit + 5 }])).toBe(false);
+  });
+
   it("holds staging against neutral players only", () => {
     expect(Rules.stagingApplies("neutral")).toBe(true);
     expect(Rules.stagingApplies("cooperative")).toBe(false);
