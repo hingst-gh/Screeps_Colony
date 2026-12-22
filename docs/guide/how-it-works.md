@@ -10,8 +10,9 @@ Current state: **core colony**. The bot runs one owned room by itself:
 it starts from a bare spawn with pioneers, moves to miners, haulers,
 builders and upgraders, builds extensions, containers and towers, and
 defends with towers, defenders and ramparts under the conduct rules. It
-handles any number of owned rooms the same way, but it does not yet claim
-rooms, mine other rooms, or build storage and roads.
+handles any number of owned rooms the same way, mines neighbouring rooms
+and lays roads in its own, but it does not yet claim rooms or build
+storage.
 
 ## The idea in one paragraph
 
@@ -178,6 +179,25 @@ bot does not fight in outposts yet.
 `explain("Outposts W24S27")` shows how many sources it wants and why, and
 for every neighbouring room either the trip estimate or the reason it is
 not used. `explain("Intel")` lists everything known about other rooms.
+
+## Roads
+
+From stage 2 the Build process lays roads in the colony's own room, once
+every container, extension and tower the controller level allows is
+standing. Until then energy goes to those first.
+
+Roads follow the paths creeps walk most, in this order: from the drop-off
+point (or the spawn, before one is planned) to the spawn, to each source,
+to the controller, and to the room edge toward each remote source. They
+grow outward from the centre, so a half-built road is already used. At
+most 3 road sites are open at a time (`ROAD_SITES_MAX`). Tiles that hold
+or are planned for another structure are skipped.
+
+Roads wear out. Builders and towers mend a road when it falls under half
+its health (`REPAIR_BELOW`), and a builder is kept for that even when
+nothing else is left to build. `explain("Build <room>")` says how many
+road tiles are still to come, or why roads are waiting. The choice of
+tiles is in `src/layout/RoadPlan.ts`; the routes are in `BuildProcess`.
 
 ## How other players are treated
 
@@ -347,8 +367,8 @@ ticks), `WAITING for CPU x3` (skipped 3 ticks running), `CRASHED x2`.
 
 Core colony:
 
-- **No roads, walls, storage or links are planned yet.** Creeps
-  walk on bare ground, which wears swamp-heavy rooms down in speed.
+- **No walls, storage or links are planned yet,** and roads stop at the
+  room edge. Creep bodies do not yet use fewer MOVE parts on roads.
 - **Towers hold fire until attacked or staged against**, by your rule. An
   attacker who does not wait around gets the first shot, and a creep killed
   in one hit by an unseen attacker is not attributed to anyone yet.

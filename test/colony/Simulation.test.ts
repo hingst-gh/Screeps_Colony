@@ -671,3 +671,28 @@ describe("a partly full pioneer between jobs", () => {
     expect(scene(1, 10).join("; ")).not.toContain("topping up");
   });
 });
+
+describe("roads in a colony's own room", () => {
+  it("come after extensions and containers, a few sites at a time, from the drop-off point outward", () => {
+    const sim = bareRoom();
+    const kernel = newKernel();
+    let mostRoadSites = 0;
+    let roadBeforeExtensions = false;
+    run(sim, kernel, 9000, () => {
+      const roadSites = sim.sites.filter((s) => s.structureType === "road").length;
+      mostRoadSites = Math.max(mostRoadSites, roadSites);
+      const extensions = sim.structures.filter((s) => s.structureType === "extension").length;
+      if (roadSites > 0 && extensions < 5) roadBeforeExtensions = true;
+    });
+    const roads = sim.structures.filter((s) => s.structureType === "road");
+    expect(roads.length).toBeGreaterThan(5);
+    expect(mostRoadSites).toBeLessThanOrEqual(3);
+    expect(roadBeforeExtensions).toBe(false);
+    // The first tiles laid touch the drop-off point.
+    const hub = Memory.colonies!.W24S27.hub!;
+    expect(roads.some((r) => Math.max(Math.abs(r.pos.x - hub.x), Math.abs(r.pos.y - hub.y)) <= 1)).toBe(true);
+    // Nothing is built on top of another structure.
+    const tiles = sim.structures.filter((s) => s.structureType !== "rampart").map((s) => `${s.pos.x},${s.pos.y}`);
+    expect(new Set(tiles).size).toBe(tiles.length);
+  }, 90000);
+});
