@@ -83,7 +83,7 @@ flowchart TD
   D -- yes --> E{Pays? energy home is 1.5 times<br/>the cost of miner plus haulers}
   E -- no --> R
   E -- yes --> F[Nearest sources chosen]
-  F --> S{Earlier source fully crewed, and no<br/>extension cheaper to finish than this crew?}
+  F --> S{Nearer sources fully crewed, and no extension<br/>cheaper to finish than the creeps still missing?}
   S -- no --> W[Wait. Reason shown in explain]
   S -- yes --> O[1 miner and its haulers ordered]
   O --> M[Remote miner digs,<br/>energy falls beside it]

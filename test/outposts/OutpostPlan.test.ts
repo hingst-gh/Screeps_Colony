@@ -149,9 +149,9 @@ describe("distances across rooms", () => {
 });
 
 describe("OutpostPlan.staffing", () => {
-  const crew = (id: string, miners: number, haulers: number) => ({ id, wanted: 3, miners, haulers, cost: 1200 });
+  const crew = (id: string, miners: number, haulers: number) => ({ id, wanted: 3, miners, haulers, minerCost: 300, haulerCost: 150 });
 
-  it("crews one source at a time", () => {
+  it("crews one source at a time, nearest first", () => {
     const first = OutpostPlan.staffing([crew("a", 0, 0), crew("b", 0, 0)]);
     expect(first[0].wait).toBeUndefined();
     expect(first[1].wait).toContain("source before it");
@@ -161,14 +161,23 @@ describe("OutpostPlan.staffing", () => {
     expect(full[1].wait).toBeUndefined();
   });
 
-  it("keeps replacing the crew of a source that is already worked", () => {
-    const result = OutpostPlan.staffing([crew("a", 1, 2), crew("b", 1, 1)], 100);
+  it("holds the haulers of a second source that already has its miner", () => {
+    const result = OutpostPlan.staffing([crew("a", 1, 0), crew("b", 1, 0)]);
     expect(result[0].wait).toBeUndefined();
+    expect(result[1].wait).toContain("source before it");
+  });
+
+  it("keeps replacing the crew of a source that has all its creeps", () => {
+    const result = OutpostPlan.staffing([crew("a", 1, 0), crew("b", 1, 3)], 100);
+    expect(result[0].wait).toContain("extension");
     expect(result[1].wait).toBeUndefined();
   });
 
-  it("lets an extension go first when finishing it costs less than the crew", () => {
-    expect(OutpostPlan.staffing([crew("a", 0, 0)], 363)[0].wait).toContain("363");
+  it("lets an extension go first when finishing it costs less than the missing creeps", () => {
+    // Three haulers are missing, 450 energy; the extension needs 314.
+    expect(OutpostPlan.staffing([crew("a", 1, 0)], 314)[0].wait).toContain("314");
+    // One hauler is missing, 150 energy: cheaper than the extension.
+    expect(OutpostPlan.staffing([crew("a", 1, 2)], 314)[0].wait).toBeUndefined();
     expect(OutpostPlan.staffing([crew("a", 0, 0)], 2500)[0].wait).toBeUndefined();
     expect(OutpostPlan.staffing([crew("a", 0, 0)], undefined)[0].wait).toBeUndefined();
   });

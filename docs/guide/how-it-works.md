@@ -131,12 +131,12 @@ and 4 from stage 2; a room with two looks for none in stage 1 and 2 from
 stage 2. It never takes more than 4.
 
 **In what order.** Remote sources are crewed one at a time, nearest first.
-The next one gets no creeps until the one before has its miner and all
-its haulers, so the first is earning before the spawn pays for the
-second. A source that has no creeps yet also waits while an extension
-could be finished for less energy than its crew costs, because the
-extension makes every later creep bigger. A source that is already worked
-always gets its replacements. The rule is `OutpostPlan.staffing`, and
+A source that is short of creeps gets none ordered while a nearer source
+is short too, so the first is earning before the spawn pays for the
+second. It also waits while an extension could be finished for less
+energy than its missing creeps cost, because the extension makes every
+later creep bigger. A source with its full crew always gets its
+replacements. The rule is `OutpostPlan.staffing`, and
 `explain("Outposts <room>")` says which source is waiting and why.
 
 **Which rooms.** Only rooms that share an exit with the colony's room, and

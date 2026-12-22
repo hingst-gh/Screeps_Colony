@@ -120,7 +120,8 @@ export class OutpostsProcess extends ColonyChild {
         wanted: s.haulers,
         miners: crewOf("remoteMiner", s.id),
         haulers: crewOf("remoteHauler", s.id),
-        cost: RemotePlan.estimate(s.distance, s.capacity, minerBody, haulerBody, boxed).cost,
+        minerCost: Bodies.cost(minerBody),
+        haulerCost: Bodies.cost(haulerBody),
       })),
       unfinished.length > 0 ? Math.min(...unfinished) : undefined,
     );
@@ -128,7 +129,7 @@ export class OutpostsProcess extends ColonyChild {
       .filter((s) => s.wait)
       .map((s) => {
         const source = sources.find((x) => x.id === s.id);
-        return `The source at ${source?.x},${source?.y} in ${source?.room} has no creeps ordered yet: ${s.wait}.`;
+        return `No creeps are being ordered for the source at ${source?.x},${source?.y} in ${source?.room}: ${s.wait}.`;
       });
     for (const source of sources) {
       if (!calm) continue;
@@ -279,7 +280,7 @@ export class OutpostsProcess extends ColonyChild {
     lines.push("While a room is unsafe its miner and haulers come home and wait.");
     lines.push("What it found in the neighbouring rooms:");
     for (const verdict of (this.state.verdicts as string[] | undefined) ?? []) lines.push(`  ${verdict}`);
-    lines.push("Sources are crewed one at a time, and a new one is not started while an extension could be finished for less than its crew costs.");
+    lines.push("Sources are crewed one at a time, nearest first, and a source short of creeps waits while an extension could be finished for less than its missing creeps cost.");
     for (const line of (this.state.waiting as string[] | undefined) ?? []) lines.push(line);
     if (this.colony.threat >= 2) lines.push("The home room is under attack, so no new remote creeps are ordered.");
     return lines;
