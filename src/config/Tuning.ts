@@ -57,6 +57,7 @@ export const Tuning = {
   SPAWN_PRIORITY_PIONEER: 60,
   SPAWN_PRIORITY_BUILDER: 50,
   SPAWN_PRIORITY_UPGRADER: 40,
+  SPAWN_PRIORITY_EXCESS_UPGRADER: 30,
   SPAWN_PRIORITY_SCOUT: 57,
   SPAWN_PRIORITY_REMOTE_MINER: 46,
   SPAWN_PRIORITY_REMOTE_HAULER: 45,
@@ -75,9 +76,22 @@ export const Tuning = {
   BUILDERS: 2,
   // Below this spawn capacity the room is too poor for two of each.
   SMALL_ROOM_CAPACITY: 400,
-  UPGRADERS_MAX: 4,
-  // One extra upgrader per this much energy sitting unused in containers.
-  UPGRADER_PER_SPARE_ENERGY: 1500,
+  // Standard upgraders stand by the controller and are fed there. There
+  // are at most as many as there are tiles in reach of both the
+  // controller and its container, less this many kept free so haulers
+  // can still reach the container.
+  UPGRADE_SPOTS_KEPT_FREE: 1,
+  // The upgrading budget is one standard upgrader, plus what it takes to
+  // spend unused energy: energy in containers and storage beyond this
+  // reserve (kept for the spawn and builders)...
+  EXCESS_RESERVE_ENERGY: 500,
+  // ...is to be spent within this many ticks. That gives energy per
+  // tick, and so WORK parts. Standard upgraders take them first; excess
+  // upgraders, which roam for their energy, take what is left over.
+  EXCESS_SPEND_TICKS: 300,
+  // The most excess upgraders at once, and the most WORK parts on one.
+  EXCESS_UPGRADERS_MAX: 6,
+  EXCESS_UPGRADER_WORK_MAX: 5,
 
   // --- Stages -------------------------------------------------------------
   // Spawn capacity needed for stage 2. 550 pays for a full miner (5 WORK).
@@ -152,6 +166,10 @@ export const Tuning = {
   REMOTE_CONTAINER_BUILD_EVERY: 50,
   // Ticks a hauler loses per trip turning around, loading and unloading.
   REMOTE_TURNAROUND_TICKS: 10,
+  // A remote hauler only sets out when it has at least one round trip
+  // plus this many ticks left to live, so it does not die on the way
+  // and drop its load in another room.
+  REMOTE_TRIP_MARGIN_TICKS: 30,
   // Energy lost each tick from one pile lying on the ground (the game takes
   // 1 per 1,000, rounded up). Counted once for the pile at a remote source,
   // and once more while the colony's drop-off point has no container.

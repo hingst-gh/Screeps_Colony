@@ -25,6 +25,9 @@ import { ScoutProcess } from "./ScoutProcess";
 // drop-off point: storage, or until that is built the container beside
 // where storage will stand. Reserving a room, guarding it and roads are
 // later additions to this same arrangement.
+// Whether a source's road is complete, so its haulers walk at road speed.
+const paved = (s: RemoteSourceMemory): boolean => !!s.road?.ok && s.road.left === 0;
+
 export class OutpostsProcess extends ColonyChild {
   static readonly TYPE = "outposts";
   // With a container or storage at the drop-off point everything goes in
@@ -228,7 +231,7 @@ export class OutpostsProcess extends ColonyChild {
         want: source.haulers - paver,
         priority: Tuning.SPAWN_PRIORITY_REMOTE_HAULER,
         memory: { src: source.id, out: source.room },
-        lead: Lifecycle.lead(haulerBody, source.distance),
+        lead: Math.max(Lifecycle.lead(haulerBody, source.distance), RemotePlan.haulerLead(source.distance, haulerBody, paved(source))),
         by: this.label,
         reason: `carrying home what is dug at ${where}`,
       });
@@ -240,7 +243,7 @@ export class OutpostsProcess extends ColonyChild {
           want: 1,
           priority: Tuning.SPAWN_PRIORITY_REMOTE_HAULER,
           memory: { src: source.id, out: source.room },
-          lead: Lifecycle.lead(roadHaulerBody, source.distance),
+          lead: Math.max(Lifecycle.lead(roadHaulerBody, source.distance), RemotePlan.haulerLead(source.distance, roadHaulerBody, paved(source))),
           by: this.label,
           reason: `carrying home what is dug at ${where}, and building and mending the road on the way`,
         });
@@ -357,7 +360,14 @@ export class OutpostsProcess extends ColonyChild {
       if (energy > 0) {
         WorkerDuties.assign(creep, view, boxed ? OutpostsProcess.BOXED : OutpostsProcess.UNBOXED, { by: this.label, allowHarvest: false });
       } else if (source && !unsafe) {
-        goOut(source);
+        // Too old for another round trip: it stays home. Its successor
+        // was ordered early enough to take over.
+        const body = creep.body.map((p) => p.type);
+        if (RemotePlan.canFetch(creep.ticksToLive, source.distance, body, paved(source))) goOut(source);
+        else if (!creep.memory.retired) {
+          creep.memory.retired = true;
+          this.decide(`${creep.name} has ${creep.ticksToLive} ticks left, too few for another trip to ${source.room}, so it stays home instead of dying loaded on the way`);
+        }
       }
       return;
     }

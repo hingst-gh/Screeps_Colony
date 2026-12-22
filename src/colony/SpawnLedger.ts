@@ -19,7 +19,7 @@ export class SpawnLedger {
   static group(job: string): JobGroup {
     if (job.startsWith("remote:") || job === "scout") return "remote";
     if (job === "defender") return "defense";
-    if (job === "builder" || job === "upgrader") return "growth";
+    if (job === "builder" || job === "upgrader" || job === "excessUpgrader") return "growth";
     return "upkeep";
   }
 
@@ -81,7 +81,7 @@ export class SpawnLedger {
   static planned(requests: PlannedWish[], capacity: number): Record<string, number> {
     const shares: Record<string, number> = {};
     for (const wish of requests) {
-      const parts = Bodies.build(wish.kind, capacity).length;
+      const parts = Bodies.build(wish.kind, Math.min(capacity, wish.max ?? capacity)).length;
       const job = SpawnLedger.job(wish.key, wish.role);
       shares[job] = (shares[job] ?? 0) + (wish.want * parts * CREEP_SPAWN_TIME) / CREEP_LIFE_TIME;
     }
@@ -99,6 +99,7 @@ export interface PlannedWish {
   key: string;
   role: string;
   kind: SpawnRequest["kind"];
+  max?: number;
   want: number;
 }
 

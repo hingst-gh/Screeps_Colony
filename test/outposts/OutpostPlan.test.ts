@@ -151,6 +151,27 @@ describe("the arithmetic of a remote source", () => {
   });
 });
 
+describe("a remote hauler's last trip", () => {
+  const body: BodyPartConstant[] = ["carry", "carry", "move", "carry", "carry", "move"];
+
+  it("only sets out with a whole round trip and a margin left to live", () => {
+    // 50 tiles: 1 tick a tile out, 2 back, plus turning around.
+    const round = RemotePlan.round(50, body);
+    expect(round).toBe(50 * 3 + Tuning.REMOTE_TURNAROUND_TICKS);
+    expect(RemotePlan.canFetch(round + Tuning.REMOTE_TRIP_MARGIN_TICKS, 50, body)).toBe(true);
+    expect(RemotePlan.canFetch(round + Tuning.REMOTE_TRIP_MARGIN_TICKS - 1, 50, body)).toBe(false);
+    // A creep still being made has no age yet.
+    expect(RemotePlan.canFetch(undefined, 50, body)).toBe(true);
+    // A road makes the trip shorter, so an older hauler can still go.
+    expect(RemotePlan.canFetch(140, 50, body, true)).toBe(true);
+    expect(RemotePlan.canFetch(140, 50, body)).toBe(false);
+  });
+
+  it("orders the successor early enough to be made before the old one stops fetching", () => {
+    expect(RemotePlan.haulerLead(50, body)).toBe(body.length * 3 + RemotePlan.round(50, body) + Tuning.REMOTE_TRIP_MARGIN_TICKS);
+  });
+});
+
 describe("whether a road is worth having", () => {
   const usual = { boxed: true, container: true };
   const at = (capacity: number, distance: number, energy = 1500, swamp = 0) => {
