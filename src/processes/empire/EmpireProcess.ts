@@ -1,0 +1,52 @@
+import { Tuning } from "../../config/Tuning";
+import { Process } from "../../kernel/Process";
+
+// The top of the tree. Its only job for now is to keep exactly one Colony
+// process for every room the player owns: start one when a room is gained,
+// stop it when a room is lost.
+//
+// Later plans add the cross-room work here as more children: finding
+// harvesting rooms, exchange between colonies, expansion, conduct.
+export class EmpireProcess extends Process {
+  static readonly TYPE = "empire";
+
+  run(): void {
+    const owned = Object.values(Game.rooms)
+      .filter((room) => room.controller?.my)
+      .map((room) => room.name);
+
+    for (const name of owned) {
+      const label = `Colony ${name}`;
+      if (!this.kernel.table.findChild(this.pid, "colony", label)) {
+        this.ensureChild("colony", label, "critical", { room: name });
+        this.decide(`Started ${label} because the room is ours`);
+      }
+    }
+
+    for (const child of this.children()) {
+      if (child.type !== "colony") continue;
+      const room = child.state.room as string;
+      if (!owned.includes(room)) {
+        this.removeChild(child.pid);
+        this.decide(`Stopped ${child.label} because the room is no longer ours`);
+      }
+    }
+
+    this.state.rooms = owned;
+    this.sleep(Tuning.EMPIRE_ROOM_CHECK_INTERVAL);
+  }
+
+  override status(): string {
+    const rooms = (this.state.rooms as string[] | undefined) ?? [];
+    return `${rooms.length} ${rooms.length === 1 ? "colony" : "colonies"}`;
+  }
+
+  explain(): string[] {
+    const rooms = (this.state.rooms as string[] | undefined) ?? [];
+    return [
+      rooms.length > 0 ? `Owns: ${rooms.join(", ")}.` : "Owns no rooms yet.",
+      `Checks for gained or lost rooms every ${Tuning.EMPIRE_ROOM_CHECK_INTERVAL} ticks.`,
+      "Keeps one Colony process per owned room.",
+    ];
+  }
+}

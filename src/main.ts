@@ -1,8 +1,17 @@
-// Placeholder entry point. It proves the build and deploy path and does
-// nothing else: no spawning, no creep orders. Do not activate this build
-// on a live room. The kernel replaces it.
+import { Explain } from "./kernel/Explain";
+import { Kernel } from "./kernel/Kernel";
+import { ProcessRegistry } from "./kernel/ProcessRegistry";
+import { EmpireProcess } from "./processes/empire/EmpireProcess";
+import { registerAll } from "./processes/registerAll";
+
+// Entry point. Screeps calls `loop` once per tick.
+//
+// The lines outside `loop` run once each time the game rebuilds the bot's
+// heap (a "global reset"). They build an empty kernel; the kernel then
+// restores every process from Memory on its first tick.
+const kernel = new Kernel(registerAll(new ProcessRegistry()), EmpireProcess.TYPE, "Empire");
+Explain.install(kernel);
+
 export const loop = (): void => {
-  if (Game.time % 100 === 0) {
-    console.log(`[screeps-colony] placeholder build alive at tick ${Game.time}`);
-  }
+  kernel.tick();
 };
