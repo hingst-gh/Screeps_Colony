@@ -9,6 +9,9 @@ export interface Candidate {
   capacity: number;
   distance: number;
   pays: boolean;
+  // Forecast net return on whichever is scarce: energy gained per energy
+  // spent, or net energy per tick of spawn time. Higher is better.
+  score?: number;
 }
 
 // Decides which neighbouring rooms a colony may harvest. Plain data in, a
@@ -45,10 +48,22 @@ export class OutpostPlan {
   // harvesters are not sent back and forth; free places go to the nearest.
   static choose(candidates: Candidate[], wanted: number, current: string[]): Candidate[] {
     const usable = candidates.filter((c) => c.pays);
-    const order = (a: Candidate, b: Candidate): number => a.distance - b.distance || a.id.localeCompare(b.id);
+    // Best forecast return first; the nearer one when returns are equal.
+    const order = (a: Candidate, b: Candidate): number =>
+      (b.score ?? 0) - (a.score ?? 0) || a.distance - b.distance || a.id.localeCompare(b.id);
     const kept = usable.filter((c) => current.includes(c.id)).sort(order);
     const fresh = usable.filter((c) => !current.includes(c.id)).sort(order);
     return [...kept, ...fresh].slice(0, wanted);
+  }
+
+  // Which of the two things a remote crew uses up is in shorter supply.
+  //   timeUse: how full the spawn's plan is, as a share of what it may be.
+  //   energyUse: the share of the colony's energy income that goes into
+  //     making creeps (unknown before anything is measured).
+  // With nothing measured yet, energy is taken to be the scarce one: a
+  // young colony always has spawn time to spare.
+  static scarce(timeUse: number, energyUse?: number): "time" | "energy" {
+    return energyUse !== undefined && timeUse > energyUse ? "time" : "energy";
   }
 
   // Which of the chosen sources may order creeps right now. Sources are

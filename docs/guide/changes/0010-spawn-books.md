@@ -41,6 +41,16 @@ time (`SPAWN_BUSY_MAX`). A remote source whose crew would not fit is not
 crewed, and `explain("Outposts <room>")` says so. This protects the
 room's own upkeep when bodies get big and sources many.
 
+**Remote sources compete on return.** Candidate sources used to be taken
+nearest first. They are now ranked by forecast net return on whichever is
+scarcer. While making creeps eats a bigger share of the energy income
+than the spawn's plan is full, energy is scarce and the ranking is energy
+brought home per energy spent on the crew. Otherwise spawn time is scarce
+and the ranking is net energy per tick of spawn time. A source already
+worked is kept, so the choice does not flip back and forth.
+`explain("Outposts <room>")` says which of the two applies and shows both
+figures for every source.
+
 ## What it shows about your room today
 
 With 300 capacity, bodies are small and the spawn is mostly idle, so
@@ -56,8 +66,12 @@ hold anything back yet; the report is the useful part today.
 
 ## Limits and ideas
 
-- Measured returns do not yet change which remote sources are used. The
-  forecast still decides. A natural next step is to drop a source whose
+- Only remote sources compete on return. Builders and upgraders keep
+  their fixed priorities, because their gain (a finished structure, a
+  controller level) is not counted in energy.
+- The ranking uses the forecast, not the measured return. Measured
+  figures are shown next to the forecast but do not yet change which
+  sources are used. A natural next step is to drop a source whose
   measured return stays under 1.5 for a full creep lifetime.
 - "Times its cost so far" starts low for a new source, because creeps are
   paid for at once and earn over their whole life.

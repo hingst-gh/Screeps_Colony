@@ -149,7 +149,10 @@ upkeep above remote work. On top of that, the plan may fill at most 70%
 of the spawn's time (`SPAWN_BUSY_MAX`); the rest is margin for
 emergencies, defenders and waiting for energy. A remote source whose
 crew would push the plan past that is not crewed, nearest sources first,
-so the room's own upkeep always has the spawn time it needs.
+so the room's own upkeep always has the spawn time it needs. Remote
+sources themselves are ranked by forecast net return on whichever is
+scarcer, energy or spawn time (`OutpostPlan.scarce`), and builders and
+upgraders keep their fixed priorities.
 
 ## Harvesting other rooms
 
@@ -160,7 +163,8 @@ A room with one source therefore looks for 2 remote sources in stage 1
 and 4 from stage 2; a room with two looks for none in stage 1 and 2 from
 stage 2. It never takes more than 4.
 
-**In what order.** Remote sources are crewed one at a time, nearest first.
+**In what order.** Remote sources are crewed one at a time, best forecast
+return first.
 A source that is short of creeps gets none ordered while a nearer source
 is short too, so the first is earning before the spawn pays for the
 second. It also waits while an extension could be finished for less

@@ -182,3 +182,22 @@ describe("OutpostPlan.staffing", () => {
     expect(OutpostPlan.staffing([crew("a", 0, 0)], undefined)[0].wait).toBeUndefined();
   });
 });
+
+describe("ranking remote sources by forecast return", () => {
+  const c = (id: string, distance: number, score: number): Candidate => ({ room: "W1N1", id, x: 1, y: 1, spots: 1, capacity: 1500, distance, pays: true, score });
+
+  it("takes the best return first, even when it is farther away", () => {
+    expect(OutpostPlan.choose([c("near", 30, 2.0), c("far", 60, 3.1)], 1, []).map((s) => s.id)).toEqual(["far"]);
+  });
+
+  it("keeps a source already worked, and falls back to distance on equal returns", () => {
+    expect(OutpostPlan.choose([c("near", 30, 2.0), c("far", 60, 3.1)], 1, ["near"]).map((s) => s.id)).toEqual(["near"]);
+    expect(OutpostPlan.choose([c("b", 50, 2), c("a", 40, 2)], 2, []).map((s) => s.id)).toEqual(["a", "b"]);
+  });
+
+  it("treats energy as scarce until the books say spawn time is tighter", () => {
+    expect(OutpostPlan.scarce(0.9, undefined)).toBe("energy");
+    expect(OutpostPlan.scarce(0.2, 0.3)).toBe("energy");
+    expect(OutpostPlan.scarce(0.8, 0.3)).toBe("time");
+  });
+});
