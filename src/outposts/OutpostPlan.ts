@@ -50,4 +50,45 @@ export class OutpostPlan {
     const fresh = usable.filter((c) => !current.includes(c.id)).sort(order);
     return [...kept, ...fresh].slice(0, wanted);
   }
+
+  // Which of the chosen sources may order creeps right now. Sources are
+  // crewed one at a time, in the order given, so the first one is earning
+  // before the spawn starts paying for the second.
+  //   crews: per source, the crew it should have, what it has, and what a
+  //     full crew costs.
+  //   cheapestFinish: the energy the most advanced unfinished extension
+  //     still needs, if one is being built.
+  // A source that already has creeps keeps ordering replacements. A source
+  // with none waits while an earlier one is short of creeps, and while an
+  // extension could be finished for less than this source's crew costs:
+  // the extension makes every later creep bigger, so it goes first.
+  static staffing(crews: Crew[], cheapestFinish?: number): Staffing[] {
+    const result: Staffing[] = [];
+    let earlierShort = false;
+    for (const crew of crews) {
+      const started = crew.miners + crew.haulers > 0;
+      let wait: string | undefined;
+      if (!started && earlierShort) wait = "waiting until the source before it has its full crew";
+      else if (!started && cheapestFinish !== undefined && cheapestFinish < crew.cost) {
+        wait = `waiting for an extension that needs ${cheapestFinish} more energy, less than the ${crew.cost} this crew costs`;
+      }
+      result.push({ id: crew.id, wait });
+      if (crew.miners < 1 || crew.haulers < crew.wanted) earlierShort = true;
+    }
+    return result;
+  }
+}
+
+export interface Crew {
+  id: string;
+  wanted: number;
+  miners: number;
+  haulers: number;
+  cost: number;
+}
+
+export interface Staffing {
+  id: string;
+  // Set when the source may not order creeps yet, with the reason.
+  wait?: string;
 }

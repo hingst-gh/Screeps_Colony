@@ -2,6 +2,7 @@ import { ColonyStore } from "../../colony/ColonyStore";
 import { Tuning } from "../../config/Tuning";
 import { Duty, WorkerDuties } from "../../creeps/WorkerDuties";
 import { Placement } from "../../layout/Placement";
+import { RoadPlan } from "../../layout/RoadPlan";
 import { RoomView } from "../../world/RoomView";
 import { ColonyChild } from "./ColonyChild";
 
@@ -33,7 +34,11 @@ export class BuildProcess extends ColonyChild {
     const builders = ColonyStore.byRole(room, "builder");
     const rampartGoal = Tuning.RAMPART_HITS[level] ?? 0;
     const weakRamparts = view.structures.filter((s) => s.structureType === STRUCTURE_RAMPART && s.hits < 0.8 * rampartGoal).length;
-    if (this.stage >= 2 && (sites.length > 0 || weakRamparts > 0)) {
+    // Roads and containers wear out; someone has to mend them.
+    const worn = view.structures.filter(
+      (s) => (s.structureType === STRUCTURE_ROAD || s.structureType === STRUCTURE_CONTAINER) && s.hits < s.hitsMax * Tuning.REPAIR_BELOW,
+    ).length;
+    if (this.stage >= 2 && (sites.length > 0 || weakRamparts > 0 || worn > 0)) {
       const want =
         view.room.energyCapacityAvailable < Tuning.SMALL_ROOM_CAPACITY || sites.length === 0 ? 1 : Tuning.BUILDERS;
       ColonyStore.request(room, {
@@ -43,7 +48,12 @@ export class BuildProcess extends ColonyChild {
         want,
         priority: Tuning.SPAWN_PRIORITY_BUILDER,
         by: this.label,
-        reason: sites.length > 0 ? `${sites.length} construction sites to build` : `${weakRamparts} ramparts below their goal`,
+        reason:
+          sites.length > 0
+            ? `${sites.length} construction sites to build`
+            : weakRamparts > 0
+              ? `${weakRamparts} ramparts below their goal`
+              : `${worn} roads or containers need mending`,
       });
     }
 
@@ -184,17 +194,65 @@ export class BuildProcess extends ColonyChild {
       [STRUCTURE_EXTENSION, "more spawn capacity"],
       [STRUCTURE_TOWER, "defense"],
     ];
+    let unfinished = allSites.filter((s) => capped(s.structureType)).length;
     for (const [type, why] of wanted) {
       const allowed = CONTROLLER_STRUCTURES[type][level] ?? 0;
       const have =
         view.structures.filter((s) => s.structureType === type).length +
         allSites.filter((s) => s.structureType === type).length;
+      unfinished += Math.max(0, allowed - have);
       const missing = Math.min(allowed - have, budget);
       if (missing <= 0) continue;
       for (const spot of Placement.extensionSpots(anchor.pos, isFree, missing)) {
         place(spot.x, spot.y, type, `${why}; level ${level} allows ${allowed}, have ${have}`);
       }
     }
+
+    // 4. Roads, from stage 2, once this level's extensions and towers are
+    //    all standing: they matter more than faster walking.
+    if (this.stage >= 2 && unfinished === 0) this.planRoads(view, anchor, taken);
+    else this.state.roads = this.stage < 2 ? "Roads start in stage 2." : "Roads wait until this level's extensions and towers are built.";
+  }
+
+  // Roads run from the colony's drop-off point (or the spawn) to each
+  // source, to the controller, and to the room edge toward each remote
+  // source. A few sites at a time, growing outward from the centre.
+  private planRoads(view: RoomView, anchor: StructureSpawn, taken: Set<string>): void {
+    const room = view.room;
+    const roadSites = room.find(FIND_CONSTRUCTION_SITES).filter((s) => s.structureType === STRUCTURE_ROAD);
+    const open = Tuning.ROAD_SITES_MAX - roadSites.length;
+    const hub = this.colony.hub;
+    const centre = hub ? new RoomPosition(hub.x, hub.y, room.name) : anchor.pos;
+    const goals: Array<{ pos: RoomPosition; range: number }> = [
+      { pos: anchor.pos, range: 1 },
+      ...view.sources.map((s) => ({ pos: s.pos, range: 1 })),
+    ];
+    if (room.controller) goals.push({ pos: room.controller.pos, range: 2 });
+    for (const remote of this.colony.outposts?.sources ?? []) {
+      goals.push({ pos: new RoomPosition(remote.x, remote.y, remote.room), range: 1 });
+    }
+    // Swamp costs barely more than open ground here: a road makes them
+    // equal, so the road should take the short way through.
+    const routes = goals.map((goal) =>
+      centre
+        .findPathTo(goal.pos, { ignoreCreeps: true, range: goal.range, plainCost: 2, swampCost: 3 })
+        .map((step) => ({ x: step.x, y: step.y })),
+    );
+
+    const have = new Set<string>();
+    for (const s of view.structures) if (s.structureType === STRUCTURE_ROAD) have.add(`${s.pos.x},${s.pos.y}`);
+    for (const s of roadSites) have.add(`${s.pos.x},${s.pos.y}`);
+    const blocked = new Set([...taken].filter((key) => !have.has(key)));
+    const missing = RoadPlan.missing(routes, have, blocked);
+    let placed = 0;
+    for (const tile of RoadPlan.next(routes, have, blocked, Math.max(0, open))) {
+      if (room.createConstructionSite(tile.x, tile.y, STRUCTURE_ROAD) === OK) placed++;
+    }
+    if (placed > 0) this.decide(`Placed ${placed} road sites; ${missing - placed} tiles of the planned roads are still to come`);
+    this.state.roads =
+      missing === 0
+        ? `All ${routes.length} planned roads are built or under construction.`
+        : `${missing} road tiles still to build on ${routes.length} routes, at most ${Tuning.ROAD_SITES_MAX} sites at a time.`;
   }
 
   override status(): string {
@@ -214,7 +272,8 @@ export class BuildProcess extends ColonyChild {
     );
     const hub = this.colony.hub;
     if (hub) lines.push(`Storage is planned at ${hub.sx},${hub.sy}. Until it can be built (controller level 4), a container beside it at ${hub.x},${hub.y} is the colony's drop-off point.`);
-    lines.push("Places: source containers, the drop-off container and a controller container (stage 2), extensions, towers, and ramparts over the spawn and towers (stage 2). Roads and the storage itself are not built yet.");
+    lines.push("Places: source containers, the drop-off container and a controller container (stage 2), extensions, towers, ramparts over the spawn and towers (stage 2), then roads from the drop-off point to the sources, the controller and toward remote sources. The storage itself is not built yet.");
+    if (this.state.roads) lines.push(this.state.roads as string);
     return lines;
   }
 }

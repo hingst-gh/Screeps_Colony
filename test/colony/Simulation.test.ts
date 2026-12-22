@@ -551,7 +551,10 @@ describe("a colony whose room has one source", () => {
     expect(outposts.sources.map((s) => s.room)).toEqual(["W23S27", "W23S27"]);
 
     run(sim, kernel, 1600);
-    expect(roles(sim).remoteMiner).toBe(2);
+    // One miner per source; a successor may overlap with one about to die.
+    const mined = new Set(Object.values(Game.creeps).filter((c) => c.memory.role === "remoteMiner").map((c) => c.memory.src));
+    expect(mined.size).toBe(2);
+    expect(roles(sim).remoteMiner).toBeLessThanOrEqual(3);
     expect(roles(sim).remoteHauler).toBeGreaterThanOrEqual(2);
     // The drop-off point was planned, and energy was put down or handed in there.
     const hub = Memory.colonies!.W24S27.hub!;

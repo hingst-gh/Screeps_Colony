@@ -93,6 +93,8 @@ export const Tuning = {
   TOP_UP_RANGE: 2,
   TOP_UP_MIN: 25,
   MAX_CONSTRUCTION_SITES: 3,
+  // Road sites open at once.
+  ROAD_SITES_MAX: 3,
   // A creep that cannot get beside its source for this many ticks gives up digging.
   HARVEST_BLOCKED_TICKS: 5,
   // A source with this few digging spots gets a dedicated miner even in
