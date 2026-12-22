@@ -465,9 +465,10 @@ Mining B in W24S27: WAITING since tick 48211
 - `npm run build`, `npm test`, `npm run deploy`. The exact commands belong
   to the build and deploy work stream.
 - All tools are free and open source. No hosted services.
-- No CI. The repository contains no GitHub Actions workflows and nothing
-  that uses the owner's GitHub run minutes. Builds and tests run in the
-  developer's own environment before each push.
+- One GitHub Actions workflow, `.github/workflows/deploy.yml`, added at the
+  owner's request on 2026-12-21: on every change to `main` it runs the
+  tests and uploads the build to the `colony` code branch. The repository
+  is public, so it uses no paid run minutes. Nothing else runs in CI.
 
 ## 12. Build order
 

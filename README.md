@@ -26,6 +26,14 @@ Deploys go through the Screeps web API with an auth token. Create one at
     npm run live -- activate colony     go live with the new bot
     npm run live -- activate ScreepsAI  roll back to the old bot
 
+### Automatic deploys
+
+`.github/workflows/deploy.yml` does the first command for you: whenever
+`main` changes it runs the tests and, if they pass, uploads the build to
+the "colony" code branch. It reads the token from a repository secret
+named `SCREEPS_TOKEN` (Settings > Secrets and variables > Actions). While
+"colony" is the active branch, a merge to `main` is live in about a minute.
+
 Uploading never changes the active branch. Going live and rolling back
 are the separate `activate` command.
 
