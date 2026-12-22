@@ -126,6 +126,19 @@ export class CreepRunner {
       case "upgrade": {
         if (energy === 0) return "done";
         const controller = target as StructureController;
+        // A standard upgrader has a tile of its own, in reach of both the
+        // controller and its container. It goes there and stays.
+        if (task.x !== undefined && task.y !== undefined) {
+          if (creep.pos.x !== task.x || creep.pos.y !== task.y) {
+            const spot = new RoomPosition(task.x, task.y, controller.pos.roomName);
+            if (spot.lookFor(LOOK_CREEPS).length === 0) {
+              creep.moveTo(spot, { reusePath: 10 });
+              creep.upgradeController(controller);
+              return "busy";
+            }
+          }
+          return CreepRunner.act(creep, creep.upgradeController(controller), controller, 3, "busy");
+        }
         // Keep the controller signed with the bot's statement of conduct.
         // Signing needs the creep right beside it, so walk the last steps.
         if (controller.sign?.text !== Tuning.CONTROLLER_SIGN && creep.signController(controller, Tuning.CONTROLLER_SIGN) === ERR_NOT_IN_RANGE) {

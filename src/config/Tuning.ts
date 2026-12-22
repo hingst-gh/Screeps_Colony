@@ -76,14 +76,18 @@ export const Tuning = {
   BUILDERS: 2,
   // Below this spawn capacity the room is too poor for two of each.
   SMALL_ROOM_CAPACITY: 400,
-  // Standard upgraders stand by the controller and are fed there.
-  UPGRADERS_STANDARD: 1,
-  // Excess upgraders roam for energy that piles up unused. Energy beyond
-  // this reserve (kept for the spawn and builders), not counting the
-  // controller's own container, is excess...
+  // Standard upgraders stand by the controller and are fed there. There
+  // are at most as many as there are tiles in reach of both the
+  // controller and its container, less this many kept free so haulers
+  // can still reach the container.
+  UPGRADE_SPOTS_KEPT_FREE: 1,
+  // The upgrading budget is one standard upgrader, plus what it takes to
+  // spend unused energy: energy in containers and storage beyond this
+  // reserve (kept for the spawn and builders)...
   EXCESS_RESERVE_ENERGY: 500,
-  // ...to be spent within this many ticks. Excess divided by this is the
-  // energy per tick, and so the WORK parts, the excess upgraders get.
+  // ...is to be spent within this many ticks. That gives energy per
+  // tick, and so WORK parts. Standard upgraders take them first; excess
+  // upgraders, which roam for their energy, take what is left over.
   EXCESS_SPEND_TICKS: 300,
   // The most excess upgraders at once, and the most WORK parts on one.
   EXCESS_UPGRADERS_MAX: 6,

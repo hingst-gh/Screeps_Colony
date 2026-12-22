@@ -25,45 +25,53 @@ were wanted.
   containers, storage, but not the controller's own container), and
   tops up from loose energy beside its way.
 
-**How many excess upgraders, and how big:**
+**The budget.** Upgrading is budgeted in WORK parts, since one WORK
+part puts 1 energy per tick into the controller.
 
-1. Unused energy = what is in containers and storage, not counting the
-   controller's container.
-2. Excess = unused energy over a reserve of 500 (`EXCESS_RESERVE_ENERGY`).
-3. It is to be spent within 300 ticks (`EXCESS_SPEND_TICKS`), which
-   gives energy per tick.
-4. One WORK part puts 1 energy per tick into the controller, counted as
-   if the creep stood there upgrading without pause, as you set. So the
-   energy per tick is the number of WORK parts wanted.
-5. As few creeps as the spawn's capacity allows carry those parts, up to
-   6 creeps (`EXCESS_UPGRADERS_MAX`) of at most 5 WORK each.
-6. The parts are shared out evenly, so a body is no bigger than the
-   excess needs. With 2 energy per tick of excess, a room that could
-   make 5 WORK still makes one creep with 2.
+1. Unused energy = what is in the room's containers and storage.
+2. What is over a reserve of 500 (`EXCESS_RESERVE_ENERGY`) is to be
+   spent within 300 ticks (`EXCESS_SPEND_TICKS`). That gives energy per
+   tick, and so WORK parts.
+3. Budget = one standard upgrader's WORK parts, plus those.
 
-| Unused energy | Spawn capacity | Excess per tick | Creeps | WORK each |
+**Standard upgraders first, up to the standing room.** The most there
+can be is the number of tiles from which a creep reaches both the
+container (beside or on it) and the controller (within 3), so it can
+take energy and upgrade without ever moving. Walls do not count, and the
+tile nearest the spawn is left free so haulers can still reach the
+container (`UPGRADE_SPOTS_KEPT_FREE`). Each standard upgrader is given
+one of these tiles as its own and stands on it.
+
+**Excess upgraders take what is left.** Only when the budget is more
+than the standard upgraders at their maximum can hold. The leftover WORK
+parts are counted as if each excess creep stood upgrading without pause,
+as you set; they go on as few creeps as the spawn's capacity allows, up
+to 6 (`EXCESS_UPGRADERS_MAX`) of at most 5 WORK, and no body is bigger
+than its share needs.
+
+Examples at 550 capacity, where a standard upgrader has 4 WORK and an
+excess one at most 2:
+
+| Unused energy | Budget | Standing tiles | Standard | Excess |
 |---|---|---|---|---|
-| 500 or less | any | 0 | 0 | none |
-| 1,100 | 1,300 | 2 | 1 | 2 |
-| 4,000 | 550 | 11 | 6 | 2 |
-| 4,000 | 1,300 | 11 | 3 | 4 |
+| 500 or less | 4 WORK | 8 | 1 | none |
+| 3,800 | 15 WORK | 8 | 4 | none |
+| 3,800 | 15 WORK | 2 | 2 | 4 with 2 WORK each |
 
-A roaming creep spends part of its time walking, so it upgrades less
-than counted. If the excess stays, the count stays or rises until it
-does not.
+The budget follows the stores: more upgraders drain them, the budget
+falls, and fewer are wanted when the next one dies.
 
 ## Choices that are mine
 
-- **One standard upgrader** (`UPGRADERS_STANDARD`). You did not say how
-  many. The old rule made up to 4 of them from spare energy; that part
-  now goes to the excess kind. A static upgrader gets about twice the
-  WORK for the same energy as a roaming one, so making the number of
-  standard ones follow the room's steady income would be more
-  efficient. Say so if you want that.
-- The reserve of 500, the 300 ticks, and the limits of 6 creeps and 5
-  WORK.
-- Excess upgraders rank below standard upgraders, remote crews and
-  builders at the spawn (priority 30).
+- The reserve of 500, the 300 ticks, one tile kept free for haulers, and
+  the limits of 6 excess creeps and 5 WORK on each.
+- The budget always holds at least one standard upgrader, so the
+  controller is never left alone.
+- Excess upgraders do not take from the controller's container, and
+  rank below standard upgraders, remote crews and builders at the spawn
+  (priority 30).
+- A standard upgrader no longer walks over to sign the controller; other
+  creeps that upgrade still do.
 - Upgraders already alive with two MOVE parts keep working until they
   die of age.
 
@@ -80,7 +88,7 @@ much earlier, so the source is not short a hauler meanwhile.
 
 ## Where to change it
 
-- Upgraders: the `UPGRADERS_STANDARD` and `EXCESS_...` numbers in
+- Upgraders: `UPGRADE_SPOTS_KEPT_FREE` and the `EXCESS_...` numbers in
   `src/config/Tuning.ts`; the arithmetic is `src/upgrade/UpgradePlan.ts`;
   the two kinds are directed in `src/processes/colony/UpgradeProcess.ts`;
   the standard body is in `src/creeps/Bodies.ts`.
@@ -91,6 +99,9 @@ much earlier, so the source is not short a hauler meanwhile.
 
 ## Limits and ideas
 
+- With most tiles around the container taken by upgraders, haulers
+  have one tile to deliver from. If that proves a bottleneck, keep more
+  tiles free with `UPGRADE_SPOTS_KEPT_FREE`.
 - The standard upgrader waits when its container is empty. Haulers fill
   that container; if they fall behind, it idles and does not fetch.
 - A hauler that stays home just waits out its last ticks. Recycling it

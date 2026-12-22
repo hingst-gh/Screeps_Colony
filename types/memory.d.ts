@@ -20,7 +20,7 @@ interface TaskMemory {
   t: "harvest" | "mine" | "pickup" | "withdraw" | "transfer" | "build" | "repair" | "upgrade" | "park" | "attack" | "flee" | "travel" | "drop";
   id: string; // the game object the task is about ("" for "park", "travel" and "drop")
   room?: string; // for "travel": the room to walk to; for "drop": the room of the tile
-  x?: number; // for "mine": the tile to stand on; for "park": the tile to wait near
+  x?: number; // for "mine" and "upgrade": the tile to stand on; for "park": the tile to wait near
   y?: number;
   n?: number; // for "harvest": ticks spent unable to reach a free tile beside the source
   by?: string; // label of the process that gave the task
@@ -35,6 +35,7 @@ interface CreepMemory {
   out?: string; // remote miners and haulers: the outpost room that source is in
   gone?: string; // set when the bot itself removes the creep, e.g. "made way"
   rest?: number; // remote miners: tick before which it does not put another load into building its container
+  at?: { x: number; y: number }; // standard upgraders: the tile it stands on
   retired?: boolean; // remote haulers: too old for another round trip, so staying home
   had?: number; // remote haulers: energy carried last tick, to count what they hand in
   task?: TaskMemory;

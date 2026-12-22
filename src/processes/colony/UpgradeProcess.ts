@@ -28,21 +28,33 @@ export class UpgradeProcess extends ColonyChild {
     const box = view.controllerContainer;
     const capacity = view.room.energyCapacityAvailable;
 
-    // Unused energy, not counting the controller's own container, which
-    // is the standard upgrader's supply.
-    const spare =
-      view.containers.reduce((sum, c) => sum + (c.id === box?.id ? 0 : c.store[RESOURCE_ENERGY]), 0) +
-      (view.storage?.store[RESOURCE_ENERGY] ?? 0);
-    const excess = UpgradePlan.excess(spare, capacity);
+    // Unused energy anywhere in the room's stores.
+    const spare = view.containers.reduce((sum, c) => sum + c.store[RESOURCE_ENERGY], 0) + (view.storage?.store[RESOURCE_ENERGY] ?? 0);
+    // The heavy body only pays off once energy is delivered beside the
+    // controller. Until then, a general worker.
+    const kind = box ? "upgrader" : "worker";
+    const body = Bodies.build(kind, capacity);
+    const works = body.filter((p) => p === "work").length;
+    // Where standard upgraders can stand and never need to move: in reach
+    // of the container and of the controller. The tile nearest the spawn
+    // is left free so haulers can still get to the container.
+    const spawn = view.spawns[0];
+    const controller = view.room.controller!;
+    let spots: { x: number; y: number }[] = [];
+    if (box) {
+      const terrain = view.room.getTerrain();
+      const from = spawn?.pos ?? box.pos;
+      spots = UpgradePlan.spots(box.pos, controller.pos, (x, y) => x > 0 && x < 49 && y > 0 && y < 49 && terrain.get(x, y) !== TERRAIN_MASK_WALL)
+        .sort((a, b) => Matcher.range(b, from) - Matcher.range(a, from) || a.x - b.x || a.y - b.y);
+      spots = spots.slice(0, Math.max(1, spots.length - Tuning.UPGRADE_SPOTS_KEPT_FREE));
+    }
+    const crew = UpgradePlan.crew(spare, capacity, works, box ? spots.length : 1);
+    const excess = crew.excess;
     let want = 0;
     if (this.stage >= 2) {
-      want = Tuning.UPGRADERS_STANDARD;
-      // The heavy body only pays off once energy is delivered beside the
-      // controller. Until then, a general worker.
-      const kind = box ? "upgrader" : "worker";
+      want = crew.standard;
       // With one MOVE it walks slowly, so its successor is ordered early
       // enough to be made and to walk there before the old one dies.
-      const spawn = view.spawns[0];
       const walk = box && spawn ? Math.ceil(Matcher.range(spawn.pos, box.pos) * Tuning.HAUL_DETOUR) : Tuning.REPLACE_DEFAULT_DISTANCE;
       ColonyStore.request(room, {
         key: "upgrader",
@@ -50,9 +62,11 @@ export class UpgradeProcess extends ColonyChild {
         kind,
         want,
         priority: Tuning.SPAWN_PRIORITY_UPGRADER,
-        lead: Lifecycle.lead(Bodies.build(kind, capacity), walk),
+        lead: Lifecycle.lead(body, walk),
         by: this.label,
-        reason: box ? "the standard upgrader, standing at the container by the controller" : "upgrading until the container by the controller is built",
+        reason: box
+          ? `a budget of ${crew.budget} WORK parts (${spare} energy unused), ${works} on each standard upgrader, with room for ${spots.length} to stand at the controller`
+          : "upgrading until the container by the controller is built",
       });
       if (excess.count > 0) {
         ColonyStore.request(room, {
@@ -63,11 +77,27 @@ export class UpgradeProcess extends ColonyChild {
           max: excess.energy,
           priority: Tuning.SPAWN_PRIORITY_EXCESS_UPGRADER,
           by: this.label,
-          reason: `${spare} energy lies unused; spending what is over ${Tuning.EXCESS_RESERVE_ENERGY} within ${Tuning.EXCESS_SPEND_TICKS} ticks takes ${excess.count} with ${excess.works} WORK each`,
+          reason: `the budget of ${crew.budget} WORK parts is ${crew.budget - crew.standard * works} more than ${crew.standard} standard upgraders hold, and there is no room for another at the controller`,
         });
       } else {
         ColonyStore.withdraw(room, "upgrader:excess");
       }
+    }
+
+    // Each standard upgrader has a tile of its own.
+    const key = (p: { x: number; y: number }): string => `${p.x},${p.y}`;
+    const taken = new Set<string>();
+    for (const creep of upgraders) {
+      const at = creep.memory.at;
+      if (at && spots.some((s) => key(s) === key(at)) && !taken.has(key(at))) taken.add(key(at));
+      else delete creep.memory.at;
+    }
+    for (const creep of upgraders) {
+      if (creep.memory.at) continue;
+      const free = spots.find((s) => !taken.has(key(s)));
+      if (!free) continue;
+      creep.memory.at = { x: free.x, y: free.y };
+      taken.add(key(free));
     }
 
     const allowHarvest = ColonyStore.byRole(room, "miner").length === 0;
@@ -77,12 +107,18 @@ export class UpgradeProcess extends ColonyChild {
       // looking elsewhere.
       const only = box ? { x: box.pos.x, y: box.pos.y, range: 1 } : undefined;
       WorkerDuties.assign(creep, view, ["upgrade"], { by: this.label, allowHarvest: allowHarvest && !box, only });
+      const task = creep.memory.task;
+      if (task?.t === "upgrade" && creep.memory.at && task.x === undefined) {
+        task.x = creep.memory.at.x;
+        task.y = creep.memory.at.y;
+      }
     }
     for (const creep of roamers) {
       WorkerDuties.assign(creep, view, ["upgrade"], { by: this.label, allowHarvest: false, topUp: true, skip: box?.id });
     }
 
-    const controller = view.room.controller!;
+    this.state.spots = spots.length;
+    this.state.budget = crew.budget;
     this.state.have = upgraders.length;
     this.state.want = want;
     this.state.spare = spare;
@@ -103,12 +139,12 @@ export class UpgradeProcess extends ColonyChild {
   explain(): string[] {
     const lines = [
       `Controller level ${this.state.level ?? "?"}, ${this.state.progress ?? 0}% of the way to the next. Downgrades in ${this.state.downgrade ?? "?"} ticks if left alone.`,
-      `Has ${this.state.have ?? 0} standard upgraders, wants ${this.state.want ?? 0}. Has ${this.state.roamers ?? 0} excess upgraders, wants ${this.state.wantRoamers ?? 0}${this.state.wantRoamers ? ` with ${this.state.roamerWorks} WORK each` : ""}. Unused energy away from the controller: ${this.state.spare ?? 0}.`,
+      `Has ${this.state.have ?? 0} standard upgraders, wants ${this.state.want ?? 0}. Has ${this.state.roamers ?? 0} excess upgraders, wants ${this.state.wantRoamers ?? 0}${this.state.wantRoamers ? ` with ${this.state.roamerWorks} WORK each` : ""}. Unused energy in the room: ${this.state.spare ?? 0}.`,
     ];
     lines.push(
       this.stage < 2
         ? "Stage 1: pioneers upgrade when nothing else needs doing, so no upgraders are ordered."
-        : `Rule: ${Tuning.UPGRADERS_STANDARD} standard upgrader that stays at the container by the controller. Unused energy over ${Tuning.EXCESS_RESERVE_ENERGY} is to be spent within ${Tuning.EXCESS_SPEND_TICKS} ticks by excess upgraders that fetch it themselves: one WORK part per energy per tick, in as few creeps as the spawn's capacity allows, up to ${Tuning.EXCESS_UPGRADERS_MAX}.`,
+        : `Rule: the budget is one standard upgrader's WORK parts plus one part per energy per tick needed to spend unused energy over ${Tuning.EXCESS_RESERVE_ENERGY} within ${Tuning.EXCESS_SPEND_TICKS} ticks; now ${this.state.budget ?? 0} parts. Standard upgraders, which stand still at the controller's container, take it first, up to the ${this.state.spots ?? 0} tiles in reach of both the container and the controller (one more is left free for haulers). What is left goes to excess upgraders that fetch energy themselves, up to ${Tuning.EXCESS_UPGRADERS_MAX}.`,
     );
     return lines;
   }

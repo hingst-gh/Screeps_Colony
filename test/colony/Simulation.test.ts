@@ -809,37 +809,45 @@ describe("roads in a colony's own room", () => {
 });
 
 describe("upgraders in a room with energy to spare", () => {
-  it("keeps one standard upgrader standing by the controller, and sends roaming ones for the excess", () => {
+  it("stands standard upgraders on their own tiles by the controller, fed only from its container", () => {
     const sim = bareRoom();
     const kernel = newKernel();
     run(sim, kernel, 4000);
     let mostStandard = 0;
-    let mostRoamers = 0;
     let strayed = 0;
-    const before = sim.spentBy.excessUpgrader ?? 0;
+    let shared = 0;
+    const range = (a: { x: number; y: number }, b: { x: number; y: number }): number => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
     run(sim, kernel, 5000, () => {
-      const mine = sim.creeps.filter((c) => c.my);
-      const standard = mine.filter((c) => c.memory.role === "upgrader");
+      const standard = sim.creeps.filter((c) => c.my && c.memory.role === "upgrader");
       mostStandard = Math.max(mostStandard, standard.length);
-      mostRoamers = Math.max(mostRoamers, mine.filter((c) => c.memory.role === "excessUpgrader").length);
-      // A standard upgrader with the heavy body never fetches from far off.
-      const box = sim.structures.find((s) => s.structureType === "container" && Math.max(Math.abs(s.pos.x - sim.controller.pos.x), Math.abs(s.pos.y - sim.controller.pos.y)) <= 3);
+      const box = sim.structures.find((s) => s.structureType === "container" && range(s.pos, sim.controller.pos) <= 3);
+      if (!box) return;
+      const tiles = standard.map((c) => c.memory.at).filter((at) => at !== undefined);
+      if (new Set(tiles.map((at) => `${at!.x},${at!.y}`)).size !== tiles.length) shared++;
+      for (const at of tiles) {
+        // In reach of both, so the creep never has to move.
+        expect(range(at!, box.pos)).toBeLessThanOrEqual(1);
+        expect(range(at!, sim.controller.pos)).toBeLessThanOrEqual(3);
+      }
       for (const creep of standard) {
         const task = creep.memory.task;
-        if (!box || creep.body.filter((p) => p.type === "move").length !== 1 || !task || (task.t !== "withdraw" && task.t !== "pickup")) continue;
+        if (creep.body.filter((p) => p.type === "move").length !== 1 || !task || (task.t !== "withdraw" && task.t !== "pickup")) continue;
         const target = [...sim.structures, ...sim.piles].find((s) => s.id === task.id);
-        if (target && Math.max(Math.abs(target.pos.x - box.pos.x), Math.abs(target.pos.y - box.pos.y)) > 1) strayed++;
+        if (target && range(target.pos, box.pos) > 1) strayed++;
       }
     });
-    // One, or two for the moment a successor overlaps.
-    expect(mostStandard).toBeGreaterThanOrEqual(1);
-    expect(mostStandard).toBeLessThanOrEqual(2);
+    // Two sources give more than one upgrader uses, so more were made,
+    // but never more than there are tiles to stand on.
+    expect(mostStandard).toBeGreaterThanOrEqual(2);
+    expect(mostStandard).toBeLessThanOrEqual(9);
     expect(strayed).toBe(0);
-    // Two sources give more than one upgrader uses, so roamers were made
-    // and put energy into the controller.
-    expect(mostRoamers).toBeGreaterThanOrEqual(1);
-    expect(mostRoamers).toBeLessThanOrEqual(Tuning.EXCESS_UPGRADERS_MAX + 1);
-    expect((sim.spentBy.excessUpgrader ?? 0) - before).toBeGreaterThan(0);
-    expect(Explain.explain(kernel, "Upgrade W24S27")).toContain("excess upgraders");
+    expect(shared).toBe(0);
+    // At the end every settled standard upgrader is on its own tile.
+    const settled = sim.creeps.filter((c) => c.my && c.memory.role === "upgrader" && !c.spawning && (c.ticksToLive ?? 1500) < 1300);
+    expect(settled.length).toBeGreaterThanOrEqual(1);
+    for (const creep of settled) expect({ x: creep.pos.x, y: creep.pos.y }).toEqual(creep.memory.at);
+    expect(sim.spentBy.upgrader ?? 0).toBeGreaterThan(5000);
+    const text = Explain.explain(kernel, "Upgrade W24S27");
+    expect(text).toContain("tiles in reach of both the container and the controller");
   }, 120000);
 });
