@@ -61,6 +61,7 @@ export const Tuning = {
   SPAWN_PRIORITY_SCOUT: 57,
   SPAWN_PRIORITY_REMOTE_MINER: 46,
   SPAWN_PRIORITY_REMOTE_HAULER: 45,
+  SPAWN_PRIORITY_RESERVER: 44,
 
   // --- Creep counts -------------------------------------------------------
   PIONEERS_PER_SOURCE_MAX: 3,
@@ -156,6 +157,14 @@ export const Tuning = {
   // home over its miner's life is at least this many times the cost of the
   // miner plus the haulers that bring it back.
   REMOTE_MIN_RETURN: 1.5,
+  // Reserving an outpost room doubles what its sources hold. It is done
+  // when the extra energy is at least REMOTE_MIN_RETURN times the extra
+  // cost (the reserver, the bigger miner, the extra haulers).
+  // CLAIM parts on a reserver: the most the bot uses.
+  RESERVER_CLAIMS_MAX: 2,
+  // A new reserver is ordered when the reservation would run this low by
+  // the time it arrives.
+  RESERVE_RENEW_BELOW: 300,
   // Most haulers kept on one remote source.
   REMOTE_HAULERS_PER_SOURCE_MAX: 5,
   // A road is wanted unless the source's ongoing return drops with it.

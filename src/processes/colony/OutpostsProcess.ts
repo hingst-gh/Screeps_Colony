@@ -8,6 +8,7 @@ import { Duty, WorkerDuties } from "../../creeps/WorkerDuties";
 import { Matcher } from "../../hauling/Matcher";
 import { Candidate, OutpostPlan } from "../../outposts/OutpostPlan";
 import { RemotePlan, RoadChoice } from "../../outposts/RemotePlan";
+import { ReservePlan } from "../../outposts/ReservePlan";
 import { Route, Routes, RouteTile } from "../../outposts/Routes";
 import { Intel } from "../../world/Intel";
 import { RoomView } from "../../world/RoomView";
@@ -56,6 +57,14 @@ export class OutpostsProcess extends ColonyChild {
 
     const capacity = view.room.energyCapacityAvailable;
     const minerBody = Bodies.build("remoteMiner", capacity);
+    // A source in a room we have reserved holds twice as much and gets
+    // the bigger miner. Unreserved sources hold SOURCE_ENERGY_NEUTRAL_CAPACITY.
+    const bigMinerBody = Bodies.build("reservedMiner", capacity);
+    const reserverBody = Bodies.build("reserver", capacity);
+    const before = this.colony.outposts?.reserve ?? {};
+    // A source is judged with the miner that fits what it holds now.
+    const minerFor = (_room: string, held: number): BodyPartConstant[] =>
+      held > SOURCE_ENERGY_NEUTRAL_CAPACITY ? bigMinerBody : minerBody;
     const haulerBody = Bodies.build("hauler", capacity);
     const roadHaulerBody = Bodies.build("roadHauler", capacity);
     const boxed = view.storage !== undefined || view.hubContainer !== undefined;
@@ -95,8 +104,9 @@ export class OutpostsProcess extends ColonyChild {
             : Math.ceil(WorldPos.range(dropOff, { x: source.x, y: source.y, roomName: room }) * Tuning.HAUL_DETOUR);
           // Swamp on the way with no road on it slows every trip.
           const swamp = route ? route.tiles.filter((t) => t.swamp && !this.hasRoad(t)).length : 0;
-          const estimate = RemotePlan.estimate(distance, source.capacity, minerBody, haulerBody, { ...plain, swamp });
-          const spawnTicks = (minerBody.length + estimate.haulers * haulerBody.length) * CREEP_SPAWN_TIME;
+          const miner = minerFor(room, source.capacity);
+          const estimate = RemotePlan.estimate(distance, source.capacity, miner, haulerBody, { ...plain, swamp });
+          const spawnTicks = (miner.length + estimate.haulers * haulerBody.length) * CREEP_SPAWN_TIME;
           const perSpawnTick = spawnTicks > 0 ? estimate.net / spawnTicks : 0;
           const score = scarce === "time" ? perSpawnTick : estimate.ratio;
           candidates.push({ room, ...source, distance, swamp, pays: estimate.pays, score });
@@ -114,7 +124,8 @@ export class OutpostsProcess extends ColonyChild {
     // of the return; it only gives the payback time (gate 2).
     const routes = new Map<string, RouteTile[]>();
     const sources: RemoteSourceMemory[] = chosen.map((c) => {
-      const without = RemotePlan.estimate(c.distance, c.capacity, minerBody, haulerBody, { ...plain, swamp: c.swamp });
+      const miner = minerFor(c.room, c.capacity);
+      const without = RemotePlan.estimate(c.distance, c.capacity, miner, haulerBody, { ...plain, swamp: c.swamp });
       const memory: RemoteSourceMemory = {
         room: c.room,
         id: c.id,
@@ -135,7 +146,7 @@ export class OutpostsProcess extends ColonyChild {
       routes.set(c.id, tiles);
       const missing = tiles.filter((t) => !this.hasRoad(t));
       const swamp = (list: RouteTile[]): number => list.filter((t) => t.swamp).length;
-      const withRoad = RemotePlan.estimate(c.distance, c.capacity, minerBody, haulerBody, {
+      const withRoad = RemotePlan.estimate(c.distance, c.capacity, miner, haulerBody, {
         ...plain,
         road: { plain: tiles.length - swamp(tiles), swamp: swamp(tiles) },
       });
@@ -175,7 +186,34 @@ export class OutpostsProcess extends ColonyChild {
       const refusal = OutpostPlan.refusal(Intel.of(old.room), spawn?.owner.username ?? "", Game.time, true);
       this.decide(`Stopped harvesting the source at ${old.x},${old.y} in ${old.room}: ${refusal ?? "the colony no longer needs it or it no longer pays"}`);
     }
-    this.colony.outposts = { wanted, sources };
+    // Reserving: for each room with a worked source, the extra energy its
+    // sources would give reserved, against the reserver, the bigger miner
+    // and the extra haulers. Decided by the same return as the sources.
+    const reserve: { [room: string]: ReserveMemory } = {};
+    if (this.stage >= 2 && dropOff) {
+      for (const room of new Set(sources.map((s) => s.room))) {
+        const ctrl = Intel.of(room)?.ctrl;
+        if (!ctrl) continue; // a room without a controller cannot be reserved
+        const route = routeTo(room, ctrl.x, ctrl.y);
+        const distance = route ? route.tiles.length : Math.ceil(WorldPos.range(dropOff, { x: ctrl.x, y: ctrl.y, roomName: room }) * Tuning.HAUL_DETOUR);
+        const pairs = sources
+          .filter((s) => s.room === room)
+          .map((s) => {
+            const setup = { ...plain, swamp: slowed(s), road: undefined };
+            return {
+              plain: RemotePlan.estimate(s.distance, SOURCE_ENERGY_NEUTRAL_CAPACITY, minerBody, haulerBody, setup),
+              reserved: RemotePlan.estimate(s.distance, SOURCE_ENERGY_CAPACITY, bigMinerBody, haulerBody, setup),
+            };
+          });
+        const verdict = ReservePlan.verdict(pairs, reserverBody, distance);
+        reserve[room] = { ok: verdict.ok, ratio: Math.round(verdict.ratio * 10) / 10, distance, cycle: Math.round(verdict.cycle), x: ctrl.x, y: ctrl.y };
+        if (verdict.why) reserve[room].why = verdict.why;
+        if (verdict.ok && !before[room]?.ok) {
+          this.decide(`Decided to reserve ${room}: its sources would bring ${verdict.ratio.toFixed(1)} times the extra cost in extra energy`);
+        }
+      }
+    }
+    this.colony.outposts = { wanted, sources, reserve };
 
     // Wishes: a miner and its haulers per source, unless the home room
     // itself is under attack. The miner comes first: haulers without one
@@ -193,10 +231,10 @@ export class OutpostsProcess extends ColonyChild {
         wanted: s.haulers,
         miners: crewOf("remoteMiner", s.id),
         haulers: crewOf("remoteHauler", s.id),
-        minerCost: Bodies.cost(minerBody),
+        minerCost: Bodies.cost(minerFor(s.room, s.capacity)),
         haulerCost: Bodies.cost(haulerBody),
         share:
-          ((minerBody.length + s.haulers * haulerBody.length) * CREEP_SPAWN_TIME) /
+          ((minerFor(s.room, s.capacity).length + s.haulers * haulerBody.length) * CREEP_SPAWN_TIME) /
           CREEP_LIFE_TIME /
           Math.max(1, view.spawns.length),
       })),
@@ -209,6 +247,7 @@ export class OutpostsProcess extends ColonyChild {
         const source = sources.find((x) => x.id === s.id);
         return `No creeps are being ordered for the source at ${source?.x},${source?.y} in ${source?.room}: ${s.wait}.`;
       });
+    const smallMinerBody = minerBody;
     for (const source of sources) {
       if (!calm || staffing.find((s) => s.id === source.id)?.wait) {
         for (const kind of ["rminer", "rhaul", "rroad"]) ColonyStore.withdraw(home, `${kind}:${source.id}`);
@@ -219,10 +258,14 @@ export class OutpostsProcess extends ColonyChild {
       const paver = source.road?.ok && (source.road.build || source.road.left === 0) && roadHaulerBody.length > 0 ? 1 : 0;
       if (paver === 0) ColonyStore.withdraw(home, `rroad:${source.id}`);
       const where = `the source at ${source.x},${source.y} in ${source.room}, about ${source.distance} tiles away`;
+      // The bigger miner as soon as the room is to be reserved, so it is
+      // in place when the source starts holding more.
+      const big = reserve[source.room]?.ok || source.capacity > SOURCE_ENERGY_NEUTRAL_CAPACITY;
+      const minerBody = big ? bigMinerBody : smallMinerBody;
       ColonyStore.request(home, {
         key: `rminer:${source.id}`,
         role: "remoteMiner",
-        kind: "remoteMiner",
+        kind: big ? "reservedMiner" : "remoteMiner",
         want: 1,
         priority: Tuning.SPAWN_PRIORITY_REMOTE_MINER,
         memory: { src: source.id, out: source.room },

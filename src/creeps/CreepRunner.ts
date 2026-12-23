@@ -148,6 +148,10 @@ export class CreepRunner {
         }
         return CreepRunner.act(creep, creep.upgradeController(controller), controller, 3, "busy");
       }
+      case "reserve": {
+        // Stand by another room's controller and keep it reserved.
+        return CreepRunner.act(creep, creep.reserveController(target as StructureController), target as StructureController, 1, "busy");
+      }
       case "attack": {
         const enemy = target as Creep;
         return CreepRunner.act(creep, creep.attack(enemy), enemy, 1, "busy");
