@@ -61,7 +61,9 @@ export const Tuning = {
   SPAWN_PRIORITY_SCOUT: 57,
   SPAWN_PRIORITY_REMOTE_MINER: 46,
   SPAWN_PRIORITY_REMOTE_HAULER: 45,
-  SPAWN_PRIORITY_RESERVER: 44,
+  // Above the claimer and settlers: keeping a reservation going costs
+  // less than letting it lapse while a colony is founded.
+  SPAWN_PRIORITY_RESERVER: 49,
   // A new colony is worth more than any one remote source.
   SPAWN_PRIORITY_CLAIMER: 48,
   SPAWN_PRIORITY_SETTLER: 47,
@@ -317,6 +319,9 @@ export const Tuning = {
   EXPAND_RANGE: 2,
   // How long the choice waits for scouts to see every room in reach.
   EXPAND_SCOUT_WAIT: 3000,
+  // A room where another player's creeps were seen within this many
+  // ticks is not claimed (about a day).
+  EXPAND_OTHERS_MEMORY: 25000,
   // Notes on a room older than this are not trusted for a claim.
   EXPAND_INTEL_MAX_AGE: 6000,
   // Scoring a room: so much per source, less per room of distance beyond

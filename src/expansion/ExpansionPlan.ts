@@ -68,6 +68,10 @@ export class ExpansionPlan {
     // RULE: never take a room another player has reserved or works in.
     if (intel.reserver && intel.reserver !== context.me) return `${intel.reserver} has reserved it`;
     if (intel.others.length > 0) return `${intel.others.join(" and ")} ${intel.others.length === 1 ? "works" : "work"} there`;
+    // One look that happens to find the room empty is not enough: anyone
+    // seen there lately may be using it.
+    const lately = Object.entries(intel.seen ?? {}).filter(([player, tick]) => player !== context.me && context.now - tick <= Tuning.EXPAND_OTHERS_MEMORY);
+    if (lately.length > 0) return `${lately.map(([player]) => player).join(" and ")} ${lately.length === 1 ? "was" : "were"} seen there in the last ${Tuning.EXPAND_OTHERS_MEMORY} ticks`;
     // RULE: do not settle on another player's doorstep.
     if (context.foreignNeighbour) return `it touches a room ${context.foreignNeighbour} owns`;
     if (!intel.ctrl) return "it has no controller";
