@@ -25,6 +25,14 @@ All three are general rules. None names a room or a player.
 - **A room where a player attacked is avoided for 3,000 ticks**, not
   the 500 used for Invaders. Invaders die of age; a player comes back.
 
+## Added the same day: falling back
+
+Seen after the first version went live: three settlers stayed in the
+room and kept being shot. Now, while a young colony without a spawn is
+held, its creeps fall back to the nearest colony able to take them and
+work for it (they become its pioneers). New settlers are sent when the
+hold ends.
+
 ## Why not fight for the room
 
 The parent colony is at controller level 4 with 1,300 spawn capacity.
@@ -41,7 +49,6 @@ after them elsewhere.
 
 ## Limits
 
-- Settlers already in the room are not called back.
 - Nothing yet beats ranged creeps that heal. That needs ranged
   defenders with healing of our own, and at home the towers and the
   rampart line. It is the next thing to build.
