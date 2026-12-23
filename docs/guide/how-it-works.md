@@ -331,7 +331,8 @@ allows a tower.
 
 While a spawn, tower, extension or storage site is waiting, haulers fill the
 container by the controller **last**, after the drop-off container where
-builders load. Upgraders then use only what is left over. This is lifted
+builders load. Upgraders then use only what is left over, and no new
+upgraders are ordered until the sites are done. This is lifted
 when the controller is within 5,000 ticks of losing a level.
 `explain("Hauling W24S27")` says when this is in force.
 

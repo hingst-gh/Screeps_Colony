@@ -44,4 +44,19 @@ export class BuildOrder {
   static urgent<T extends SiteLike>(sites: T[]): T[] {
     return sites.filter((s) => Tuning.BUILD_BEFORE_UPGRADE.includes(s.structureType));
   }
+
+  // How many such sites hold upgrading back right now: 0 when none do.
+  //   stored: energy in storage, or nothing when there is no storage
+  //   downgrade: ticks until the controller loses a level
+  // Not when the controller is close to losing a level. With storage,
+  // only while it holds less than those sites still cost: builders load
+  // there, and beyond that upgrading takes nothing from them.
+  static holding(sites: SiteLike[], stored: number | undefined, downgrade: number | undefined): number {
+    const urgent = BuildOrder.urgent(sites);
+    if (urgent.length === 0) return 0;
+    if (downgrade !== undefined && downgrade < Tuning.CONTROLLER_GUARD_TICKS) return 0;
+    const owed = urgent.reduce((sum, s) => sum + s.progressTotal - s.progress, 0);
+    if (stored !== undefined && stored >= owed) return 0;
+    return urgent.length;
+  }
 }
