@@ -45,12 +45,15 @@ nearest highway is row S20, 2 rooms north.
 | Piece | Where | Note | Added |
 |---|---|---|---|
 | Server setting documented | `scripts/screeps.mjs` header | The tool already took any server; only the comment is new | PR 31, Dec 23 |
+| Mineral mining | `src/minerals/MineralPlan.ts`, `src/processes/colony/MineralProcess.ts` | "Minerals ROOM": one self-hauling miner digs into storage; waits under 20,000 storage energy or at 100,000 stock | PR 33, Dec 23 |
+| Level 6 building | level 6 block in `BuildProcess` | Places the terminal site and an extractor on the mineral. The terminal is built but not yet used | PR 33, Dec 23 |
 
 ## Log
 
 | Date | Tick | What happened |
 |---|---|---|
 | Dec 23 | 503,381 | Bot uploaded and started. Room level 1, first creep harvesting. |
+| Dec 23 | | PR 33 deployed to both worlds: extractor, mineral mining and terminal site at level 6. Next in order: factory (bars, then alloy), terminal stocking and selling to NPC orders, highway deposits. |
 
 ## What was tried and how it went
 
