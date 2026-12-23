@@ -57,6 +57,9 @@ export class ReserveProcess extends ColonyChild {
           kind: "reserver",
           want: 1,
           priority: Tuning.SPAWN_PRIORITY_RESERVER,
+          // Never a successor while one is alive: the wish itself comes
+          // back when the reservation runs low again.
+          lead: 0,
           memory: { out: room },
           by: this.label,
           reason: `reserving ${room}: ${left} ticks of reservation left, and a reserver takes about ${lead} to get there`,

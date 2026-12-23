@@ -363,7 +363,8 @@ The choice waits until scouts have seen every room in reach, for at most
 
 **What rules a room out** (`ExpansionPlan.refusal`, one line per rule):
 not seen in the last 6,000 ticks; owned or reserved by another player;
-another player works there; it touches a room another player owns; no
+another player works there, or was seen there in the last 25,000 ticks;
+it touches a room another player owns; no
 controller; Source Keeper lairs; an Invader stronghold; no sources;
 armed enemies seen; a claim there failed recently.
 

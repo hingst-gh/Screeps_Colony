@@ -76,6 +76,12 @@ export class Intel {
       core: false,
       others: [...players].sort(),
     };
+    // Who has been here, and when: a player between visits still counts
+    // as present when a room is judged for claiming.
+    const seen: { [player: string]: number } = {};
+    for (const [player, tick] of Object.entries(old?.seen ?? {})) if (Game.time - tick <= Tuning.EXPAND_OTHERS_MEMORY) seen[player] = tick;
+    for (const player of players) seen[player] = Game.time;
+    if (Object.keys(seen).length > 0) intel.seen = seen;
     if (controller?.owner) intel.owner = controller.owner.username;
     if (controller?.reservation) {
       intel.reserver = controller.reservation.username;
