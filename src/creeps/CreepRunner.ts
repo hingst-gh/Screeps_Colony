@@ -1,3 +1,4 @@
+import { SafeRoute } from "../world/SafeRoute";
 import { Tuning } from "../config/Tuning";
 import { Logger } from "../kernel/Logger";
 
@@ -44,7 +45,11 @@ export class CreepRunner {
       // With a tile named, keep going until close to it.
       const close = task.x === undefined || task.y === undefined || (inside && p.getRangeTo(goal) <= Tuning.TRAVEL_ARRIVE_RANGE);
       if (inside && close) return "done";
-      creep.moveTo(goal, { reusePath: 20, range: 1 });
+      // Further than next door: room by room along a way that avoids
+      // Source Keepers, other players' rooms and zone walls.
+      const via = p.roomName === task.room ? undefined : SafeRoute.next(p.roomName, task.room);
+      if (via && via !== task.room) creep.moveTo(new RoomPosition(25, 25, via), { reusePath: 20, range: 20 });
+      else creep.moveTo(goal, { reusePath: 20, range: 1 });
       return "busy";
     }
     if (task.t === "drop") {
@@ -151,6 +156,12 @@ export class CreepRunner {
       case "reserve": {
         // Stand by another room's controller and keep it reserved.
         return CreepRunner.act(creep, creep.reserveController(target as StructureController), target as StructureController, 1, "busy");
+      }
+      case "claim": {
+        // Take a controller nobody owns. Done when it is ours or refused.
+        const controller = target as StructureController;
+        if (controller.my) return "done";
+        return CreepRunner.act(creep, creep.claimController(controller), controller, 1, "done");
       }
       case "attack": {
         const enemy = target as Creep;

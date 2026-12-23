@@ -29,7 +29,9 @@ export class SpawnProcess extends ColonyChild {
     }
     this.state.sources = after;
 
-    const creeps = ColonyStore.creeps(room);
+    // This colony's creeps, and those its spawn made for another colony
+    // (settlers): they fill wishes here although they work elsewhere.
+    const creeps = Object.values(Game.creeps).filter((c) => c.memory.colony === room || c.memory.from === room);
     // Emergency: nobody left who can bring energy to the spawn. Without
     // this wish the colony would wait forever for energy that never comes.
     // (Counted among all living creeps, including ones about to die of age.)
@@ -86,7 +88,8 @@ export class SpawnProcess extends ColonyChild {
       }
 
       const name = `${request.role}_${Game.time}_${spawn.name.slice(-1)}`;
-      const memory: CreepMemory = { ...request.memory, colony: room, role: request.role, req: request.key };
+      const memory: CreepMemory = { ...request.memory, colony: request.for ?? room, role: request.role, req: request.key };
+      if (request.for && request.for !== room) memory.from = room;
       const result = spawn.spawnCreep(decision.body, name, { memory });
       if (result === OK) {
         alive[request.key] = (alive[request.key] ?? 0) + 1;

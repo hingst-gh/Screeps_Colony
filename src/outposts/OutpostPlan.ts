@@ -33,6 +33,7 @@ export class OutpostPlan {
     if (!intel) return "nobody has looked at it yet";
     // RULE: never work a room another player owns or has reserved.
     if (intel.owner && intel.owner !== me) return `${intel.owner} owns it`;
+    if (intel.owner === me) return "it is one of our own colonies";
     if (now - intel.at > 2 * Tuning.SCOUT_REFRESH_TICKS) return `it was last seen ${now - intel.at} ticks ago`;
     if (intel.reserver && intel.reserver !== me) return `${intel.reserver} has reserved it`;
     if (intel.lairs > 0) return "it is a Source Keeper room, which the bot cannot work yet";

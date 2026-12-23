@@ -62,6 +62,9 @@ export const Tuning = {
   SPAWN_PRIORITY_REMOTE_MINER: 46,
   SPAWN_PRIORITY_REMOTE_HAULER: 45,
   SPAWN_PRIORITY_RESERVER: 44,
+  // A new colony is worth more than any one remote source.
+  SPAWN_PRIORITY_CLAIMER: 48,
+  SPAWN_PRIORITY_SETTLER: 47,
 
   // --- Creep counts -------------------------------------------------------
   PIONEERS_PER_SOURCE_MAX: 3,
@@ -265,4 +268,36 @@ export const Tuning = {
   // A rampart under this is mended before anything is built: a new one
   // starts at 1 hit point and decays within 100 ticks.
   RAMPART_URGENT_HITS: 2000,
+
+  // --- Expansion ---------------------------------------------------------
+  // A colony can found another once it has this controller level and
+  // spawn capacity (a claimer, and settlers of full size).
+  EXPAND_PARENT_LEVEL: 4,
+  EXPAND_PARENT_CAPACITY: 1300,
+  // How many rooms away from a colony a new room may be, and how far
+  // scouts look while the empire has room for another colony.
+  EXPAND_RANGE: 2,
+  // How long the choice waits for scouts to see every room in reach.
+  EXPAND_SCOUT_WAIT: 3000,
+  // Notes on a room older than this are not trusted for a claim.
+  EXPAND_INTEL_MAX_AGE: 6000,
+  // Scoring a room: so much per source, less per room of distance beyond
+  // the first, a little more for touching a colony (a terminal link
+  // nobody can cut, and help is near), less for each source a colony
+  // already harvests there (it would have to find others).
+  EXPAND_SCORE_SOURCE: 20,
+  EXPAND_SCORE_PER_ROOM: 4,
+  EXPAND_SCORE_ADJACENT: 5,
+  EXPAND_SCORE_WORKED_SOURCE: 6,
+  // A claim that has not succeeded after this long is given up, and the
+  // room left alone for the same time.
+  EXPAND_CLAIM_TIMEOUT: 3000,
+  // After the game itself refuses a claim (the account may own no more
+  // rooms here), nothing is tried for this long.
+  EXPAND_BLOCKED_TICKS: 20000,
+  // Settlers a parent keeps in a young colony until it stands on its own
+  // (a spawn and stage-2 capacity).
+  SETTLERS: 3,
+  // A spawn is placed where at least this many tiles are open all round.
+  SPAWN_SPOT_CLEARANCE: 3,
 } as const;

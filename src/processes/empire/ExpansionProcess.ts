@@ -1,0 +1,224 @@
+import { ColonyStore } from "../../colony/ColonyStore";
+import { Tuning } from "../../config/Tuning";
+import { ClaimChoice, ColonyFacts, ExpansionPlan } from "../../expansion/ExpansionPlan";
+import { Process } from "../../kernel/Process";
+import { Intel } from "../../world/Intel";
+import { SafeRoute } from "../../world/SafeRoute";
+import { RoomView } from "../../world/RoomView";
+
+// Founds new colonies. While the account may own more rooms than it does
+// (its Global Control Level), this picks the best room that scouts have
+// seen near a colony strong enough to found one, sends a claimer, and
+// then has that colony keep settlers in the new room until it has a spawn
+// and can make its own miners and haulers.
+//
+// The new room runs as a colony of its own from the moment it is ours:
+// its Build process places the first spawn, and its Pioneer process
+// directs the settlers.
+export class ExpansionProcess extends Process {
+  static readonly TYPE = "expansion";
+
+  private static exits(room: string): string[] {
+    return Object.values((Game.map.describeExits(room) as Record<string, string> | null) ?? {});
+  }
+
+  // Rooms a colony's scouts should look at while a new room is wanted.
+  static scoutRooms(home: string): string[] {
+    if (!Memory.expansion?.looking) return [];
+    return [...ExpansionPlan.reach(home, Tuning.EXPAND_RANGE, ExpansionProcess.exits, (room) => SafeRoute.passable(home, room)).keys()].sort();
+  }
+
+  run(): void {
+    const memory = (Memory.expansion ??= { looking: false });
+    const owned = Object.values(Game.rooms).filter((room) => room.controller?.my);
+    const me = Object.values(Game.spawns)[0]?.owner.username ?? owned[0]?.controller?.owner?.username ?? "";
+    const facts: ColonyFacts[] = owned.map((room) => ({
+      name: room.name,
+      level: room.controller!.level,
+      capacity: room.energyCapacityAvailable,
+      spawns: RoomView.of(room).spawns.length,
+      threat: ColonyStore.of(room.name).threat,
+    }));
+    const ready = facts.filter((c) => ExpansionPlan.ready(c));
+    const limit = Game.gcl?.level ?? 1;
+    const lines: string[] = [];
+    const reaches = new Map(ready.map((c) => [c.name, ExpansionPlan.reach(c.name, Tuning.EXPAND_RANGE, ExpansionProcess.exits, (room) => SafeRoute.passable(c.name, room))]));
+    const nearest = (room: string): { parent: string; distance: number } | undefined => {
+      let best: { parent: string; distance: number } | undefined;
+      for (const [parent, reach] of reaches) {
+        const distance = reach.get(room);
+        if (distance !== undefined && (!best || distance < best.distance)) best = { parent, distance };
+      }
+      return best;
+    };
+
+    // 1. Settlers for young colonies, from the nearest colony able to send them.
+    const settling = new Map<string, string>(); // parent wish key -> parent
+    for (const young of facts.filter((c) => ExpansionPlan.young(c))) {
+      const from = nearest(young.name);
+      if (!from) {
+        lines.push(`${young.name} needs settlers, but no colony within ${Tuning.EXPAND_RANGE} rooms can send them.`);
+        continue;
+      }
+      const key = `settle:${young.name}`;
+      settling.set(`${from.parent}|${key}`, from.parent);
+      ColonyStore.request(from.parent, {
+        key,
+        role: "pioneer",
+        kind: "worker",
+        want: Tuning.SETTLERS,
+        for: young.name,
+        priority: Tuning.SPAWN_PRIORITY_SETTLER,
+        by: this.label,
+        reason: `${young.name} is a new colony ${young.spawns === 0 ? "without a spawn" : "that cannot make its own miners yet"}; settlers build it up`,
+      });
+      lines.push(`${from.parent} keeps ${Tuning.SETTLERS} settlers in ${young.name} until it has a spawn and ${Tuning.STAGE2_CAPACITY} spawn capacity.`);
+    }
+
+    // 2. A room to claim, while the account may own another.
+    let target = memory.target;
+    if (target && Game.rooms[target.room]?.controller?.my) {
+      this.decide(`Claimed ${target.room}. It now runs as a colony of its own, with settlers from ${target.parent}`);
+      target = undefined;
+    }
+    if (target && Game.time - target.since > Tuning.EXPAND_CLAIM_TIMEOUT) {
+      (memory.avoid ??= {})[target.room] = Game.time + Tuning.EXPAND_CLAIM_TIMEOUT;
+      this.decide(`Gave up claiming ${target.room}: not ours after ${Tuning.EXPAND_CLAIM_TIMEOUT} ticks. Left alone for as long again`);
+      target = undefined;
+    }
+    const room = owned.length < limit;
+    // One new colony at a time: settlers for two would drain the parent.
+    const raising = facts.filter((c) => ExpansionPlan.young(c)).map((c) => c.name);
+    if (room && raising.length > 0 && !target) {
+      lines.push(`The account may own ${limit} rooms and owns ${owned.length}. The next is chosen once ${raising.join(" and ")} ${raising.length === 1 ? "stands" : "stand"} on ${raising.length === 1 ? "its" : "their"} own.`);
+    }
+    if (!room) {
+      target = undefined;
+      lines.push(`The account owns ${owned.length} rooms and may own ${limit} (Global Control Level ${limit}), so no new room is sought.`);
+    } else if (ready.length === 0) {
+      target = undefined;
+      lines.push(`The account may own ${limit} rooms and owns ${owned.length}, but no colony has controller level ${Tuning.EXPAND_PARENT_LEVEL} and ${Tuning.EXPAND_PARENT_CAPACITY} spawn capacity yet to found another.`);
+    }
+    const blocked = memory.blocked !== undefined && memory.blocked > Game.time;
+    if (blocked) {
+      target = undefined;
+      lines.push(`The game refused a claim; no room is sought before tick ${memory.blocked}.`);
+    }
+    memory.looking = room && !blocked && ready.length > 0 && (raising.length === 0 || target !== undefined);
+    if (!memory.looking) delete memory.since;
+
+    if (memory.looking) {
+      const worked = (name: string): number =>
+        owned.reduce((sum, o) => sum + (ColonyStore.of(o.name).outposts?.sources ?? []).filter((s) => s.room === name).length, 0);
+      const choices: ClaimChoice[] = [];
+      const candidates = new Set<string>();
+      const ours = new Set(owned.map((o) => o.name));
+      for (const reach of reaches.values()) for (const name of reach.keys()) if (!ours.has(name)) candidates.add(name);
+      for (const name of [...candidates].sort()) {
+        const from = nearest(name)!;
+        const intel = Intel.of(name);
+        const foreign = ExpansionProcess.exits(name)
+          .map((n) => Intel.of(n)?.owner)
+          .find((o) => o !== undefined && o !== me);
+        const context = { me, now: Game.time, distance: from.distance, worked: worked(name), foreignNeighbour: foreign, avoidUntil: memory.avoid?.[name] };
+        const refusal = ExpansionPlan.refusal(intel, context);
+        if (refusal || !intel) {
+          lines.push(`  ${name}: not a candidate, ${refusal}.`);
+          continue;
+        }
+        const score = ExpansionPlan.score(intel, context);
+        choices.push({ room: name, parent: from.parent, score, distance: from.distance });
+        lines.push(`  ${name}: ${intel.sources.length} sources, ${from.distance} rooms from ${from.parent}${context.worked > 0 ? `, ${context.worked} of its sources harvested by us now` : ""}. Score ${score}.`);
+      }
+      // A target once chosen is kept while it stays claimable, so the
+      // claimer is not sent back and forth.
+      if (target && !choices.some((c) => c.room === target!.room)) {
+        this.decide(`Dropped the plan to claim ${target.room}: it no longer qualifies`);
+        target = undefined;
+      }
+      // Every room in reach has to be seen before one is picked, so the
+      // first room looked at is not taken for the best.
+      // ...but not for ever: a room no scout can get to must not hold
+      // up the choice.
+      memory.since ??= Game.time;
+      const unseen = [...candidates].filter((name) => !Intel.of(name)).sort();
+      const waited = Game.time - memory.since;
+      const wait = unseen.length > 0 && waited < Tuning.EXPAND_SCOUT_WAIT;
+      if (!target && wait) lines.push(`Waiting for scouts to look at ${unseen.join(", ")} before choosing (${waited} of at most ${Tuning.EXPAND_SCOUT_WAIT} ticks).`);
+      if (!target && !wait) {
+        const best = ExpansionPlan.best(choices.filter((c) => c.score > 0));
+        if (best) {
+          target = { room: best.room, parent: best.parent, since: Game.time, score: best.score };
+          this.decide(`Chose ${best.room} as the next colony (score ${best.score}, ${best.distance} rooms from ${best.parent})`);
+        }
+      }
+    }
+    if (target) memory.target = target;
+    else delete memory.target;
+
+    // The claimer's wish, and nobody else's.
+    for (const colony of owned) {
+      const spawn = ColonyStore.of(colony.name).spawn;
+      for (const key of Object.keys(spawn)) {
+        const stale =
+          (key.startsWith("claim:") && !(target && colony.name === target.parent && key === `claim:${target.room}`)) ||
+          (key.startsWith("settle:") && !settling.has(`${colony.name}|${key}`));
+        if (stale) ColonyStore.withdraw(colony.name, key);
+      }
+    }
+    if (target) {
+      const ctrl = Intel.of(target.room)?.ctrl;
+      ColonyStore.request(target.parent, {
+        key: `claim:${target.room}`,
+        role: "claimer",
+        kind: "claimer",
+        want: 1,
+        priority: Tuning.SPAWN_PRIORITY_CLAIMER,
+        memory: { out: target.room },
+        by: this.label,
+        reason: `claiming ${target.room} as a new colony (score ${target.score})`,
+      });
+      lines.unshift(`Claiming ${target.room} from ${target.parent}, chosen ${Game.time - target.since} ticks ago${ctrl ? `; its controller is at ${ctrl.x},${ctrl.y}` : ""}.`);
+    }
+
+    // Claimers walk to their room's controller and claim it.
+    for (const creep of Object.values(Game.creeps)) {
+      if (creep.memory.role !== "claimer" || creep.spawning || creep.memory.task) continue;
+      const goal = creep.memory.out;
+      if (!goal || goal !== target?.room) continue; // nothing to claim any more: it waits out its short life
+      const controller = creep.pos.roomName === goal ? creep.room.controller : undefined;
+      if (!controller) {
+        const ctrl = Intel.of(goal)?.ctrl;
+        creep.memory.task = { t: "travel", id: "", room: goal, x: ctrl?.x, y: ctrl?.y, by: this.label, why: `going to claim ${goal}` };
+      } else if (!controller.my) {
+        const code = creep.claimController(controller);
+        if (code === ERR_NOT_IN_RANGE) creep.moveTo(controller, { reusePath: 10, range: 1 });
+        else if (code === ERR_GCL_NOT_ENOUGH) {
+          // The game will not let the account own another room here (a
+          // limit of the zone, or the level changed). Trying again with
+          // new claimers would only burn energy.
+          memory.blocked = Game.time + Tuning.EXPAND_BLOCKED_TICKS;
+          delete memory.target;
+          this.decide(`The game refused the claim on ${goal}: the account may not own another room now. Not tried again for ${Tuning.EXPAND_BLOCKED_TICKS} ticks`);
+        }
+      }
+    }
+
+    this.state.lines = lines;
+    this.state.owned = owned.length;
+    this.state.limit = limit;
+  }
+
+  override status(): string {
+    const target = Memory.expansion?.target;
+    return target ? `claiming ${target.room}` : `${this.state.owned ?? 0} of ${this.state.limit ?? 1} rooms`;
+  }
+
+  explain(): string[] {
+    const lines = (this.state.lines as string[] | undefined) ?? [];
+    return [
+      "Founds new colonies: picks the best room scouts have seen within reach of a strong colony, claims it, and has the parent keep settlers there until it stands on its own.",
+      ...lines,
+    ];
+  }
+}

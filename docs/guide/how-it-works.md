@@ -38,6 +38,8 @@ console with `tree()` and ask about any line with `explain("name")`.
 | Logger | `src/kernel/Logger.ts` | Console messages with a level and a name tag; emails you about serious events. | You can turn up detail for one kind of process without noise from the rest. |
 | Console tools | `src/kernel/Explain.ts` | `tree()`, `explain()`, `log.level()`. | This is how you read the bot without reading code. |
 | Empire process | `src/processes/empire/EmpireProcess.ts` | Top of the tree. Keeps one Colony process per room you own. | Cross-room work will live here. Rooms are added and removed automatically. |
+| Expansion process | `src/processes/empire/ExpansionProcess.ts`, rules in `src/expansion/ExpansionPlan.ts` | Founds new colonies: chooses a room, sends a claimer, keeps settlers there until the room stands on its own. | One place decides for the whole account, so two colonies never go for the same room. See "Founding new colonies". |
+| Safe route | `src/world/SafeRoute.ts` | Picks the rooms creeps walk through to a room further than next door. | The game's own choice knows nothing of Source Keepers, other players' rooms or zone walls. |
 | Colony process | `src/processes/colony/ColonyProcess.ts` | One per owned room. Starts and keeps the room's processes (below) and adopts stray creeps in the room. | Everything a room does hangs under it, so one room is one branch that runs by itself. |
 | Tuning | `src/config/Tuning.ts` | Every adjustable number, with a comment. | One file to edit when you want different behaviour. |
 
@@ -317,6 +319,59 @@ bot does not fight in outposts yet.
 for every neighbouring room either the trip estimate or the reason it is
 not used. `explain("Intel")` lists everything known about other rooms.
 
+## Founding new colonies
+
+The account may own as many rooms as its Global Control Level. While it
+owns fewer, the Expansion process looks for the next one.
+
+**Who can found a colony.** A colony with controller level 4, 1,300
+spawn capacity and no serious threat at home. Below that it cannot make
+a claimer and full-size settlers.
+
+**Where it looks.** Every room within 2 rooms of such a colony. Scouts
+go that far while a room is wanted. Rooms behind a zone wall (a novice or
+respawn area border), and rooms that can only be reached through a
+Source Keeper room or another player's room, do not count as in reach.
+The choice waits until scouts have seen every room in reach, for at most
+3,000 ticks.
+
+**What rules a room out** (`ExpansionPlan.refusal`, one line per rule):
+not seen in the last 6,000 ticks; owned or reserved by another player;
+another player works there; it touches a room another player owns; no
+controller; Source Keeper lairs; an Invader stronghold; no sources;
+armed enemies seen; a claim there failed recently.
+
+**How rooms are compared.** 20 points per source. 5 more for touching
+the founding colony: help is near, and terminals in rooms that touch
+always connect. 4 fewer for each room of distance beyond the first. 6
+fewer for each source one of our colonies already harvests there, since
+that colony loses it. The highest score wins, the nearer room on a tie.
+
+**What happens then.**
+
+1. The founding colony makes a claimer (CLAIM and MOVE), ahead of its
+   remote crews. It walks there and claims the controller. Reserving
+   that room stops meanwhile.
+2. The room is now a colony of its own with its own processes. Its Build
+   process places the first spawn on the most open ground near the
+   sources and the controller.
+3. The founding colony keeps 3 settlers there. They are pioneers that
+   belong to the new room: they harvest its sources, build the spawn and
+   upgrade the controller.
+4. Once the spawn stands, the new room makes its own creeps. Settlers
+   keep coming until it has 550 spawn capacity (stage 2).
+5. The founding colony stops harvesting in that room; its containers and
+   roads there stay and serve the new colony.
+
+One colony is raised at a time. If a claim has not succeeded after 3,000
+ticks the room is left alone for as long again. If the game itself
+refuses a claim (the account may own no more rooms there), nothing is
+tried for 20,000 ticks.
+
+`explain("Expansion")` shows the room being claimed, every room in reach
+with its score or the reason it is ruled out, and who is sending
+settlers where.
+
 ## What gets built first, and who gets the energy
 
 Builders put their energy into one site at a time, in this order: a site
@@ -508,6 +563,7 @@ tree("W24S27")                 only lines whose name contains this
 explain("Colony W24S27")       what one process is doing and why
 explain("Outposts W24S27")     which rooms it harvests, and why not the others
 explain("Intel")               what is known about rooms you do not own
+explain("Expansion")           which room is next, the scores, who sends settlers
 explain(2)                     the same, by process number
 log.level("debug")             show more detail from everything
 log.level("debug", "Colony")   more detail from names starting with "Colony"
@@ -539,6 +595,9 @@ ticks), `WAITING for CPU x3` (skipped 3 ticks running), `CRASHED x2`.
 | Threat levels, tower targeting | `src/defense/ThreatModel.ts`, `TowerPlan.ts` |
 | Defender numbers, flee distances, rampart strength | the Defense block in `src/config/Tuning.ts` |
 | How much income a colony aims for, the 1.5 return rule, haulers per source, how long a room is avoided | the Outposts block in `src/config/Tuning.ts` |
+| Which rooms may be claimed, and how they are scored | `ExpansionPlan.refusal` and `ExpansionPlan.score` in `src/expansion/ExpansionPlan.ts`; the Expansion block in `src/config/Tuning.ts` |
+| Where a new room's first spawn goes | `Placement.spawnSpot` in `src/layout/Placement.ts` |
+| Which rooms creeps may walk through | `SafeRoute.passable` in `src/world/SafeRoute.ts` |
 | Which rooms may be harvested | `OutpostPlan.refusal` in `src/outposts/OutpostPlan.ts` (one line per rule) |
 | Stage boundaries | `src/config/Stages.ts` |
 | Different CPU limits, aging, crash tolerance | `src/config/Tuning.ts` |

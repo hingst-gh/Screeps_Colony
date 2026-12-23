@@ -125,4 +125,51 @@ export class Placement {
     }
     return best;
   }
+
+  // Where a new room's first spawn goes: the tile with the most open
+  // ground around it (up to a point), and among those the one nearest
+  // the sources and the controller. Open ground is what the rest of the
+  // base is laid out on.
+  //   walkable: false for walls
+  //   points: the sources and the controller
+  static spawnSpot(walkable: (x: number, y: number) => boolean, points: Point[], clearance = 3): Point | undefined {
+    // Steps to the nearest wall or room edge, for every tile.
+    const size = 50;
+    const open: number[][] = [];
+    for (let x = 0; x < size; x++) {
+      open.push([]);
+      for (let y = 0; y < size; y++) open[x].push(x === 0 || y === 0 || x === size - 1 || y === size - 1 || !walkable(x, y) ? 0 : 99);
+    }
+    const least = (x: number, y: number, around: Array<[number, number]>): void => {
+      for (const [dx, dy] of around) open[x][y] = Math.min(open[x][y], (open[x + dx]?.[y + dy] ?? 0) + 1);
+    };
+    for (let x = 1; x < size - 1; x++) for (let y = 1; y < size - 1; y++) least(x, y, [[-1, -1], [-1, 0], [-1, 1], [0, -1]]);
+    for (let x = size - 2; x > 0; x--) for (let y = size - 2; y > 0; y--) least(x, y, [[1, 1], [1, 0], [1, -1], [0, 1]]);
+
+    const pick = (needed: number): Point | undefined => {
+      let best: Point | undefined;
+      let bestScore = -Infinity;
+      for (let x = 6; x <= 43; x++) {
+        for (let y = 6; y <= 43; y++) {
+          if (open[x][y] < needed) continue;
+          const at = { x, y };
+          // Not on top of a source or the controller: they need room.
+          if (points.some((p) => Matcher.range(p, at) < 4)) continue;
+          const far = points.reduce((sum, p) => sum + Matcher.range(p, at), 0);
+          const score = Math.min(open[x][y], 5) * 8 - far;
+          if (score > bestScore) {
+            best = at;
+            bestScore = score;
+          }
+        }
+      }
+      return best;
+    };
+    // Settle for tighter ground when the room has nothing better.
+    for (let needed = clearance; needed >= 1; needed--) {
+      const spot = pick(needed);
+      if (spot) return spot;
+    }
+    return undefined;
+  }
 }

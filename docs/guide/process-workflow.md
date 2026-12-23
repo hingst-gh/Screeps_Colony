@@ -14,7 +14,7 @@ flowchart TD
   E --> I[Intel<br/>low, every 10 ticks]
   E -.-> OA[Shifting outposts between colonies]:::planned
   E -.-> CX[Contract exchange]:::planned
-  E -.-> X[Expansion]:::planned
+  E --> X[Expansion<br/>low]
   E --> CD[Conduct<br/>low, every 10 ticks]
 
   C --> DE[Defense<br/>critical]
@@ -38,7 +38,8 @@ flowchart TD
 | Colony ROOM | Empire | critical | every tick | Keep the room's processes below running; adopt stray creeps in the room. |
 | Conduct | Empire | low | every 10 ticks | Count each visiting player's peaceful time in owned rooms; make them cooperative when they have earned it. |
 | Intel | Empire | low | every 10 ticks | Note what is visible in rooms we do not own. |
-| Scout ROOM | Colony | low | every tick | Send one cheap creep to look at neighbouring rooms not seen recently. |
+| Expansion | Empire | low | every tick | While the account may own another room: choose it, order and direct the claimer, order settlers for young colonies. |
+| Scout ROOM | Colony | low | every tick | Send one cheap creep to look at neighbouring rooms not seen recently; two rooms out while a new room is wanted. |
 | Outposts ROOM | Colony | normal | every tick | Choose remote sources, order and direct remote miners and haulers, call them home from danger. |
 | Reserve ROOM | Colony | normal | every tick | Order a reserver when a planned room's reservation runs low; direct reservers. |
 | Defense ROOM | Colony | critical | every tick | Record hostile acts and staging, rate the threat, direct towers, move workers away, order and direct defenders, safe mode. |
@@ -162,6 +163,26 @@ flowchart TD
   E -. all carriers lost .-> B
   D -. extensions destroyed .-> C
   classDef planned stroke-dasharray: 5 5,color:#888
+```
+
+## How a new colony is founded
+
+```mermaid
+flowchart TD
+  A{Owns fewer rooms than<br/>Global Control Level?} -- no --> Z[Nothing sought]
+  A -- yes --> B{A colony at level 4<br/>with 1,300 capacity,<br/>and none being raised?}
+  B -- no --> Z
+  B -- yes --> C[Scouts look 2 rooms out]
+  C --> D[Rule rooms out, score the rest]
+  D --> E[Claimer from the nearest strong colony]
+  E --> F[Room claimed: its own Colony process starts]
+  F --> G[Build places the first spawn site]
+  G --> H[3 settlers from the founding colony<br/>harvest, build the spawn, upgrade]
+  H --> I[Spawn stands: the room makes its own creeps]
+  I --> J{550 spawn capacity?}
+  J -- no --> H
+  J -- yes --> K[Settlers stop. Next room may be chosen]
+  E -. not ours after 3,000 ticks .-> L[Room left alone for 3,000 ticks]
 ```
 
 ## One tick, step by step

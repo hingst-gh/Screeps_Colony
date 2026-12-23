@@ -78,7 +78,25 @@ export class BuildProcess extends ColonyChild {
     const level = room.controller!.level;
     const anchor = view.spawns[0];
     if (!anchor) {
-      this.state.note = "No spawn in this room, so nothing is planned around one.";
+      // A room just claimed: its first spawn, on the most open ground
+      // near the sources and the controller. Settlers from the colony
+      // that claimed it build it.
+      const sites = room.find(FIND_CONSTRUCTION_SITES);
+      const sited = sites.find((s) => s.structureType === STRUCTURE_SPAWN);
+      if (!sited) {
+        const land = room.getTerrain();
+        const spot = Placement.spawnSpot(
+          (x, y) => land.get(x, y) !== TERRAIN_MASK_WALL,
+          [...view.sources.map((s) => s.pos), room.controller!.pos],
+          Tuning.SPAWN_SPOT_CLEARANCE,
+        );
+        if (spot && room.createConstructionSite(spot.x, spot.y, STRUCTURE_SPAWN) === OK) {
+          this.decide(`Placed the room's first spawn site at ${spot.x},${spot.y}: the most open ground near the sources and the controller`);
+        }
+      }
+      this.state.note = sited
+        ? `No spawn yet: its site at ${sited.pos.x},${sited.pos.y} is ${Math.floor((100 * sited.progress) / sited.progressTotal)}% built. Nothing else is planned until it stands.`
+        : "No spawn in this room yet. A site for one is being placed.";
       return;
     }
     delete this.state.note;

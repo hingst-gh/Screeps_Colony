@@ -1,6 +1,7 @@
 import { ColonyStore } from "../../colony/ColonyStore";
 import { Tuning } from "../../config/Tuning";
 import { Intel } from "../../world/Intel";
+import { ExpansionProcess } from "../empire/ExpansionProcess";
 import { ColonyChild } from "./ColonyChild";
 
 // Keeps the colony's knowledge of the rooms next door fresh. While the
@@ -24,8 +25,11 @@ export class ScoutProcess extends ColonyChild {
   run(): void {
     if (!this.room) return;
     const home = this.roomName;
-    const looking = (this.colony.outposts?.wanted ?? 0) > 0;
-    const stale = ScoutProcess.neighbours(home).filter((name) => {
+    // While the empire wants another room, scouts also look further out.
+    const wider = ExpansionProcess.scoutRooms(home);
+    const looking = (this.colony.outposts?.wanted ?? 0) > 0 || wider.length > 0;
+    const rooms = [...new Set([...ScoutProcess.neighbours(home), ...wider])].sort();
+    const stale = rooms.filter((name) => {
       if (Game.rooms[name]) return false; // being watched right now
       const intel = Intel.of(name);
       if (!intel) return true;
