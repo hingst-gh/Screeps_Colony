@@ -6,6 +6,7 @@ import { HaulingProcess } from "./colony/HaulingProcess";
 import { MiningProcess } from "./colony/MiningProcess";
 import { OutpostsProcess } from "./colony/OutpostsProcess";
 import { ExpansionProcess } from "./empire/ExpansionProcess";
+import { GuardProcess } from "./colony/GuardProcess";
 import { ReserveProcess } from "./colony/ReserveProcess";
 import { PioneerProcess } from "./colony/PioneerProcess";
 import { ScoutProcess } from "./colony/ScoutProcess";
@@ -34,6 +35,7 @@ export function registerAll(registry: ProcessRegistry): ProcessRegistry {
   registry.register(ScoutProcess.TYPE, ScoutProcess);
   registry.register(OutpostsProcess.TYPE, OutpostsProcess);
   registry.register(ReserveProcess.TYPE, ReserveProcess);
+  registry.register(GuardProcess.TYPE, GuardProcess);
   registry.register(ExpansionProcess.TYPE, ExpansionProcess);
   return registry;
 }

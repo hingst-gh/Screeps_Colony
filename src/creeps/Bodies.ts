@@ -1,6 +1,6 @@
 import { Tuning } from "../config/Tuning";
 
-export type BodyKind = "worker" | "miner" | "hauler" | "roadHauler" | "upgrader" | "defender" | "remoteMiner" | "reservedMiner" | "reserver" | "claimer" | "scout";
+export type BodyKind = "worker" | "miner" | "hauler" | "roadHauler" | "upgrader" | "defender" | "remoteMiner" | "reservedMiner" | "reserver" | "claimer" | "guard" | "scout";
 
 const COST: Record<string, number> = { work: 100, carry: 50, move: 50, attack: 80, claim: 600 };
 
@@ -17,6 +17,7 @@ export class Bodies {
     if (kind === "reserver" || kind === "claimer") return 650;
     if (kind === "roadHauler") return 300;
     if (kind === "scout") return 50;
+    if (kind === "guard") return 130;
     return kind === "worker" ? 200 : kind === "miner" ? 250 : kind === "upgrader" ? 300 : kind === "defender" ? 130 : 150;
   }
 
@@ -26,6 +27,7 @@ export class Bodies {
     if (kind === "miner") return Bodies.miner(energy);
     if (kind === "upgrader") return Bodies.upgrader(energy);
     if (kind === "defender") return Bodies.defender(energy);
+    if (kind === "guard") return Bodies.guard(energy);
     if (kind === "remoteMiner") return Bodies.remoteMiner(energy);
     if (kind === "reservedMiner") return Bodies.reservedMiner(energy);
     if (kind === "reserver") return Bodies.reserver(energy);
@@ -117,6 +119,16 @@ export class Bodies {
   private static defender(energy: number): BodyPartConstant[] {
     const sets = Math.min(10, Math.floor(energy / 130));
     return Bodies.repeat(["attack", "move"], sets);
+  }
+
+  // Outpost guard: mostly close combat, which does the most damage for
+  // the energy, with some RANGED_ATTACK for enemies that keep their
+  // distance. One MOVE per other part. Sets of 3 ATTACK, 1 RANGED_ATTACK
+  // and 4 MOVE (590 energy), up to 6 sets.
+  private static guard(energy: number): BodyPartConstant[] {
+    const sets = Math.min(6, Math.floor(energy / 590));
+    if (sets === 0) return Bodies.defender(energy);
+    return [...Bodies.repeat(["attack"], sets * 3), ...Bodies.repeat(["ranged_attack"], sets), ...Bodies.repeat(["move"], sets * 4)];
   }
 
   // Parts of one type are grouped (all WORK, then CARRY, then MOVE) so that

@@ -28,23 +28,38 @@ export class Intel {
     const view = RoomView.of(room);
     const players = new Set<string>();
     let danger = false;
+    let byPlayer = false;
+    const npc = { n: 0, attack: 0, ranged: 0, heal: 0, hits: 0 };
     for (const creep of view.hostiles) {
       const owner = creep.owner.username;
       if (Rules.isProtectedNpc(owner)) continue;
       const armed = Rules.offensiveParts(creep.body.map((p) => p.type)) > 0;
       if (Rules.isNpcEnemy(owner)) {
         if (armed) danger = true;
+        // What a guard would face: armed ones and their healers.
+        const live = (type: BodyPartConstant): number => creep.body.filter((p) => p.type === type && p.hits > 0).length;
+        if (armed || live(HEAL) > 0) {
+          npc.n++;
+          npc.attack += live(ATTACK);
+          npc.ranged += live(RANGED_ATTACK);
+          npc.heal += live(HEAL);
+          npc.hits += creep.hits;
+        }
         continue;
       }
       players.add(owner);
       // An armed creep of a player who has attacked us before is a threat
       // to workers. A Neutral player's armed creep is not: workers carry on.
-      if (armed && Conduct.isHostile(owner)) danger = true;
+      if (armed && Conduct.isHostile(owner)) {
+        danger = true;
+        byPlayer = true;
+      }
     }
     // An attack on our creeps here is a hostile act like any other.
     for (const act of EventReader.hostileActs(room, false)) {
       Conduct.record(act.player, room.name, act.what, act.kind);
       danger = true;
+      byPlayer = true;
     }
 
     const controller = room.controller;
@@ -58,7 +73,7 @@ export class Intel {
         capacity: s.energyCapacity,
       })),
       lairs: view.structures.filter((s) => s.structureType === STRUCTURE_KEEPER_LAIR).length,
-      core: view.structures.some((s) => s.structureType === STRUCTURE_INVADER_CORE),
+      core: false,
       others: [...players].sort(),
     };
     if (controller?.owner) intel.owner = controller.owner.username;
@@ -67,8 +82,21 @@ export class Intel {
       intel.resv = controller.reservation.ticksToEnd;
     }
     if (controller) intel.ctrl = { x: controller.pos.x, y: controller.pos.y };
-    if (danger) intel.danger = Game.time + Tuning.REMOTE_AVOID_TICKS;
-    else if (old?.danger !== undefined && old.danger > Game.time) intel.danger = old.danger;
+    const core = view.structures.find((s) => s.structureType === STRUCTURE_INVADER_CORE) as StructureInvaderCore | undefined;
+    if (core) {
+      intel.core = true;
+      intel.coreLvl = core.level;
+    }
+    if (npc.n > 0) intel.npc = npc;
+    if (danger) {
+      intel.danger = Game.time + Tuning.REMOTE_AVOID_TICKS;
+      if (!byPlayer) intel.dnpc = true;
+    } else if (old?.danger !== undefined && old.danger > Game.time && !old.dnpc) {
+      // A player's armed creeps may only have stepped out: stay away for
+      // the full time. Invader creeps do not leave a room, so one seen
+      // empty of them is safe again at once.
+      intel.danger = old.danger;
+    }
     notes[room.name] = intel;
     return intel;
   }

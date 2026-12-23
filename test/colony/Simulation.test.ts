@@ -1035,3 +1035,57 @@ describe("founding a second colony", () => {
     expect(together).toBe(1);
   }, 240000);
 });
+
+describe("Invaders in a room the colony harvests", () => {
+  function grown(): Sim {
+    const sim = oneSourceRoom();
+    sim.controller.level = 4;
+    for (let i = 0; i < 20; i++) sim.addStructure("extension", 22 + (i % 10) * 2, 30 + Math.floor(i / 10) * 2, 50);
+    return sim;
+  }
+
+  it("sends a guard that kills an Invader creep, so harvesting resumes without the long wait", () => {
+    const sim = grown();
+    const kernel = newKernel();
+    run(sim, kernel, 1200);
+    const invader = sim.addCreep("invader1", ["ranged_attack", "ranged_attack", "move", "move"], 25, 25, "Invader", "W23S27");
+    invader.hitsMax = invader.hits = 1000;
+    let killedAt = 0;
+    const from = sim.time;
+    run(sim, kernel, 400, () => {
+      if (!killedAt && !sim.creeps.includes(invader)) killedAt = sim.time;
+    });
+    expect(sim.spawned.some((n) => n.startsWith("guard"))).toBe(true);
+    expect(killedAt).toBeGreaterThan(0);
+    expect(killedAt - from).toBeLessThan(Tuning.REMOTE_AVOID_TICKS);
+    // The room is safe again at once, and the wish for guards is gone.
+    expect(Memory.intel!.W23S27.danger).toBeUndefined();
+    expect(Object.keys(Memory.colonies!.W24S27.spawn).some((k) => k.startsWith("guard:"))).toBe(false);
+    expect(sim.creeps.some((c) => c.my && c.memory.role === "remoteMiner" && c.pos.roomName === "W23S27")).toBe(true);
+  }, 120000);
+
+  it("waits out a group too strong for its guards", () => {
+    const sim = grown();
+    const kernel = newKernel();
+    run(sim, kernel, 1200);
+    const parts = [...Array(20).fill("ranged_attack"), ...Array(10).fill("heal"), ...Array(20).fill("move")];
+    for (let i = 0; i < 3; i++) sim.addCreep(`invader${i}`, parts, 24 + i, 25, "Invader", "W23S27").hits = 5000;
+    run(sim, kernel, 200);
+    expect(sim.spawned.some((n) => n.startsWith("guard"))).toBe(false);
+    expect(Explain.explain(kernel, "Guard W24S27")).toContain("Too strong");
+  }, 120000);
+
+  it("destroys a weak Invader core, and never goes near a stronghold", () => {
+    for (const level of [0, 3]) {
+      const sim = grown();
+      const kernel = newKernel();
+      run(sim, kernel, 600);
+      const core = sim.addStructure("invaderCore", 20, 20, 0, "W23S27");
+      core.level = level;
+      core.hits = core.hitsMax = 20000;
+      run(sim, kernel, 900);
+      expect(sim.structures.includes(core)).toBe(level !== 0);
+      expect(sim.spawned.some((n) => n.startsWith("guard"))).toBe(level === 0);
+    }
+  }, 240000);
+});

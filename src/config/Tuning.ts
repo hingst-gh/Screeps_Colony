@@ -263,6 +263,16 @@ export const Tuning = {
   DEFENDERS_MAX: 3,
   DEFENDERS_PER_ATTACKER: 1.5,
   SPAWN_PRIORITY_DEFENDER: 95,
+  // Guards clear Invader creeps and weak Invader cores out of the rooms
+  // next door. At most this many are sent against one group; a group
+  // they could not beat is waited out instead.
+  GUARDS_MAX: 2,
+  // A fight is taken when the damage expected is under this share of the
+  // guards' health.
+  GUARD_MARGIN: 0.7,
+  // Ticks a guard is shot at before it reaches its target.
+  GUARD_APPROACH_TICKS: 6,
+  SPAWN_PRIORITY_GUARD: 60,
   // How strong ramparts are kept, by controller level.
   RAMPART_HITS: { 2: 10000, 3: 30000, 4: 100000, 5: 300000, 6: 1000000, 7: 3000000, 8: 10000000 } as Record<number, number>,
   // A rampart under this is mended before anything is built: a new one

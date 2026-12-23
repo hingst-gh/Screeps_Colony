@@ -37,7 +37,7 @@ export class OutpostPlan {
     if (now - intel.at > 2 * Tuning.SCOUT_REFRESH_TICKS) return `it was last seen ${now - intel.at} ticks ago`;
     if (intel.reserver && intel.reserver !== me) return `${intel.reserver} has reserved it`;
     if (intel.lairs > 0) return "it is a Source Keeper room, which the bot cannot work yet";
-    if (intel.core) return "an Invader stronghold stands in it";
+    if (intel.core) return intel.coreLvl === 0 ? "an Invader core stands in it and holds its controller; a guard is sent to destroy it" : "an Invader stronghold stands in it";
     if (intel.sources.length === 0) return "it has no sources";
     if (intel.danger !== undefined && intel.danger > now) return `armed enemies were seen there; left alone until tick ${intel.danger}`;
     // RULE: do not move in on a room where another player is already at
