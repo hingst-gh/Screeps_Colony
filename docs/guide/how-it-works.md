@@ -642,9 +642,10 @@ towers cannot hold (or no tower). `explain("Defense W24S27")` shows it.
   controller is close to losing a level).
 - **At war.** A player who attacked a room you own within 50,000 ticks
   puts the colonies on a war footing, even after their hostility has
-  faded and the bot would no longer fire first. Ramparts are raised to 3
-  times their usual goal and come before other building, with two
-  builders on it. Storage keeps 15,000 energy before upgrading gets any.
+  faded and the bot would no longer fire first. The order is: ramparts
+  to their usual goal, before other building; then 15,000 energy in
+  storage; then ramparts on to 3 times the usual goal, from what storage
+  holds above that stock; and only then upgrading.
   Where the towers did not hold before (safe mode was needed), 2
   defenders stand ready, starting when safe mode has under 1,000 ticks
   left.

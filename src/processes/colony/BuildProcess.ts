@@ -34,7 +34,7 @@ export class BuildProcess extends ColonyChild {
     const sites = view.sites;
     const builders = ColonyStore.byRole(room, "builder");
     const war = this.colony.war !== undefined;
-    const rampartGoal = SiegePlan.rampartGoal(level, war);
+    const rampartGoal = SiegePlan.rampartGoal(level, war, view.storage?.store[RESOURCE_ENERGY]);
     const weakRamparts = view.structures.filter((s) => s.structureType === STRUCTURE_RAMPART && s.hits < (war ? 1 : 0.8) * rampartGoal).length;
     // Roads and containers wear out; someone has to mend them.
     const worn = view.structures.filter(
@@ -64,8 +64,12 @@ export class BuildProcess extends ColonyChild {
 
     // Builders may dig their own energy only while nobody mines for them.
     const allowHarvest = ColonyStore.byRole(room, "miner").length === 0;
+    // While energy is kept for defence, a builder with nothing to build
+    // does not spend it on the controller either.
+    const kept = SiegePlan.holdUpgrading(this.colony, view.storage?.store[RESOURCE_ENERGY], view.room.controller?.ticksToDowngrade, Game.time);
+    const duties = kept ? BuildProcess.DUTIES.filter((d) => d !== "upgrade") : BuildProcess.DUTIES;
     for (const creep of builders) {
-      WorkerDuties.assign(creep, view, BuildProcess.DUTIES, { by: this.label, allowHarvest });
+      WorkerDuties.assign(creep, view, duties, { by: this.label, allowHarvest });
     }
 
     this.state.builders = builders.length;

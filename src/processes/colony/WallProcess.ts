@@ -1,3 +1,4 @@
+import { SiegePlan } from "../../defense/SiegePlan";
 import { Tuning } from "../../config/Tuning";
 import { WallPlan } from "../../defense/WallPlan";
 import { Point } from "../../hauling/Matcher";
@@ -92,7 +93,7 @@ export class WallProcess extends ColonyChild {
     this.state.length = wall.t.length;
     this.state.built = standing.length;
     this.state.weakest = standing.reduce((least, s) => Math.min(least, s.hits), Infinity);
-    this.state.goal = Tuning.RAMPART_HITS[level] ?? 0;
+    this.state.goal = SiegePlan.rampartGoal(level, this.colony.war !== undefined, view.storage?.store[RESOURCE_ENERGY]);
     this.sleep(Tuning.WALL_CHECK_TICKS);
   }
 
