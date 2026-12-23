@@ -557,6 +557,16 @@ towers cannot hold (or no tower). `explain("Defense W24S27")` shows it.
 - **Ramparts** go over the spawn and towers from stage 2 and are kept at a
   strength that rises with the controller level (10,000 at level 2). They
   are private: other players cannot walk through.
+- **The rampart line** shuts the base off from every exit. It is planned
+  once storage stands and the controller is level 4. The Walls process
+  takes the base (spawn, extensions, towers, storage and the ground the
+  next extensions will use), adds a margin of 3 tiles so ranged attacks
+  from outside reach nothing, and finds the shortest line of tiles that
+  cuts every walkable way to an exit, using the room's natural walls.
+  At most 4 rampart sites are open at a time. Builders raise the weakest
+  rampart first, so the line has no soft spot. Sources and the
+  controller usually lie outside it. `explain("Walls W24S27")` shows its
+  length, how much stands and the weakest rampart.
 - **Safe mode** is used only when an attacker that can do damage is present
   and a spawn or tower is under half health.
 - The controller is signed with a one-line statement of these rules.
@@ -617,6 +627,7 @@ explain("Intel")               what is known about rooms you do not own
 explain("Expansion")           which room is next, the scores, who sends settlers
 explain("Guard W24S27")        Invaders next door and the guards sent
 explain("Links W24S27")        the link plan and what was sent
+explain("Walls W24S27")        the rampart line and how far it is built
 explain(2)                     the same, by process number
 log.level("debug")             show more detail from everything
 log.level("debug", "Colony")   more detail from names starting with "Colony"
@@ -646,6 +657,8 @@ ticks), `WAITING for CPU x3` (skipped 3 ticks running), `CRASHED x2`.
 | What counts as a hostile act, who may be attacked, when a player becomes cooperative | `src/conduct/Rules.ts` (one function per rule) |
 | How long hostility lasts, staging thresholds, the controller sign | the Conduct block in `src/config/Tuning.ts` |
 | When guards are sent next door, their numbers and body | `src/defense/GuardPlan.ts`, `Bodies.guard`, `GUARDS_MAX` and `GUARD_MARGIN` in `src/config/Tuning.ts` |
+| Where the rampart line runs, its margin, how many sites at a time | `src/defense/WallPlan.ts`, `WallProcess.ts`, the rampart line block in `src/config/Tuning.ts` |
+| How strong ramparts are kept | `RAMPART_HITS` in `src/config/Tuning.ts` |
 | Threat levels, tower targeting | `src/defense/ThreatModel.ts`, `TowerPlan.ts` |
 | Defender numbers, flee distances, rampart strength | the Defense block in `src/config/Tuning.ts` |
 | How much income a colony aims for, the 1.5 return rule, haulers per source, how long a room is avoided | the Outposts block in `src/config/Tuning.ts` |

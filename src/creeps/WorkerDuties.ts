@@ -167,17 +167,24 @@ export class WorkerDuties {
         return { t: "build", id: site.id, why: `building a ${site.structureType}` };
       }
       case "repair": {
-        const target = nearest(
+        // Worn roads and containers first, the nearest. Then ramparts
+        // that have fallen a fifth below their goal: the weakest first,
+        // so the whole line rises together and has no soft spot.
+        const worn = nearest(
           view.structures.filter(
             (s) =>
-              ((s.structureType === STRUCTURE_CONTAINER || s.structureType === STRUCTURE_ROAD) &&
-                s.hits < s.hitsMax * Tuning.REPAIR_BELOW &&
-                // Once storage stands, the container it replaced is not mended.
-                !view.isRetired(s.id)) ||
-              // Ramparts are topped up once they fall a fifth below their goal.
-              (s.structureType === STRUCTURE_RAMPART && s.my && s.hits < 0.8 * (Tuning.RAMPART_HITS[controller?.level ?? 0] ?? 0)),
+              (s.structureType === STRUCTURE_CONTAINER || s.structureType === STRUCTURE_ROAD) &&
+              s.hits < s.hitsMax * Tuning.REPAIR_BELOW &&
+              // Once storage stands, the container it replaced is not mended.
+              !view.isRetired(s.id),
           ),
         );
+        const goal = Tuning.RAMPART_HITS[controller?.level ?? 0] ?? 0;
+        const step = Tuning.RAMPART_RAISE_STEP;
+        const weak = view.structures
+          .filter((s) => s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my && s.hits < 0.8 * goal)
+          .sort((a, b) => Math.floor(a.hits / step) - Math.floor(b.hits / step) || creep.pos.getRangeTo(a) - creep.pos.getRangeTo(b))[0];
+        const target = worn ?? weak;
         if (!target) return undefined;
         return {
           t: "repair",
