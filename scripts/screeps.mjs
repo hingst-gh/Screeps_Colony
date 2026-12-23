@@ -174,17 +174,22 @@ const commands = {
     for (const line of meter.describe()) console.log(line);
   },
 
-  // What is in a room right now: structures, sites and creeps.
+  // What is in a room right now: structures, sites and creeps. Hits show only
+  // when something is damaged, and in an owned room anything that belongs to
+  // someone else is marked.
   async look(name) {
     if (!name) fail("usage: look <room>");
     const { time } = await api("GET", "game/time", { query: { shard: SHARD } });
     const { objects } = await api("GET", "game/room-objects", { query: { room: name, shard: SHARD } });
+    const owner = objects.find((o) => o.type === "controller")?.user;
     console.log(`tick ${time}`);
     for (const o of [...objects].sort((a, b) => a.type.localeCompare(b.type))) {
       const kind = o.type === "constructionSite" ? `site ${o.structureType}` : o.type;
       const facts = [o.name, o.level && `level ${o.level}`, o.progress !== undefined && `progress ${o.progress}`];
       const energy = o.store ? (o.store.energy ?? 0) : o.energy;
       if (energy !== undefined) facts.push(`energy ${energy}`);
+      if (o.hits < o.hitsMax) facts.push(`hits ${o.hits}/${o.hitsMax}`);
+      if (owner && o.user && o.user !== owner) facts.push("NOT OURS");
       console.log(`${kind} ${o.x},${o.y}  ${facts.filter(Boolean).join("  ")}`);
     }
   },
