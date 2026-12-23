@@ -9,6 +9,8 @@
 // Settings (environment variables):
 //   SCREEPS_TOKEN    required  the auth token
 //   SCREEPS_SERVER   optional  default https://screeps.com
+//                              (season world: https://screeps.com/season,
+//                              with SCREEPS_SHARD=shardSeason and branch default)
 //   SCREEPS_SHARD    optional  default shard1
 //   SCREEPS_BRANCH   optional  default colony (the code branch deploys go to)
 import { readFileSync, readdirSync } from "node:fs";
