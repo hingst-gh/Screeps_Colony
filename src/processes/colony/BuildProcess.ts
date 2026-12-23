@@ -272,6 +272,12 @@ export class BuildProcess extends ColonyChild {
             : Placement.coreSpots(view.storage.pos, hub, isFree)[0];
         if (spot) place(spot.x, spot.y, STRUCTURE_TERMINAL, "the terminal, beside storage: trade, and sending resources between our rooms");
       }
+      // Level 7: the factory, on the next free tile beside storage, so
+      // one keeper reaches all three.
+      if ((CONTROLLER_STRUCTURES[STRUCTURE_FACTORY][level] ?? 0) > 0 && !built(STRUCTURE_FACTORY)) {
+        const spot = Placement.coreSpots(view.storage.pos, hub, isFree)[0] ?? Placement.extensionSpots(anchor.pos, isFree, 1)[0];
+        if (spot) place(spot.x, spot.y, STRUCTURE_FACTORY, "the factory: turns the mineral and deposit resources into goods to sell");
+      }
       const mineral = room.find(FIND_MINERALS)[0];
       if (mineral && (CONTROLLER_STRUCTURES[STRUCTURE_EXTRACTOR][level] ?? 0) > 0 && !built(STRUCTURE_EXTRACTOR)) {
         place(mineral.pos.x, mineral.pos.y, STRUCTURE_EXTRACTOR, `the mineral (${mineral.mineralType}) can be dug from level ${level}`);

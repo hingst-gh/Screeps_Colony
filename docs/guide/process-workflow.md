@@ -49,6 +49,7 @@ flowchart TD
 | Links ROOM | Colony | high | every tick | Send energy from the link beside storage to the controller's link. |
 | Walls ROOM | Colony | low | every 20 ticks | Plan the rampart line around the base and place its sites, a few at a time. |
 | Minerals ROOM | Colony | low | every tick | Decide whether the mineral is dug, order its one miner and direct it. |
+| Trade ROOM | Colony | low | every tick | Choose what the factory makes, direct the keeper between storage, terminal and factory, sell goods. |
 | Defense ROOM | Colony | critical | every tick | Record hostile acts and staging, rate the threat, direct towers, move workers away, order and direct defenders, safe mode. |
 | Spawn ROOM | Colony | critical | every tick | Make the most important missing creep. |
 | Pioneers ROOM | Colony | critical | every tick | Direct pioneers; order them in stage 1. |

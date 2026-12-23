@@ -479,6 +479,31 @@ bring. Digging waits while storage holds under 20,000 energy, while the
 room is under attack, and once the colony holds 100,000 of the mineral.
 `explain("Minerals ROOM")` says which.
 
+## Level 7: the factory, the keeper and selling
+
+At controller level 7 the factory is placed on another tile touching
+storage, so storage, terminal and factory stand side by side.
+`Trade ROOM` runs all three:
+
+- **What the factory makes.** Only the first goods of each chain: alloy,
+  wire, cell and condensate. Each needs a bar pressed from a mineral
+  and the resource of a highway deposit (metal, silicon, biomass, mist).
+  A bar is pressed only when one of those goods is waiting on it, so
+  the mineral stock is never turned into bars for nothing.
+- **The keeper.** One small carrier (2 CARRY per MOVE) moves things
+  between the three: finished goods to the terminal, what the factory
+  needs for five batches, and energy into the terminal (10,000, taken
+  only from what storage holds above 30,000). It is ordered only while
+  there is something to move.
+- **Selling.** Every 25 ticks the terminal looks for buy orders for the
+  goods it holds, among the orders it can reach through the terminal
+  nodes. It takes the highest price, then the cheapest to reach, and
+  sells as much as the order takes and its energy can pay for. It never
+  buys and never places orders.
+
+`explain("Trade ROOM")` lists what is being made, the keeper's moves in
+order, and the last sale or why none was made.
+
 ## Roads
 
 From stage 2 the Build process lays roads in the colony's own room, once

@@ -61,6 +61,19 @@ export const Tuning = {
   SPAWN_PRIORITY_SCOUT: 57,
   // Below everything the room needs to run.
   SPAWN_PRIORITY_MINERAL: 25,
+  SPAWN_PRIORITY_KEEPER: 35,
+  // Energy kept in the terminal for deals and transfers, topped up in
+  // steps of at least this much, and only from what storage holds above
+  // its own floor.
+  TERMINAL_ENERGY: 10000,
+  TERMINAL_ENERGY_STEP: 2000,
+  TERMINAL_MIN_RESERVE: 30000,
+  // The factory is kept stocked for this many batches of what it makes.
+  FACTORY_BATCHES: 5,
+  // A keeper with fewer ticks left picks nothing up.
+  KEEPER_LAST_TICKS: 30,
+  // How often the terminal looks for a buyer.
+  TRADE_SELL_INTERVAL: 25,
   // The mineral is dug only while storage holds at least this much energy,
   MINERAL_MIN_ENERGY: 20000,
   // and until the colony holds this much of it.
