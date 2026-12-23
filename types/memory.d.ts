@@ -66,6 +66,8 @@ interface ColonyMemory {
   threat: number; // hostiles the bot may fire on, seen last check
   outposts?: OutpostMemory;
   hub?: HubMemory;
+  core?: { lx: number; ly: number; tx?: number; ty?: number }; // tiles beside storage: its link, and the terminal to come
+  clink?: { x: number; y: number; d: number; ok: boolean }; // the controller's link: tile, steps from storage, worth building
   ledger?: LedgerMemory;
 }
 

@@ -65,6 +65,8 @@ export class WorkerDuties {
     for (const ruin of view.ruins) consider(ruin.id, ruin.pos, ruin.store[RESOURCE_ENERGY], "withdraw", "energy in a ruin");
     for (const box of view.containers) consider(box.id, box.pos, box.store[RESOURCE_ENERGY], "withdraw", "energy in a container");
     if (view.storage) consider(view.storage.id, view.storage.pos, view.storage.store[RESOURCE_ENERGY], "withdraw", "energy in storage");
+    // A link is only for those told to draw from that spot (upgraders).
+    if (limits.only) for (const link of view.links) consider(link.id, link.pos, link.store[RESOURCE_ENERGY], "withdraw", "energy in the link");
 
     const chosen = best as TaskMemory | undefined;
     if (chosen) {
@@ -171,7 +173,7 @@ export class WorkerDuties {
               ((s.structureType === STRUCTURE_CONTAINER || s.structureType === STRUCTURE_ROAD) &&
                 s.hits < s.hitsMax * Tuning.REPAIR_BELOW &&
                 // Once storage stands, the container it replaced is not mended.
-                s.id !== view.retiredBox?.id) ||
+                !view.isRetired(s.id)) ||
               // Ramparts are topped up once they fall a fifth below their goal.
               (s.structureType === STRUCTURE_RAMPART && s.my && s.hits < 0.8 * (Tuning.RAMPART_HITS[controller?.level ?? 0] ?? 0)),
           ),

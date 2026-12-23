@@ -39,7 +39,7 @@ export class BuildProcess extends ColonyChild {
       (s) =>
         (s.structureType === STRUCTURE_ROAD || s.structureType === STRUCTURE_CONTAINER) &&
         s.hits < s.hitsMax * Tuning.REPAIR_BELOW &&
-        s.id !== view.retiredBox?.id,
+        !view.isRetired(s.id),
     ).length;
     if (this.stage >= 2 && (sites.length > 0 || weakRamparts > 0 || worn > 0)) {
       const want =
@@ -215,6 +215,49 @@ export class BuildProcess extends ColonyChild {
     if (this.stage >= 2 && hub && !view.storage && (CONTROLLER_STRUCTURES[STRUCTURE_STORAGE][level] ?? 0) > 0) {
       const sited = allSites.some((s) => s.structureType === STRUCTURE_STORAGE);
       if (!sited) place(hub.sx, hub.sy, STRUCTURE_STORAGE, `the colony's reserve; level ${level} allows it`);
+    }
+
+    // Links, once storage stands and the level allows two: one beside
+    // storage, one by the controller. Their tiles, and one for the
+    // terminal, are set aside first so extensions do not take them.
+    if (view.storage && hub && (CONTROLLER_STRUCTURES[STRUCTURE_LINK][level] ?? 0) >= 2) {
+      const controller = room.controller!;
+      if (!this.colony.core) {
+        const spots = Placement.coreSpots(view.storage.pos, hub, isFree);
+        if (spots.length > 0) {
+          this.colony.core = { lx: spots[0].x, ly: spots[0].y, tx: spots[1]?.x, ty: spots[1]?.y };
+          this.decide(`Set aside ${spots[0].x},${spots[0].y} beside storage for its link${spots[1] ? ` and ${spots[1].x},${spots[1].y} for the terminal` : ""}`);
+        }
+      }
+      const core = this.colony.core;
+      if (core) {
+        taken.add(`${core.lx},${core.ly}`);
+        if (core.tx !== undefined) taken.add(`${core.tx},${core.ty}`);
+      }
+      if (core && !this.colony.clink) {
+        const stand = (x: number, y: number): boolean =>
+          walkable(x, y) && !view.structures.some((s) => s.pos.x === x && s.pos.y === y && s.structureType !== STRUCTURE_ROAD && s.structureType !== STRUCTURE_CONTAINER && s.structureType !== STRUCTURE_RAMPART);
+        const free = (x: number, y: number): boolean => walkable(x, y) && !taken.has(`${x},${y}`) && !keepClear.some((p) => Math.max(Math.abs(p.x - x), Math.abs(p.y - y)) <= 1);
+        const spot = Placement.controllerLinkSpot(controller.pos, view.storage.pos, free, stand);
+        if (spot) {
+          const steps = view.storage.pos.findPathTo(new RoomPosition(spot.x, spot.y, room.name), { ignoreCreeps: true, range: 1 }).length;
+          const ok = steps >= Tuning.LINK_MIN_DISTANCE;
+          this.colony.clink = { x: spot.x, y: spot.y, d: steps, ok };
+          this.decide(
+            ok
+              ? `Planned a link at ${spot.x},${spot.y} by the controller, ${steps} steps from storage: sending energy there loses less than carrying it costs`
+              : `No link to the controller: it is ${steps} steps from storage, and under ${Tuning.LINK_MIN_DISTANCE} steps carrying costs less than the ${Math.round(LINK_LOSS_RATIO * 100)}% a link loses`,
+          );
+        }
+      }
+      const clink = this.colony.clink;
+      if (clink) taken.add(`${clink.x},${clink.y}`);
+      if (core && clink?.ok) {
+        const has = (x: number, y: number): boolean =>
+          [...view.structures, ...allSites].some((s) => s.structureType === STRUCTURE_LINK && s.pos.x === x && s.pos.y === y);
+        if (!has(core.lx, core.ly)) place(core.lx, core.ly, STRUCTURE_LINK, "the link beside storage, which sends energy to the controller");
+        if (!has(clink.x, clink.y)) place(clink.x, clink.y, STRUCTURE_LINK, `the controller's link, ${clink.d} steps from storage`);
+      }
     }
 
     // 3. Towers, then extensions, up to what this controller level allows.

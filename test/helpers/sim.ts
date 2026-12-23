@@ -57,6 +57,8 @@ const C = {
   ATTACK_POWER: 30,
   RANGED_ATTACK_POWER: 10,
   HEAL_POWER: 12,
+  STRUCTURE_LINK: "link",
+  LINK_LOSS_RATIO: 0.03,
   WORK: "work",
   CONTAINER_DECAY: 5000,
   CONTAINER_DECAY_TIME: 100,
@@ -77,11 +79,12 @@ const C = {
     extension: { 0: 0, 1: 0, 2: 5, 3: 10, 4: 20, 5: 30, 6: 40, 7: 50, 8: 60 },
     tower: { 0: 0, 1: 0, 2: 0, 3: 1, 4: 1, 5: 2, 6: 2, 7: 3, 8: 6 },
     storage: { 0: 0, 1: 0, 2: 0, 3: 0, 4: 1, 5: 1, 6: 1, 7: 1, 8: 1 },
+    link: { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 2, 6: 3, 7: 4, 8: 6 },
   },
 };
 const LEVEL_PROGRESS: Record<number, number> = { 1: 200, 2: 45000, 3: 135000, 4: 405000 };
-const SITE_COST: Record<string, number> = { extension: 3000, container: 5000, tower: 5000, spawn: 15000, road: 300, rampart: 1, storage: 30000 };
-const STORE_CAPACITY: Record<string, number> = { spawn: 300, extension: 50, tower: 1000, container: 2000, storage: 1000000 };
+const SITE_COST: Record<string, number> = { extension: 3000, container: 5000, tower: 5000, spawn: 15000, road: 300, rampart: 1, storage: 30000, link: 5000 };
+const STORE_CAPACITY: Record<string, number> = { spawn: 300, extension: 50, tower: 1000, container: 2000, storage: 1000000, link: 800 };
 const HITS: Record<string, number> = { spawn: 5000, extension: 1000, tower: 3000, container: 250000, road: 5000, storage: 10000, invaderCore: 100000 };
 
 export class SimPos {
@@ -383,6 +386,17 @@ export class SimStructure implements SimObject {
   name?: string;
   spawning: { name: string; remainingTime: number } | null = null;
   level?: number; // of an Invader core
+  cooldown = 0; // of a link
+  // A link sends energy to another, losing 3%, then rests one tick per tile of distance.
+  transferEnergy(target: SimStructure, amount: number): number {
+    if (this.cooldown > 0) return C.ERR_TIRED;
+    if (amount > this.store!.energy) return C.ERR_NOT_ENOUGH_ENERGY;
+    if (amount > target.store!.getFreeCapacity()) return C.ERR_FULL;
+    this.store!.energy -= amount;
+    target.store!.energy += amount - Math.ceil(amount * C.LINK_LOSS_RATIO);
+    this.cooldown = this.pos.getRangeTo(target);
+    return C.OK;
+  }
   shots: string[] = [];
   constructor(private sim: Sim, public pos: SimPos, public structureType: string) {
     this.id = sim.nextId(structureType);
@@ -795,6 +809,7 @@ export class Sim {
       this.structures = this.structures.filter((s) => s.hits > 0);
     }
     this.structures = this.structures.filter((s) => s.hits > 0);
+    for (const s of this.structures) if (s.cooldown > 0) s.cooldown--;
     for (const pile of this.piles) pile.amount -= Math.ceil(pile.amount / 1000);
     this.piles = this.piles.filter((p) => p.amount > 0);
     // A reservation runs down by one a tick; a source in a room reserved

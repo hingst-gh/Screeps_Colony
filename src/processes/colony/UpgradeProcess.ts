@@ -26,7 +26,9 @@ export class UpgradeProcess extends ColonyChild {
     const room = this.roomName;
     const upgraders = ColonyStore.byRole(room, "upgrader");
     const roamers = ColonyStore.byRole(room, "excessUpgrader");
-    const box = view.controllerContainer;
+    // Upgraders draw from the controller's link once it works, and from
+    // the container there until then.
+    const box: StructureLink | StructureContainer | undefined = view.controllerLink ?? view.controllerContainer;
     const capacity = view.room.energyCapacityAvailable;
 
     // Unused energy anywhere in the room's stores.

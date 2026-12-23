@@ -58,7 +58,10 @@ export class HaulingProcess extends ColonyChild {
         what: underThreat ? "tower, under threat" : "tower",
       });
     }
-    const upgradeBox = view.controllerContainer;
+    // Upgraders are fed through a link once the pair stands: haulers then
+    // only load the link beside storage.
+    const upgradeBox: StructureContainer | StructureLink | undefined = view.controllerLink ? view.hubLink : view.controllerContainer;
+    const viaLink = view.controllerLink !== undefined;
     // While a spawn, tower or extension waits to be built, the upgraders'
     // container is filled last: the drop-off container, where builders
     // load, comes first. Not when the controller is close to losing a
@@ -72,7 +75,11 @@ export class HaulingProcess extends ColonyChild {
         pos: upgradeBox.pos,
         need: upgradeBox.store.getFreeCapacity(RESOURCE_ENERGY) - view.incoming(upgradeBox.id),
         priority: held ? 0 : 3,
-        what: held ? "the upgraders' container, last while building waits" : "the upgraders' container",
+        what: viaLink
+          ? "the link that feeds the upgraders"
+          : held
+            ? "the upgraders' container, last while building waits"
+            : "the upgraders' container",
       });
     }
     // The drop-off container takes what nobody else needs, so that source
