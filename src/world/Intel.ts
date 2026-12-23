@@ -33,6 +33,7 @@ export class Intel {
     let danger = false;
     let byPlayer = false;
     const npc = { n: 0, attack: 0, ranged: 0, heal: 0, hits: 0 };
+    const arm = { at: Game.time, n: 0, d: 0, a: 0, r: 0, w: 0, h: 0 };
     for (const creep of view.hostiles) {
       const owner = creep.owner.username;
       if (Rules.isProtectedNpc(owner)) continue;
@@ -57,6 +58,20 @@ export class Intel {
       if (armed && Conduct.isHostile(owner)) {
         danger = true;
         byPlayer = true;
+      }
+      // What a hostile player keeps here, for the rooms next door: a
+      // force waiting over the border is part of an attack on them.
+      if (Conduct.isHostile(owner)) {
+        const live = (type: BodyPartConstant): number => creep.body.filter((p) => p.type === type && p.hits > 0).length;
+        const parts = { a: live(ATTACK), r: live(RANGED_ATTACK), w: live(WORK), h: live(HEAL) };
+        if (parts.a + parts.r + parts.h > 0 || (parts.w >= 5 && live(CARRY) === 0)) {
+          arm.n++;
+          if (parts.a + parts.r + parts.w > 0) arm.d++;
+          arm.a += parts.a;
+          arm.r += parts.r;
+          arm.w += parts.w;
+          arm.h += parts.h;
+        }
       }
     }
     // An attack on our creeps here is a hostile act like any other.
@@ -102,6 +117,7 @@ export class Intel {
       intel.coreLvl = core.level;
     }
     if (npc.n > 0) intel.npc = npc;
+    if (arm.n > 0) intel.arm = arm;
     if (danger) {
       // A player who attacks comes back; Invaders die of age.
       intel.danger = Game.time + (byPlayer ? Tuning.REMOTE_AVOID_PLAYER_TICKS : Tuning.REMOTE_AVOID_TICKS);

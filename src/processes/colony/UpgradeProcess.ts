@@ -1,5 +1,6 @@
 import { BuildOrder } from "../../build/BuildOrder";
 import { ColonyStore } from "../../colony/ColonyStore";
+import { SiegePlan } from "../../defense/SiegePlan";
 import { Tuning } from "../../config/Tuning";
 import { Bodies } from "../../creeps/Bodies";
 import { Lifecycle } from "../../creeps/Lifecycle";
@@ -59,7 +60,9 @@ export class UpgradeProcess extends ColonyChild {
     // While building holds upgrading back, the upgraders' container gets
     // no energy, so no upgrader is ordered either: one would stand idle.
     // Those alive stay and use what is left.
-    const held = BuildOrder.holding(view.sites, view.storage?.store[RESOURCE_ENERGY], controller.ticksToDowngrade);
+    const kept = SiegePlan.holdUpgrading(this.colony, view.storage?.store[RESOURCE_ENERGY], controller.ticksToDowngrade, Game.time);
+    this.state.kept = kept ?? "";
+    const held = kept ? 1 : BuildOrder.holding(view.sites, view.storage?.store[RESOURCE_ENERGY], controller.ticksToDowngrade);
     this.state.held = held;
     const excess = held > 0 ? { count: 0, works: 0, energy: 0 } : crew.excess;
     let want = 0;
@@ -155,7 +158,9 @@ export class UpgradeProcess extends ColonyChild {
       `Controller level ${this.state.level ?? "?"}, ${this.state.progress ?? 0}% of the way to the next. Downgrades in ${this.state.downgrade ?? "?"} ticks if left alone.`,
       `Has ${this.state.have ?? 0} standard upgraders, wants ${this.state.want ?? 0}. Has ${this.state.roamers ?? 0} excess upgraders, wants ${this.state.wantRoamers ?? 0}${this.state.wantRoamers ? ` with ${this.state.roamerWorks} WORK each` : ""}. Unused energy in the room: ${this.state.spare ?? 0}, of which ${this.state.reserve ?? Tuning.EXCESS_RESERVE_ENERGY} is kept as a reserve before extra upgrading spends any.`,
     ];
-    if ((this.state.held as number) > 0) {
+    if (this.state.kept) {
+      lines.push(`No upgraders are ordered for now and none are fed: ${this.state.kept}. The energy is kept for towers, defenders and walls.`);
+    } else if ((this.state.held as number) > 0) {
       lines.push(`No upgraders are ordered for now: ${this.state.held} spawn, tower, extension or storage sites are waiting, and builders get the energy first. Upgraders already alive use what is left.`);
     }
     lines.push(

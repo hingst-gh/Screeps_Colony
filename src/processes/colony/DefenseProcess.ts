@@ -3,7 +3,8 @@ import { Conduct } from "../../conduct/Conduct";
 import { EventReader } from "../../conduct/EventReader";
 import { Rules } from "../../conduct/Rules";
 import { Tuning } from "../../config/Tuning";
-import { Attacker, ThreatModel } from "../../defense/ThreatModel";
+import { Force, SiegePlan } from "../../defense/SiegePlan";
+import { Attacker, ThreatLevel, ThreatModel } from "../../defense/ThreatModel";
 import { TowerPlan } from "../../defense/TowerPlan";
 import { Logger } from "../../kernel/Logger";
 import { Parking } from "../../layout/Parking";
@@ -40,25 +41,43 @@ export class DefenseProcess extends ColonyChild {
     const watched = visitors.filter((h) => !allowed.includes(h));
     const attackers = allowed.map((h) => DefenseProcess.attacker(h));
     const towers = view.towers;
+    const controller = room.controller!;
+    // Under safe mode enemy creeps can do nothing, healing included.
+    const shielded = (controller.safeMode ?? 0) > 0;
     const threat = ThreatModel.assess(
       attackers,
       towers.map((t) => ({ pos: t.pos, energy: t.store[RESOURCE_ENERGY] })),
     );
-    this.colony.threat = threat.level;
+    // A force that stepped over the border, or waits there, still counts.
+    const force = this.rememberForce(attackers);
+    const waiting = SiegePlan.waitingLevel(force, towers.filter((t) => t.store[RESOURCE_ENERGY] >= 10).length);
+    const level = Math.max(threat.level, waiting) as ThreatLevel;
+    this.colony.threat = shielded ? Math.min(level, 1) : level;
+    // The force is already remembered for SIEGE_MEMORY_TICKS; the mark
+    // only has to bridge the ticks until this runs again.
+    if (force.dangerous > 0) this.colony.siege = Game.time + 10;
+    else if (this.colony.siege !== undefined && this.colony.siege <= Game.time) delete this.colony.siege;
+    const enemies = Conduct.atWar();
+    if (enemies.length > 0) this.colony.war = Game.time;
+    else delete this.colony.war;
+    this.state.war = enemies;
+    this.state.force = force.n > 0 ? `${force.n} creeps with ${force.attack} ATTACK, ${force.ranged} RANGED_ATTACK, ${force.work} WORK and ${force.heal} HEAL parts` : "";
 
     this.alertOwner(room, watched);
-    this.runTowers(view, attackers, visitors.length);
-    this.runCivilians(view, allowed);
-    this.runDefenders(view, allowed, threat.level >= 3 ? threat.dangerous : 0);
-    this.considerSafeMode(room, threat.level >= 2, [...view.spawns, ...towers]);
+    const support = this.runDefenders(view, allowed, level, Math.max(threat.dangerous, force.dangerous), enemies.length > 0);
+    this.runTowers(view, attackers, visitors.length, shielded, support);
+    if (!shielded) this.runCivilians(view, allowed);
+    else this.state.fleeing = 0;
+    this.considerSafeMode(view, level, attackers);
 
     const summary = `${allowed.length} hostile, ${watched.length} watched`;
     if (summary !== this.state.summary && visitors.length > 0) {
       this.decide(`Now ${summary}: ${visitors.map((h) => `${h.owner.username}'s ${h.name}`).join(", ")}. ${threat.text}`);
     }
     this.state.summary = summary;
-    this.state.threat = threat.level;
-    this.state.threatText = threat.text;
+    this.state.threat = level;
+    this.state.threatText =
+      waiting > threat.level ? `${force.dangerous} dangerous creeps seen in the last ${Tuning.SIEGE_MEMORY_TICKS} ticks, here or next door, are counted as still present` : threat.text;
     this.state.towers = towers.length;
     this.state.defenders = ColonyStore.byRole(this.roomName, "defender").length;
     this.state.watched = watched.map((h) => `${h.owner.username}'s ${h.name}`);
@@ -76,7 +95,33 @@ export class DefenseProcess extends ColonyChild {
       ranged: DefenseProcess.count(h, "ranged_attack"),
       work: DefenseProcess.count(h, "work"),
       heal: DefenseProcess.count(h, "heal"),
+      claim: DefenseProcess.count(h, "claim"),
+      hits: h.hits,
     };
+  }
+
+  // The creeps the bot may fire on that are in this room, or left it
+  // over the border within SIEGE_MEMORY_TICKS, plus what hostile players
+  // were last seen keeping in the rooms next door within that time. One
+  // that vanished away from the border died, and is forgotten.
+  private rememberForce(attackers: Attacker[]): Force {
+    const before = (this.state.seen as Record<string, { a: Attacker; at: number }> | undefined) ?? {};
+    const seen: Record<string, { a: Attacker; at: number }> = {};
+    for (const a of attackers) seen[a.id] = { a: { ...a, pos: { x: a.pos.x, y: a.pos.y } }, at: Game.time };
+    for (const [id, old] of Object.entries(before)) {
+      if (seen[id] || Game.time - old.at > Tuning.SIEGE_MEMORY_TICKS) continue;
+      const { x, y } = old.a.pos;
+      if (x <= 1 || y <= 1 || x >= 48 || y >= 48) seen[id] = old;
+    }
+    this.state.seen = seen;
+    const here = SiegePlan.force(Object.values(seen).map((e) => e.a));
+    let total = here;
+    for (const next of Object.values(Game.map.describeExits(this.roomName) ?? {})) {
+      const arm = next ? Memory.intel?.[next]?.arm : undefined;
+      if (!arm || Game.time - arm.at > Tuning.SIEGE_MEMORY_TICKS) continue;
+      total = SiegePlan.add(total, { n: arm.n, dangerous: arm.d, attack: arm.a, ranged: arm.r, work: arm.w, heal: arm.h });
+    }
+    return total;
   }
 
   private readEvents(room: Room): void {
@@ -140,7 +185,7 @@ export class DefenseProcess extends ColonyChild {
     }
   }
 
-  private runTowers(view: RoomView, attackers: Attacker[], visitors: number): void {
+  private runTowers(view: RoomView, attackers: Attacker[], visitors: number, shielded: boolean, support: Record<string, number>): void {
     const towers = view.towers;
     if (towers.length === 0) return;
     const wounded = attackers.length === 0 ? view.myCreeps.filter((c) => c.hits < c.hitsMax) : [];
@@ -160,6 +205,7 @@ export class DefenseProcess extends ColonyChild {
       attackers,
       wounded,
       repairs,
+      { shielded, support },
     );
     for (const order of orders) {
       const tower = Game.getObjectById(order.tower as Id<StructureTower>);
@@ -190,13 +236,37 @@ export class DefenseProcess extends ColonyChild {
     this.state.fleeing = fleeing;
   }
 
-  // Defenders exist only while towers cannot hold the room alone. They
-  // attack the nearest creep Conduct allows, in this room only, and wait
-  // out of the way otherwise. They are not replaced once the threat is gone.
-  private runDefenders(view: RoomView, allowed: Creep[], dangerous: number): void {
+  // Defenders are made while towers cannot hold the room alone, and a
+  // few stand ready while the colony is at war. Where the room has
+  // ramparts they fight from them: each takes the free rampart nearest
+  // the enemy and strikes whoever comes next to it, so it cannot be
+  // picked off from a distance. Without ramparts they go for the nearest
+  // enemy. Returns the damage they add this tick, by target, so the
+  // towers can join in on the same creep.
+  private runDefenders(view: RoomView, allowed: Creep[], level: ThreatLevel, dangerous: number, war: boolean): Record<string, number> {
+    const support: Record<string, number> = {};
     const defenders = ColonyStore.byRole(this.roomName, "defender");
-    if (dangerous > 0) {
-      const want = Math.min(Tuning.DEFENDERS_MAX, Math.ceil(dangerous * Tuning.DEFENDERS_PER_ATTACKER));
+    const controller = view.room.controller!;
+    // Under safe mode nothing can be hurt: no defenders until it runs out.
+    const resting = (controller.safeMode ?? 0) > Tuning.WAR_PREPARE_TICKS;
+    let want = 0;
+    let reason = "";
+    if (!resting && level >= 3 && dangerous > 0) {
+      want = Math.min(Tuning.DEFENDERS_MAX, Math.ceil(dangerous * Tuning.DEFENDERS_PER_ATTACKER));
+      reason = `${dangerous} dangerous attackers and the towers cannot hold alone`;
+    }
+    // At war a few stand ready, where the room has already needed safe
+    // mode or been overrun: the towers alone did not hold then.
+    if (level >= 3 && war) this.state.overrun = Game.time;
+    const overrun =
+      (controller.safeMode ?? 0) > 0 ||
+      (controller.safeModeCooldown ?? 0) > 0 ||
+      (this.state.overrun !== undefined && Game.time - (this.state.overrun as number) <= Tuning.WAR_MEMORY_TICKS);
+    if (!resting && war && overrun && want < Tuning.WAR_GARRISON) {
+      want = Tuning.WAR_GARRISON;
+      reason = "at war: a player who attacked this colony may come back";
+    }
+    if (want > 0) {
       ColonyStore.request(this.roomName, {
         key: "defender",
         role: "defender",
@@ -204,23 +274,41 @@ export class DefenseProcess extends ColonyChild {
         want,
         priority: Tuning.SPAWN_PRIORITY_DEFENDER,
         by: this.label,
-        reason: `${dangerous} dangerous attackers and the towers cannot hold alone`,
+        reason,
       });
-      if (this.state.wanted !== want) this.decide(`Ordered ${want} defenders: ${dangerous} dangerous attackers and the towers cannot hold alone`);
+      if (this.state.wanted !== want) this.decide(`Ordered ${want} defenders: ${reason}`);
       this.state.wanted = want;
     } else {
       delete this.state.wanted;
     }
-    if (defenders.length === 0) return;
+    if (defenders.length === 0) return support;
 
+    const ramparts = view.structures
+      .filter((s) => s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my)
+      .filter((r) => !view.structures.some((s) => s.pos.isEqualTo(r.pos) && s.structureType !== STRUCTURE_RAMPART && s.structureType !== STRUCTURE_ROAD && s.structureType !== STRUCTURE_CONTAINER))
+      .map((r) => ({ x: r.pos.x, y: r.pos.y }));
+    const fighters = allowed.filter((h) => DefenseProcess.count(h, "attack") + DefenseProcess.count(h, "ranged_attack") + DefenseProcess.count(h, "work") > 0);
     const park = allowed.length === 0 ? this.parkingSpot(view) : undefined;
+    const taken = new Set<number>();
     for (const creep of defenders) {
       if (creep.spawning) continue;
       let nearest: Creep | undefined;
-      for (const h of allowed) {
+      for (const h of fighters.length > 0 ? fighters : allowed) {
         if (!nearest || creep.pos.getRangeTo(h) < creep.pos.getRangeTo(nearest)) nearest = h;
       }
-      if (nearest) {
+      if (nearest && ramparts.length > 0) {
+        delete creep.memory.task;
+        const post = SiegePlan.post(creep.pos, nearest.pos, ramparts, taken);
+        if (post) {
+          taken.add(post.x * 50 + post.y);
+          if (creep.pos.x !== post.x || creep.pos.y !== post.y) creep.moveTo(new RoomPosition(post.x, post.y, this.roomName), { reusePath: 3 });
+        }
+        // Strike the neighbour that breaks walls first, then any other.
+        const beside = allowed
+          .filter((h) => creep.pos.getRangeTo(h) <= 1)
+          .sort((a, b) => DefenseProcess.count(b, "work") - DefenseProcess.count(a, "work") || a.hits - b.hits)[0];
+        if (beside && creep.attack(beside) === OK) support[beside.id] = (support[beside.id] ?? 0) + DefenseProcess.count(creep, "attack") * 30;
+      } else if (nearest) {
         if (creep.memory.task?.t !== "attack" || creep.memory.task.id !== nearest.id) {
           creep.memory.task = { t: "attack", id: nearest.id, by: this.label, why: `attacking ${nearest.owner.username}'s ${nearest.name}` };
         }
@@ -228,6 +316,7 @@ export class DefenseProcess extends ColonyChild {
         creep.memory.task = { t: "park", id: "", x: park.x, y: park.y, by: this.label, why: "no attackers, so waiting out of the way" };
       }
     }
+    return support;
   }
 
   private parkingSpot(view: RoomView): { x: number; y: number } | undefined {
@@ -244,17 +333,23 @@ export class DefenseProcess extends ColonyChild {
   }
 
   // Safe mode makes the room untouchable for a while but is scarce: one
-  // room at a time, a limited stock, a long cooldown. It is used only when
-  // an attacker that can do damage is present and a spawn or tower is
-  // already badly hurt. Never for scouts or harmless visits.
-  private considerSafeMode(room: Room, dangerPresent: boolean, vital: Structure[]): void {
-    const controller = room.controller!;
-    if (!dangerPresent || controller.safeMode || !controller.safeModeAvailable || controller.safeModeCooldown) return;
-    const failing = vital.find((s) => s.hits < s.hitsMax * Tuning.SAFE_MODE_HEALTH);
-    if (!failing) return;
+  // room at a time, a limited stock, a long cooldown. When it is used is
+  // decided in SiegePlan.safeMode. Never for scouts or harmless visits.
+  private considerSafeMode(view: RoomView, level: ThreatLevel, attackers: Attacker[]): void {
+    const controller = view.room.controller!;
+    if (level < 2 || controller.safeMode || !controller.safeModeAvailable || controller.safeModeCooldown) return;
+    const vital: Structure[] = [...view.spawns, ...view.towers];
+    if (view.storage) vital.push(view.storage);
+    const reason = SiegePlan.safeMode({
+      level,
+      attackers,
+      vital: vital.map((s) => ({ pos: s.pos, type: s.structureType, health: s.hits / s.hitsMax })),
+      controller: controller.pos,
+    });
+    if (!reason) return;
     if (controller.activateSafeMode() === OK) {
-      this.decide(`Safe mode activated: ${failing.structureType} is under half health with attackers present`);
-      Logger.notify(`Safe mode activated in ${room.name}: a ${failing.structureType} was under half health with attackers present.`);
+      this.decide(`Safe mode activated: ${reason}`);
+      Logger.notify(`Safe mode activated in ${view.room.name}: ${reason}.`);
     }
   }
 
@@ -269,6 +364,13 @@ export class DefenseProcess extends ColonyChild {
       `${this.state.towers ?? 0} towers, ${this.state.defenders ?? 0} defenders. Right now: ${this.state.summary ?? "no visitors"}.`,
       `Threat level ${this.state.threat ?? 0} of 3 (${this.state.threatText ?? "no attackers"}). 1 is harmless visitors, 2 the towers can hold, 3 they cannot.`,
     ];
+    if (this.state.force) lines.push(`Enemy force counted (seen here or next door in the last ${Tuning.SIEGE_MEMORY_TICKS} ticks): ${this.state.force}.`);
+    const war = (this.state.war as string[] | undefined) ?? [];
+    if (war.length > 0) {
+      lines.push(
+        `At war with ${war.join(", ")}: they attacked a room of ours within ${Tuning.WAR_MEMORY_TICKS} ticks. Ramparts are raised to ${Tuning.WAR_RAMPART_FACTOR} times their usual goal, storage keeps ${Tuning.WAR_STOCK_ENERGY} energy before upgrading gets any, and where the towers did not hold before, ${Tuning.WAR_GARRISON} defenders stand ready once safe mode has under ${Tuning.WAR_PREPARE_TICKS} ticks left.`,
+      );
+    }
     if (watched.length > 0) {
       lines.push(`Watching but not firing on: ${watched.join(", ")}. They have not committed a hostile act.`);
     }
@@ -277,8 +379,9 @@ export class DefenseProcess extends ColonyChild {
     lines.push("Fires on: Invaders and Source Keepers always; a player only after they attack our creeps, structures or controller, or stage combat creeps here, and only in our own rooms.");
     lines.push(`Staging means ${Tuning.STAGING_MIN_CREEPS} or more combat creeps with ${Tuning.STAGING_MIN_ROLES} or more roles between them, each staying within ${Tuning.STAGING_AREA} tiles of one spot for ${Tuning.STAGING_TICKS} ticks.`);
     lines.push("A hostile act adds weight to the player's record and time wears it away. See players().");
-    lines.push("Towers: all shoot the attacker they hurt most after its healing, else heal our creeps, else repair when above the fighting reserve.");
-    lines.push("Workers step away from armed attackers. Defenders are made only at threat level 3. Safe mode only when a spawn or tower is under half health with dangerous attackers present.");
+    lines.push(`Towers: all shoot the attacker they hurt most after its healing, and none that would be healed in full or that stands within ${Tuning.TOWER_EDGE_MARGIN} tiles of the room's edge unless the shot kills. Else they heal our creeps, else repair when above the fighting reserve.`);
+    lines.push("Workers step away from armed attackers. Defenders are made at threat level 3 and while at war; they fight from the ramparts.");
+    lines.push(`Safe mode: when a spawn, tower or storage is under half health with attackers present; when the towers cannot hold and an attacker is within ${Tuning.SAFE_MODE_CORE_RANGE} tiles of one; or when an enemy CLAIM creep comes within ${Tuning.SAFE_MODE_CLAIM_RANGE} tiles of the controller during an attack.`);
     return lines;
   }
 }

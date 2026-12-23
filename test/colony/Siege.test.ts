@@ -1,0 +1,115 @@
+import { describe, expect, it } from "vitest";
+import { Conduct } from "../../src/conduct/Conduct";
+import { Tuning } from "../../src/config/Tuning";
+import { CreepRunner } from "../../src/creeps/CreepRunner";
+import { Explain } from "../../src/kernel/Explain";
+import { Kernel } from "../../src/kernel/Kernel";
+import { ProcessRegistry } from "../../src/kernel/ProcessRegistry";
+import { registerAll } from "../../src/processes/registerAll";
+import { Sim } from "../helpers/sim";
+
+function newKernel(): Kernel {
+  const kernel = new Kernel(registerAll(new ProcessRegistry()), "empire", "Empire");
+  kernel.onAct(() => CreepRunner.runAll());
+  return kernel;
+}
+
+function run(sim: Sim, kernel: Kernel, ticks: number): void {
+  for (let i = 0; i < ticks; i++) {
+    kernel.tick();
+    expect(kernel.lastTick.crashed, `a process crashed on tick ${sim.time}:\n${sim.logs.filter((l) => l.includes("ERROR")).join("\n")}`).toBe(0);
+    sim.step();
+  }
+}
+
+// A level 3 room with one tower, and a neighbour who has attacked it.
+function room(): { sim: Sim; kernel: Kernel; tower: ReturnType<Sim["addStructure"]> } {
+  const sim = new Sim("W24S27", {});
+  sim.addStructure("spawn", 25, 25, 300);
+  sim.addSource(10, 20);
+  sim.addSource(35, 40);
+  sim.controller.level = 3;
+  const tower = sim.addStructure("tower", 27, 25, 1000);
+  const kernel = newKernel();
+  run(sim, kernel, 3);
+  Conduct.record("Raider", "W24S27", "attacked a creep", "creep");
+  return { sim, kernel, tower };
+}
+
+describe("a force that hops over the border", () => {
+  it("draws no tower fire at the edge, and still counts after it steps out", () => {
+    const { sim, kernel, tower } = room();
+    const hopper = sim.addCreep("hopper", ["ranged_attack", "ranged_attack", "heal", "heal", "move"], 48, 25, "Raider");
+    hopper.hitsMax = hopper.hits = 5000;
+    const medic = sim.addCreep("medic", [...Array(12).fill("heal"), "move"], 48, 26, "Raider");
+    medic.hitsMax = medic.hits = 5000;
+    run(sim, kernel, 5);
+    expect(tower.shots).toEqual([]);
+    expect(Memory.colonies!.W24S27.threat).toBe(3);
+    // They step out. The room still counts them and keeps its energy.
+    sim.creeps = sim.creeps.filter((c) => c !== hopper && c !== medic);
+    run(sim, kernel, 20);
+    expect(Memory.colonies!.W24S27.threat).toBe(3);
+    expect(Memory.colonies!.W24S27.siege).toBeGreaterThan(sim.time);
+    expect(Memory.colonies!.W24S27.spawn.defender?.want).toBeGreaterThan(0);
+    expect(Explain.explain(kernel, "Defense W24S27")).toContain("counted as still present");
+    expect(Explain.explain(kernel, "Upgrade W24S27")).toContain("enemy force");
+    // Long after, with nobody back, the room stands down.
+    run(sim, kernel, Tuning.SIEGE_MEMORY_TICKS + 5);
+    expect(Memory.colonies!.W24S27.threat).toBe(0);
+    expect(Memory.colonies!.W24S27.siege).toBeUndefined();
+  }, 60000);
+
+  it("forgets one that died inside the room", () => {
+    const { sim, kernel } = room();
+    const brute = sim.addCreep("brute", ["attack", "move"], 30, 25, "Raider");
+    brute.hitsMax = brute.hits = 100000;
+    run(sim, kernel, 3);
+    expect(Memory.colonies!.W24S27.threat).toBeGreaterThanOrEqual(2);
+    sim.creeps = sim.creeps.filter((c) => c !== brute);
+    run(sim, kernel, 3);
+    expect(Memory.colonies!.W24S27.threat).toBe(0);
+  });
+});
+
+describe("safe mode before it is too late", () => {
+  it("goes on when wreckers the tower cannot stop come close to the spawn", () => {
+    const { sim, kernel } = room();
+    const wrecker = sim.addCreep("wrecker", [...Array(12).fill("work"), "move"], 20, 25, "Raider");
+    wrecker.hitsMax = wrecker.hits = 100000;
+    for (const [i, y] of [24, 26].entries()) {
+      const medic = sim.addCreep(`medic${i}`, [...Array(25).fill("heal"), "move"], 20, y, "Raider");
+      medic.hitsMax = medic.hits = 100000;
+    }
+    run(sim, kernel, 2);
+    expect(sim.controller.safeMode).toBeUndefined();
+    wrecker.pos.x = 22;
+    run(sim, kernel, 2);
+    expect(sim.controller.safeMode).toBeGreaterThan(0);
+  });
+
+  it("goes on when an enemy claimer nears the controller during an attack", () => {
+    const { sim, kernel } = room();
+    const brute = sim.addCreep("brute", ["attack", "move"], 45, 45, "Raider");
+    brute.hitsMax = brute.hits = 100000;
+    const c = sim.controller.pos;
+    const claimer = sim.addCreep("claimer", ["claim", "move"], Math.min(48, c.x + 3), c.y, "Raider");
+    claimer.hitsMax = claimer.hits = 100000;
+    run(sim, kernel, 2);
+    expect(sim.controller.safeMode).toBeGreaterThan(0);
+  });
+});
+
+describe("war footing", () => {
+  it("lasts after hostility has faded, and holds energy back for the defence stock", () => {
+    const { sim, kernel } = room();
+    Memory.players!.Raider.weight = 0;
+    expect(Conduct.stanceOf("Raider")).not.toBe("hostile");
+    expect(Conduct.atWar()).toEqual(["Raider"]);
+    sim.addStructure("storage", 23, 23, 100);
+    run(sim, kernel, 3);
+    expect(Memory.colonies!.W24S27.war).toBeDefined();
+    expect(Explain.explain(kernel, "Defense W24S27")).toContain("At war with Raider");
+    expect(Explain.explain(kernel, "Upgrade W24S27")).toContain("kept for defence");
+  });
+});

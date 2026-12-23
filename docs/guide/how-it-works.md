@@ -618,15 +618,36 @@ that cannot do damage, 2 attackers the towers out-damage, 3 attackers the
 towers cannot hold (or no tower). `explain("Defense W24S27")` shows it.
 
 - **Towers** all shoot the same attacker: the one they hurt most after its
-  healing. Shots that are healed straight away stop once a tower is down
-  to its fighting reserve. With nobody to shoot they heal your creeps, then
-  repair.
+  healing. They never fire a shot that would be healed in full, and never
+  at a creep within 2 tiles of the room's edge unless the shot kills it.
+  An enemy that steps in and out of the room is trying to empty the
+  towers; this refuses it. Damage from your defenders counts toward the
+  sum, and under safe mode enemies cannot heal, so then every shot counts.
+  With nobody to shoot they heal your creeps, then repair.
 - **Workers step away** from an attacker that can hurt creeps when it comes
   within 5 tiles, and go back to work when it is 8 or more away.
-- **Defenders** are ordered only at threat level 3, up to 3 of them, built
-  at once from whatever energy the room has. They attack what Conduct
-  allows, in that room only, and are not replaced when the threat is gone.
-  This is what protects a room before it has a tower.
+- **Defenders** are ordered at threat level 3, up to 3 of them, built
+  at once from whatever energy the room has. Where the room has ramparts
+  each stands on the free rampart nearest the enemy and strikes whoever
+  comes next to it, wall-breakers first, so it cannot be picked off from
+  a distance and the towers join in on its target. Without ramparts they
+  go for the nearest enemy. They attack what Conduct allows, in that room
+  only.
+- **A force that waits over the border still counts.** Creeps the bot may
+  fire on that left over the room's edge are counted as present for 300
+  ticks, and so is what a hostile player was last seen keeping in a room
+  next door. Its threat level is rated from its healing against the
+  towers at their weakest. While it counts, the colony is under siege:
+  defenders are ordered and the upgraders get no energy (unless the
+  controller is close to losing a level).
+- **At war.** A player who attacked a room you own within 50,000 ticks
+  puts the colonies on a war footing, even after their hostility has
+  faded and the bot would no longer fire first. Ramparts are raised to 3
+  times their usual goal and come before other building, with two
+  builders on it. Storage keeps 15,000 energy before upgrading gets any.
+  Where the towers did not hold before (safe mode was needed), 2
+  defenders stand ready, starting when safe mode has under 1,000 ticks
+  left.
 - **Ramparts** go over the spawn and towers from stage 2 and are kept at a
   strength that rises with the controller level (10,000 at level 2). They
   are private: other players cannot walk through.
@@ -640,8 +661,12 @@ towers cannot hold (or no tower). `explain("Defense W24S27")` shows it.
   rampart first, so the line has no soft spot. Sources and the
   controller usually lie outside it. `explain("Walls W24S27")` shows its
   length, how much stands and the weakest rampart.
-- **Safe mode** is used only when an attacker that can do damage is present
-  and a spawn or tower is under half health.
+- **Safe mode** goes on in three cases, always with attackers that can
+  do damage: a spawn, tower or storage is under half health; the towers
+  cannot hold and an attacker is within 4 tiles of one of those; or an
+  enemy CLAIM creep comes within 6 tiles of the controller (one that
+  reaches it blocks safe mode). Waiting for half health alone is too
+  late: 36 WORK parts take down a spawn in 3 ticks.
 - The controller is signed with a one-line statement of these rules.
 
 ## CPU: what runs when things get tight
