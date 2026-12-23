@@ -653,8 +653,9 @@ Core colony:
   before the room can be harvested again.
 - **Outposts are not yet shifted between colonies.** With one colony there
   is nothing to shift; with several, each takes from its own neighbours.
-- **A room with no spawn is not rebuilt.** The bot cannot yet place a
-  spawn or send help from another colony.
+- **A room that loses its only spawn** gets a new spawn site and
+  settlers from a colony within 2 rooms, if one is strong enough. With
+  no such colony it is not rebuilt.
 - **Hauler count is an estimate** from straight-line distance, not from
   measured trips. It errs on the generous side. The design's measured
   throughput and a shared contract board come with storage.
