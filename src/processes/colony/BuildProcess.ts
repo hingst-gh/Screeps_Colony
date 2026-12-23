@@ -45,7 +45,7 @@ export class BuildProcess extends ColonyChild {
     ).length;
     if (this.stage >= 2 && (sites.length > 0 || weakRamparts > 0 || worn > 0)) {
       const want =
-        view.room.energyCapacityAvailable < Tuning.SMALL_ROOM_CAPACITY || (sites.length === 0 && !(war && weakRamparts > 0)) ? 1 : Tuning.BUILDERS;
+        view.room.energyCapacityAvailable < Tuning.SMALL_ROOM_CAPACITY || (sites.length === 0 && !(war && weakRamparts > 0)) ? 1 : war && weakRamparts > 0 ? Tuning.WAR_BUILDERS : Tuning.BUILDERS;
       ColonyStore.request(room, {
         key: "builder",
         role: "builder",

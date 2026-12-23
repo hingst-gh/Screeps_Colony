@@ -645,7 +645,8 @@ towers cannot hold (or no tower). `explain("Defense W24S27")` shows it.
   faded and the bot would no longer fire first. The order is: ramparts
   to their usual goal, before other building; then 15,000 energy in
   storage; then ramparts on to 3 times the usual goal, from what storage
-  holds above that stock; and only then upgrading.
+  holds above that stock; and only then upgrading. Four builders work
+  on the walls instead of two, and towers are kept full.
   Where the towers did not hold before (safe mode was needed), 2
   defenders stand ready, starting when safe mode has under 1,000 ticks
   left.

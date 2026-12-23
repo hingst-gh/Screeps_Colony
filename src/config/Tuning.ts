@@ -283,6 +283,10 @@ export const Tuning = {
   WAR_STOCK_ENERGY: 15000,
   // ...and this many defenders stand ready, except while safe mode still
   // has more than WAR_PREPARE_TICKS left.
+  // ...this many builders raise the walls (labour, not energy, was the
+  // limit with two), towers are refilled whenever under TOWER_WAR_FULL...
+  WAR_BUILDERS: 4,
+  TOWER_WAR_FULL: 950,
   WAR_GARRISON: 2,
   // War footing lasts this long after a player's last attack on a room
   // the bot owns.
