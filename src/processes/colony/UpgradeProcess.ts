@@ -1,3 +1,4 @@
+import { BuildOrder } from "../../build/BuildOrder";
 import { ColonyStore } from "../../colony/ColonyStore";
 import { Tuning } from "../../config/Tuning";
 import { Bodies } from "../../creeps/Bodies";
@@ -53,10 +54,15 @@ export class UpgradeProcess extends ColonyChild {
     const reserve = Tuning.EXCESS_RESERVE_ENERGY + (view.storage ? Tuning.STORAGE_RESERVE_ENERGY : 0);
     this.state.reserve = reserve;
     const crew = UpgradePlan.crew(spare, capacity, works, box ? spots.length : 1, reserve);
-    const excess = crew.excess;
+    // While building holds upgrading back, the upgraders' container gets
+    // no energy, so no upgrader is ordered either: one would stand idle.
+    // Those alive stay and use what is left.
+    const held = BuildOrder.holding(view.sites, view.storage?.store[RESOURCE_ENERGY], controller.ticksToDowngrade);
+    this.state.held = held;
+    const excess = held > 0 ? { count: 0, works: 0, energy: 0 } : crew.excess;
     let want = 0;
     if (this.stage >= 2) {
-      want = crew.standard;
+      want = held > 0 ? 0 : crew.standard;
       // With one MOVE it walks slowly, so its successor is ordered early
       // enough to be made and to walk there before the old one dies.
       const walk = box && spawn ? Math.ceil(Matcher.range(spawn.pos, box.pos) * Tuning.HAUL_DETOUR) : Tuning.REPLACE_DEFAULT_DISTANCE;
@@ -68,7 +74,9 @@ export class UpgradeProcess extends ColonyChild {
         priority: Tuning.SPAWN_PRIORITY_UPGRADER,
         lead: Lifecycle.lead(body, walk),
         by: this.label,
-        reason: box
+        reason: held > 0
+          ? `none ordered while ${held} spawn, tower, extension or storage sites wait to be built`
+          : box
           ? `a budget of ${crew.budget} WORK parts (${spare} energy unused), ${works} on each standard upgrader, with room for ${spots.length} to stand at the controller`
           : "upgrading until the container by the controller is built",
       });
@@ -145,6 +153,9 @@ export class UpgradeProcess extends ColonyChild {
       `Controller level ${this.state.level ?? "?"}, ${this.state.progress ?? 0}% of the way to the next. Downgrades in ${this.state.downgrade ?? "?"} ticks if left alone.`,
       `Has ${this.state.have ?? 0} standard upgraders, wants ${this.state.want ?? 0}. Has ${this.state.roamers ?? 0} excess upgraders, wants ${this.state.wantRoamers ?? 0}${this.state.wantRoamers ? ` with ${this.state.roamerWorks} WORK each` : ""}. Unused energy in the room: ${this.state.spare ?? 0}, of which ${this.state.reserve ?? Tuning.EXCESS_RESERVE_ENERGY} is kept as a reserve before extra upgrading spends any.`,
     ];
+    if ((this.state.held as number) > 0) {
+      lines.push(`No upgraders are ordered for now: ${this.state.held} spawn, tower, extension or storage sites are waiting, and builders get the energy first. Upgraders already alive use what is left.`);
+    }
     lines.push(
       this.stage < 2
         ? "Stage 1: pioneers upgrade when nothing else needs doing, so no upgraders are ordered."

@@ -63,15 +63,9 @@ export class HaulingProcess extends ColonyChild {
     // container is filled last: the drop-off container, where builders
     // load, comes first. Not when the controller is close to losing a
     // level, and storage, once there is one, serves builders regardless.
-    const controller = view.room.controller;
-    const waiting = BuildOrder.urgent(view.sites).length;
-    const guarded = controller !== undefined && controller.ticksToDowngrade < Tuning.CONTROLLER_GUARD_TICKS;
-    // With storage, only while it holds less than those sites still cost:
-    // builders load there, and beyond that upgrading takes nothing from them.
-    const owed = BuildOrder.urgent(view.sites).reduce((sum, s) => sum + s.progressTotal - s.progress, 0);
-    const covered = view.storage !== undefined && view.storage.store[RESOURCE_ENERGY] >= owed;
-    const held = waiting > 0 && !guarded && !covered;
-    this.state.held = held ? waiting : 0;
+    const waiting = BuildOrder.holding(view.sites, view.storage?.store[RESOURCE_ENERGY], view.room.controller?.ticksToDowngrade);
+    const held = waiting > 0;
+    this.state.held = waiting;
     if (upgradeBox) {
       demands.push({
         id: upgradeBox.id,
