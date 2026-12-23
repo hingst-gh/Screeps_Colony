@@ -1,0 +1,62 @@
+import { Tuning } from "../config/Tuning";
+import { FactoryPlan, Recipe, Stock } from "./FactoryPlan";
+
+export type Place = "storage" | "terminal" | "factory";
+export interface StockJob {
+  from: Place;
+  to: Place;
+  resource: string;
+  amount: number;
+  why: string;
+}
+export interface StockState {
+  storage?: Stock;
+  terminal?: Stock;
+  factory?: Stock;
+  // What the factory is making, with its recipe.
+  making?: { product: string; recipe: Recipe };
+}
+
+// What the keeper carries between storage, the terminal and the factory.
+// The most useful move first.
+export class StockPlan {
+  static jobs(state: StockState): StockJob[] {
+    const jobs: StockJob[] = [];
+    const { storage, terminal, factory, making } = state;
+    const has = (stock: Stock | undefined, resource: string): number => stock?.[resource] ?? 0;
+
+    // 1. Finished goods leave the factory for the terminal, to be sold.
+    if (factory && terminal) {
+      for (const good of FactoryPlan.GOODS) {
+        if (has(factory, good) > 0) jobs.push({ from: "factory", to: "terminal", resource: good, amount: has(factory, good), why: "finished goods go to the terminal to be sold" });
+      }
+    }
+    // 2. What the factory needs for a few batches of what it is making.
+    if (factory && making) {
+      for (const [resource, perBatch] of Object.entries(making.recipe.components)) {
+        const held = has(factory, resource);
+        if (held >= perBatch) continue;
+        const want = perBatch * Tuning.FACTORY_BATCHES - held;
+        const from: Place | undefined = has(storage, resource) > 0 ? "storage" : has(terminal, resource) > 0 ? "terminal" : undefined;
+        if (!from) continue;
+        const amount = Math.min(want, has(from === "storage" ? storage : terminal, resource));
+        jobs.push({ from, to: "factory", resource, amount, why: `the factory needs it to make ${making.product}` });
+      }
+    }
+    // 3. Energy in the terminal: every deal and every transfer costs some.
+    if (terminal && storage) {
+      const short = Tuning.TERMINAL_ENERGY - has(terminal, "energy");
+      const spare = has(storage, "energy") - Tuning.TERMINAL_MIN_RESERVE;
+      if (short >= Tuning.TERMINAL_ENERGY_STEP && spare > 0) {
+        jobs.push({ from: "storage", to: "terminal", resource: "energy", amount: Math.min(short, spare), why: "the terminal pays energy for every deal and transfer" });
+      }
+    }
+    // 4. Goods lying in storage belong in the terminal too.
+    if (terminal && storage) {
+      for (const good of FactoryPlan.GOODS) {
+        if (has(storage, good) > 0) jobs.push({ from: "storage", to: "terminal", resource: good, amount: has(storage, good), why: "goods are sold from the terminal" });
+      }
+    }
+    return jobs;
+  }
+}

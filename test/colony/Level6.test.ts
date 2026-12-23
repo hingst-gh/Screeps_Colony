@@ -21,7 +21,7 @@ function run(sim: Sim, kernel: Kernel, ticks: number): void {
 }
 
 describe("controller level 6", () => {
-  it("places the terminal on its tile beside storage and an extractor on the mineral, then orders a miner for it", () => {
+  it("places the terminal beside storage and an extractor on the mineral, orders a miner for it, and at level 7 places the factory", () => {
     const sim = new Sim("W24S27");
     sim.addStructure("spawn", 20, 32, 300);
     sim.addSource(12, 38);
@@ -51,5 +51,15 @@ describe("controller level 6", () => {
     expect(wish).toBeDefined();
     expect(wish.kind).toBe("mineralMiner");
     expect(Explain.explain(kernel, "Minerals W24S27")).toContain("Z");
+
+    // Level 7: the factory goes on another tile touching storage.
+    expect(Explain.explain(kernel, "Trade W24S27")).toContain("No terminal or factory yet");
+    sim.controller.level = 7;
+    run(sim, kernel, 30);
+    const factory = sim.sites.find((s) => s.structureType === "factory")!;
+    expect(factory).toBeDefined();
+    const storage = sim.structures.find((s) => s.structureType === "storage")!;
+    expect(storage.pos.getRangeTo(factory.pos)).toBe(1);
+    expect([factory.pos.x, factory.pos.y]).not.toEqual([terminal.pos.x, terminal.pos.y]);
   }, 240000);
 });
