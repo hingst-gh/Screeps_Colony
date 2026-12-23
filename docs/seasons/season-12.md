@@ -29,8 +29,16 @@ With zynthium the route is: zynthium bar + metal from highway deposits =
 alloy. That needs room level 6 (extractor, terminal) and level 7 (factory).
 Higher goods need a power creep and are out of reach this season.
 
-Open: which deposit types are near the room has not been scouted. The
-nearest highway is row S20, 2 rooms north.
+Scouted December 23 (11 highway rooms on row S20 and column E0): the only
+deposit in reach was biomass, in E2S20. No metal. So the likely route is
+cell = lemergium bar + biomass, which needs a second room with lemergium
+(free ones: E2S26, E5S25, E6S24, E6S19) and Global Control Level 2. The
+factory choice must follow the deposits and bars actually on hand.
+
+Raider Nests turned out to be keeper lairs in highway rooms, each with one
+Source Keeper creep (5,000 hits). Most highway nodes near us were already
+destroyed. The crossroads E0S20 holds a terminal, probably the NPC trader, so
+selling depends on a live chain of nodes to it.
 
 ## Code pieces
 
@@ -47,6 +55,7 @@ nearest highway is row S20, 2 rooms north.
 | Server setting documented | `scripts/screeps.mjs` header | The tool already took any server; only the comment is new | PR 31, Dec 23 |
 | Mineral mining | `src/minerals/MineralPlan.ts`, `src/processes/colony/MineralProcess.ts` | "Minerals ROOM": one self-hauling miner digs into storage; waits under 20,000 storage energy or at 100,000 stock | PR 33, Dec 23 |
 | Level 6 building | level 6 block in `BuildProcess` | Places the terminal site and an extractor on the mineral. The terminal is built but not yet used | PR 33, Dec 23 |
+| Factory, stock and selling | `src/processes/colony/TradeProcess.ts`, `src/trade/FactoryPlan.ts`, `StockPlan.ts`, `MarketPlan.ts` | "Trade ROOM": factory site at level 7, one keeper creep between storage, terminal and factory, sells every 25 ticks. Not yet run against the real market | PR 35, Dec 23 |
 
 ## Log
 
@@ -54,6 +63,7 @@ nearest highway is row S20, 2 rooms north.
 |---|---|---|
 | Dec 23 | 503,381 | Bot uploaded and started. Room level 1, first creep harvesting. |
 | Dec 23 | | PR 33 deployed to both worlds: extractor, mineral mining and terminal site at level 6. Next in order: factory (bars, then alloy), terminal stocking and selling to NPC orders, highway deposits. |
+| Dec 23 | 503,500 | Scouted highways: biomass only, raider nests, dead nodes. PR 35 deployed: factory, stock keeping and selling. |
 
 ## What was tried and how it went
 
@@ -62,6 +72,8 @@ Nothing to report yet.
 ## Learnings
 
 - The season server has its own code branches and Memory but accepts the same auth token.
+- Scout the deposits before picking a room: our mineral (zynthium) does not match the local deposit (biomass needs lemergium).
+- The API shows any room's objects without vision, and map-stats gives minerals and owners for many rooms in one call.
 - Joining 3 weeks late leaves about 900,000 ticks; reaching a factory (level 7) uses a large part of that.
 
 ## Recap (written at season end)
