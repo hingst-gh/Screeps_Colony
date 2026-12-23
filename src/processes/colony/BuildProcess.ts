@@ -36,7 +36,10 @@ export class BuildProcess extends ColonyChild {
     const weakRamparts = view.structures.filter((s) => s.structureType === STRUCTURE_RAMPART && s.hits < 0.8 * rampartGoal).length;
     // Roads and containers wear out; someone has to mend them.
     const worn = view.structures.filter(
-      (s) => (s.structureType === STRUCTURE_ROAD || s.structureType === STRUCTURE_CONTAINER) && s.hits < s.hitsMax * Tuning.REPAIR_BELOW,
+      (s) =>
+        (s.structureType === STRUCTURE_ROAD || s.structureType === STRUCTURE_CONTAINER) &&
+        s.hits < s.hitsMax * Tuning.REPAIR_BELOW &&
+        s.id !== view.retiredBox?.id,
     ).length;
     if (this.stage >= 2 && (sites.length > 0 || weakRamparts > 0 || worn > 0)) {
       const want =
@@ -189,6 +192,13 @@ export class BuildProcess extends ColonyChild {
       }
     }
 
+    // Storage, on the tile planned for it, as soon as the level allows
+    // one. The drop-off container beside it stays in use until then.
+    if (this.stage >= 2 && hub && !view.storage && (CONTROLLER_STRUCTURES[STRUCTURE_STORAGE][level] ?? 0) > 0) {
+      const sited = allSites.some((s) => s.structureType === STRUCTURE_STORAGE);
+      if (!sited) place(hub.sx, hub.sy, STRUCTURE_STORAGE, `the colony's reserve; level ${level} allows it`);
+    }
+
     // 3. Towers, then extensions, up to what this controller level allows.
     //    A tower's site is placed as soon as the level allows it, even
     //    when the extension sites already fill the cap.
@@ -273,7 +283,7 @@ export class BuildProcess extends ColonyChild {
     );
     const hub = this.colony.hub;
     if (hub) lines.push(`Storage is planned at ${hub.sx},${hub.sy}. Until it can be built (controller level 4), a container beside it at ${hub.x},${hub.y} is the colony's drop-off point.`);
-    lines.push("Places: source containers, the drop-off container and a controller container (stage 2), extensions, towers, ramparts over the spawn and towers (stage 2), then roads from the drop-off point to the sources, the controller and toward remote sources. The storage itself is not built yet.");
+    lines.push("Places: source containers, the drop-off container and a controller container (stage 2), extensions, towers, ramparts over the spawn and towers (stage 2), then roads from the drop-off point to the sources, the controller and toward remote sources. Storage is built on its planned tile once the controller level allows one (level 4).");
     if (this.state.roads) lines.push(this.state.roads as string);
     return lines;
   }

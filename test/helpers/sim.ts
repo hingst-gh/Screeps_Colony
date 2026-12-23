@@ -65,12 +65,13 @@ const C = {
   CONTROLLER_STRUCTURES: {
     extension: { 0: 0, 1: 0, 2: 5, 3: 10, 4: 20, 5: 30, 6: 40, 7: 50, 8: 60 },
     tower: { 0: 0, 1: 0, 2: 0, 3: 1, 4: 1, 5: 2, 6: 2, 7: 3, 8: 6 },
+    storage: { 0: 0, 1: 0, 2: 0, 3: 0, 4: 1, 5: 1, 6: 1, 7: 1, 8: 1 },
   },
 };
 const LEVEL_PROGRESS: Record<number, number> = { 1: 200, 2: 45000, 3: 135000, 4: 405000 };
-const SITE_COST: Record<string, number> = { extension: 3000, container: 5000, tower: 5000, spawn: 15000, road: 300, rampart: 1 };
-const STORE_CAPACITY: Record<string, number> = { spawn: 300, extension: 50, tower: 1000, container: 2000 };
-const HITS: Record<string, number> = { spawn: 5000, extension: 1000, tower: 3000, container: 250000, road: 5000 };
+const SITE_COST: Record<string, number> = { extension: 3000, container: 5000, tower: 5000, spawn: 15000, road: 300, rampart: 1, storage: 30000 };
+const STORE_CAPACITY: Record<string, number> = { spawn: 300, extension: 50, tower: 1000, container: 2000, storage: 1000000 };
+const HITS: Record<string, number> = { spawn: 5000, extension: 1000, tower: 3000, container: 250000, road: 5000, storage: 10000 };
 
 export class SimPos {
   constructor(
@@ -543,6 +544,9 @@ export class Sim {
     return {
       name,
       controller,
+      get storage() {
+        return home ? sim.structures.find((s) => s.structureType === "storage" && s.pos.roomName === name) : undefined;
+      },
       get energyAvailable() {
         return home ? sim.energyHolders().reduce((sum, s) => sum + s.store!.energy, 0) : 0;
       },

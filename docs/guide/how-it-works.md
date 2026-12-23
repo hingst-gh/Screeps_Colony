@@ -301,11 +301,33 @@ At most 3 extension sites are open at a time. A tower's site does not
 count toward that limit: it is placed as soon as the controller level
 allows a tower.
 
-While a spawn, tower or extension site is waiting, haulers fill the
+While a spawn, tower, extension or storage site is waiting, haulers fill the
 container by the controller **last**, after the drop-off container where
 builders load. Upgraders then use only what is left over. This is lifted
 when the controller is within 5,000 ticks of losing a level.
 `explain("Hauling W24S27")` says when this is in force.
+
+## Storage and the reserve
+
+At controller level 4 the Build process places a storage site on the tile
+planned for it since the start, beside the drop-off container. It costs
+30,000 energy. While it is being built it counts like a tower or an
+extension: builders get energy before upgraders.
+
+Once storage stands:
+
+- It is the drop-off point. Haulers and remote haulers hand energy in
+  there, and haulers take from it for the spawn, extensions, towers and
+  the upgraders' container. Builders and excess upgraders load there.
+- The container it replaced is emptied into use, no longer filled or
+  mended, and left to wear out.
+- The colony keeps a **reserve of 10,000 energy** in it
+  (`STORAGE_RESERVE_ENERGY`). Extra upgrading only spends what is above
+  the reserve. One standard upgrader always works.
+- The colony is in stage 3, "Developing". Nothing else changes with the
+  stage yet.
+
+`explain("Upgrade W24S27")` shows the unused energy and the reserve.
 
 ## Roads
 
