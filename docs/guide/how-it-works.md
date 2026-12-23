@@ -56,6 +56,7 @@ All are in `src/processes/colony/`. Each name in the tree ends with the room.
 | Upgrade | Keeps the controller upgrading: standard upgraders that stand still by the controller, as many as the budget and the standing room allow, and roaming excess upgraders for what is left. | Surplus becomes progress instead of sitting in containers. |
 | Scout | While the colony is looking for sources next door, keeps one 50-energy creep visiting neighbouring rooms whose notes are missing or over 3,000 ticks old. | A room nobody has looked at is never used. Rooms another player owns are visited ten times less often. |
 | Outposts | Decides how many remote sources the colony should have, picks them from the scout's notes, keeps a miner and haulers on each, and pulls them home when armed enemies appear. See "Harvesting other rooms" below. | A room with one source cannot grow on that alone. |
+| Reserve | Keeps the rooms the colony harvests in reserved when the Outposts process has worked out that it pays, by ordering a reserver each time the reservation runs low. See "Reserving outpost rooms" below. | A reserved room's sources hold twice as much. |
 | Defense | Reads the event log for hostile acts, watches for staging, rates the threat, directs towers, moves workers away from attackers, orders and directs defenders, uses safe mode as a last resort. | Asks the conduct rules before any shot. |
 
 ### Supporting parts
@@ -278,6 +279,33 @@ spawn and extensions and put the rest down on the container's tile, where
 pioneers collect it. Home haulers also empty source containers into the
 drop-off container when nobody else needs the energy, and take from it
 for the spawn, towers and upgraders.
+
+### Reserving outpost rooms
+
+A source in a room nobody has reserved holds 1,500 energy each refill; in
+a room reserved by you it holds 3,000. From stage 2, the Outposts process
+works out for every room it harvests in whether reserving pays, by the
+same 1.5 rule as the sources themselves, applied to the difference:
+
+- **extra energy**: what the room's worked sources would bring home at
+  3,000 each, less what they bring at 1,500;
+- **extra cost**: the reserver (spread over a miner's life), the bigger
+  miner (6 WORK instead of 3) and the extra haulers.
+
+If the extra energy is at least 1.5 times the extra cost, the room is
+reserved. A reserver is CLAIM and MOVE in pairs, 650 energy a pair, and
+lives 600 ticks. Each CLAIM adds one tick of reservation per tick while
+the reservation runs down by one, so **two CLAIM parts are the least that
+gets ahead**: the spawn needs 1,300 capacity. One reserver adds about
+1,100 ticks. The Reserve process orders the next only when the
+reservation would be down to 300 ticks by the time it arrives, so no
+creep stands at the controller all the time.
+
+The bigger miner is ordered as soon as reserving is decided. Hauler
+numbers follow once the sources are seen to hold more.
+Reservers come home, and none is ordered, while armed enemies are in the
+room or the home room is under attack. `explain("Reserve W24S27")` shows
+each room, its return and the ticks left.
 
 **When it gets dangerous.** An armed Invader, or an armed creep of a
 player who is Hostile, sends the miner and haulers in that room home at
@@ -528,11 +556,9 @@ Core colony:
   in one hit by an unseen attacker is not attributed to anyone yet.
 - **Defenders are close-combat only** and do not kite or work with towers.
   Workers that step away may walk back toward the same attacker.
-- **Remote miners dig onto the ground.** A pile loses 1 energy a tick. A
-  container under the miner, roads, and reserving the room to double its
-  sources are additions to the same arrangement and come later. Distances
-  are estimated from the map, not from real paths, and only rooms right
-  next door are considered.
+- **Only rooms right next door are considered** for remote sources. A
+  remote miner already alive when its room becomes reserved stays the
+  small one until it dies.
 - **Nothing fights in an outpost.** Miners and haulers leave and wait. An Invader
   can keep a room closed for up to 1,500 ticks.
 - **Outposts are not yet shifted between colonies.** With one colony there

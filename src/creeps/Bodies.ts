@@ -1,8 +1,8 @@
 import { Tuning } from "../config/Tuning";
 
-export type BodyKind = "worker" | "miner" | "hauler" | "roadHauler" | "upgrader" | "defender" | "remoteMiner" | "scout";
+export type BodyKind = "worker" | "miner" | "hauler" | "roadHauler" | "upgrader" | "defender" | "remoteMiner" | "reservedMiner" | "reserver" | "scout";
 
-const COST: Record<string, number> = { work: 100, carry: 50, move: 50, attack: 80 };
+const COST: Record<string, number> = { work: 100, carry: 50, move: 50, attack: 80, claim: 600 };
 
 // Recipes for creep bodies. Each takes the energy the spawn may spend and
 // returns the biggest body of that kind it can afford, or nothing when even
@@ -13,7 +13,8 @@ export class Bodies {
   }
 
   static minimumCost(kind: BodyKind): number {
-    if (kind === "remoteMiner") return 200;
+    if (kind === "remoteMiner" || kind === "reservedMiner") return 200;
+    if (kind === "reserver") return 650;
     if (kind === "roadHauler") return 300;
     if (kind === "scout") return 50;
     return kind === "worker" ? 200 : kind === "miner" ? 250 : kind === "upgrader" ? 300 : kind === "defender" ? 130 : 150;
@@ -26,6 +27,8 @@ export class Bodies {
     if (kind === "upgrader") return Bodies.upgrader(energy);
     if (kind === "defender") return Bodies.defender(energy);
     if (kind === "remoteMiner") return Bodies.remoteMiner(energy);
+    if (kind === "reservedMiner") return Bodies.reservedMiner(energy);
+    if (kind === "reserver") return Bodies.reserver(energy);
     if (kind === "scout") return ["move"];
     if (kind === "roadHauler") return ["work", ...Bodies.hauler(energy - 150), "move"];
     return Bodies.hauler(energy);
@@ -77,6 +80,27 @@ export class Bodies {
   // itself; the one CARRY is for that. A source nobody has reserved
   // refills 5 energy a tick, which 3 WORK covers with the usual margin.
   // Two MOVE as soon as they can be paid for, because the walk is long.
+  // Miner for a source in a room the colony has reserved: such a source
+  // holds twice as much, so it takes 5 WORK to dig it out, and one more
+  // so nothing is lost while it walks or is replaced (the owner's limit
+  // of 6). One CARRY for its container, MOVE for half speed off-road.
+  private static reservedMiner(energy: number): BodyPartConstant[] {
+    if (energy >= 800) return ["work", "work", "work", "work", "work", "work", "carry", "move", "move", "move"];
+    if (energy >= 650) return ["work", "work", "work", "work", "work", "carry", "move", "move"];
+    return Bodies.remoteMiner(energy);
+  }
+
+  // Reserver: CLAIM and MOVE in pairs. Each CLAIM adds one tick of
+  // reservation per tick, and the reservation runs down by one a tick,
+  // so two parts are the least that gets ahead.
+  private static reserver(energy: number): BodyPartConstant[] {
+    const pairs = Math.min(Tuning.RESERVER_CLAIMS_MAX, Math.floor(energy / 650));
+    const body: BodyPartConstant[] = [];
+    for (let i = 0; i < pairs; i++) body.push("claim");
+    for (let i = 0; i < pairs; i++) body.push("move");
+    return body;
+  }
+
   private static remoteMiner(energy: number): BodyPartConstant[] {
     if (energy >= 450) return ["work", "work", "work", "carry", "move", "move"];
     if (energy >= 350) return ["work", "work", "carry", "move", "move"];

@@ -27,6 +27,7 @@ flowchart TD
   C --> ST[Stage<br/>normal, every 10 ticks]
   C --> SC[Scout<br/>low]
   C --> OP[Outposts<br/>normal]
+  C --> RS[Reserve<br/>normal]
 
   classDef planned stroke-dasharray: 5 5,color:#888
 ```
@@ -39,6 +40,7 @@ flowchart TD
 | Intel | Empire | low | every 10 ticks | Note what is visible in rooms we do not own. |
 | Scout ROOM | Colony | low | every tick | Send one cheap creep to look at neighbouring rooms not seen recently. |
 | Outposts ROOM | Colony | normal | every tick | Choose remote sources, order and direct remote miners and haulers, call them home from danger. |
+| Reserve ROOM | Colony | normal | every tick | Order a reserver when a planned room's reservation runs low; direct reservers. |
 | Defense ROOM | Colony | critical | every tick | Record hostile acts and staging, rate the threat, direct towers, move workers away, order and direct defenders, safe mode. |
 | Spawn ROOM | Colony | critical | every tick | Make the most important missing creep. |
 | Pioneers ROOM | Colony | critical | every tick | Direct pioneers; order them in stage 1. |

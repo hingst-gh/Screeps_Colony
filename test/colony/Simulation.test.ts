@@ -928,3 +928,42 @@ describe("storage at controller level 4", () => {
     expect(Explain.explain(kernel, "Stage W24S27")).toContain("Developing");
   }, 120000);
 });
+
+describe("reserving a room the colony harvests in", () => {
+  it("sends a reserver when it pays, gets the sources to hold double, and does not keep one there all the time", () => {
+    const sim = oneSourceRoom();
+    const kernel = newKernel();
+    // A grown room: level 4 with 1,300 spawn capacity, enough for two CLAIM parts.
+    sim.controller.level = 4;
+    for (let i = 0; i < 20; i++) sim.addStructure("extension", 22 + (i % 10) * 2, 30 + Math.floor(i / 10) * 2, 50);
+    let reserverTicks = 0;
+    let most = 0;
+    const ticks = 6000;
+    run(sim, kernel, ticks, () => {
+      const alive = sim.creeps.filter((c) => c.my && c.memory.role === "reserver").length;
+      most = Math.max(most, alive);
+      if (alive > 0) reserverTicks++;
+    });
+    const plan = Memory.colonies!.W24S27.outposts!.reserve!.W23S27;
+    expect(plan.ok).toBe(true);
+    expect(plan.ratio).toBeGreaterThanOrEqual(Tuning.REMOTE_MIN_RETURN);
+    expect(sim.remoteControllers.get("W23S27")!.reservation?.username).toBe("me");
+    // Sources there now hold the full amount, and the bigger miner digs them.
+    const remote = sim.sources.filter((s) => s.pos.roomName === "W23S27");
+    expect(remote.every((s) => s.energyCapacity === 3000)).toBe(true);
+    const miners = sim.creeps.filter((c) => c.my && c.memory.role === "remoteMiner");
+    expect(miners.some((c) => c.body.filter((p) => p.type === "work").length === 6)).toBe(true);
+    // One at a time, and not standing there the whole time.
+    expect(most).toBe(1);
+    expect(reserverTicks).toBeLessThan(ticks * 0.75);
+    expect(Explain.explain(kernel, "Reserve W24S27")).toContain("W23S27: reserved for another");
+  }, 120000);
+
+  it("leaves a room alone while the spawn is too small for two CLAIM parts", () => {
+    const sim = oneSourceRoom();
+    const kernel = newKernel();
+    run(sim, kernel, 3000);
+    expect(sim.spawned.some((n) => n.startsWith("reserver"))).toBe(false);
+    expect(sim.remoteControllers.get("W23S27")!.reservation).toBeUndefined();
+  }, 120000);
+});

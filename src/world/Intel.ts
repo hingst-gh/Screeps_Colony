@@ -62,7 +62,11 @@ export class Intel {
       others: [...players].sort(),
     };
     if (controller?.owner) intel.owner = controller.owner.username;
-    if (controller?.reservation) intel.reserver = controller.reservation.username;
+    if (controller?.reservation) {
+      intel.reserver = controller.reservation.username;
+      intel.resv = controller.reservation.ticksToEnd;
+    }
+    if (controller) intel.ctrl = { x: controller.pos.x, y: controller.pos.y };
     if (danger) intel.danger = Game.time + Tuning.REMOTE_AVOID_TICKS;
     else if (old?.danger !== undefined && old.danger > Game.time) intel.danger = old.danger;
     notes[room.name] = intel;

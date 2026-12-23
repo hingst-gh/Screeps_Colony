@@ -12,6 +12,8 @@ export class SpawnLedger {
   // cost can be set against what it brings home.
   static job(key: string, role: string): string {
     if (key.startsWith("rminer:") || key.startsWith("rhaul:") || key.startsWith("rroad:")) return `remote:${key.slice(key.indexOf(":") + 1)}`;
+    // A reserver serves every source in its room.
+    if (key.startsWith("rsv:")) return `remote:room ${key.slice(4)}`;
     return role;
   }
 

@@ -61,6 +61,10 @@ const C = {
   CONSTRUCTION_COST_ROAD_SWAMP_RATIO: 5,
   TERRAIN_MASK_SWAMP: 2,
   CREEP_LIFE_TIME: 1500,
+  CREEP_CLAIM_LIFE_TIME: 600,
+  SOURCE_ENERGY_CAPACITY: 3000,
+  SOURCE_ENERGY_NEUTRAL_CAPACITY: 1500,
+  CONTROLLER_RESERVE_MAX: 5000,
   BODYPART_COST: { work: 100, carry: 50, move: 50, attack: 80, ranged_attack: 150, heal: 250, tough: 10, claim: 600 },
   CONTROLLER_STRUCTURES: {
     extension: { 0: 0, 1: 0, 2: 5, 3: 10, 4: 20, 5: 30, 6: 40, 7: 50, 8: 60 },
@@ -156,6 +160,17 @@ export class SimCreep implements SimObject {
     this.body = parts.map((type) => ({ type, hits: 100 }));
     this.hitsMax = this.hits = parts.length * 100;
     this.store = makeStore(parts.filter((p) => p === "carry").length * 50);
+    if (parts.includes("claim")) this.ticksToLive = C.CREEP_CLAIM_LIFE_TIME;
+  }
+  // Adds one tick of reservation per CLAIM part. Not while another holds it.
+  reserveController(controller: { pos: SimPos; owner?: unknown; reservation?: { username: string; ticksToEnd: number } }): number {
+    if (this.count("claim") === 0) return C.ERR_INVALID_ARGS;
+    if (!this.pos.isNearTo(controller)) return C.ERR_NOT_IN_RANGE;
+    if (controller.owner || (controller.reservation && controller.reservation.username !== this.owner.username)) return C.ERR_INVALID_TARGET;
+    const held = controller.reservation?.ticksToEnd ?? 0;
+    // The +1 stands for this tick's countdown, which the step applies after.
+    controller.reservation = { username: this.owner.username, ticksToEnd: Math.min(C.CONTROLLER_RESERVE_MAX, held + this.count("claim")) };
+    return C.OK;
   }
   private count(type: string): number {
     return this.body.filter((p) => p.type === type).length;
@@ -599,7 +614,9 @@ export class Sim {
       reservation: opts.reserver ? { username: opts.reserver, ticksToEnd: 3000 } : undefined,
     };
     this.rooms.set(name, this.makeRoom(name, controller));
+    this.remoteControllers.set(name, controller);
   }
+  remoteControllers = new Map<string, { reservation?: { username: string; ticksToEnd: number } }>();
   roomOf(name: string): unknown {
     return this.rooms.get(name);
   }
@@ -654,7 +671,7 @@ export class Sim {
     return `${kind}${++this.ids}`;
   }
   all(): SimObject[] {
-    return [...this.creeps, ...this.structures, ...this.sites, ...this.piles.filter((p) => p.amount > 0), ...this.sources, this.controller];
+    return [...this.creeps, ...this.structures, ...this.sites, ...this.piles.filter((p) => p.amount > 0), ...this.sources, this.controller, ...([...this.remoteControllers.values()] as unknown as SimObject[])];
   }
   energyHolders(): SimStructure[] {
     return this.structures.filter((s) => s.structureType === "spawn" || s.structureType === "extension");
@@ -718,7 +735,18 @@ export class Sim {
     }
     for (const pile of this.piles) pile.amount -= Math.ceil(pile.amount / 1000);
     this.piles = this.piles.filter((p) => p.amount > 0);
-    if (this.time % 300 === 0) for (const source of this.sources) source.energy = source.energyCapacity;
+    // A reservation runs down by one a tick; a source in a room reserved
+    // by its harvester's owner refills to the full amount.
+    for (const controller of this.remoteControllers.values()) {
+      if (controller.reservation && --controller.reservation.ticksToEnd <= 0) delete controller.reservation;
+    }
+    if (this.time % 300 === 0) {
+      for (const source of this.sources) {
+        const remote = this.remoteControllers.get(source.pos.roomName);
+        if (remote) source.energyCapacity = remote.reservation?.username === "me" ? C.SOURCE_ENERGY_CAPACITY : C.SOURCE_ENERGY_NEUTRAL_CAPACITY;
+        source.energy = source.energyCapacity;
+      }
+    }
     for (const site of this.sites.filter((s) => s.progress >= s.progressTotal)) {
       this.addStructure(site.structureType, site.pos.x, site.pos.y, 0, site.pos.roomName);
     }

@@ -12,12 +12,12 @@ interface LogMemory {
   tags: { [tag: string]: LogLevel };
 }
 
-type Role = "pioneer" | "miner" | "hauler" | "builder" | "upgrader" | "excessUpgrader" | "defender" | "remoteMiner" | "remoteHauler" | "scout" | "idle";
+type Role = "pioneer" | "miner" | "hauler" | "builder" | "upgrader" | "excessUpgrader" | "defender" | "remoteMiner" | "remoteHauler" | "reserver" | "scout" | "idle";
 
 // One job a creep is carrying out. Written by a process, performed by the
 // creep runner, deleted when finished.
 interface TaskMemory {
-  t: "harvest" | "mine" | "pickup" | "withdraw" | "transfer" | "build" | "repair" | "upgrade" | "park" | "attack" | "flee" | "travel" | "drop";
+  t: "harvest" | "mine" | "pickup" | "withdraw" | "transfer" | "build" | "repair" | "upgrade" | "park" | "attack" | "flee" | "travel" | "drop" | "reserve";
   id: string; // the game object the task is about ("" for "park", "travel" and "drop")
   room?: string; // for "travel": the room to walk to; for "drop": the room of the tile
   x?: number; // for "mine" and "upgrade": the tile to stand on; for "park": the tile to wait near
@@ -45,7 +45,7 @@ interface CreepMemory {
 interface SpawnRequest {
   key: string; // "hauler", or "miner:<sourceId>"
   role: Role;
-  kind: "worker" | "miner" | "hauler" | "roadHauler" | "upgrader" | "defender" | "remoteMiner" | "scout"; // which body recipe
+  kind: "worker" | "miner" | "hauler" | "roadHauler" | "upgrader" | "defender" | "remoteMiner" | "reservedMiner" | "reserver" | "scout"; // which body recipe
   want: number; // how many should be alive
   priority: number;
   memory?: CreepMemory;
@@ -124,6 +124,18 @@ interface RemoteRoadMemory {
 interface OutpostMemory {
   wanted: number; // how many remote sources the colony is looking for
   sources: RemoteSourceMemory[];
+  reserve?: { [room: string]: ReserveMemory }; // rooms with worked sources, and whether reserving them pays
+}
+
+// Whether reserving an outpost room pays, and what the reserver needs to know.
+interface ReserveMemory {
+  ok: boolean; // the extra energy is worth the extra cost
+  ratio: number; // extra energy home divided by extra cost, one decimal
+  why?: string; // when not ok for a reason other than the return
+  x?: number; // the room's controller
+  y?: number;
+  distance: number; // tiles from the drop-off point to the controller
+  cycle: number; // ticks of reservation one reserver adds
 }
 
 // What the bot last saw in a room it does not own.
@@ -132,6 +144,8 @@ interface RoomIntelMemory {
   sources: Array<{ id: string; x: number; y: number; spots: number; capacity: number }>;
   owner?: string; // player who owns the controller
   reserver?: string; // player (or "Invader") who has reserved it
+  resv?: number; // ticks the reservation had left at that look
+  ctrl?: { x: number; y: number }; // where its controller is
   lairs: number; // Source Keeper lairs
   core: boolean; // an Invader stronghold stands here
   others: string[]; // other players whose creeps were there
