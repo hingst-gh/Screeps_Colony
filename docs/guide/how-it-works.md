@@ -505,6 +505,31 @@ storage, so storage, terminal and factory stand side by side.
 `explain("Trade ROOM")` lists what is being made, the keeper's moves in
 order, and the last sale or why none was made.
 
+## Deposits in the highway rooms
+
+From controller level 6, `Deposits ROOM` works the deposits (metal,
+silicon, biomass, mist) that appear in the highway rooms within 3 rooms
+of the colony. Scouts keep those rooms looked at. One harvester at a
+time walks to the freshest deposit, digs until it is full and carries
+the load home to storage, where the factory uses it.
+
+A deposit is left alone when each dig already waits more than 80 ticks
+(every dig makes the next wait longer), when it will disappear before a
+trip could pay, when armed enemies were seen in its room, and always
+when a keeper lair stands in that room. `explain("Deposits ROOM")` lists
+every deposit known and what was decided about it.
+
+## Pixels
+
+When the CPU bucket is full (10,000) the bot turns it into a pixel,
+which belongs to you. Nothing in the bot uses or counts on pixels.
+
+Making one empties the bucket, so it is only done when that cannot
+matter: average CPU under 40% of the limit, no recent tick over 80%, no
+colony under threat, no process skipped or crashed, and at least 100
+ticks since new code was loaded. `pixels()` in the console says how
+many were made and, if none is being made, why.
+
 ## Roads
 
 From stage 2 the Build process lays roads in the colony's own room, once

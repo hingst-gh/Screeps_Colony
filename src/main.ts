@@ -1,6 +1,7 @@
 import { CreepRunner } from "./creeps/CreepRunner";
 import { Explain } from "./kernel/Explain";
 import { Kernel } from "./kernel/Kernel";
+import { Pixels } from "./kernel/Pixels";
 import { ProcessRegistry } from "./kernel/ProcessRegistry";
 import { EmpireProcess } from "./processes/empire/EmpireProcess";
 import { registerAll } from "./processes/registerAll";
@@ -17,4 +18,6 @@ Explain.install(kernel);
 
 export const loop = (): void => {
   kernel.tick();
+  // Last of all: CPU the colony has no use for becomes a pixel.
+  Pixels.tick(kernel.lastTick);
 };
