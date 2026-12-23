@@ -75,8 +75,8 @@ export class OutpostPlan {
   //     one miner and one hauler cost.
   //   cheapestFinish: the energy the most advanced unfinished extension
   //     still needs, if one is being built.
-  // A source with its full crew always keeps ordering replacements. A
-  // source short of creeps waits while a nearer one is short too. One
+  // A source that is being worked always keeps ordering replacements. A
+  // source with no creeps yet waits while a nearer one is short. One
   // that has no miner yet also waits while an extension could be finished
   // for less than the creeps it lacks would cost: the extension makes
   // every later creep bigger, so it goes first. Once a miner is digging,
@@ -102,7 +102,11 @@ export class OutpostPlan {
       const lacking =
         Math.max(0, 1 - crew.miners) * crew.minerCost + Math.max(0, crew.wanted - crew.haulers) * crew.haulerCost;
       let wait: string | undefined;
-      if (lacking > 0 && earlierShort) wait = "waiting until the source before it has its full crew";
+      // Only a source nobody works yet waits its turn. One that is being
+      // worked always replaces what it loses: its other creeps are alive
+      // and paid for, and stand idle without the missing one.
+      const worked = crew.miners + crew.haulers > 0;
+      if (lacking > 0 && earlierShort && !worked) wait = "waiting until the source before it has its full crew";
       else if (lacking > 0 && crew.miners === 0 && cheapestFinish !== undefined && cheapestFinish < lacking) {
         wait = `waiting for an extension that needs ${cheapestFinish} more energy, less than the ${lacking} its missing creeps cost`;
       }

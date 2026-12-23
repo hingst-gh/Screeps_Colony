@@ -57,6 +57,8 @@ export class ExpansionProcess extends Process {
     for (const young of facts.filter((c) => ExpansionPlan.young(c))) {
       const from = nearest(young.name);
       if (!from) {
+        // A first room with its own spawn grows by itself.
+        if (young.spawns > 0) continue;
         lines.push(`${young.name} needs settlers, but no colony within ${Tuning.EXPAND_RANGE} rooms can send them.`);
         continue;
       }
@@ -72,7 +74,26 @@ export class ExpansionProcess extends Process {
         by: this.label,
         reason: `${young.name} is a new colony ${young.spawns === 0 ? "without a spawn" : "that cannot make its own miners yet"}; settlers build it up`,
       });
-      lines.push(`${from.parent} keeps ${Tuning.SETTLERS} settlers in ${young.name} until it has a spawn and ${Tuning.STAGE2_CAPACITY} spawn capacity.`);
+      // A miner for each source as well. Settlers alone take turns on
+      // the digging spots and leave most of a source in the ground; a
+      // miner stays on the spot and they carry what it digs.
+      const there = Game.rooms[young.name];
+      for (const source of there ? RoomView.of(there).sources : []) {
+        const minerKey = `miner:${source.id}`;
+        settling.set(`${from.parent}|${minerKey}`, from.parent);
+        ColonyStore.request(from.parent, {
+          key: minerKey,
+          role: "miner",
+          kind: "remoteMiner",
+          want: 1,
+          for: young.name,
+          memory: { src: source.id },
+          priority: Tuning.SPAWN_PRIORITY_SETTLER,
+          by: this.label,
+          reason: `${young.name} cannot make a full miner yet; one on each source lets the settlers carry instead of taking turns digging`,
+        });
+      }
+      lines.push(`${from.parent} keeps ${Tuning.SETTLERS} settlers and a miner per source in ${young.name} until it has a spawn and ${Tuning.STAGE2_CAPACITY} spawn capacity.`);
     }
 
     // 2. A room to claim, while the account may own another.

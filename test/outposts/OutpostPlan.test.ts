@@ -359,10 +359,11 @@ describe("OutpostPlan.staffing", () => {
     expect(full[1].wait).toBeUndefined();
   });
 
-  it("holds the haulers of a second source that already has its miner", () => {
-    const result = OutpostPlan.staffing([crew("a", 1, 0), crew("b", 1, 0)]);
-    expect(result[0].wait).toBeUndefined();
-    expect(result[1].wait).toContain("source before it");
+  it("lets a source that is being worked replace what it lost, whatever the one before it lacks", () => {
+    // Its miner is alive and waits for haulers.
+    expect(OutpostPlan.staffing([crew("a", 1, 0), crew("b", 1, 0)])[1].wait).toBeUndefined();
+    // Its haulers are alive and its miner died.
+    expect(OutpostPlan.staffing([crew("a", 1, 2), crew("b", 0, 2)])[1].wait).toBeUndefined();
   });
 
   it("keeps replacing the crew of a source that has all its creeps", () => {

@@ -169,13 +169,13 @@ stage 2. It never takes more than 4.
 
 **In what order.** Remote sources are crewed one at a time, best forecast
 return first.
-A source that is short of creeps gets none ordered while a nearer source
-is short too, so the first is earning before the spawn pays for the
-second. A source that has no miner yet also waits while an extension
+A source that has no creeps yet gets none ordered while a nearer source
+is short, so the first is earning before the spawn pays for the
+second. A source that is already being worked always replaces what it
+loses. A source that has no miner yet also waits while an extension
 could be finished for less energy than its missing creeps cost, because
 the extension makes every later creep bigger. Once its miner is digging,
-its haulers are no longer held back. A source with its full crew always
-gets its replacements. The rule is `OutpostPlan.staffing`, and
+its haulers are no longer held back. The rule is `OutpostPlan.staffing`, and
 `explain("Outposts <room>")` says which source is waiting and why.
 
 **Which rooms.** Only rooms that share an exit with the colony's room, and
@@ -383,9 +383,10 @@ that colony loses it. The highest score wins, the nearer room on a tie.
 2. The room is now a colony of its own with its own processes. Its Build
    process places the first spawn on the most open ground near the
    sources and the controller.
-3. The founding colony keeps 3 settlers there. They are pioneers that
-   belong to the new room: they harvest its sources, build the spawn and
-   upgrade the controller.
+3. The founding colony keeps 3 settlers there, and one miner on each
+   source. The settlers are pioneers that belong to the new room: they
+   carry what the miners dig, build the spawn and upgrade the
+   controller.
 4. Once the spawn stands, the new room makes its own creeps. Settlers
    keep coming until it has 550 spawn capacity (stage 2).
 5. The founding colony stops harvesting in that room; its containers and
