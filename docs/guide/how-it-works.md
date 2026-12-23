@@ -363,7 +363,8 @@ The choice waits until scouts have seen every room in reach, for at most
 
 **What rules a room out** (`ExpansionPlan.refusal`, one line per rule):
 not seen in the last 6,000 ticks; owned or reserved by another player;
-another player works there, or was seen there in the last 25,000 ticks;
+another player has worked there in the last 25,000 ticks (creeps with
+WORK or CLAIM parts; a scout or a creep passing through does not count);
 it touches a room another player owns; no
 controller; Source Keeper lairs; an Invader stronghold; no sources;
 armed enemies seen; a claim there failed recently.
@@ -464,6 +465,19 @@ time, and standard upgraders stand around the controller's link and
 draw from it. The container by the controller is then left to wear out.
 
 `explain("Links W24S27")` shows the plan, or what has been sent.
+
+## Level 6: terminal and the mineral
+
+At controller level 6 the Build process places the terminal on the tile
+set aside for it beside storage, and an extractor on the room's mineral.
+
+`Minerals ROOM` then digs the mineral with one miner at a time. The
+miner digs until it is full, carries the load to storage itself and goes
+back. A mineral gives about one unit per tick over its 50,000-tick
+cycle, so a container and a hauler of its own would cost more than they
+bring. Digging waits while storage holds under 20,000 energy, while the
+room is under attack, and once the colony holds 100,000 of the mineral.
+`explain("Minerals ROOM")` says which.
 
 ## Roads
 

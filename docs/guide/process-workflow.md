@@ -48,6 +48,7 @@ flowchart TD
 | Guard ROOM | Colony | high | every tick | Order guards against Invader creeps and weak Invader cores next door; direct their fight. |
 | Links ROOM | Colony | high | every tick | Send energy from the link beside storage to the controller's link. |
 | Walls ROOM | Colony | low | every 20 ticks | Plan the rampart line around the base and place its sites, a few at a time. |
+| Minerals ROOM | Colony | low | every tick | Decide whether the mineral is dug, order its one miner and direct it. |
 | Defense ROOM | Colony | critical | every tick | Record hostile acts and staging, rate the threat, direct towers, move workers away, order and direct defenders, safe mode. |
 | Spawn ROOM | Colony | critical | every tick | Make the most important missing creep. |
 | Pioneers ROOM | Colony | critical | every tick | Direct pioneers; order them in stage 1. |

@@ -27,6 +27,9 @@ export class Intel {
 
     const view = RoomView.of(room);
     const players = new Set<string>();
+    // Players with creeps here that can dig, build or claim. A scout or
+    // a creep passing through is not using the room.
+    const users = new Set<string>();
     let danger = false;
     let byPlayer = false;
     const npc = { n: 0, attack: 0, ranged: 0, heal: 0, hits: 0 };
@@ -48,6 +51,7 @@ export class Intel {
         continue;
       }
       players.add(owner);
+      if (creep.body.some((p) => p.type === WORK || p.type === CLAIM)) users.add(owner);
       // An armed creep of a player who has attacked us before is a threat
       // to workers. A Neutral player's armed creep is not: workers carry on.
       if (armed && Conduct.isHostile(owner)) {
@@ -76,11 +80,11 @@ export class Intel {
       core: false,
       others: [...players].sort(),
     };
-    // Who has been here, and when: a player between visits still counts
-    // as present when a room is judged for claiming.
+    // Who has worked here, and when: a player between visits still
+    // counts as using the room when it is judged for claiming.
     const seen: { [player: string]: number } = {};
     for (const [player, tick] of Object.entries(old?.seen ?? {})) if (Game.time - tick <= Tuning.EXPAND_OTHERS_MEMORY) seen[player] = tick;
-    for (const player of players) seen[player] = Game.time;
+    for (const player of users) seen[player] = Game.time;
     if (Object.keys(seen).length > 0) intel.seen = seen;
     if (controller?.owner) intel.owner = controller.owner.username;
     if (controller?.reservation) {

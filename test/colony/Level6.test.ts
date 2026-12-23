@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+import { CreepRunner } from "../../src/creeps/CreepRunner";
+import { Explain } from "../../src/kernel/Explain";
+import { Kernel } from "../../src/kernel/Kernel";
+import { ProcessRegistry } from "../../src/kernel/ProcessRegistry";
+import { registerAll } from "../../src/processes/registerAll";
+import { Sim, SimPos } from "../helpers/sim";
+
+function newKernel(): Kernel {
+  const kernel = new Kernel(registerAll(new ProcessRegistry()), "empire", "Empire");
+  kernel.onAct(() => CreepRunner.runAll());
+  return kernel;
+}
+
+function run(sim: Sim, kernel: Kernel, ticks: number): void {
+  for (let i = 0; i < ticks; i++) {
+    kernel.tick();
+    expect(kernel.lastTick.crashed, `a process crashed on tick ${sim.time}:\n${sim.logs.filter((l) => l.includes("ERROR")).join("\n")}`).toBe(0);
+    sim.step();
+  }
+}
+
+describe("controller level 6", () => {
+  it("places the terminal on its tile beside storage and an extractor on the mineral, then orders a miner for it", () => {
+    const sim = new Sim("W24S27");
+    sim.addStructure("spawn", 20, 32, 300);
+    sim.addSource(12, 38);
+    sim.addSource(28, 38);
+    sim.minerals.push({ id: "mineral1", pos: new SimPos(8, 8, "W24S27"), mineralType: "Z", mineralAmount: 30000 });
+    const kernel = newKernel();
+    run(sim, kernel, 3000);
+    const hub = Memory.colonies!.W24S27.hub!;
+    sim.controller.level = 6;
+    sim.addStructure("storage", hub.sx, hub.sy, 60000);
+    run(sim, kernel, 100);
+
+    const core = Memory.colonies!.W24S27.core!;
+    const terminal = sim.sites.find((s) => s.structureType === "terminal")!;
+    expect(terminal).toBeDefined();
+    expect([terminal.pos.x, terminal.pos.y]).toEqual([core.tx, core.ty]);
+    const extractor = sim.sites.find((s) => s.structureType === "extractor")!;
+    expect([extractor.pos.x, extractor.pos.y]).toEqual([8, 8]);
+    expect(Explain.explain(kernel, "Minerals W24S27")).toContain("no extractor");
+    expect(Object.keys(Memory.colonies!.W24S27.spawn).some((k) => k.startsWith("mineral:"))).toBe(false);
+
+    // Stand the extractor up without waiting for the building.
+    sim.sites = sim.sites.filter((s) => s.structureType !== "extractor");
+    sim.addStructure("extractor", 8, 8, 0);
+    run(sim, kernel, 25);
+    const wish = Memory.colonies!.W24S27.spawn["mineral:mineral1"];
+    expect(wish).toBeDefined();
+    expect(wish.kind).toBe("mineralMiner");
+    expect(Explain.explain(kernel, "Minerals W24S27")).toContain("Z");
+  }, 240000);
+});

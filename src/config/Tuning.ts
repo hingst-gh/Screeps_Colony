@@ -59,6 +59,14 @@ export const Tuning = {
   SPAWN_PRIORITY_UPGRADER: 40,
   SPAWN_PRIORITY_EXCESS_UPGRADER: 30,
   SPAWN_PRIORITY_SCOUT: 57,
+  // Below everything the room needs to run.
+  SPAWN_PRIORITY_MINERAL: 25,
+  // The mineral is dug only while storage holds at least this much energy,
+  MINERAL_MIN_ENERGY: 20000,
+  // and until the colony holds this much of it.
+  MINERAL_STOCK_MAX: 100000,
+  // A mineral miner this close to dying carries home what it has.
+  MINERAL_RETURN_TICKS: 120,
   SPAWN_PRIORITY_REMOTE_MINER: 46,
   SPAWN_PRIORITY_REMOTE_HAULER: 45,
   // Above the claimer and settlers: keeping a reservation going costs
@@ -319,8 +327,8 @@ export const Tuning = {
   EXPAND_RANGE: 2,
   // How long the choice waits for scouts to see every room in reach.
   EXPAND_SCOUT_WAIT: 3000,
-  // A room where another player's creeps were seen within this many
-  // ticks is not claimed (about a day).
+  // A room where another player's working creeps (WORK or CLAIM parts)
+  // were seen within this many ticks is not claimed (about a day).
   EXPAND_OTHERS_MEMORY: 25000,
   // Notes on a room older than this are not trusted for a claim.
   EXPAND_INTEL_MAX_AGE: 6000,

@@ -260,6 +260,24 @@ export class BuildProcess extends ColonyChild {
       }
     }
 
+    // Level 6: the terminal beside storage, on the tile set aside for
+    // it, and an extractor on the mineral.
+    if (view.storage && hub) {
+      const built = (type: string): boolean => [...view.structures, ...allSites].some((s) => s.structureType === type);
+      if ((CONTROLLER_STRUCTURES[STRUCTURE_TERMINAL][level] ?? 0) > 0 && !built(STRUCTURE_TERMINAL)) {
+        const core = this.colony.core;
+        const spot =
+          core?.tx !== undefined && core.ty !== undefined
+            ? { x: core.tx, y: core.ty }
+            : Placement.coreSpots(view.storage.pos, hub, isFree)[0];
+        if (spot) place(spot.x, spot.y, STRUCTURE_TERMINAL, "the terminal, beside storage: trade, and sending resources between our rooms");
+      }
+      const mineral = room.find(FIND_MINERALS)[0];
+      if (mineral && (CONTROLLER_STRUCTURES[STRUCTURE_EXTRACTOR][level] ?? 0) > 0 && !built(STRUCTURE_EXTRACTOR)) {
+        place(mineral.pos.x, mineral.pos.y, STRUCTURE_EXTRACTOR, `the mineral (${mineral.mineralType}) can be dug from level ${level}`);
+      }
+    }
+
     // 3. Towers, then extensions, up to what this controller level allows.
     //    A tower's site is placed as soon as the level allows it, even
     //    when the extension sites already fill the cap.

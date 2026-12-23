@@ -62,8 +62,7 @@ describe("rooms that may not be claimed", () => {
     [intel({ owner: "Neighbor" }), {}, "Neighbor owns it"],
     [intel({ owner: "me" }), {}, "already ours"],
     [intel({ reserver: "Neighbor" }), {}, "Neighbor has reserved it"],
-    [intel({ others: ["Neighbor"] }), {}, "Neighbor works there"],
-    [intel({ seen: { Neighbor: 900 } }), {}, "Neighbor was seen there"],
+    [intel({ seen: { Neighbor: 900 } }), {}, "Neighbor has worked there"],
     [intel(), { foreignNeighbour: "Neighbor" }, "touches a room Neighbor owns"],
     [intel({ ctrl: undefined }), {}, "no controller"],
     [intel({ lairs: 3 }), {}, "Source Keeper"],
@@ -74,7 +73,10 @@ describe("rooms that may not be claimed", () => {
   ])("refuses %#", (notes, over, why) => {
     expect(ExpansionPlan.refusal(notes as RoomIntelMemory | undefined, context(over))).toContain(why);
   });
-  it("allows a room where another player was last seen long ago", () => {
+  it("allows a room another player's scout or passing creep is in", () => {
+    expect(ExpansionPlan.refusal(intel({ others: ["Neighbor"] }), context())).toBeUndefined();
+  });
+  it("allows a room where another player last worked long ago", () => {
     expect(ExpansionPlan.refusal(intel({ at: 40000, seen: { Neighbor: 900 } }), context({ now: 40100 }))).toBeUndefined();
   });
   it("allows a room we have reserved ourselves", () => {
