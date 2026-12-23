@@ -54,7 +54,23 @@ export class ExpansionProcess extends Process {
 
     // 1. Settlers for young colonies, from the nearest colony able to send them.
     const settling = new Map<string, string>(); // parent wish key -> parent
+    // A young colony under attack gets nobody sent: it has no tower and
+    // often no spawn, so whoever walks in is killed for nothing. It is
+    // held until it has been quiet for a while.
+    const hold = (memory.hold ??= {});
+    for (const colony of facts) {
+      if (ExpansionPlan.young(colony) && colony.threat >= 2) {
+        if (!(hold[colony.name] > Game.time)) this.decide(`${colony.name} is under attack and cannot defend itself: no settlers are sent until it has been quiet for ${Tuning.SETTLE_QUIET_TICKS} ticks`);
+        hold[colony.name] = Game.time + Tuning.SETTLE_QUIET_TICKS;
+      }
+    }
+    for (const name of Object.keys(hold)) if (hold[name] <= Game.time || !facts.some((c) => c.name === name)) delete hold[name];
+    const held = (name: string): boolean => hold[name] > Game.time;
     for (const young of facts.filter((c) => ExpansionPlan.young(c))) {
+      if (held(young.name)) {
+        lines.push(`${young.name} is under attack and cannot defend itself. No settlers or miners are sent until tick ${hold[young.name]} at the earliest (${Tuning.SETTLE_QUIET_TICKS} quiet ticks).`);
+        continue;
+      }
       const from = nearest(young.name);
       if (!from) {
         // A first room with its own spawn grows by itself.
@@ -109,7 +125,8 @@ export class ExpansionProcess extends Process {
     }
     const room = owned.length < limit;
     // One new colony at a time: settlers for two would drain the parent.
-    const raising = facts.filter((c) => ExpansionPlan.young(c)).map((c) => c.name);
+    // A colony held for an attack does not keep the next room waiting.
+    const raising = facts.filter((c) => ExpansionPlan.young(c) && !held(c.name)).map((c) => c.name);
     if (room && raising.length > 0 && !target) {
       lines.push(`The account may own ${limit} rooms and owns ${owned.length}. The next is chosen once ${raising.join(" and ")} ${raising.length === 1 ? "stands" : "stand"} on ${raising.length === 1 ? "its" : "their"} own.`);
     }

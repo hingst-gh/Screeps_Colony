@@ -1,4 +1,5 @@
 import { Conduct } from "../../conduct/Conduct";
+import { Rules } from "../../conduct/Rules";
 import { Tuning } from "../../config/Tuning";
 import { Process } from "../../kernel/Process";
 
@@ -13,11 +14,17 @@ export class ConductProcess extends Process {
 
   run(): void {
     const seen = new Set<string>();
+    // Players with armed creeps in our rooms. Waiting there with weapons
+    // is tolerated, but it is not the peaceful contact that earns trust.
+    const armed = new Set<string>();
     for (const room of Object.values(Game.rooms)) {
       if (!room.controller?.my) continue;
-      for (const creep of room.find(FIND_HOSTILE_CREEPS)) seen.add(creep.owner.username);
+      for (const creep of room.find(FIND_HOSTILE_CREEPS)) {
+        seen.add(creep.owner.username);
+        if (Rules.offensiveParts(creep.body.map((p) => p.type)) > 0) armed.add(creep.owner.username);
+      }
     }
-    for (const player of seen) Conduct.notePeace(player, ConductProcess.INTERVAL);
+    for (const player of seen) if (!armed.has(player)) Conduct.notePeace(player, ConductProcess.INTERVAL);
     this.state.visitors = [...seen].sort();
     this.state.summary = Conduct.describe();
     this.sleep(ConductProcess.INTERVAL);

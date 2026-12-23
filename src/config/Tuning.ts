@@ -244,6 +244,8 @@ export const Tuning = {
   REMOTE_HAULER_LEAVE_AT: 0.5,
   // After armed enemies are seen in an outpost, it is left alone this long.
   REMOTE_AVOID_TICKS: 500,
+  // After a hostile player's armed creeps, or an attack on ours: longer.
+  REMOTE_AVOID_PLAYER_TICKS: 3000,
   // A neighbouring room is looked at again when what is known is this old,
   // and what is known is not trusted at all beyond twice that.
   SCOUT_REFRESH_TICKS: 3000,
@@ -365,6 +367,9 @@ export const Tuning = {
   // A room where another player's working creeps (WORK or CLAIM parts)
   // were seen within this many ticks is not claimed (about a day).
   EXPAND_OTHERS_MEMORY: 25000,
+  // A young colony that was attacked gets settlers again after this
+  // many quiet ticks.
+  SETTLE_QUIET_TICKS: 500,
   // Notes on a room older than this are not trusted for a claim.
   EXPAND_INTEL_MAX_AGE: 6000,
   // Scoring a room: so much per source, less per room of distance beyond

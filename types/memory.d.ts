@@ -202,4 +202,5 @@ interface ExpansionMemory {
   blocked?: number; // the game refused a claim: nothing sought before this tick
   target?: { room: string; parent: string; since: number; score: number };
   avoid?: { [room: string]: number }; // rooms not to try again before this tick
+  hold?: { [room: string]: number }; // young colonies under attack: nobody is sent before this tick
 }
