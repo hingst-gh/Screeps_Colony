@@ -48,6 +48,13 @@ higher goal from what storage holds above the stock, then upgrading.
 A builder with nothing to build no longer upgrades while energy is kept
 for defence. `explain("Walls ROOM")` shows the goal in force.
 
+## Added after the second live check
+
+Two builders gained about 450 rampart hits a tick while the spawn stood
+idle and storage grew: labour was the limit, not energy. At war with
+weak ramparts there are now 4 builders, and haulers top towers up to
+950 of 1,000 instead of letting them sink to 800.
+
 ## Why
 
 - A siege is won on energy. Every wasted tower shot and every unit sent

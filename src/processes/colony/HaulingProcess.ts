@@ -49,7 +49,8 @@ export class HaulingProcess extends ColonyChild {
       });
     }
     for (const tower of view.towers) {
-      if (tower.store[RESOURCE_ENERGY] >= Tuning.TOWER_REFILL_BELOW && !underThreat) continue;
+      // At war towers are kept full, not merely above the refill mark.
+      if (tower.store[RESOURCE_ENERGY] >= (this.colony.war !== undefined ? Tuning.TOWER_WAR_FULL : Tuning.TOWER_REFILL_BELOW) && !underThreat) continue;
       demands.push({
         id: tower.id,
         pos: tower.pos,
