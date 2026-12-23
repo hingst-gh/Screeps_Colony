@@ -48,8 +48,11 @@ export class CreepRunner {
       // Further than next door: room by room along a way that avoids
       // Source Keepers, other players' rooms and zone walls.
       const via = p.roomName === task.room ? undefined : SafeRoute.next(p.roomName, task.room);
-      if (via && via !== task.room) creep.moveTo(new RoomPosition(25, 25, via), { reusePath: 20, range: 20 });
-      else creep.moveTo(goal, { reusePath: 20, range: 1 });
+      // The search is held to this room and the next one. Left free, it
+      // can pick a way round through a third room, step out toward it,
+      // and be sent straight back: a creep bouncing on the border.
+      if (via && via !== task.room) creep.moveTo(new RoomPosition(25, 25, via), { reusePath: 20, range: 20, maxRooms: 2 });
+      else creep.moveTo(goal, { reusePath: 20, range: 1, maxRooms: p.roomName === task.room ? 1 : 2 });
       return "busy";
     }
     if (task.t === "drop") {
