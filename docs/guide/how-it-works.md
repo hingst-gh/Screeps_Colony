@@ -394,8 +394,9 @@ that colony loses it. The highest score wins, the nearer room on a tie.
 
 A young colony that comes under attack (threat level 2 or more) gets no
 settlers or miners until it has been quiet for 500 ticks: it has no
-tower and often no spawn, so they would only be killed. Meanwhile the
-empire may choose another room.
+tower and often no spawn, so they would only be killed. If it has no
+spawn, the creeps already there fall back to the nearest colony and
+work for it. Meanwhile the empire may choose another room.
 
 One colony is raised at a time. If a claim has not succeeded after 3,000
 ticks the room is left alone for as long again. If the game itself

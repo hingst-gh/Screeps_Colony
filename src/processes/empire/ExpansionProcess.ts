@@ -69,6 +69,22 @@ export class ExpansionProcess extends Process {
     for (const young of facts.filter((c) => ExpansionPlan.young(c))) {
       if (held(young.name)) {
         lines.push(`${young.name} is under attack and cannot defend itself. No settlers or miners are sent until tick ${hold[young.name]} at the earliest (${Tuning.SETTLE_QUIET_TICKS} quiet ticks).`);
+        // Without a spawn there is nothing there to save: its creeps
+        // fall back to the nearest colony and work for it instead.
+        const refuge = young.spawns === 0 ? (nearest(young.name)?.parent ?? ready[0]?.name) : undefined;
+        if (refuge) {
+          let moved = 0;
+          for (const creep of Object.values(Game.creeps)) {
+            if (creep.memory.colony !== young.name || creep.spawning) continue;
+            creep.memory.colony = refuge;
+            delete creep.memory.req;
+            delete creep.memory.src;
+            delete creep.memory.from;
+            creep.memory.task = { t: "travel", id: "", room: refuge, by: this.label, why: `falling back from ${young.name}, which is under attack` };
+            moved++;
+          }
+          if (moved > 0) this.decide(`${moved} creeps fall back from ${young.name} to ${refuge} and work there until the room is quiet`);
+        }
         continue;
       }
       const from = nearest(young.name);
