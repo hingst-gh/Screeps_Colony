@@ -39,6 +39,15 @@ All of these are general rules. None names a room or a player.
 6. **Defenders fight from the ramparts**, on the one nearest the enemy,
    striking wall-breakers first.
 
+## Added after the first live check
+
+The first version raised walls and filled the stock from the same
+income, so storage stayed empty (27 energy). Now there is an order:
+walls to the usual goal, then the 15,000 stock, then walls to the
+higher goal from what storage holds above the stock, then upgrading.
+A builder with nothing to build no longer upgrades while energy is kept
+for defence. `explain("Walls ROOM")` shows the goal in force.
+
 ## Why
 
 - A siege is won on energy. Every wasted tower shot and every unit sent

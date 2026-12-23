@@ -120,8 +120,15 @@ export class SiegePlan {
 
   // How strong ramparts should be. At war the goal is higher: the wall
   // has to outlast wreckers long enough for towers and defenders to work.
-  static rampartGoal(level: number, war: boolean): number {
+  // The order at war is: walls to the usual goal, then the defence stock
+  // in storage, then walls to the higher goal from what storage holds
+  // above the stock. So the higher goal applies only while the stock is
+  // there (or the room has no storage to keep one in).
+  //   stored: energy in storage, or nothing when there is no storage
+  static rampartGoal(level: number, war: boolean, stored?: number): number {
     const base = Tuning.RAMPART_HITS[level] ?? 0;
-    return war ? base * Tuning.WAR_RAMPART_FACTOR : base;
+    if (!war) return base;
+    if (stored !== undefined && stored < Tuning.WAR_STOCK_ENERGY) return base;
+    return base * Tuning.WAR_RAMPART_FACTOR;
   }
 }

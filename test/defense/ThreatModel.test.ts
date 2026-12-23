@@ -101,9 +101,11 @@ describe("SiegePlan", () => {
     expect(SiegePlan.holdUpgrading({ war: 100 }, undefined, 20000, 100)).toBeUndefined();
     expect(SiegePlan.holdUpgrading({ siege: 300, war: 100 }, 0, Tuning.CONTROLLER_GUARD_TICKS - 1, 100)).toBeUndefined();
   });
-  it("raises the rampart goal at war", () => {
+  it("raises the rampart goal at war, once the defence stock is in storage", () => {
     expect(SiegePlan.rampartGoal(4, false)).toBe(Tuning.RAMPART_HITS[4]);
     expect(SiegePlan.rampartGoal(4, true)).toBe(Tuning.RAMPART_HITS[4] * Tuning.WAR_RAMPART_FACTOR);
+    expect(SiegePlan.rampartGoal(4, true, Tuning.WAR_STOCK_ENERGY)).toBe(Tuning.RAMPART_HITS[4] * Tuning.WAR_RAMPART_FACTOR);
+    expect(SiegePlan.rampartGoal(4, true, 27)).toBe(Tuning.RAMPART_HITS[4]);
   });
 });
 
