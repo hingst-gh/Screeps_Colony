@@ -172,4 +172,53 @@ export class Placement {
     }
     return undefined;
   }
+
+  // Free tiles touching storage, for the structures that work with it
+  // (its link, the terminal). Those that also touch the old drop-off
+  // tile come first: a creep standing there later reaches them all.
+  static coreSpots(storage: Point, hubTile: Point, isFree: (x: number, y: number) => boolean): Point[] {
+    const spots: Point[] = [];
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        const at = { x: storage.x + dx, y: storage.y + dy };
+        if ((dx === 0 && dy === 0) || (at.x === hubTile.x && at.y === hubTile.y)) continue;
+        if (isFree(at.x, at.y)) spots.push(at);
+      }
+    }
+    return spots.sort((a, b) => Matcher.range(a, hubTile) - Matcher.range(b, hubTile) || a.y - b.y || a.x - b.x);
+  }
+
+  // The tile for the controller's link: the free tile with the most
+  // standing room around it from which the controller can be upgraded
+  // (within 1 of the link, within 3 of the controller). On a tie, the
+  // one nearest storage.
+  //   stand: may a creep stand on this tile?
+  static controllerLinkSpot(
+    controller: Point,
+    storage: Point,
+    isFree: (x: number, y: number) => boolean,
+    stand: (x: number, y: number) => boolean,
+  ): Point | undefined {
+    let best: Point | undefined;
+    let bestRoom = 1; // at least two tiles to stand on
+    for (let dx = -4; dx <= 4; dx++) {
+      for (let dy = -4; dy <= 4; dy++) {
+        const at = { x: controller.x + dx, y: controller.y + dy };
+        if (Matcher.range(at, controller) < 2 || at.x < 2 || at.x > 47 || at.y < 2 || at.y > 47 || !isFree(at.x, at.y)) continue;
+        let room = 0;
+        for (let ex = -1; ex <= 1; ex++) {
+          for (let ey = -1; ey <= 1; ey++) {
+            const tile = { x: at.x + ex, y: at.y + ey };
+            if ((ex !== 0 || ey !== 0) && Matcher.range(tile, controller) <= 3 && Matcher.range(tile, controller) >= 1 && stand(tile.x, tile.y)) room++;
+          }
+        }
+        const better = room > bestRoom || (room === bestRoom && best !== undefined && Matcher.range(at, storage) < Matcher.range(best, storage));
+        if (better) {
+          best = at;
+          bestRoom = room;
+        }
+      }
+    }
+    return best;
+  }
 }

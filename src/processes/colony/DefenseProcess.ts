@@ -151,7 +151,7 @@ export class DefenseProcess extends ColonyChild {
             (s) =>
               ((s.structureType === STRUCTURE_CONTAINER || s.structureType === STRUCTURE_ROAD) &&
                 s.hits < s.hitsMax * Tuning.REPAIR_BELOW &&
-                s.id !== view.retiredBox?.id) ||
+                !view.isRetired(s.id)) ||
               (s.structureType === STRUCTURE_RAMPART && s.my && s.hits < Math.min(rampartGoal, Tuning.RAMPART_URGENT_HITS)),
           )
         : [];

@@ -439,6 +439,31 @@ Once storage stands:
 
 `explain("Upgrade W24S27")` shows the unused energy and the reserve.
 
+## Links
+
+A link sends energy across the room at once, and loses 3% of it. A
+hauler on roads costs about 0.2% of what it carries for every step of
+distance (its body, spread over its life, for the trip there and back).
+So a link pays from about 15 steps, whatever the amount.
+
+At controller level 5, with storage standing, the Build process:
+
+1. sets aside two free tiles beside storage, one for its link and one
+   for the terminal that comes at level 6, so extensions do not take
+   them;
+2. picks the tile for the controller's link: the one with the most
+   standing room around it from which the controller can still be
+   upgraded;
+3. measures the walk from storage to that tile. At 15 steps or more it
+   builds both links. Under that it builds none and says so.
+
+Once both stand, haulers load the link beside storage instead of
+carrying to the controller, the Links process sends 400 or more at a
+time, and standard upgraders stand around the controller's link and
+draw from it. The container by the controller is then left to wear out.
+
+`explain("Links W24S27")` shows the plan, or what has been sent.
+
 ## Roads
 
 From stage 2 the Build process lays roads in the colony's own room, once
@@ -591,6 +616,7 @@ explain("Outposts W24S27")     which rooms it harvests, and why not the others
 explain("Intel")               what is known about rooms you do not own
 explain("Expansion")           which room is next, the scores, who sends settlers
 explain("Guard W24S27")        Invaders next door and the guards sent
+explain("Links W24S27")        the link plan and what was sent
 explain(2)                     the same, by process number
 log.level("debug")             show more detail from everything
 log.level("debug", "Colony")   more detail from names starting with "Colony"
@@ -623,6 +649,7 @@ ticks), `WAITING for CPU x3` (skipped 3 ticks running), `CRASHED x2`.
 | Threat levels, tower targeting | `src/defense/ThreatModel.ts`, `TowerPlan.ts` |
 | Defender numbers, flee distances, rampart strength | the Defense block in `src/config/Tuning.ts` |
 | How much income a colony aims for, the 1.5 return rule, haulers per source, how long a room is avoided | the Outposts block in `src/config/Tuning.ts` |
+| When links are built and how much they send at a time | `LINK_MIN_DISTANCE` and `LINK_SEND_MIN` in `src/config/Tuning.ts`; tiles in `Placement.coreSpots` and `Placement.controllerLinkSpot` |
 | Which rooms may be claimed, and how they are scored | `ExpansionPlan.refusal` and `ExpansionPlan.score` in `src/expansion/ExpansionPlan.ts`; the Expansion block in `src/config/Tuning.ts` |
 | Where a new room's first spawn goes | `Placement.spawnSpot` in `src/layout/Placement.ts` |
 | Which rooms creeps may walk through | `SafeRoute.passable` in `src/world/SafeRoute.ts` |

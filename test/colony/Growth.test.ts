@@ -1,0 +1,219 @@
+import { describe, expect, it } from "vitest";
+import { Tuning } from "../../src/config/Tuning";
+import { CreepRunner } from "../../src/creeps/CreepRunner";
+import { Explain } from "../../src/kernel/Explain";
+import { Kernel } from "../../src/kernel/Kernel";
+import { ProcessRegistry } from "../../src/kernel/ProcessRegistry";
+import { registerAll } from "../../src/processes/registerAll";
+import { Sim, SimPos } from "../helpers/sim";
+
+// Simulator runs of what a grown colony does beyond its first room:
+// founding colonies, guarding the rooms next door, links.
+
+function newKernel(): Kernel {
+  const kernel = new Kernel(registerAll(new ProcessRegistry()), "empire", "Empire");
+  kernel.onAct(() => CreepRunner.runAll());
+  return kernel;
+}
+
+function run(sim: Sim, kernel: Kernel, ticks: number, each?: () => void): void {
+  for (let i = 0; i < ticks; i++) {
+    kernel.tick();
+    expect(kernel.lastTick.crashed, `a process crashed on tick ${sim.time}:\n${sim.logs.filter((l) => l.includes("ERROR")).join("\n")}`).toBe(0);
+    each?.();
+    sim.step();
+  }
+}
+
+// A room with a single source, and a quiet room with two sources to its right.
+function oneSourceRoom(): Sim {
+  const sim = new Sim("W24S27");
+  sim.addStructure("spawn", 30, 25, 300);
+  sim.addSource(20, 20);
+  sim.addRoom("W23S27");
+  sim.addSource(10, 25, "W23S27");
+  sim.addSource(30, 40, "W23S27");
+  return sim;
+}
+
+describe("founding a second colony", () => {
+  function grown(): Sim {
+    const sim = oneSourceRoom();
+    sim.controller.level = 4;
+    for (let i = 0; i < 20; i++) sim.addStructure("extension", 22 + (i % 10) * 2, 30 + Math.floor(i / 10) * 2, 50);
+    return sim;
+  }
+
+  it("does nothing while the account may own only the rooms it has", () => {
+    const sim = grown();
+    const kernel = newKernel();
+    run(sim, kernel, 1500);
+    expect(sim.spawned.some((n) => n.startsWith("claimer"))).toBe(false);
+    expect(Explain.explain(kernel, "Expansion")).toContain("no new room is sought");
+  }, 120000);
+
+  it("claims the best room in reach, builds its spawn with settlers, and lets it run itself", () => {
+    const sim = grown();
+    sim.gcl = 2;
+    const kernel = newKernel();
+    let claimedAt = 0;
+    let spawnAt = 0;
+    run(sim, kernel, 9000, () => {
+      if (!claimedAt && sim.owns("W23S27")) claimedAt = sim.time;
+      if (!spawnAt && sim.structures.some((s) => s.structureType === "spawn" && s.pos.roomName === "W23S27")) spawnAt = sim.time;
+    });
+    expect(claimedAt).toBeGreaterThan(0);
+    expect(spawnAt).toBeGreaterThan(claimedAt);
+    // The new room is a colony of its own, with creeps it made itself.
+    const own = sim.creeps.filter((c) => c.my && c.memory.colony === "W23S27");
+    expect(own.length).toBeGreaterThan(0);
+    expect(own.some((c) => c.memory.from === undefined)).toBe(true);
+    // The parent no longer harvests there.
+    expect(sim.creeps.filter((c) => c.my && c.memory.colony === "W24S27" && c.memory.role === "remoteMiner" && c.memory.out === "W23S27").length).toBe(0);
+    expect(Explain.explain(kernel, "Expansion")).toContain("W23S27");
+  }, 240000);
+
+  it("looks two rooms out and takes the better room there, leaving alone one a neighbour owns", () => {
+    const sim = new Sim("W24S27");
+    sim.addStructure("spawn", 30, 25, 300);
+    sim.addSource(20, 20);
+    sim.addSource(40, 40);
+    sim.controller.level = 4;
+    for (let i = 0; i < 20; i++) sim.addStructure("extension", 22 + (i % 10) * 2, 30 + Math.floor(i / 10) * 2, 50);
+    sim.gcl = 3;
+    // East: a one-source room, then a two-source room. West: a neighbour's room.
+    sim.addRoom("W23S27");
+    sim.addSource(10, 25, "W23S27");
+    sim.addRoom("W22S27");
+    sim.addSource(10, 25, "W22S27");
+    sim.addSource(30, 40, "W22S27");
+    sim.addRoom("W25S27", { owner: "Neighbor" });
+    sim.addSource(10, 25, "W25S27");
+    const kernel = newKernel();
+    let first = "";
+    let together = 0;
+    run(sim, kernel, 3500, () => {
+      if (!first) first = ["W23S27", "W22S27", "W25S27"].find((r) => sim.owns(r)) ?? "";
+      // Never two rooms without a spawn at once.
+      const bare = ["W23S27", "W22S27"].filter((r) => sim.owns(r) && !sim.structures.some((s) => s.structureType === "spawn" && s.pos.roomName === r));
+      together = Math.max(together, bare.length);
+    });
+    expect(first).toBe("W22S27");
+    expect(sim.owns("W25S27")).toBe(false);
+    expect(together).toBe(1);
+  }, 240000);
+});
+
+describe("Invaders in a room the colony harvests", () => {
+  function grown(): Sim {
+    const sim = oneSourceRoom();
+    sim.controller.level = 4;
+    for (let i = 0; i < 20; i++) sim.addStructure("extension", 22 + (i % 10) * 2, 30 + Math.floor(i / 10) * 2, 50);
+    return sim;
+  }
+
+  it("sends a guard that kills an Invader creep, so harvesting resumes without the long wait", () => {
+    const sim = grown();
+    const kernel = newKernel();
+    run(sim, kernel, 1200);
+    const invader = sim.addCreep("invader1", ["ranged_attack", "ranged_attack", "move", "move"], 25, 25, "Invader", "W23S27");
+    invader.hitsMax = invader.hits = 1000;
+    let killedAt = 0;
+    const from = sim.time;
+    run(sim, kernel, 400, () => {
+      if (!killedAt && !sim.creeps.includes(invader)) killedAt = sim.time;
+    });
+    expect(sim.spawned.some((n) => n.startsWith("guard"))).toBe(true);
+    expect(killedAt).toBeGreaterThan(0);
+    expect(killedAt - from).toBeLessThan(Tuning.REMOTE_AVOID_TICKS);
+    // The room is safe again at once, and the wish for guards is gone.
+    expect(Memory.intel!.W23S27.danger).toBeUndefined();
+    expect(Object.keys(Memory.colonies!.W24S27.spawn).some((k) => k.startsWith("guard:"))).toBe(false);
+    expect(sim.creeps.some((c) => c.my && c.memory.role === "remoteMiner" && c.pos.roomName === "W23S27")).toBe(true);
+  }, 120000);
+
+  it("waits out a group too strong for its guards", () => {
+    const sim = grown();
+    const kernel = newKernel();
+    run(sim, kernel, 1200);
+    const parts = [...Array(20).fill("ranged_attack"), ...Array(10).fill("heal"), ...Array(20).fill("move")];
+    for (let i = 0; i < 3; i++) sim.addCreep(`invader${i}`, parts, 24 + i, 25, "Invader", "W23S27").hits = 5000;
+    run(sim, kernel, 200);
+    expect(sim.spawned.some((n) => n.startsWith("guard"))).toBe(false);
+    expect(Explain.explain(kernel, "Guard W24S27")).toContain("Too strong");
+  }, 120000);
+
+  it("destroys a weak Invader core, and never goes near a stronghold", () => {
+    for (const level of [0, 3]) {
+      const sim = grown();
+      const kernel = newKernel();
+      run(sim, kernel, 600);
+      const core = sim.addStructure("invaderCore", 20, 20, 0, "W23S27");
+      core.level = level;
+      core.hits = core.hitsMax = 20000;
+      run(sim, kernel, 900);
+      expect(sim.structures.includes(core)).toBe(level !== 0);
+      expect(sim.spawned.some((n) => n.startsWith("guard"))).toBe(level === 0);
+    }
+  }, 240000);
+});
+
+describe("links at controller level 5", () => {
+  // The room's controller is at 40,10.
+  function scene(spawnX: number, spawnY: number): { sim: Sim; kernel: Kernel } {
+    const sim = new Sim("W24S27");
+    sim.addStructure("spawn", spawnX, spawnY, 300);
+    sim.addSource(spawnX - 8, spawnY + 6);
+    sim.addSource(spawnX + 8, spawnY + 6);
+    const kernel = newKernel();
+    run(sim, kernel, 3000);
+    const hub = Memory.colonies!.W24S27.hub!;
+    sim.controller.level = 5;
+    sim.addStructure("storage", hub.sx, hub.sy, 60000);
+    return { sim, kernel };
+  }
+
+  it("builds a pair when the controller is far from storage, and feeds the upgraders through it", () => {
+    const { sim, kernel } = scene(20, 32);
+    run(sim, kernel, 100);
+    const plan = Memory.colonies!.W24S27.clink!;
+    expect(plan.ok).toBe(true);
+    expect(plan.d).toBeGreaterThanOrEqual(Tuning.LINK_MIN_DISTANCE);
+    const core = Memory.colonies!.W24S27.core!;
+    const storage = sim.structures.find((s) => s.structureType === "storage")!;
+    expect(storage.pos.getRangeTo(new SimPos(core.lx, core.ly, "W24S27"))).toBe(1);
+    expect(sim.sites.filter((s) => s.structureType === "link").length).toBe(2);
+    // Stand them up without waiting for the building.
+    sim.sites = sim.sites.filter((s) => s.structureType !== "link");
+    const hubLink = sim.addStructure("link", core.lx, core.ly, 0);
+    const ctrlLink = sim.addStructure("link", plan.x, plan.y, 0);
+    const box = sim.structures.find((s) => s.structureType === "container" && s.pos.getRangeTo(sim.controller) <= 3);
+    let drawn = 0;
+    let boxFilled = 0;
+    const before = sim.controller.progress + sim.controller.level * 1e9;
+    run(sim, kernel, 1500, () => {
+      for (const creep of sim.creeps.filter((c) => c.my)) {
+        const task = creep.memory.task;
+        if (task?.t === "withdraw" && task.id === ctrlLink.id && creep.memory.role === "upgrader") drawn++;
+        if (task?.t === "transfer" && box && task.id === box.id) boxFilled++;
+      }
+    });
+    expect(hubLink.store!.energy + ctrlLink.store!.energy).toBeGreaterThanOrEqual(0);
+    expect(drawn).toBeGreaterThan(0);
+    expect(boxFilled).toBe(0);
+    expect(sim.controller.progress + sim.controller.level * 1e9).toBeGreaterThan(before);
+    expect(Explain.explain(kernel, "Links W24S27")).toContain("Sent so far");
+    // Nothing else was built on the tile kept for the terminal.
+    if (core.tx !== undefined) expect([...sim.structures, ...sim.sites].some((s) => s.pos.x === core.tx && s.pos.y === core.ty && s.structureType !== "road")).toBe(false);
+  }, 240000);
+
+  it("builds none when the controller is close: carrying is cheaper", () => {
+    const { sim, kernel } = scene(34, 14);
+    run(sim, kernel, 100);
+    const plan = Memory.colonies!.W24S27.clink!;
+    expect(plan.ok).toBe(false);
+    expect(sim.sites.some((s) => s.structureType === "link")).toBe(false);
+    expect(Explain.explain(kernel, "Links W24S27")).toContain("carrying costs less");
+  }, 240000);
+});
+

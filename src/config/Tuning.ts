@@ -279,6 +279,14 @@ export const Tuning = {
   // starts at 1 hit point and decays within 100 ticks.
   RAMPART_URGENT_HITS: 2000,
 
+  // --- Links -------------------------------------------------------------
+  // A link loses 3% of what it sends. A hauler on roads costs about 0.2%
+  // of what it carries per step of distance (its body, over its life, for
+  // the trip there and back). So a link pays from about 15 steps.
+  LINK_MIN_DISTANCE: 15,
+  // A link sends when it holds at least this much and the other has room for it.
+  LINK_SEND_MIN: 400,
+
   // --- Expansion ---------------------------------------------------------
   // A colony can found another once it has this controller level and
   // spawn capacity (a claimer, and settlers of full size).

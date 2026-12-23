@@ -119,6 +119,25 @@ export class RoomView {
   get retiredBox(): StructureContainer | undefined {
     return this.storage ? this.hubContainer : undefined;
   }
+  // A container no longer filled or mended: its job has been taken over.
+  isRetired(id: string): boolean {
+    return id === this.retiredBox?.id || (this.controllerLink !== undefined && id === this.controllerContainer?.id);
+  }
+  get links(): StructureLink[] {
+    return this.ofType<StructureLink>(STRUCTURE_LINK).filter((s) => s.my);
+  }
+  // The link beside storage, which sends energy out to the others.
+  get hubLink(): StructureLink | undefined {
+    const core = Memory.colonies?.[this.room.name]?.core;
+    return core ? this.links.find((l) => l.pos.x === core.lx && l.pos.y === core.ly) : undefined;
+  }
+  // The link by the controller that upgraders draw from. It only counts
+  // once the link beside storage stands too: alone it receives nothing.
+  get controllerLink(): StructureLink | undefined {
+    const at = Memory.colonies?.[this.room.name]?.clink;
+    if (!at || !this.hubLink) return undefined;
+    return this.links.find((l) => l.pos.x === at.x && l.pos.y === at.y);
+  }
   get storage(): StructureStorage | undefined {
     return this.room.storage && this.room.storage.my ? this.room.storage : undefined;
   }
