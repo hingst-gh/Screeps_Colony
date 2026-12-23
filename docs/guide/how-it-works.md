@@ -311,9 +311,35 @@ each room, its return and the ticks left.
 
 **When it gets dangerous.** An armed Invader, or an armed creep of a
 player who is Hostile, sends the miner and haulers in that room home at
-once. The room is left alone for 500 ticks after the last sighting. An
-attack on one of your creeps there is a hostile act like any other. The
-bot does not fight in outposts yet.
+once. After a Hostile player's creeps the room is left alone for 500
+ticks from the last sighting. After Invaders it is safe again as soon as
+one of your creeps sees it empty of them. An attack on one of your creeps
+there is a hostile act like any other.
+
+### Guarding the rooms next door
+
+The Guard process deals with the game's own Invaders in neighbouring
+rooms that have sources. It never fights other players.
+
+- **Invader creeps.** From the notes on the group (its ATTACK,
+  RANGED_ATTACK and HEAL parts and its health) it works out how many
+  guards would win: their damage must beat the group's healing, and the
+  damage they take before the group is dead must stay under 70% of their
+  health. One or two guards are sent. A group two could not beat is
+  waited out as before.
+- **Invader cores.** A level 0 core only reserves the room's controller,
+  which stops all harvesting there. One guard is sent to destroy it.
+  Higher levels are strongholds and are left alone.
+- **The guard.** Sets of 3 ATTACK, 1 RANGED_ATTACK and 4 MOVE, two sets
+  at 1,300 capacity. Close combat does the most damage for the energy;
+  the ranged part reaches enemies that keep away. It goes for healers
+  first, then the nearest. With nothing left it waits in the room, which
+  keeps the notes on it fresh.
+- Guards are made ahead of remote crews, and not at all while the home
+  room is under attack or before stage 2.
+
+`explain("Guard W24S27")` shows what is known next door and what was
+ordered or why not.
 
 `explain("Outposts W24S27")` shows how many sources it wants and why, and
 for every neighbouring room either the trip estimate or the reason it is
@@ -564,6 +590,7 @@ explain("Colony W24S27")       what one process is doing and why
 explain("Outposts W24S27")     which rooms it harvests, and why not the others
 explain("Intel")               what is known about rooms you do not own
 explain("Expansion")           which room is next, the scores, who sends settlers
+explain("Guard W24S27")        Invaders next door and the guards sent
 explain(2)                     the same, by process number
 log.level("debug")             show more detail from everything
 log.level("debug", "Colony")   more detail from names starting with "Colony"
@@ -592,6 +619,7 @@ ticks), `WAITING for CPU x3` (skipped 3 ticks running), `CRASHED x2`.
 | Where structures are placed | `src/layout/Placement.ts` and `BuildProcess.ts` |
 | What counts as a hostile act, who may be attacked, when a player becomes cooperative | `src/conduct/Rules.ts` (one function per rule) |
 | How long hostility lasts, staging thresholds, the controller sign | the Conduct block in `src/config/Tuning.ts` |
+| When guards are sent next door, their numbers and body | `src/defense/GuardPlan.ts`, `Bodies.guard`, `GUARDS_MAX` and `GUARD_MARGIN` in `src/config/Tuning.ts` |
 | Threat levels, tower targeting | `src/defense/ThreatModel.ts`, `TowerPlan.ts` |
 | Defender numbers, flee distances, rampart strength | the Defense block in `src/config/Tuning.ts` |
 | How much income a colony aims for, the 1.5 return rule, haulers per source, how long a room is avoided | the Outposts block in `src/config/Tuning.ts` |
@@ -619,12 +647,15 @@ Core colony:
 - **Only rooms right next door are considered** for remote sources. A
   remote miner already alive when its room becomes reserved stays the
   small one until it dies.
-- **Nothing fights in an outpost.** Miners and haulers leave and wait. An Invader
-  can keep a room closed for up to 1,500 ticks.
+- **Guards fight Invaders only, and only next door.** They do not heal,
+  do not escort settlers, and do not fight other players in outposts.
+  After a core is destroyed its reservation still runs down for a while
+  before the room can be harvested again.
 - **Outposts are not yet shifted between colonies.** With one colony there
   is nothing to shift; with several, each takes from its own neighbours.
-- **A room with no spawn is not rebuilt.** The bot cannot yet place a
-  spawn or send help from another colony.
+- **A room that loses its only spawn** gets a new spawn site and
+  settlers from a colony within 2 rooms, if one is strong enough. With
+  no such colony it is not rebuilt.
 - **Hauler count is an estimate** from straight-line distance, not from
   measured trips. It errs on the generous side. The design's measured
   throughput and a shared contract board come with storage.

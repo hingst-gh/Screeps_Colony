@@ -51,6 +51,12 @@ const C = {
   EVENT_ATTACK_CONTROLLER: 3,
   EVENT_ATTACK_TYPE_HIT_BACK: 5,
   CREEP_SPAWN_TIME: 3,
+  ATTACK: "attack",
+  RANGED_ATTACK: "ranged_attack",
+  HEAL: "heal",
+  ATTACK_POWER: 30,
+  RANGED_ATTACK_POWER: 10,
+  HEAL_POWER: 12,
   WORK: "work",
   CONTAINER_DECAY: 5000,
   CONTAINER_DECAY_TIME: 100,
@@ -76,7 +82,7 @@ const C = {
 const LEVEL_PROGRESS: Record<number, number> = { 1: 200, 2: 45000, 3: 135000, 4: 405000 };
 const SITE_COST: Record<string, number> = { extension: 3000, container: 5000, tower: 5000, spawn: 15000, road: 300, rampart: 1, storage: 30000 };
 const STORE_CAPACITY: Record<string, number> = { spawn: 300, extension: 50, tower: 1000, container: 2000, storage: 1000000 };
-const HITS: Record<string, number> = { spawn: 5000, extension: 1000, tower: 3000, container: 250000, road: 5000, storage: 10000 };
+const HITS: Record<string, number> = { spawn: 5000, extension: 1000, tower: 3000, container: 250000, road: 5000, storage: 10000, invaderCore: 100000 };
 
 export class SimPos {
   constructor(
@@ -237,11 +243,17 @@ export class SimCreep implements SimObject {
     }
     return C.OK;
   }
-  attack(target: SimCreep): number {
+  attack(target: SimCreep | SimStructure): number {
     if (this.count("attack") === 0) return C.ERR_INVALID_ARGS;
     if (!this.pos.isNearTo(target)) return C.ERR_NOT_IN_RANGE;
     target.hits -= this.count("attack") * 30;
-    this.sim.attacks.push(`${this.name}>${target.name}`);
+    this.sim.attacks.push(`${this.name}>${target.name ?? "structure"}`);
+    return C.OK;
+  }
+  rangedAttack(target: SimCreep | SimStructure): number {
+    if (this.count("ranged_attack") === 0) return C.ERR_INVALID_ARGS;
+    if (this.pos.getRangeTo(target) > 3) return C.ERR_NOT_IN_RANGE;
+    target.hits -= this.count("ranged_attack") * 10;
     return C.OK;
   }
   signController(controller: SimController, text: string): number {
@@ -370,6 +382,7 @@ export class SimStructure implements SimObject {
   owner?: { username: string };
   name?: string;
   spawning: { name: string; remainingTime: number } | null = null;
+  level?: number; // of an Invader core
   shots: string[] = [];
   constructor(private sim: Sim, public pos: SimPos, public structureType: string) {
     this.id = sim.nextId(structureType);
@@ -781,6 +794,7 @@ export class Sim {
       }
       this.structures = this.structures.filter((s) => s.hits > 0);
     }
+    this.structures = this.structures.filter((s) => s.hits > 0);
     for (const pile of this.piles) pile.amount -= Math.ceil(pile.amount / 1000);
     this.piles = this.piles.filter((p) => p.amount > 0);
     // A reservation runs down by one a tick; a source in a room reserved
