@@ -1,0 +1,96 @@
+import { Tuning } from "../config/Tuning";
+
+export interface ColonyFacts {
+  name: string;
+  level: number; // controller level
+  capacity: number; // spawn energy capacity
+  spawns: number;
+  threat: number;
+}
+
+export interface ClaimContext {
+  me: string;
+  now: number;
+  distance: number; // rooms from the nearest colony able to found it
+  worked: number; // sources there that one of our colonies harvests
+  foreignNeighbour?: string; // a player who owns a room touching it
+  avoidUntil?: number; // a failed attempt: not before this tick
+}
+
+export interface ClaimChoice {
+  room: string;
+  parent: string;
+  score: number;
+  distance: number;
+}
+
+// The arithmetic and rules of founding new colonies. Plain data in, plain
+// data out.
+export class ExpansionPlan {
+  // A colony that can found another: it can make a claimer and full-size
+  // settlers, and is not fighting for itself.
+  static ready(colony: ColonyFacts): boolean {
+    return colony.spawns > 0 && colony.level >= Tuning.EXPAND_PARENT_LEVEL && colony.capacity >= Tuning.EXPAND_PARENT_CAPACITY && colony.threat < 2;
+  }
+
+  // A colony that still needs settlers from another: no spawn, or not
+  // yet able to make its own miners and haulers.
+  static young(colony: ColonyFacts): boolean {
+    return colony.spawns === 0 || colony.capacity < Tuning.STAGE2_CAPACITY;
+  }
+
+  // Every room within `range` rooms of `from`, with its distance. Rooms
+  // the game has walled off from ours (another zone) are left out by
+  // `open`, so a room behind such a wall is never counted as near.
+  static reach(from: string, range: number, exits: (room: string) => string[], open: (room: string) => boolean): Map<string, number> {
+    const found = new Map<string, number>([[from, 0]]);
+    let edge = [from];
+    for (let step = 1; step <= range; step++) {
+      const next: string[] = [];
+      for (const room of edge) {
+        for (const other of exits(room)) {
+          if (found.has(other) || !open(other)) continue;
+          found.set(other, step);
+          next.push(other);
+        }
+      }
+      edge = next;
+    }
+    found.delete(from);
+    return found;
+  }
+
+  // Why a room may not be claimed, or nothing when it may.
+  static refusal(intel: RoomIntelMemory | undefined, context: ClaimContext): string | undefined {
+    if (!intel) return "nobody has looked at it yet";
+    if (context.now - intel.at > Tuning.EXPAND_INTEL_MAX_AGE) return `it was last seen ${context.now - intel.at} ticks ago`;
+    if (intel.owner) return intel.owner === context.me ? "it is already ours" : `${intel.owner} owns it`;
+    // RULE: never take a room another player has reserved or works in.
+    if (intel.reserver && intel.reserver !== context.me) return `${intel.reserver} has reserved it`;
+    if (intel.others.length > 0) return `${intel.others.join(" and ")} ${intel.others.length === 1 ? "works" : "work"} there`;
+    // RULE: do not settle on another player's doorstep.
+    if (context.foreignNeighbour) return `it touches a room ${context.foreignNeighbour} owns`;
+    if (!intel.ctrl) return "it has no controller";
+    if (intel.lairs > 0) return "it is a Source Keeper room";
+    if (intel.core) return "an Invader stronghold stands in it";
+    if (intel.sources.length === 0) return "it has no sources";
+    if (intel.danger !== undefined && intel.danger > context.now) return "armed enemies were seen there";
+    if (context.avoidUntil !== undefined && context.avoidUntil > context.now) return `a claim there failed; not tried again before tick ${context.avoidUntil}`;
+    return undefined;
+  }
+
+  // How good a room is as a colony. Higher is better.
+  static score(intel: RoomIntelMemory, context: ClaimContext): number {
+    return (
+      intel.sources.length * Tuning.EXPAND_SCORE_SOURCE -
+      Math.max(0, context.distance - 1) * Tuning.EXPAND_SCORE_PER_ROOM +
+      (context.distance === 1 ? Tuning.EXPAND_SCORE_ADJACENT : 0) -
+      context.worked * Tuning.EXPAND_SCORE_WORKED_SOURCE
+    );
+  }
+
+  // The best of the scored rooms; the nearer one, then the name, on a tie.
+  static best(choices: ClaimChoice[]): ClaimChoice | undefined {
+    return [...choices].sort((a, b) => b.score - a.score || a.distance - b.distance || a.room.localeCompare(b.room))[0];
+  }
+}

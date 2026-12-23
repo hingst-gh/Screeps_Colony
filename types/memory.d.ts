@@ -12,12 +12,12 @@ interface LogMemory {
   tags: { [tag: string]: LogLevel };
 }
 
-type Role = "pioneer" | "miner" | "hauler" | "builder" | "upgrader" | "excessUpgrader" | "defender" | "remoteMiner" | "remoteHauler" | "reserver" | "scout" | "idle";
+type Role = "pioneer" | "miner" | "hauler" | "builder" | "upgrader" | "excessUpgrader" | "defender" | "remoteMiner" | "remoteHauler" | "reserver" | "claimer" | "scout" | "idle";
 
 // One job a creep is carrying out. Written by a process, performed by the
 // creep runner, deleted when finished.
 interface TaskMemory {
-  t: "harvest" | "mine" | "pickup" | "withdraw" | "transfer" | "build" | "repair" | "upgrade" | "park" | "attack" | "flee" | "travel" | "drop" | "reserve";
+  t: "harvest" | "mine" | "pickup" | "withdraw" | "transfer" | "build" | "repair" | "upgrade" | "park" | "attack" | "flee" | "travel" | "drop" | "reserve" | "claim";
   id: string; // the game object the task is about ("" for "park", "travel" and "drop")
   room?: string; // for "travel": the room to walk to; for "drop": the room of the tile
   x?: number; // for "mine" and "upgrade": the tile to stand on; for "park": the tile to wait near
@@ -32,7 +32,8 @@ interface CreepMemory {
   role?: Role;
   req?: string; // the spawn request this creep fills (see SpawnRequest.key)
   src?: string; // miners, remote miners and remote haulers: the source they work
-  out?: string; // remote miners and haulers: the outpost room that source is in
+  out?: string; // remote miners and haulers: the outpost room that source is in; reservers and claimers: their room
+  from?: string; // creeps made for another colony: the colony whose spawn made them
   gone?: string; // set when the bot itself removes the creep, e.g. "made way"
   rest?: number; // remote miners: tick before which it does not put another load into building its container
   at?: { x: number; y: number }; // standard upgraders: the tile it stands on
@@ -45,8 +46,9 @@ interface CreepMemory {
 interface SpawnRequest {
   key: string; // "hauler", or "miner:<sourceId>"
   role: Role;
-  kind: "worker" | "miner" | "hauler" | "roadHauler" | "upgrader" | "defender" | "remoteMiner" | "reservedMiner" | "reserver" | "scout"; // which body recipe
+  kind: "worker" | "miner" | "hauler" | "roadHauler" | "upgrader" | "defender" | "remoteMiner" | "reservedMiner" | "reserver" | "claimer" | "scout"; // which body recipe
   want: number; // how many should be alive
+  for?: string; // the colony the creep will belong to, when it is made for another room (settlers)
   priority: number;
   memory?: CreepMemory;
   max?: number; // the most energy its body may cost, when a smaller body than the room could make is wanted
@@ -178,4 +180,15 @@ interface Memory {
   colonies?: { [room: string]: ColonyMemory };
   players?: { [name: string]: PlayerMemory };
   intel?: { [room: string]: RoomIntelMemory };
+  expansion?: ExpansionMemory;
+}
+
+// What the empire is doing about new rooms (see ExpansionProcess).
+interface ExpansionMemory {
+  looking: boolean;
+    // scouts look two rooms out for a room to claim
+    since?: number; // tick the search for a room began
+  blocked?: number; // the game refused a claim: nothing sought before this tick
+  target?: { room: string; parent: string; since: number; score: number };
+  avoid?: { [room: string]: number }; // rooms not to try again before this tick
 }

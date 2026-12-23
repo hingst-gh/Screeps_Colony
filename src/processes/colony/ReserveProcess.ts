@@ -40,7 +40,13 @@ export class ReserveProcess extends ColonyChild {
       const left = ours && intel?.resv !== undefined ? Math.max(0, intel.resv - (Game.time - intel.at)) : 0;
       const lead = body.length * CREEP_SPAWN_TIME + RemotePlan.walk(plan.distance, body, false);
       const renew = ReservePlan.renew(left, lead);
-      const blocked = !calm ? "the home room is under attack" : Intel.unsafe(room) ? "armed enemies were seen there" : undefined;
+      const blocked = !calm
+        ? "the home room is under attack"
+        : Intel.unsafe(room)
+          ? "armed enemies were seen there"
+          : Memory.expansion?.target?.room === room
+            ? "it is about to be claimed as a colony"
+            : undefined;
       const key = `rsv:${room}`;
       if (blocked || !renew || body.length === 0) {
         ColonyStore.withdraw(home, key);
@@ -97,7 +103,7 @@ export class ReserveProcess extends ColonyChild {
     task({ t: "reserve", id: controller.id, why: `keeping ${room} reserved, so its sources hold twice as much` });
   }
 
-  summary(): string {
+  override status(): string {
     return `${this.state.reservers ?? 0} reservers, ${((this.state.lines as string[] | undefined) ?? []).length} rooms considered`;
   }
 

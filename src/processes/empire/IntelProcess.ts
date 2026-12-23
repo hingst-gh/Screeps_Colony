@@ -9,7 +9,19 @@ export class IntelProcess extends Process {
 
   run(): void {
     for (const room of Object.values(Game.rooms)) {
-      if (!room.controller?.my) Intel.observe(room);
+      if (!room.controller?.my) {
+        Intel.observe(room);
+        continue;
+      }
+      // A room that became ours: its old note says so, which stops other
+      // colonies treating it as a place to harvest.
+      const note = Intel.of(room.name);
+      if (note) {
+        note.owner = room.controller.owner?.username;
+        note.at = Game.time;
+        delete note.reserver;
+        delete note.resv;
+      }
     }
     this.state.known = Object.keys(Intel.all()).length;
     this.sleep(Tuning.INTEL_INTERVAL);

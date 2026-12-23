@@ -1,0 +1,124 @@
+import { describe, expect, it } from "vitest";
+import { Sim } from "../helpers/sim";
+import { Tuning } from "../../src/config/Tuning";
+import { ExpansionPlan } from "../../src/expansion/ExpansionPlan";
+import { Placement } from "../../src/layout/Placement";
+
+new Sim("W1N1");
+
+const intel = (over: Partial<RoomIntelMemory> = {}): RoomIntelMemory => ({
+  at: 1000,
+  sources: [
+    { id: "a", x: 10, y: 10, spots: 3, capacity: 1500 },
+    { id: "b", x: 40, y: 40, spots: 2, capacity: 1500 },
+  ],
+  lairs: 0,
+  core: false,
+  others: [],
+  ctrl: { x: 25, y: 5 },
+  ...over,
+});
+const context = (over: object = {}) => ({ me: "me", now: 1100, distance: 1, worked: 0, ...over });
+
+describe("which colonies can found another", () => {
+  const colony = { name: "A", level: 4, capacity: 1300, spawns: 1, threat: 0 };
+  it("needs the level, the spawn capacity and peace at home", () => {
+    expect(ExpansionPlan.ready(colony)).toBe(true);
+    expect(ExpansionPlan.ready({ ...colony, level: 3 })).toBe(false);
+    expect(ExpansionPlan.ready({ ...colony, capacity: 800 })).toBe(false);
+    expect(ExpansionPlan.ready({ ...colony, threat: 2 })).toBe(false);
+    expect(ExpansionPlan.ready({ ...colony, spawns: 0 })).toBe(false);
+  });
+  it("counts a colony as young until it has a spawn and stage-2 capacity", () => {
+    expect(ExpansionPlan.young({ ...colony, spawns: 0 })).toBe(true);
+    expect(ExpansionPlan.young({ ...colony, capacity: 300 })).toBe(true);
+    expect(ExpansionPlan.young({ ...colony, capacity: Tuning.STAGE2_CAPACITY })).toBe(false);
+  });
+});
+
+describe("rooms within reach", () => {
+  // A row of rooms: A - B - C - D, and E off B behind a zone wall.
+  const exits: Record<string, string[]> = { A: ["B"], B: ["A", "C", "E"], C: ["B", "D"], D: ["C"], E: ["B"] };
+  it("counts rooms by steps, up to the range, leaving out walled-off zones", () => {
+    const reach = ExpansionPlan.reach("A", 2, (r) => exits[r] ?? [], (r) => r !== "E");
+    expect([...reach.entries()].sort()).toEqual([
+      ["B", 1],
+      ["C", 2],
+    ]);
+  });
+  it("does not reach through a walled-off room", () => {
+    const reach = ExpansionPlan.reach("A", 3, (r) => exits[r] ?? [], (r) => r !== "B");
+    expect(reach.size).toBe(0);
+  });
+});
+
+describe("rooms that may not be claimed", () => {
+  it("allows a free room with sources and a controller", () => {
+    expect(ExpansionPlan.refusal(intel(), context())).toBeUndefined();
+  });
+  it.each([
+    [undefined, {}, "nobody has looked"],
+    [intel({ at: 1 }), { now: 1 + Tuning.EXPAND_INTEL_MAX_AGE + 1 }, "last seen"],
+    [intel({ owner: "Neighbor" }), {}, "Neighbor owns it"],
+    [intel({ owner: "me" }), {}, "already ours"],
+    [intel({ reserver: "Neighbor" }), {}, "Neighbor has reserved it"],
+    [intel({ others: ["Neighbor"] }), {}, "Neighbor works there"],
+    [intel(), { foreignNeighbour: "Neighbor" }, "touches a room Neighbor owns"],
+    [intel({ ctrl: undefined }), {}, "no controller"],
+    [intel({ lairs: 3 }), {}, "Source Keeper"],
+    [intel({ core: true }), {}, "stronghold"],
+    [intel({ sources: [] }), {}, "no sources"],
+    [intel({ danger: 5000 }), {}, "armed enemies"],
+    [intel(), { avoidUntil: 5000 }, "failed"],
+  ])("refuses %#", (notes, over, why) => {
+    expect(ExpansionPlan.refusal(notes as RoomIntelMemory | undefined, context(over))).toContain(why);
+  });
+  it("allows a room we have reserved ourselves", () => {
+    expect(ExpansionPlan.refusal(intel({ reserver: "me" }), context())).toBeUndefined();
+  });
+});
+
+describe("choosing between rooms", () => {
+  it("prefers more sources, then nearness, and counts sources we already harvest for less", () => {
+    const two = ExpansionPlan.score(intel(), context());
+    const one = ExpansionPlan.score(intel({ sources: intel().sources.slice(0, 1) }), context());
+    const far = ExpansionPlan.score(intel(), context({ distance: 2 }));
+    const worked = ExpansionPlan.score(intel(), context({ worked: 2 }));
+    expect(two).toBeGreaterThan(far);
+    expect(far).toBeGreaterThan(one);
+    expect(two).toBeGreaterThan(worked);
+    expect(worked).toBeGreaterThan(one);
+  });
+  it("takes the best score, the nearer room on a tie", () => {
+    const best = ExpansionPlan.best([
+      { room: "B", parent: "A", score: 30, distance: 2 },
+      { room: "C", parent: "A", score: 30, distance: 1 },
+      { room: "D", parent: "A", score: 10, distance: 1 },
+    ]);
+    expect(best?.room).toBe("C");
+    expect(ExpansionPlan.best([])).toBeUndefined();
+  });
+});
+
+describe("where a new room's first spawn goes", () => {
+  it("picks open ground near the sources and the controller, not beside any of them or a wall", () => {
+    // Open room with a wall block in the middle.
+    const walkable = (x: number, y: number) => !(x >= 20 && x <= 30 && y >= 20 && y <= 30);
+    const points = [
+      { x: 10, y: 10 },
+      { x: 40, y: 12 },
+      { x: 25, y: 5 },
+    ];
+    const spot = Placement.spawnSpot(walkable, points, 3)!;
+    expect(spot).toBeDefined();
+    for (const p of points) expect(Math.max(Math.abs(p.x - spot.x), Math.abs(p.y - spot.y))).toBeGreaterThanOrEqual(4);
+    // Three open tiles every way.
+    for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) expect(walkable(spot.x + dx, spot.y + dy)).toBe(true);
+    expect(spot.y).toBeLessThan(20);
+  });
+  it("settles for tight ground rather than nothing, and gives up only when there is none", () => {
+    const corridor = (x: number, y: number) => y === 25;
+    expect(Placement.spawnSpot(corridor, [{ x: 2, y: 25 }], 3)).toBeDefined();
+    expect(Placement.spawnSpot(() => false, [], 3)).toBeUndefined();
+  });
+});

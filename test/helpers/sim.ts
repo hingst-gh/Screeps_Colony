@@ -24,6 +24,7 @@ const C = {
   ERR_INVALID_ARGS: -10,
   ERR_TIRED: -11,
   ERR_RCL_NOT_ENOUGH: -14,
+  ERR_GCL_NOT_ENOUGH: -15,
   FIND_SOURCES: 105,
   FIND_DROPPED_RESOURCES: 106,
   FIND_STRUCTURES: 107,
@@ -161,6 +162,20 @@ export class SimCreep implements SimObject {
     this.hitsMax = this.hits = parts.length * 100;
     this.store = makeStore(parts.filter((p) => p === "carry").length * 50);
     if (parts.includes("claim")) this.ticksToLive = C.CREEP_CLAIM_LIFE_TIME;
+  }
+  // Takes a controller nobody owns, if the account may own another room.
+  claimController(controller: SimController): number {
+    if (this.count("claim") === 0) return C.ERR_INVALID_ARGS;
+    if (!this.pos.isNearTo(controller)) return C.ERR_NOT_IN_RANGE;
+    if (controller.owner || (controller.reservation && controller.reservation.username !== this.owner.username)) return C.ERR_INVALID_TARGET;
+    const owned = 1 + [...this.sim.remoteControllers.values()].filter((c) => c.my).length;
+    if (owned >= this.sim.gcl) return C.ERR_GCL_NOT_ENOUGH;
+    controller.my = true;
+    controller.owner = { username: this.owner.username };
+    controller.level = 1;
+    controller.progress = 0;
+    delete controller.reservation;
+    return C.OK;
   }
   // Adds one tick of reservation per CLAIM part. Not while another holds it.
   reserveController(controller: { pos: SimPos; owner?: unknown; reservation?: { username: string; ticksToEnd: number } }): number {
@@ -365,7 +380,7 @@ export class SimStructure implements SimObject {
     }
     if (STORE_CAPACITY[structureType]) this.store = makeStore(STORE_CAPACITY[structureType]);
     if (structureType !== "container" && structureType !== "road") {
-      this.my = pos.roomName === sim.roomName;
+      this.my = sim.owns(pos.roomName);
       this.owner = { username: this.my ? "me" : structureType === "keeperLair" ? "Source Keeper" : "Invader" };
     }
     if (structureType === "spawn") this.name = `Spawn${sim.structures.filter((s) => s.structureType === "spawn").length + 1}`;
@@ -375,8 +390,9 @@ export class SimStructure implements SimObject {
     if (this.sim.creeps.some((c) => c.name === name)) return C.ERR_NAME_EXISTS;
     if (body.length === 0) return C.ERR_INVALID_ARGS;
     const cost = body.reduce((sum, p) => sum + (C.BODYPART_COST as Record<string, number>)[p], 0);
-    if (cost > this.sim.room.energyAvailable) return C.ERR_NOT_ENOUGH_ENERGY;
-    this.sim.spend(cost);
+    const here = this.pos.roomName;
+    if (cost > this.sim.energyHolders(here).reduce((sum, s) => sum + s.store!.energy, 0)) return C.ERR_NOT_ENOUGH_ENERGY;
+    this.sim.spend(cost, here);
     const creep = new SimCreep(this.sim, name, body, new SimPos(this.pos.x, this.pos.y + 1, this.pos.roomName));
     creep.spawning = true;
     creep.memory = opts.memory;
@@ -413,6 +429,8 @@ export class SimController implements SimObject {
   safeModeAvailable = 1;
   safeModeCooldown?: number;
   sign?: { username: string; text: string };
+  owner?: { username: string };
+  reservation?: { username: string; ticksToEnd: number };
   structureType = "controller";
   constructor(sim: Sim, public pos: SimPos) {
     this.id = sim.nextId("controller");
@@ -527,6 +545,12 @@ export class Sim {
     g.Game = {
       get time() { return sim.time; },
       cpu: { limit: 60, bucket: 8000, getUsed: () => sim.cpuUsed },
+      get gcl() { return { level: sim.gcl }; },
+      get spawns() {
+        const map: Record<string, SimStructure> = {};
+        for (const s of sim.structures) if (s.structureType === "spawn" && s.my) map[s.id] = s;
+        return map;
+      },
       get creeps() {
         const map: Record<string, SimCreep> = {};
         for (const c of sim.creeps) if (c.my) map[c.name] = c;
@@ -541,6 +565,24 @@ export class Sim {
         getRoomLinearDistance: () => 1,
         getRoomTerrain: (name: string) => ({ get: (x: number, y: number) => (sim.isWall(name, x, y) ? 1 : 0) }),
         describeExits: (name: string) => sim.exitsOf(name),
+        // Fewest rooms, skipping any the callback prices at Infinity.
+        findRoute: (from: string, to: string, opts: { routeCallback?: (room: string) => number } = {}) => {
+          const before = new Map<string, string>([[from, ""]]);
+          const queue = [from];
+          while (queue.length > 0) {
+            const room = queue.shift()!;
+            if (room === to) break;
+            for (const next of Object.values(sim.exitsOf(room))) {
+              if (before.has(next) || (opts.routeCallback?.(next) ?? 1) === Infinity) continue;
+              before.set(next, room);
+              queue.push(next);
+            }
+          }
+          if (!before.has(to)) return -2;
+          const route: Array<{ room: string }> = [];
+          for (let room = to; room !== from; room = before.get(room)!) route.unshift({ room });
+          return route;
+        },
       },
       notify: (message: string) => sim.notifications.push(message),
       // Like the real game: only objects in rooms we can see.
@@ -555,18 +597,18 @@ export class Sim {
   private makeRoom(name: string, controller: unknown): unknown {
     const sim = this;
     const here = <T extends { pos: SimPos }>(list: T[]): T[] => list.filter((o) => o.pos.roomName === name);
-    const home = name === this.roomName;
+    const first = name === this.roomName;
     return {
       name,
       controller,
       get storage() {
-        return home ? sim.structures.find((s) => s.structureType === "storage" && s.pos.roomName === name) : undefined;
+        return sim.owns(name) ? sim.structures.find((s) => s.structureType === "storage" && s.pos.roomName === name) : undefined;
       },
       get energyAvailable() {
-        return home ? sim.energyHolders().reduce((sum, s) => sum + s.store!.energy, 0) : 0;
+        return sim.owns(name) ? sim.energyHolders(name).reduce((sum, s) => sum + s.store!.energy, 0) : 0;
       },
       get energyCapacityAvailable() {
-        return home ? sim.energyHolders().reduce((sum, s) => sum + s.store!.getCapacity(), 0) : 0;
+        return sim.owns(name) ? sim.energyHolders(name).reduce((sum, s) => sum + s.store!.getCapacity(), 0) : 0;
       },
       find(type: number): unknown[] {
         switch (type) {
@@ -583,11 +625,13 @@ export class Sim {
       getTerrain: () => ({ get: (x: number, y: number) => (sim.isWall(name, x, y) ? 1 : 0) }),
       createConstructionSite(x: number, y: number, type: string): number {
         // In a room nobody owns only roads and containers can be built.
+        const home = sim.owns(name);
         if (!home && type !== "road" && type !== "container") return C.ERR_NOT_OWNER;
         if (x < 1 || x > 48 || y < 1 || y > 48) return C.ERR_INVALID_TARGET;
         const allowed = (C.CONTROLLER_STRUCTURES as Record<string, Record<number, number>>)[type];
         const have = here(sim.structures).filter((s) => s.structureType === type).length + here(sim.sites).filter((s) => s.structureType === type).length;
-        if (home && allowed && have >= allowed[sim.controller.level]) return C.ERR_RCL_NOT_ENOUGH;
+        const level = first ? sim.controller.level : sim.remoteControllers.get(name)?.level ?? 0;
+        if (home && allowed && have >= allowed[level]) return C.ERR_RCL_NOT_ENOUGH;
         if (sim.isWall(name, x, y)) return C.ERR_INVALID_TARGET;
         const there = [...here(sim.structures), ...here(sim.sites)].filter((s) => s.pos.x === x && s.pos.y === y);
         // A rampart goes over another structure, and a road and a
@@ -597,7 +641,7 @@ export class Sim {
         sim.sites.push(new SimSite(sim, new SimPos(x, y, name), type));
         return C.OK;
       },
-      getEventLog: () => (home ? sim.events : sim.remoteEvents[name] ?? []),
+      getEventLog: () => (first ? sim.events : sim.remoteEvents[name] ?? []),
     };
   }
 
@@ -605,18 +649,20 @@ export class Sim {
   // to the right of "W24S27". It has a controller nobody owns unless told
   // otherwise.
   addRoom(name: string, opts: { owner?: string; reserver?: string } = {}): void {
-    const controller = {
-      id: this.nextId("controller"),
-      pos: new SimPos(25, 5, name),
-      my: false,
-      level: opts.owner ? 3 : 0,
-      owner: opts.owner ? { username: opts.owner } : undefined,
-      reservation: opts.reserver ? { username: opts.reserver, ticksToEnd: 3000 } : undefined,
-    };
+    const controller = new SimController(this, new SimPos(25, 5, name));
+    controller.my = false;
+    controller.level = opts.owner ? 3 : 0;
+    controller.owner = opts.owner ? { username: opts.owner } : undefined;
+    controller.reservation = opts.reserver ? { username: opts.reserver, ticksToEnd: 3000 } : undefined;
     this.rooms.set(name, this.makeRoom(name, controller));
     this.remoteControllers.set(name, controller);
   }
-  remoteControllers = new Map<string, { reservation?: { username: string; ticksToEnd: number } }>();
+  remoteControllers = new Map<string, SimController>();
+  // Whether we own a room: the home room, or one claimed since.
+  owns(room: string): boolean {
+    return room === this.roomName || this.remoteControllers.get(room)?.my === true;
+  }
+  gcl = 1;
   roomOf(name: string): unknown {
     return this.rooms.get(name);
   }
@@ -626,6 +672,7 @@ export class Sim {
   // Rooms the bot can see: its own, and any with one of its creeps inside.
   visibleRooms(): string[] {
     const names = new Set<string>([this.roomName]);
+    for (const [name, controller] of this.remoteControllers) if (controller.my) names.add(name);
     for (const c of this.creeps) if (c.my && !c.spawning && this.rooms.has(c.pos.roomName)) names.add(c.pos.roomName);
     return [...names];
   }
@@ -673,11 +720,11 @@ export class Sim {
   all(): SimObject[] {
     return [...this.creeps, ...this.structures, ...this.sites, ...this.piles.filter((p) => p.amount > 0), ...this.sources, this.controller, ...([...this.remoteControllers.values()] as unknown as SimObject[])];
   }
-  energyHolders(): SimStructure[] {
-    return this.structures.filter((s) => s.structureType === "spawn" || s.structureType === "extension");
+  energyHolders(room = this.roomName): SimStructure[] {
+    return this.structures.filter((s) => (s.structureType === "spawn" || s.structureType === "extension") && s.pos.roomName === room);
   }
-  spend(cost: number): void {
-    for (const s of this.energyHolders()) {
+  spend(cost: number, room = this.roomName): void {
+    for (const s of this.energyHolders(room)) {
       const take = Math.min(cost, s.store!.energy);
       s.store!.energy -= take;
       cost -= take;
@@ -722,14 +769,15 @@ export class Sim {
         spawn.spawning = null;
       }
       // A spawn slowly refills itself while the room is nearly empty.
-      if (this.room.energyAvailable < 300 && spawn.store!.getFreeCapacity() > 0) spawn.store!.energy++;
+      const held = this.energyHolders(spawn.pos.roomName).reduce((sum, s) => sum + s.store!.energy, 0);
+      if (held < 300 && spawn.store!.getFreeCapacity() > 0) spawn.store!.energy++;
     }
     for (const creep of this.creeps) if (!creep.spawning) creep.ticksToLive--;
     this.creeps = this.creeps.filter((c) => c.ticksToLive > 0 && c.hits > 0);
     // Containers in rooms nobody owns wear out fast.
     if (this.time % C.CONTAINER_DECAY_TIME === 0) {
       for (const box of this.structures) {
-        if (box.structureType === "container" && box.pos.roomName !== this.roomName) box.hits -= C.CONTAINER_DECAY;
+        if (box.structureType === "container" && !this.owns(box.pos.roomName)) box.hits -= C.CONTAINER_DECAY;
       }
       this.structures = this.structures.filter((s) => s.hits > 0);
     }
@@ -743,7 +791,7 @@ export class Sim {
     if (this.time % 300 === 0) {
       for (const source of this.sources) {
         const remote = this.remoteControllers.get(source.pos.roomName);
-        if (remote) source.energyCapacity = remote.reservation?.username === "me" ? C.SOURCE_ENERGY_CAPACITY : C.SOURCE_ENERGY_NEUTRAL_CAPACITY;
+        if (remote) source.energyCapacity = remote.my || remote.reservation?.username === "me" ? C.SOURCE_ENERGY_CAPACITY : C.SOURCE_ENERGY_NEUTRAL_CAPACITY;
         source.energy = source.energyCapacity;
       }
     }

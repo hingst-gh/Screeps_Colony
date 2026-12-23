@@ -967,3 +967,71 @@ describe("reserving a room the colony harvests in", () => {
     expect(sim.remoteControllers.get("W23S27")!.reservation).toBeUndefined();
   }, 120000);
 });
+
+describe("founding a second colony", () => {
+  function grown(): Sim {
+    const sim = oneSourceRoom();
+    sim.controller.level = 4;
+    for (let i = 0; i < 20; i++) sim.addStructure("extension", 22 + (i % 10) * 2, 30 + Math.floor(i / 10) * 2, 50);
+    return sim;
+  }
+
+  it("does nothing while the account may own only the rooms it has", () => {
+    const sim = grown();
+    const kernel = newKernel();
+    run(sim, kernel, 1500);
+    expect(sim.spawned.some((n) => n.startsWith("claimer"))).toBe(false);
+    expect(Explain.explain(kernel, "Expansion")).toContain("no new room is sought");
+  }, 120000);
+
+  it("claims the best room in reach, builds its spawn with settlers, and lets it run itself", () => {
+    const sim = grown();
+    sim.gcl = 2;
+    const kernel = newKernel();
+    let claimedAt = 0;
+    let spawnAt = 0;
+    run(sim, kernel, 9000, () => {
+      if (!claimedAt && sim.owns("W23S27")) claimedAt = sim.time;
+      if (!spawnAt && sim.structures.some((s) => s.structureType === "spawn" && s.pos.roomName === "W23S27")) spawnAt = sim.time;
+    });
+    expect(claimedAt).toBeGreaterThan(0);
+    expect(spawnAt).toBeGreaterThan(claimedAt);
+    // The new room is a colony of its own, with creeps it made itself.
+    const own = sim.creeps.filter((c) => c.my && c.memory.colony === "W23S27");
+    expect(own.length).toBeGreaterThan(0);
+    expect(own.some((c) => c.memory.from === undefined)).toBe(true);
+    // The parent no longer harvests there.
+    expect(sim.creeps.filter((c) => c.my && c.memory.colony === "W24S27" && c.memory.role === "remoteMiner" && c.memory.out === "W23S27").length).toBe(0);
+    expect(Explain.explain(kernel, "Expansion")).toContain("W23S27");
+  }, 240000);
+
+  it("looks two rooms out and takes the better room there, leaving alone one a neighbour owns", () => {
+    const sim = new Sim("W24S27");
+    sim.addStructure("spawn", 30, 25, 300);
+    sim.addSource(20, 20);
+    sim.addSource(40, 40);
+    sim.controller.level = 4;
+    for (let i = 0; i < 20; i++) sim.addStructure("extension", 22 + (i % 10) * 2, 30 + Math.floor(i / 10) * 2, 50);
+    sim.gcl = 3;
+    // East: a one-source room, then a two-source room. West: a neighbour's room.
+    sim.addRoom("W23S27");
+    sim.addSource(10, 25, "W23S27");
+    sim.addRoom("W22S27");
+    sim.addSource(10, 25, "W22S27");
+    sim.addSource(30, 40, "W22S27");
+    sim.addRoom("W25S27", { owner: "Neighbor" });
+    sim.addSource(10, 25, "W25S27");
+    const kernel = newKernel();
+    let first = "";
+    let together = 0;
+    run(sim, kernel, 3500, () => {
+      if (!first) first = ["W23S27", "W22S27", "W25S27"].find((r) => sim.owns(r)) ?? "";
+      // Never two rooms without a spawn at once.
+      const bare = ["W23S27", "W22S27"].filter((r) => sim.owns(r) && !sim.structures.some((s) => s.structureType === "spawn" && s.pos.roomName === r));
+      together = Math.max(together, bare.length);
+    });
+    expect(first).toBe("W22S27");
+    expect(sim.owns("W25S27")).toBe(false);
+    expect(together).toBe(1);
+  }, 240000);
+});

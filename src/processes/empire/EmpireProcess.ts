@@ -18,6 +18,7 @@ export class EmpireProcess extends Process {
 
     this.ensureChild("conduct", "Conduct", "low");
     this.ensureChild("intel", "Intel", "low");
+    this.ensureChild("expansion", "Expansion", "low");
 
     for (const name of owned) {
       const label = `Colony ${name}`;
@@ -56,7 +57,7 @@ export class EmpireProcess extends Process {
     return [
       rooms.length > 0 ? `Owns: ${rooms.join(", ")}.` : "Owns no rooms yet.",
       `Checks for gained or lost rooms every ${Tuning.EMPIRE_ROOM_CHECK_INTERVAL} ticks.`,
-      "Keeps one Colony process per owned room, the Conduct process that keeps the record of other players, and the Intel process that notes what is seen in other rooms.",
+      "Keeps one Colony process per owned room, the Conduct process that keeps the record of other players, the Intel process that notes what is seen in other rooms, and the Expansion process that founds new colonies.",
     ];
   }
 }

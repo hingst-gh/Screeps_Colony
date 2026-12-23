@@ -1,6 +1,6 @@
 import { Tuning } from "../config/Tuning";
 
-export type BodyKind = "worker" | "miner" | "hauler" | "roadHauler" | "upgrader" | "defender" | "remoteMiner" | "reservedMiner" | "reserver" | "scout";
+export type BodyKind = "worker" | "miner" | "hauler" | "roadHauler" | "upgrader" | "defender" | "remoteMiner" | "reservedMiner" | "reserver" | "claimer" | "scout";
 
 const COST: Record<string, number> = { work: 100, carry: 50, move: 50, attack: 80, claim: 600 };
 
@@ -14,7 +14,7 @@ export class Bodies {
 
   static minimumCost(kind: BodyKind): number {
     if (kind === "remoteMiner" || kind === "reservedMiner") return 200;
-    if (kind === "reserver") return 650;
+    if (kind === "reserver" || kind === "claimer") return 650;
     if (kind === "roadHauler") return 300;
     if (kind === "scout") return 50;
     return kind === "worker" ? 200 : kind === "miner" ? 250 : kind === "upgrader" ? 300 : kind === "defender" ? 130 : 150;
@@ -29,6 +29,9 @@ export class Bodies {
     if (kind === "remoteMiner") return Bodies.remoteMiner(energy);
     if (kind === "reservedMiner") return Bodies.reservedMiner(energy);
     if (kind === "reserver") return Bodies.reserver(energy);
+    // One CLAIM claims a controller. A second MOVE when affordable, so it
+    // crosses swamp and unpaved ground at full speed in its short life.
+    if (kind === "claimer") return energy >= 700 ? ["claim", "move", "move"] : ["claim", "move"];
     if (kind === "scout") return ["move"];
     if (kind === "roadHauler") return ["work", ...Bodies.hauler(energy - 150), "move"];
     return Bodies.hauler(energy);
