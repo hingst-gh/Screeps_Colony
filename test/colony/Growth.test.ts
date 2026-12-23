@@ -217,3 +217,55 @@ describe("links at controller level 5", () => {
   }, 240000);
 });
 
+
+describe("the rampart line", () => {
+  it("is planned around the base once storage stands, sited a few at a time, and raised by builders", () => {
+    const sim = new Sim("W24S27");
+    sim.addStructure("spawn", 25, 25, 300);
+    sim.addSource(10, 20);
+    sim.addSource(35, 40);
+    const kernel = newKernel();
+    run(sim, kernel, 3000);
+    expect(Memory.colonies!.W24S27.wall).toBeUndefined();
+    const hub = Memory.colonies!.W24S27.hub!;
+    sim.controller.level = 4;
+    sim.addStructure("storage", hub.sx, hub.sy, 50000);
+    let mostSites = 0;
+    run(sim, kernel, 4000, () => {
+      mostSites = Math.max(mostSites, sim.sites.filter((s) => s.structureType === "rampart").length);
+    });
+    const wall = Memory.colonies!.W24S27.wall!;
+    expect(wall.t.length).toBeGreaterThan(20);
+    expect(wall.t.length).toBeLessThanOrEqual(Tuning.WALL_MAX_TILES);
+    expect(mostSites).toBeLessThanOrEqual(Tuning.WALL_SITES_MAX + 1);
+    // Every structure of the base is at least the margin inside the line.
+    const line = wall.t.map((t) => ({ x: Math.floor(t / 50), y: t % 50 }));
+    for (const s of sim.structures.filter((s) => ["spawn", "extension", "tower", "storage"].includes(s.structureType))) {
+      for (const p of line) expect(Math.max(Math.abs(p.x - s.pos.x), Math.abs(p.y - s.pos.y))).toBeGreaterThan(Tuning.WALL_MARGIN);
+    }
+    // No way from the spawn to the room's edge without crossing it.
+    const shut = new Set(wall.t);
+    const seen = new Set<number>([25 * 50 + 25]);
+    const queue = [{ x: 25, y: 25 }];
+    let leaked = false;
+    while (queue.length > 0 && !leaked) {
+      const p = queue.pop()!;
+      if (p.x === 0 || p.y === 0 || p.x === 49 || p.y === 49) leaked = true;
+      for (let dx = -1; dx <= 1; dx++)
+        for (let dy = -1; dy <= 1; dy++) {
+          const x = p.x + dx;
+          const y = p.y + dy;
+          const key = x * 50 + y;
+          if (x < 0 || y < 0 || x > 49 || y > 49 || seen.has(key) || shut.has(key) || sim.isWall("W24S27", x, y)) continue;
+          seen.add(key);
+          queue.push({ x, y });
+        }
+    }
+    expect(leaked).toBe(false);
+    // Ramparts stand on the line and are being raised.
+    const built = sim.structures.filter((s) => s.structureType === "rampart" && shut.has(s.pos.x * 50 + s.pos.y));
+    expect(built.length).toBeGreaterThan(10);
+    expect(built.filter((r) => r.hits > Tuning.RAMPART_URGENT_HITS).length).toBeGreaterThan(built.length / 2);
+    expect(Explain.explain(kernel, "Walls W24S27")).toContain("ramparts stand on it");
+  }, 240000);
+});

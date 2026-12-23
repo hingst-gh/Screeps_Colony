@@ -278,6 +278,26 @@ export const Tuning = {
   // A rampart under this is mended before anything is built: a new one
   // starts at 1 hit point and decays within 100 ticks.
   RAMPART_URGENT_HITS: 2000,
+  // Ramparts within this many hits of each other count as equally weak;
+  // among those a builder takes the nearest.
+  RAMPART_RAISE_STEP: 20000,
+
+  // --- The rampart line ---------------------------------------------------
+  WALL_FROM_LEVEL: 4,
+  // The line is drawn this many tiles out from the base, so ranged
+  // attacks from outside it (range 3) reach nothing.
+  WALL_MARGIN: 3,
+  // Extensions and towers the base is expected to hold in the end; the
+  // line leaves room for them.
+  WALL_BASE_STRUCTURES: 66,
+  // A line longer than this is not built.
+  WALL_MAX_TILES: 150,
+  WALL_SITES_MAX: 4,
+  // The line is looked at this often, and planned afresh this often.
+  WALL_CHECK_TICKS: 20,
+  WALL_REPLAN_TICKS: 20000,
+  // Planning takes a burst of CPU; it waits for a bucket this full.
+  WALL_PLAN_MIN_BUCKET: 3000,
 
   // --- Links -------------------------------------------------------------
   // A link loses 3% of what it sends. A hauler on roads costs about 0.2%
