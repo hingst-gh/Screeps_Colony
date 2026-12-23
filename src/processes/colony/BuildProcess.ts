@@ -1,5 +1,6 @@
 import { ColonyStore } from "../../colony/ColonyStore";
 import { Tuning } from "../../config/Tuning";
+import { SiegePlan } from "../../defense/SiegePlan";
 import { Duty, WorkerDuties } from "../../creeps/WorkerDuties";
 import { Placement } from "../../layout/Placement";
 import { RoadPlan } from "../../layout/RoadPlan";
@@ -32,8 +33,9 @@ export class BuildProcess extends ColonyChild {
 
     const sites = view.sites;
     const builders = ColonyStore.byRole(room, "builder");
-    const rampartGoal = Tuning.RAMPART_HITS[level] ?? 0;
-    const weakRamparts = view.structures.filter((s) => s.structureType === STRUCTURE_RAMPART && s.hits < 0.8 * rampartGoal).length;
+    const war = this.colony.war !== undefined;
+    const rampartGoal = SiegePlan.rampartGoal(level, war);
+    const weakRamparts = view.structures.filter((s) => s.structureType === STRUCTURE_RAMPART && s.hits < (war ? 1 : 0.8) * rampartGoal).length;
     // Roads and containers wear out; someone has to mend them.
     const worn = view.structures.filter(
       (s) =>
@@ -43,7 +45,7 @@ export class BuildProcess extends ColonyChild {
     ).length;
     if (this.stage >= 2 && (sites.length > 0 || weakRamparts > 0 || worn > 0)) {
       const want =
-        view.room.energyCapacityAvailable < Tuning.SMALL_ROOM_CAPACITY || sites.length === 0 ? 1 : Tuning.BUILDERS;
+        view.room.energyCapacityAvailable < Tuning.SMALL_ROOM_CAPACITY || (sites.length === 0 && !(war && weakRamparts > 0)) ? 1 : Tuning.BUILDERS;
       ColonyStore.request(room, {
         key: "builder",
         role: "builder",
@@ -55,7 +57,7 @@ export class BuildProcess extends ColonyChild {
           sites.length > 0
             ? `${sites.length} construction sites to build`
             : weakRamparts > 0
-              ? `${weakRamparts} ramparts below their goal`
+              ? `${weakRamparts} ramparts below their goal${war ? " (raised: at war)" : ""}`
               : `${worn} roads or containers need mending`,
       });
     }

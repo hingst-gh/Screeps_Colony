@@ -66,6 +66,8 @@ interface ColonyMemory {
   stageSince: number;
   spawn: { [key: string]: SpawnRequest };
   threat: number; // hostiles the bot may fire on, seen last check
+  siege?: number; // an enemy force able to do damage is counted as present (seen here or next door lately); holds until this tick
+  war?: number; // tick of the last check that found a hostile player who has attacked this room
   outposts?: OutpostMemory;
   hub?: HubMemory;
   wall?: { t: number[]; at: number; level: number }; // the rampart line: tiles as x*50+y, when planned, at which level
@@ -161,6 +163,7 @@ interface RoomIntelMemory {
   others: string[]; // other players whose creeps were there
   seen?: { [player: string]: number }; // tick each other player last had working creeps (WORK or CLAIM) there
   danger?: number; // avoid the room until this tick: armed enemies were seen
+  arm?: { at: number; n: number; d: number; a: number; r: number; w: number; h: number }; // hostile players' fighting creeps seen there: tick, count, dangerous, ATTACK, RANGED, WORK, HEAL parts
   dep?: Array<{ id: string; x: number; y: number; type: string; cd: number; until: number }>; // deposits seen there
 }
 

@@ -263,6 +263,31 @@ export const Tuning = {
   TOWER_REFILL_BELOW: 800,
   // Safe mode is considered when a spawn or tower is under this health share.
   SAFE_MODE_HEALTH: 0.5,
+  // Safe mode also goes on when the towers cannot hold and an attacker is
+  // this close to a spawn, tower or storage...
+  SAFE_MODE_CORE_RANGE: 4,
+  // ...or when an enemy CLAIM creep is this close to the controller
+  // during an attack. One that reaches it blocks safe mode.
+  SAFE_MODE_CLAIM_RANGE: 6,
+  // An enemy force that stepped out of the room is counted as still
+  // there for this long. Border-hoppers come back every few ticks.
+  SIEGE_MEMORY_TICKS: 300,
+  // Towers do not shoot a creep this close to the room's edge unless the
+  // shot kills it: it steps out, is healed, and the energy is gone.
+  TOWER_EDGE_MARGIN: 2,
+  // At war (a player now hostile has attacked this room): ramparts are
+  // raised to this many times their usual goal, before other building...
+  WAR_RAMPART_FACTOR: 3,
+  // ...storage keeps this much energy for defenders, towers and repairs
+  // before any goes to upgrading...
+  WAR_STOCK_ENERGY: 15000,
+  // ...and this many defenders stand ready, except while safe mode still
+  // has more than WAR_PREPARE_TICKS left.
+  WAR_GARRISON: 2,
+  // War footing lasts this long after a player's last attack on a room
+  // the bot owns.
+  WAR_MEMORY_TICKS: 50000,
+  WAR_PREPARE_TICKS: 1000,
   ACTS_KEPT: 5,
 
   // --- Conduct toward other players (rules in src/conduct/Rules.ts) ---------

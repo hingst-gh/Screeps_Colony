@@ -1,5 +1,6 @@
 import { BuildOrder } from "../build/BuildOrder";
 import { Tuning } from "../config/Tuning";
+import { SiegePlan } from "../defense/SiegePlan";
 import { Matcher } from "../hauling/Matcher";
 import { RoomView } from "../world/RoomView";
 
@@ -156,8 +157,17 @@ export class WorkerDuties {
         const target = nearest(
           view.structures.filter((s) => s.structureType === STRUCTURE_RAMPART && s.hits < Tuning.RAMPART_URGENT_HITS),
         );
-        if (!target) return undefined;
-        return { t: "repair", id: target.id, why: "a rampart is about to decay away" };
+        if (target) return { t: "repair", id: target.id, why: "a rampart is about to decay away" };
+        // At war the wall comes before other building: the weakest
+        // rampart first, up to the higher goal.
+        if (Memory.colonies?.[view.room.name]?.war === undefined) return undefined;
+        const goal = SiegePlan.rampartGoal(controller?.level ?? 0, true);
+        const step = Tuning.RAMPART_RAISE_STEP;
+        const weak = view.structures
+          .filter((s) => s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my && s.hits < goal)
+          .sort((a, b) => Math.floor(a.hits / step) - Math.floor(b.hits / step) || creep.pos.getRangeTo(a) - creep.pos.getRangeTo(b))[0];
+        if (!weak) return undefined;
+        return { t: "repair", id: weak.id, why: "at war: raising the weakest rampart" };
       }
       case "build": {
         // The order is in BuildOrder: a nearly finished site, then the most

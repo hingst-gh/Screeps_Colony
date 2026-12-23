@@ -8,6 +8,8 @@ export interface Attacker {
   ranged: number; // RANGED_ATTACK parts
   work: number; // WORK parts (they dismantle structures)
   heal: number; // HEAL parts
+  claim?: number; // CLAIM parts
+  hits?: number; // health left
 }
 
 export interface TowerPost {

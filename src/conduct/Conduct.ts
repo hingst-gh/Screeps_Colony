@@ -55,6 +55,19 @@ export class Conduct {
     return Rules.mayTarget(owner, Conduct.stanceOf(owner), Conduct.inTerritory(roomName));
   }
 
+  // Players who attacked a room the bot owns within WAR_MEMORY_TICKS.
+  // Hostility itself fades sooner, and with it the right to fire first;
+  // being ready for them does not: walls stay high and a stock is kept.
+  static atWar(): string[] {
+    const out: string[] = [];
+    for (const [name, record] of Object.entries(Conduct.players())) {
+      if (record.ally) continue;
+      const last = Math.max(0, ...record.acts.filter((act) => Game.rooms[act.room]?.controller?.my).map((act) => act.tick));
+      if (last > 0 && Game.time - last <= Tuning.WAR_MEMORY_TICKS) out.push(name);
+    }
+    return out;
+  }
+
   // Note a hostile act. Returns how many ticks the player is now hostile for.
   static record(player: string, room: string, what: string, kind: ActKind = "creep"): number {
     if (Rules.isNpcEnemy(player) || Rules.isProtectedNpc(player)) return 0;

@@ -1,0 +1,69 @@
+# Change 33: defending against a siege
+
+## What was seen live
+
+Casualkilla420 besieged the home room. Two healers and a ranged creep
+stepped in and out over the east border, drawing tower fire that their
+healing undid, until the tower was nearly empty. Three wreckers with 12
+WORK parts each, another ranged creep and a CLAIM creep waited one room
+over. The bot rated all this as "threat 1, none able to do damage",
+because it only judged who stood in the room on that tick. Storage held
+373 energy. Safe mode was started by hand; the bot's own rule (a spawn
+or tower under half health) would have come too late, since 36 WORK
+parts remove 1,800 hits a tick.
+
+## What changed
+
+All of these are general rules. None names a room or a player.
+
+1. **A waiting force counts.** Enemy creeps that left over the room's
+   edge are counted as present for 300 ticks, together with what a
+   hostile player was last seen keeping next door. One that vanished in
+   the middle of the room died and is forgotten. The threat level is the
+   higher of what stands in the room and what waits.
+2. **Towers stop feeding the healers.** No shot that would be healed in
+   full, however much energy the tower has. No shot at a creep within 2
+   tiles of the edge unless it kills. Defenders' damage is added to the
+   sum, and under safe mode (where enemies cannot heal) towers shoot
+   freely.
+3. **Safe mode earlier.** Also when the towers cannot hold and an
+   attacker is within 4 tiles of a spawn, tower or storage, and when an
+   enemy CLAIM creep comes within 6 tiles of the controller during an
+   attack.
+4. **Energy for defence.** While a force counts, upgraders get nothing.
+   At war, storage first fills to 15,000.
+5. **War footing.** A player who attacked a room of ours within 50,000
+   ticks: ramparts to 3 times the usual goal (300,000 at level 4) and
+   before other building, two builders on them, and 2 defenders ready
+   where the towers did not hold before.
+6. **Defenders fight from the ramparts**, on the one nearest the enemy,
+   striking wall-breakers first.
+
+## Why
+
+- A siege is won on energy. Every wasted tower shot and every unit sent
+  to the controller is one the wall does not get.
+- Wreckers must stand next to a rampart to break it. A close-combat
+  defender on that rampart (300 damage a tick at this level) plus the
+  tower out-damages the 144 healing seen, where the tower alone at the
+  border (150) did not.
+- War footing outlasts hostility on purpose. Hostility fading means the
+  bot stops firing first, which is the diplomatic rule. Being ready
+  costs the other player nothing.
+
+## Choices that are mine
+
+- The numbers: 300 ticks of memory, 2 tiles of edge, 4 and 6 tiles for
+  safe mode, 15,000 stock, 3 times rampart goal, 50,000 ticks of war
+  footing, 2 defenders. All in `src/config/Tuning.ts`.
+- Upgrading waits behind walls and stock at war. At level 4 the second
+  tower (level 5) is about 340,000 energy away, more than the room earns
+  before safe mode ends, so walls are the better use.
+
+## Not done yet
+
+- Ranged or healing defenders, and repairing the rampart under attack
+  with priority.
+- Looking into the room next door on purpose during a siege: the bot
+  knows what waits there only while one of its creeps can see it.
+- Recovering a room once its walls are breached and safe mode is spent.

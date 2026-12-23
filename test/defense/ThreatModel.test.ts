@@ -3,6 +3,8 @@ import { Bodies } from "../../src/creeps/Bodies";
 import { Roles } from "../../src/creeps/Roles";
 import { Attacker, ThreatModel } from "../../src/defense/ThreatModel";
 import { TowerPlan } from "../../src/defense/TowerPlan";
+import { SiegePlan } from "../../src/defense/SiegePlan";
+import { Tuning } from "../../src/config/Tuning";
 
 const at = (id: string, x: number, y: number, parts: Partial<Attacker> = {}): Attacker => ({
   id, pos: { x, y }, attack: 0, ranged: 0, work: 0, heal: 0, ...parts,
@@ -40,10 +42,68 @@ describe("TowerPlan with healers", () => {
     ];
     expect(TowerPlan.choose(towers, hostiles, [], [])[0].target).toBe("loner");
   });
-  it("stops wasting shots that are healed straight away once down to the reserve", () => {
+  it("never fires a shot that is healed straight away, however full the tower", () => {
     const hostiles = [{ id: "tank", pos: { x: 45, y: 45 }, attack: 5, heal: 30 }];
-    expect(TowerPlan.choose(towers, hostiles, [], [])).toHaveLength(1);
+    expect(TowerPlan.choose(towers, hostiles, [], [])).toEqual([]);
     expect(TowerPlan.choose([{ ...towers[0], energy: 400 }], hostiles, [], [])).toEqual([]);
+  });
+  it("fires through healing when our defenders add enough damage, or under safe mode where enemies cannot heal", () => {
+    const hostiles = [{ id: "tank", pos: { x: 45, y: 45 }, attack: 5, heal: 30 }];
+    expect(TowerPlan.choose(towers, hostiles, [], [], { support: { tank: 300 } })[0]).toEqual({ tower: "t1", action: "attack", target: "tank" });
+    expect(TowerPlan.choose(towers, hostiles, [], [], { shielded: true })).toHaveLength(1);
+  });
+  it("leaves a creep at the room's edge alone unless the shot kills it", () => {
+    const hopper = { id: "hop", pos: { x: 48, y: 25 }, ranged: 6, hits: 2000 };
+    expect(TowerPlan.choose(towers, [hopper], [], [])).toEqual([]);
+    expect(TowerPlan.choose(towers, [{ ...hopper, hits: 100 }], [], [])).toHaveLength(1);
+    expect(TowerPlan.choose(towers, [{ ...hopper, pos: { x: 40, y: 25 } }], [], [])).toHaveLength(1);
+  });
+});
+
+describe("SiegePlan", () => {
+  const force = (parts: Partial<Attacker>[]): ReturnType<typeof SiegePlan.force> => SiegePlan.force(parts.map((p, i) => at(`c${i}`, 48, 20 + i, p)));
+  it("rates a waiting force by whether its healing out-does the towers at the border", () => {
+    expect(SiegePlan.waitingLevel(SiegePlan.NONE, 1)).toBe(0);
+    expect(SiegePlan.waitingLevel(force([{ heal: 6 }, { heal: 6 }]), 1)).toBe(0);
+    expect(SiegePlan.waitingLevel(force([{ ranged: 6, heal: 2 }]), 1)).toBe(2);
+    expect(SiegePlan.waitingLevel(force([{ ranged: 6, heal: 2 }, { heal: 6 }, { heal: 6 }, { work: 12 }]), 1)).toBe(3);
+    expect(SiegePlan.waitingLevel(force([{ attack: 1 }]), 0)).toBe(3);
+  });
+  const vital = [{ pos: { x: 25, y: 25 }, type: "spawn", health: 1 }];
+  const controller = { x: 40, y: 10 };
+  it("asks for safe mode when the towers cannot hold and an attacker is close to the core", () => {
+    const far = [at("w", 10, 10, { work: 12 })];
+    const near = [at("w", 28, 25, { work: 12 })];
+    expect(SiegePlan.safeMode({ level: 3, attackers: far, vital, controller })).toBeUndefined();
+    expect(SiegePlan.safeMode({ level: 3, attackers: near, vital, controller })).toContain("within");
+    expect(SiegePlan.safeMode({ level: 2, attackers: near, vital, controller })).toBeUndefined();
+    expect(SiegePlan.safeMode({ level: 1, attackers: near, vital, controller })).toBeUndefined();
+  });
+  it("asks for safe mode when a structure is half gone, or an enemy claimer nears the controller during an attack", () => {
+    expect(SiegePlan.safeMode({ level: 2, attackers: [], vital: [{ ...vital[0], health: 0.4 }], controller })).toContain("half health");
+    const claimer = [at("c", 37, 12, { claim: 4 })];
+    expect(SiegePlan.safeMode({ level: 2, attackers: claimer, vital, controller })).toContain("CLAIM");
+    expect(SiegePlan.safeMode({ level: 1, attackers: claimer, vital, controller })).toBeUndefined();
+    expect(SiegePlan.safeMode({ level: 2, attackers: [at("c", 20, 30, { claim: 4 })], vital, controller })).toBeUndefined();
+  });
+  it("posts a defender on the free rampart nearest the enemy", () => {
+    const ramparts = [{ x: 10, y: 10 }, { x: 30, y: 10 }, { x: 31, y: 10 }];
+    expect(SiegePlan.post({ x: 20, y: 20 }, { x: 33, y: 10 }, ramparts, new Set())).toEqual({ x: 31, y: 10 });
+    expect(SiegePlan.post({ x: 20, y: 20 }, { x: 33, y: 10 }, ramparts, new Set([31 * 50 + 10]))).toEqual({ x: 30, y: 10 });
+    expect(SiegePlan.post({ x: 20, y: 20 }, { x: 33, y: 10 }, [], new Set())).toBeUndefined();
+  });
+  it("holds upgrading while a force is about, and at war until the stock is there, but never near a downgrade", () => {
+    expect(SiegePlan.holdUpgrading({}, 0, 20000, 100)).toBeUndefined();
+    expect(SiegePlan.holdUpgrading({ siege: 300 }, 50000, 20000, 100)).toContain("enemy force");
+    expect(SiegePlan.holdUpgrading({ siege: 90 }, 50000, 20000, 100)).toBeUndefined();
+    expect(SiegePlan.holdUpgrading({ war: 100 }, 373, 20000, 100)).toContain("373");
+    expect(SiegePlan.holdUpgrading({ war: 100 }, Tuning.WAR_STOCK_ENERGY, 20000, 100)).toBeUndefined();
+    expect(SiegePlan.holdUpgrading({ war: 100 }, undefined, 20000, 100)).toBeUndefined();
+    expect(SiegePlan.holdUpgrading({ siege: 300, war: 100 }, 0, Tuning.CONTROLLER_GUARD_TICKS - 1, 100)).toBeUndefined();
+  });
+  it("raises the rampart goal at war", () => {
+    expect(SiegePlan.rampartGoal(4, false)).toBe(Tuning.RAMPART_HITS[4]);
+    expect(SiegePlan.rampartGoal(4, true)).toBe(Tuning.RAMPART_HITS[4] * Tuning.WAR_RAMPART_FACTOR);
   });
 });
 

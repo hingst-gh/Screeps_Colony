@@ -1,5 +1,6 @@
 import { BuildOrder } from "../../build/BuildOrder";
 import { ColonyStore } from "../../colony/ColonyStore";
+import { SiegePlan } from "../../defense/SiegePlan";
 import { Tuning } from "../../config/Tuning";
 import { Demand, Matcher, Supply } from "../../hauling/Matcher";
 import { Bodies } from "../../creeps/Bodies";
@@ -69,7 +70,11 @@ export class HaulingProcess extends ColonyChild {
     const waiting = BuildOrder.holding(view.sites, view.storage?.store[RESOURCE_ENERGY], view.room.controller?.ticksToDowngrade);
     const held = waiting > 0;
     this.state.held = waiting;
-    if (upgradeBox) {
+    // Under attack, or at war with too little in store, the upgraders
+    // get nothing: the energy is kept for defence.
+    const kept = SiegePlan.holdUpgrading(this.colony, view.storage?.store[RESOURCE_ENERGY], view.room.controller?.ticksToDowngrade, Game.time);
+    this.state.kept = kept ?? "";
+    if (upgradeBox && !kept) {
       demands.push({
         id: upgradeBox.id,
         pos: upgradeBox.pos,
@@ -238,6 +243,7 @@ export class HaulingProcess extends ColonyChild {
     ];
     if (this.stage < 2) lines.push("Stage 1: no haulers are ordered. Pioneers carry their own energy.");
     lines.push("Delivery order: towers under threat, spawn and extensions, towers, the upgraders' container, then the drop-off container or storage.");
+    if (this.state.kept) lines.push(`The upgraders get no energy for now: ${this.state.kept}.`);
     if ((this.state.held as number) > 0) {
       lines.push(`${this.state.held} spawn, tower or extension sites are waiting to be built, so the upgraders' container is filled last, after the drop-off container where builders load.`);
     }
