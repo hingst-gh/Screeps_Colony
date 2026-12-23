@@ -1,4 +1,5 @@
-# Uploads the bot to the Screeps "colony" code branch whenever main changes.
+# Uploads the bot to the Screeps "colony" code branch whenever main changes,
+# and to the "default" branch of the season server, which runs the same code.
 # It never switches which branch is active in the game; that is the separate
 # `npm run live -- activate <branch>` command. Needs a repository secret
 # named SCREEPS_TOKEN (Settings > Secrets and variables > Actions).
@@ -26,3 +27,12 @@ jobs:
       - run: npm run deploy:live
         env:
           SCREEPS_TOKEN: ${{ secrets.SCREEPS_TOKEN }}
+      # The season world is a separate server with its own code branches.
+      # The same token works there. A failure here (for example after the
+      # season ends) must not fail the deploy to the main world above.
+      - run: node scripts/screeps.mjs deploy default
+        continue-on-error: true
+        env:
+          SCREEPS_TOKEN: ${{ secrets.SCREEPS_TOKEN }}
+          SCREEPS_SERVER: https://screeps.com/season
+          SCREEPS_SHARD: shardSeason
