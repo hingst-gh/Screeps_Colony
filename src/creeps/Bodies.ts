@@ -1,6 +1,6 @@
 import { Tuning } from "../config/Tuning";
 
-export type BodyKind = "worker" | "miner" | "hauler" | "roadHauler" | "upgrader" | "defender" | "remoteMiner" | "reservedMiner" | "reserver" | "claimer" | "guard" | "scout" | "mineralMiner" | "keeper";
+export type BodyKind = "worker" | "miner" | "hauler" | "roadHauler" | "upgrader" | "defender" | "remoteMiner" | "reservedMiner" | "reserver" | "claimer" | "guard" | "scout" | "mineralMiner" | "keeper" | "depositMiner";
 
 const COST: Record<string, number> = { work: 100, carry: 50, move: 50, attack: 80, claim: 600 };
 
@@ -20,6 +20,7 @@ export class Bodies {
     if (kind === "guard") return 130;
     if (kind === "mineralMiner") return 350;
     if (kind === "keeper") return 150;
+    if (kind === "depositMiner") return 650;
     return kind === "worker" ? 200 : kind === "miner" ? 250 : kind === "upgrader" ? 300 : kind === "defender" ? 130 : 150;
   }
 
@@ -35,6 +36,9 @@ export class Bodies {
     // Carries between storage, terminal and factory, which stand side
     // by side: 2 CARRY per MOVE, up to 8 sets (800 capacity).
     if (kind === "keeper") return Bodies.repeat(["carry", "carry", "move"], Math.min(8, Math.floor(energy / 150)));
+    // Walks rooms away, digs and carries home: sets of 3 WORK, 2 CARRY
+    // and 5 MOVE (650 energy), so it keeps full speed off the roads.
+    if (kind === "depositMiner") return Bodies.repeat(["work", "work", "work", "carry", "carry", "move", "move", "move", "move", "move"], Math.min(5, Math.floor(energy / 650)));
     if (kind === "mineralMiner") return Bodies.repeat(["work", "work", "carry", "move", "move"], Math.min(10, Math.floor(energy / 350)));
     if (kind === "remoteMiner") return Bodies.remoteMiner(energy);
     if (kind === "reservedMiner") return Bodies.reservedMiner(energy);

@@ -3,6 +3,7 @@ import { Tuning } from "../../config/Tuning";
 import { Intel } from "../../world/Intel";
 import { ExpansionProcess } from "../empire/ExpansionProcess";
 import { ColonyChild } from "./ColonyChild";
+import { DepositProcess } from "./DepositProcess";
 
 // Keeps the colony's knowledge of the rooms next door fresh. While the
 // colony is looking for sources to harvest, it sends one cheap creep (a
@@ -26,7 +27,8 @@ export class ScoutProcess extends ColonyChild {
     if (!this.room) return;
     const home = this.roomName;
     // While the empire wants another room, scouts also look further out.
-    const wider = ExpansionProcess.scoutRooms(home);
+    // And, once the colony works deposits, into the highway rooms near it.
+    const wider = [...ExpansionProcess.scoutRooms(home), ...DepositProcess.scoutRooms(home)];
     const looking = (this.colony.outposts?.wanted ?? 0) > 0 || wider.length > 0;
     const rooms = [...new Set([...ScoutProcess.neighbours(home), ...wider])].sort();
     const stale = rooms.filter((name) => {

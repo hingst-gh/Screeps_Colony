@@ -11,6 +11,15 @@ export const Tuning = {
   // bot gets stricter; when it is full the bot lets more optional work run.
   BUCKET_TIGHT: 1000,
   BUCKET_FULL: 9500,
+  // Pixels: one is made from a full bucket (the game's price), only
+  // while the bot's average CPU is under this share of its limit and no
+  // recent tick went over the peak share, and not for this many ticks
+  // after new code is loaded.
+  PIXEL_BUCKET: 10000,
+  PIXEL_MAX_AVERAGE: 0.4,
+  PIXEL_MAX_PEAK: 0.8,
+  PIXEL_AVERAGE_TICKS: 50,
+  PIXEL_SETTLE_TICKS: 100,
   TIGHT_FACTOR: 0.7,
   FULL_BONUS: 0.15,
   // A process that has waited this many ticks past the moment it wanted to
@@ -62,6 +71,19 @@ export const Tuning = {
   // Below everything the room needs to run.
   SPAWN_PRIORITY_MINERAL: 25,
   SPAWN_PRIORITY_KEEPER: 35,
+  SPAWN_PRIORITY_DEPOSIT: 24,
+  // Deposits: from this controller level, in highway rooms this many
+  // rooms away at most, while storage holds this much energy.
+  DEPOSIT_FROM_LEVEL: 6,
+  DEPOSIT_RANGE: 3,
+  DEPOSIT_MIN_ENERGY: 30000,
+  // A deposit is left once each dig waits longer than this.
+  DEPOSIT_MAX_COOLDOWN: 80,
+  // Walking: ticks allowed per room, plus a margin.
+  DEPOSIT_TICKS_PER_ROOM: 55,
+  DEPOSIT_WALK_MARGIN: 50,
+  // A trip is only made with at least this long to dig.
+  DEPOSIT_MIN_WORK_TICKS: 300,
   // Energy kept in the terminal for deals and transfers, topped up in
   // steps of at least this much, and only from what storage holds above
   // its own floor.

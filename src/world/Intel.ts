@@ -86,6 +86,10 @@ export class Intel {
     for (const [player, tick] of Object.entries(old?.seen ?? {})) if (Game.time - tick <= Tuning.EXPAND_OTHERS_MEMORY) seen[player] = tick;
     for (const player of users) seen[player] = Game.time;
     if (Object.keys(seen).length > 0) intel.seen = seen;
+    const deposits = room.find(FIND_DEPOSITS);
+    if (deposits.length > 0) {
+      intel.dep = deposits.map((d) => ({ id: d.id, x: d.pos.x, y: d.pos.y, type: d.depositType, cd: d.lastCooldown, until: Game.time + d.ticksToDecay }));
+    }
     if (controller?.owner) intel.owner = controller.owner.username;
     if (controller?.reservation) {
       intel.reserver = controller.reservation.username;
