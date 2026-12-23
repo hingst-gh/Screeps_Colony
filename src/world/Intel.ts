@@ -103,7 +103,8 @@ export class Intel {
     }
     if (npc.n > 0) intel.npc = npc;
     if (danger) {
-      intel.danger = Game.time + Tuning.REMOTE_AVOID_TICKS;
+      // A player who attacks comes back; Invaders die of age.
+      intel.danger = Game.time + (byPlayer ? Tuning.REMOTE_AVOID_PLAYER_TICKS : Tuning.REMOTE_AVOID_TICKS);
       if (!byPlayer) intel.dnpc = true;
     } else if (old?.danger !== undefined && old.danger > Game.time && !old.dnpc) {
       // A player's armed creeps may only have stepped out: stay away for
