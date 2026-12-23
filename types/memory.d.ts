@@ -12,7 +12,7 @@ interface LogMemory {
   tags: { [tag: string]: LogLevel };
 }
 
-type Role = "pioneer" | "miner" | "hauler" | "builder" | "upgrader" | "excessUpgrader" | "defender" | "remoteMiner" | "remoteHauler" | "reserver" | "claimer" | "guard" | "scout" | "idle";
+type Role = "pioneer" | "miner" | "hauler" | "builder" | "upgrader" | "excessUpgrader" | "defender" | "remoteMiner" | "remoteHauler" | "reserver" | "claimer" | "guard" | "scout" | "mineralMiner" | "idle";
 
 // One job a creep is carrying out. Written by a process, performed by the
 // creep runner, deleted when finished.
@@ -46,7 +46,7 @@ interface CreepMemory {
 interface SpawnRequest {
   key: string; // "hauler", or "miner:<sourceId>"
   role: Role;
-  kind: "worker" | "miner" | "hauler" | "roadHauler" | "upgrader" | "defender" | "remoteMiner" | "reservedMiner" | "reserver" | "claimer" | "guard" | "scout"; // which body recipe
+  kind: "worker" | "miner" | "hauler" | "roadHauler" | "upgrader" | "defender" | "remoteMiner" | "reservedMiner" | "reserver" | "claimer" | "guard" | "scout" | "mineralMiner"; // which body recipe
   want: number; // how many should be alive
   for?: string; // the colony the creep will belong to, when it is made for another room (settlers)
   priority: number;
@@ -157,7 +157,7 @@ interface RoomIntelMemory {
   npc?: { n: number; attack: number; ranged: number; heal: number; hits: number }; // armed Invader creeps at that look
   dnpc?: boolean; // the danger below came from Invader creeps only
   others: string[]; // other players whose creeps were there
-  seen?: { [player: string]: number }; // tick each other player was last seen there
+  seen?: { [player: string]: number }; // tick each other player last had working creeps (WORK or CLAIM) there
   danger?: number; // avoid the room until this tick: armed enemies were seen
 }
 

@@ -67,11 +67,11 @@ export class ExpansionPlan {
     if (intel.owner) return intel.owner === context.me ? "it is already ours" : `${intel.owner} owns it`;
     // RULE: never take a room another player has reserved or works in.
     if (intel.reserver && intel.reserver !== context.me) return `${intel.reserver} has reserved it`;
-    if (intel.others.length > 0) return `${intel.others.join(" and ")} ${intel.others.length === 1 ? "works" : "work"} there`;
-    // One look that happens to find the room empty is not enough: anyone
-    // seen there lately may be using it.
+    // A room someone works in is theirs to keep: creeps that can dig,
+    // build or claim, seen there now or lately. A scout looking in, or
+    // a creep passing through, takes nothing off the table.
     const lately = Object.entries(intel.seen ?? {}).filter(([player, tick]) => player !== context.me && context.now - tick <= Tuning.EXPAND_OTHERS_MEMORY);
-    if (lately.length > 0) return `${lately.map(([player]) => player).join(" and ")} ${lately.length === 1 ? "was" : "were"} seen there in the last ${Tuning.EXPAND_OTHERS_MEMORY} ticks`;
+    if (lately.length > 0) return `${lately.map(([player]) => player).join(" and ")} ${lately.length === 1 ? "has" : "have"} worked there in the last ${Tuning.EXPAND_OTHERS_MEMORY} ticks`;
     // RULE: do not settle on another player's doorstep.
     if (context.foreignNeighbour) return `it touches a room ${context.foreignNeighbour} owns`;
     if (!intel.ctrl) return "it has no controller";

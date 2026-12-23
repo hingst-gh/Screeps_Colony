@@ -58,8 +58,11 @@ const C = {
   RANGED_ATTACK_POWER: 10,
   HEAL_POWER: 12,
   STRUCTURE_LINK: "link",
+  STRUCTURE_TERMINAL: "terminal",
+  STRUCTURE_EXTRACTOR: "extractor",
   LINK_LOSS_RATIO: 0.03,
   WORK: "work",
+  CLAIM: "claim",
   CONTAINER_DECAY: 5000,
   CONTAINER_DECAY_TIME: 100,
   REPAIR_POWER: 100,
@@ -80,10 +83,12 @@ const C = {
     tower: { 0: 0, 1: 0, 2: 0, 3: 1, 4: 1, 5: 2, 6: 2, 7: 3, 8: 6 },
     storage: { 0: 0, 1: 0, 2: 0, 3: 0, 4: 1, 5: 1, 6: 1, 7: 1, 8: 1 },
     link: { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 2, 6: 3, 7: 4, 8: 6 },
+    terminal: { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 1, 7: 1, 8: 1 },
+    extractor: { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 1, 7: 1, 8: 1 },
   },
 };
 const LEVEL_PROGRESS: Record<number, number> = { 1: 200, 2: 45000, 3: 135000, 4: 405000 };
-const SITE_COST: Record<string, number> = { extension: 3000, container: 5000, tower: 5000, spawn: 15000, road: 300, rampart: 1, storage: 30000, link: 5000 };
+const SITE_COST: Record<string, number> = { extension: 3000, container: 5000, tower: 5000, spawn: 15000, road: 300, rampart: 1, storage: 30000, link: 5000, terminal: 100000, extractor: 5000 };
 const STORE_CAPACITY: Record<string, number> = { spawn: 300, extension: 50, tower: 1000, container: 2000, storage: 1000000, link: 800 };
 const HITS: Record<string, number> = { spawn: 5000, extension: 1000, tower: 3000, container: 250000, road: 5000, storage: 10000, invaderCore: 100000 };
 
@@ -489,6 +494,7 @@ export class Sim {
   sites: SimSite[] = [];
   piles: SimPile[] = [];
   sources: SimSource[] = [];
+  minerals: Array<{ id: string; pos: SimPos; mineralType: string; mineralAmount: number }> = [];
   events: unknown[] = [];
   remoteEvents: Record<string, unknown[]> = {};
   rooms = new Map<string, unknown>();
@@ -640,6 +646,7 @@ export class Sim {
       find(type: number): unknown[] {
         switch (type) {
           case C.FIND_SOURCES: return here(sim.sources);
+          case C.FIND_MINERALS: return here(sim.minerals);
           case C.FIND_STRUCTURES: return here(sim.structures);
           case C.FIND_CONSTRUCTION_SITES:
           case C.FIND_MY_CONSTRUCTION_SITES: return here(sim.sites);
