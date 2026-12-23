@@ -114,6 +114,11 @@ export class RoomView {
     const hub = this.hub;
     return hub ? this.containers.find((c) => c.pos.x === hub.x && c.pos.y === hub.y) : undefined;
   }
+  // The drop-off container once storage stands beside it: still emptied,
+  // no longer filled or mended, and left to wear out.
+  get retiredBox(): StructureContainer | undefined {
+    return this.storage ? this.hubContainer : undefined;
+  }
   get storage(): StructureStorage | undefined {
     return this.room.storage && this.room.storage.my ? this.room.storage : undefined;
   }

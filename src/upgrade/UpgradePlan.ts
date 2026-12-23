@@ -51,10 +51,11 @@ export class UpgradePlan {
   //   capacity: the spawn's energy capacity
   //   standardWorks: WORK parts on one standard upgrader
   //   spots: how many standard upgraders have room to stand
-  static crew(spare: number, capacity: number, standardWorks: number, spots: number): UpgradeCrew {
+  //   reserve: energy to leave unspent
+  static crew(spare: number, capacity: number, standardWorks: number, spots: number, reserve: number = Tuning.EXCESS_RESERVE_ENERGY): UpgradeCrew {
     const none = { count: 0, works: 0, energy: 0 };
     if (standardWorks <= 0) return { budget: 0, standard: 0, excess: none };
-    const budget = standardWorks + Math.floor(Math.max(0, spare - Tuning.EXCESS_RESERVE_ENERGY) / Tuning.EXCESS_SPEND_TICKS);
+    const budget = standardWorks + Math.floor(Math.max(0, spare - reserve) / Tuning.EXCESS_SPEND_TICKS);
     const standard = Math.max(1, Math.min(spots, Math.ceil(budget / standardWorks)));
     return { budget, standard, excess: UpgradePlan.excess(budget - standard * standardWorks, capacity) };
   }

@@ -48,7 +48,11 @@ export class UpgradeProcess extends ColonyChild {
         .sort((a, b) => Matcher.range(b, from) - Matcher.range(a, from) || a.x - b.x || a.y - b.y);
       spots = spots.slice(0, Math.max(1, spots.length - Tuning.UPGRADE_SPOTS_KEPT_FREE));
     }
-    const crew = UpgradePlan.crew(spare, capacity, works, box ? spots.length : 1);
+    // With storage the colony keeps a reserve in it; only what is above
+    // that is spent on extra upgrading.
+    const reserve = Tuning.EXCESS_RESERVE_ENERGY + (view.storage ? Tuning.STORAGE_RESERVE_ENERGY : 0);
+    this.state.reserve = reserve;
+    const crew = UpgradePlan.crew(spare, capacity, works, box ? spots.length : 1, reserve);
     const excess = crew.excess;
     let want = 0;
     if (this.stage >= 2) {
@@ -139,7 +143,7 @@ export class UpgradeProcess extends ColonyChild {
   explain(): string[] {
     const lines = [
       `Controller level ${this.state.level ?? "?"}, ${this.state.progress ?? 0}% of the way to the next. Downgrades in ${this.state.downgrade ?? "?"} ticks if left alone.`,
-      `Has ${this.state.have ?? 0} standard upgraders, wants ${this.state.want ?? 0}. Has ${this.state.roamers ?? 0} excess upgraders, wants ${this.state.wantRoamers ?? 0}${this.state.wantRoamers ? ` with ${this.state.roamerWorks} WORK each` : ""}. Unused energy in the room: ${this.state.spare ?? 0}.`,
+      `Has ${this.state.have ?? 0} standard upgraders, wants ${this.state.want ?? 0}. Has ${this.state.roamers ?? 0} excess upgraders, wants ${this.state.wantRoamers ?? 0}${this.state.wantRoamers ? ` with ${this.state.roamerWorks} WORK each` : ""}. Unused energy in the room: ${this.state.spare ?? 0}, of which ${this.state.reserve ?? Tuning.EXCESS_RESERVE_ENERGY} is kept as a reserve before extra upgrading spends any.`,
     ];
     lines.push(
       this.stage < 2

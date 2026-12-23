@@ -85,6 +85,10 @@ export const Tuning = {
   // spend unused energy: energy in containers and storage beyond this
   // reserve (kept for the spawn and builders)...
   EXCESS_RESERVE_ENERGY: 500,
+  // Once storage stands, this much more is kept in it as the colony's
+  // reserve before extra upgrading spends anything: enough to rebuild
+  // the creeps and refill the tower after a bad raid.
+  STORAGE_RESERVE_ENERGY: 10000,
   // ...is to be spent within this many ticks. That gives energy per
   // tick, and so WORK parts. Standard upgraders take them first; excess
   // upgraders, which roam for their energy, take what is left over.
@@ -119,7 +123,7 @@ export const Tuning = {
   SITE_NEARLY_DONE_SHARE: 0.9,
   // While sites of these kinds wait, the container by the controller is
   // filled last, so builders get the energy before upgraders do.
-  BUILD_BEFORE_UPGRADE: ["spawn", "tower", "extension"] as string[],
+  BUILD_BEFORE_UPGRADE: ["spawn", "tower", "extension", "storage"] as string[],
   // Road sites open at once.
   ROAD_SITES_MAX: 3,
   // A creep that cannot get beside its source for this many ticks gives up digging.

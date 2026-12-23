@@ -156,7 +156,7 @@ flowchart TD
   D -- yes --> E[Stage 2: miners, haulers ordered.<br/>Containers placed at sources]
   E --> F[Controller container placed.<br/>Upgraders switch to heavy bodies]
   F --> G[More extensions and towers<br/>as controller level allows]
-  G --> H[Stage 3 when a storage exists<br/>not built yet]:::planned
+  G --> H[Stage 3 when storage stands:<br/>storage is the drop-off point<br/>and holds a 10,000 reserve]
   E -. all carriers lost .-> B
   D -. extensions destroyed .-> C
   classDef planned stroke-dasharray: 5 5,color:#888

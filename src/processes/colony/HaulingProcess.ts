@@ -66,7 +66,11 @@ export class HaulingProcess extends ColonyChild {
     const controller = view.room.controller;
     const waiting = BuildOrder.urgent(view.sites).length;
     const guarded = controller !== undefined && controller.ticksToDowngrade < Tuning.CONTROLLER_GUARD_TICKS;
-    const held = waiting > 0 && !guarded;
+    // With storage, only while it holds less than those sites still cost:
+    // builders load there, and beyond that upgrading takes nothing from them.
+    const owed = BuildOrder.urgent(view.sites).reduce((sum, s) => sum + s.progressTotal - s.progress, 0);
+    const covered = view.storage !== undefined && view.storage.store[RESOURCE_ENERGY] >= owed;
+    const held = waiting > 0 && !guarded && !covered;
     this.state.held = held ? waiting : 0;
     if (upgradeBox) {
       demands.push({
@@ -79,8 +83,11 @@ export class HaulingProcess extends ColonyChild {
     }
     // The drop-off container takes what nobody else needs, so that source
     // containers are emptied toward the spawn.
-    const hubBox = view.storage ? undefined : view.hubContainer;
-    if (hubBox) {
+    // The drop-off point is storage once it stands, and the container
+    // beside its tile until then. The old container is then only emptied.
+    const hubBox: StructureStorage | StructureContainer | undefined = view.storage ?? view.hubContainer;
+    const oldBox = view.retiredBox;
+    if (hubBox && !view.storage) {
       demands.push({
         id: hubBox.id,
         pos: hubBox.pos,
@@ -93,7 +100,7 @@ export class HaulingProcess extends ColonyChild {
       demands.push({
         id: view.storage.id,
         pos: view.storage.pos,
-        need: view.storage.store.getFreeCapacity(RESOURCE_ENERGY),
+        need: view.storage.store.getFreeCapacity(RESOURCE_ENERGY) - view.incoming(view.storage.id),
         priority: 1,
         what: "storage",
       });
@@ -127,6 +134,9 @@ export class HaulingProcess extends ColonyChild {
     }
     for (const box of view.sourceContainers) {
       supplies.push({ id: box.id, pos: box.pos, available: box.store[RESOURCE_ENERGY] - view.reserved(box.id), decays: false });
+    }
+    if (oldBox) {
+      supplies.push({ id: oldBox.id, pos: oldBox.pos, available: oldBox.store[RESOURCE_ENERGY] - view.reserved(oldBox.id), decays: false });
     }
     if (hubBox) {
       supplies.push({ id: hubBox.id, pos: hubBox.pos, available: hubBox.store[RESOURCE_ENERGY] - view.reserved(hubBox.id), decays: false });

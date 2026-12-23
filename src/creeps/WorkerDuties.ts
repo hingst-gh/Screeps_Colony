@@ -169,7 +169,9 @@ export class WorkerDuties {
           view.structures.filter(
             (s) =>
               ((s.structureType === STRUCTURE_CONTAINER || s.structureType === STRUCTURE_ROAD) &&
-                s.hits < s.hitsMax * Tuning.REPAIR_BELOW) ||
+                s.hits < s.hitsMax * Tuning.REPAIR_BELOW &&
+                // Once storage stands, the container it replaced is not mended.
+                s.id !== view.retiredBox?.id) ||
               // Ramparts are topped up once they fall a fifth below their goal.
               (s.structureType === STRUCTURE_RAMPART && s.my && s.hits < 0.8 * (Tuning.RAMPART_HITS[controller?.level ?? 0] ?? 0)),
           ),

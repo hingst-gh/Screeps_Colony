@@ -890,3 +890,41 @@ describe("a room that reaches the level for its first tower", () => {
     expect(extensionsAtTower).toBeLessThan(10);
   }, 120000);
 });
+
+describe("storage at controller level 4", () => {
+  it("is sited on the planned tile, becomes the drop-off point, feeds the room and holds a reserve", () => {
+    const sim = bareRoom();
+    const kernel = newKernel();
+    run(sim, kernel, 3000);
+    const hub = (Memory as unknown as { colonies: Record<string, { hub?: { x: number; y: number; sx: number; sy: number } }> }).colonies.W24S27.hub!;
+    expect(hub).toBeDefined();
+    expect(sim.sites.some((s) => s.structureType === "storage")).toBe(false);
+    sim.controller.level = 4;
+    run(sim, kernel, 60);
+    const site = sim.sites.find((s) => s.structureType === "storage");
+    expect(site && { x: site.pos.x, y: site.pos.y }).toEqual({ x: hub.sx, y: hub.sy });
+
+    // Stand it up without waiting for 30,000 energy of building.
+    sim.sites = sim.sites.filter((s) => s !== site);
+    const storage = sim.addStructure("storage", hub.sx, hub.sy, 0);
+    let drawn = 0;
+    let refilledOld = 0;
+    let peak = 0;
+    const oldBox = sim.structures.find((s) => s.structureType === "container" && s.pos.x === hub.x && s.pos.y === hub.y);
+    run(sim, kernel, 2500, () => {
+      for (const creep of sim.creeps.filter((c) => c.my)) {
+        const task = creep.memory.task;
+        peak = Math.max(peak, storage.store!.energy);
+        if (task?.t === "withdraw" && task.id === storage.id) drawn++;
+        if (task?.t === "transfer" && oldBox && task.id === oldBox.id) refilledOld++;
+      }
+    });
+    // Energy passed through it (builders spend it again on the new level's sites).
+    expect(peak).toBeGreaterThan(0);
+    // Creeps take from it, and nothing is put in the container it replaced.
+    expect(drawn).toBeGreaterThan(0);
+    expect(refilledOld).toBe(0);
+    expect(Explain.explain(kernel, "Upgrade W24S27")).toContain(`${Tuning.EXCESS_RESERVE_ENERGY + Tuning.STORAGE_RESERVE_ENERGY} is kept as a reserve`);
+    expect(Explain.explain(kernel, "Stage W24S27")).toContain("Developing");
+  }, 120000);
+});
