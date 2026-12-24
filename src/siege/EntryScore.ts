@@ -26,6 +26,8 @@ export interface Entry extends Tile {
   open: boolean; // a vital building with no wall in front, not a wall
   hits: number;
   front: Tile; // where the worst-placed front creep stands
+  stand: Tile[]; // tiles for the wreckers, next to the wall
+  support: Tile[]; // tiles for healers and ranged fighters, next to the front creep
   frontSlots: number;
   healSlots: number;
   damage: number; // raw damage a tick on the front tile
@@ -166,7 +168,8 @@ export class EntryScore {
         sizing.reasons.push(`the towers alone can repair this wall by ${towerRepair} a tick, as fast as it is broken`);
       }
       const cost = Number.isFinite(sizing.ticks) ? sizing.ticks * sizing.taken + pathDamage : Infinity;
-      out.push({ ...c, front, frontSlots: stand.length, healSlots: healTiles.length, damage: dmg(frontKey), healerDamage, towerRepair, pathLength: steps.get(frontKey)!, pathDamage, behind, pair, sizing, cost });
+      const tile = (k: number): Tile => ({ x: Math.floor(k / 50), y: k % 50 });
+      out.push({ ...c, front, stand: stand.map(tile), support: healTiles.map(tile), frontSlots: stand.length, healSlots: healTiles.length, damage: dmg(frontKey), healerDamage, towerRepair, pathLength: steps.get(frontKey)!, pathDamage, behind, pair, sizing, cost });
     }
     return out.sort((p, q) => Number(q.sizing.ok) - Number(p.sizing.ok) || p.cost - q.cost || p.hits - q.hits);
   }

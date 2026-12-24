@@ -323,6 +323,12 @@ Rules that hold in every state:
   the towers, unless the defender has shown another habit.
 - **Healers do not follow a hurt creep that runs.** A creep that leaves
   the block heals itself or dies. This is the decoy we used.
+- **Heal before the hit, above all with boosts.** One unhealed hit
+  strips a boosted creep's TOUGH parts, and from then on it takes more
+  than three times the damage. Found by playing it (change 43).
+- **Nobody stands apart.** The defender fires at the creep with fewest
+  healers next to it. Ranged fighters stand on the tile behind the
+  healers that touches most of them.
 - **Every wave can hurt creeps.** Each squad has at least one ranged
   fighter from the first tick. This is the cheap-blocker trick we used.
 
@@ -570,6 +576,9 @@ if there is one.
 Built so far (see `changes/`):
 
 - Step 2, battle model additions: change 42.
+- Step 1 as a model: change 43 has the squad's mind (formation,
+  healing ahead, changing the way in, stop rule) and plays whole sieges
+  in the battle model. It does not steer real creeps yet.
 - Steps 3 and 4 in part: change 41 scans a room that is in sight and
   reports the ways in and the squad needed (`siegeplan`), and keeps the
   owner's target list (`besiege`). Still missing there: a scout and a
