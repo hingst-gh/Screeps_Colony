@@ -561,6 +561,6 @@ describe("ramparts and the controller sign", () => {
     const spawn = sim.structures.find((s) => s.structureType === "spawn")!;
     expect(ramparts.some((r) => r.pos.x === spawn.pos.x && r.pos.y === spawn.pos.y)).toBe(true);
     expect(ramparts.every((r) => r.hits >= 2000)).toBe(true);
-    expect(sim.controller.sign?.text).toContain("Peaceful colony");
+    expect(sim.controller.sign?.text).toBe(Tuning.CONTROLLER_SIGN);
   }, 60000);
 });
