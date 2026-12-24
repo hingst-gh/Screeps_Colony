@@ -221,3 +221,26 @@ missing from the rampart beside the wall-breakers.
   out: they wait by the spawn and fighters hold the gaps again (as long
   as the enemy has at most `GAP_HOLD_MAX_RANGED` ranged parts). Tougher
   plugs and a second row for that case are not built yet.
+
+## Follow-up: ranged defenders behind the line; a stalled full-size wait
+
+**Seen live (tick 75750227).** Two ranged defenders stood on ramparts ten
+tiles from the fight, because every rampart near it was taken. And the
+spawn waited for a full-size defender at 700 of 1,300 energy with a
+hauler waiting behind it in the queue.
+
+- **Ranged defenders.** When nothing in the room can hurt a creep and the
+  free rampart is more than 3 tiles from the enemy, a ranged defender
+  stands on a free tile behind the line within 3 tiles of the wall-breaker
+  the others are already hurting.
+- **Full-size wait.** A wish that is only worth making at full size
+  (`fullOnly`) lets a hauler wish behind it go first once it has waited
+  `FULL_SIZE_PATIENCE` (30) ticks, since that hauler may be what fills
+  the extensions. Other wishes still wait, or they would spend the energy
+  being saved.
+
+**Also learned, not yet built.** We killed a boosted wall-breaker that
+stood beside two close fighters, out of reach of its big healers. The
+battle model had said no kill was possible because it gives every target
+all the healing in the room. It should count only healers within reach of
+the target; that is the opening a sortie rule would look for.
