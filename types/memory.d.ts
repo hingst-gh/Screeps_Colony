@@ -193,6 +193,8 @@ interface PlayerMemory {
   at?: number;
   acts: HostileActRecord[]; // the latest few, for players()
   ally?: boolean; // cooperative by the owner's command
+  slips?: number; // hostile acts by an owner-named ally in the current window
+  slipAt?: number; // tick that window began
   earned?: boolean; // cooperative through long peaceful contact
   once?: boolean; // was hostile at some point; this mark does not fade
   sworn?: boolean; // the owner marked them a declared enemy: war with them does not fade
@@ -211,6 +213,7 @@ interface Memory {
   players?: { [name: string]: PlayerMemory };
   intel?: { [room: string]: RoomIntelMemory };
   expansion?: ExpansionMemory;
+  agreed?: string[]; // rooms the owner has agreed with allies that we may claim (console: agree, disagree)
   pixels?: { made: number; last?: number; why?: string }; // pixels the bot made from spare CPU
 }
 

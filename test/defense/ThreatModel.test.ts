@@ -192,4 +192,11 @@ describe("rooms near an enemy", () => {
     expect(ExpansionPlan.score(intel, { ...base, enemy: 2 })).toBeLessThan(ExpansionPlan.score(intel, { ...base, enemy: 4 }));
     expect(ExpansionPlan.score(intel, { ...base, enemy: 9 })).toBe(ExpansionPlan.score(intel, base));
   });
+  it("claims only agreed rooms while the owner has allies", () => {
+    const intel = { at: 0, sources: [{ id: "a", x: 1, y: 1, spots: 1, capacity: 3000 }], ctrl: { x: 5, y: 5 }, lairs: 0, core: false, others: [] } as unknown as RoomIntelMemory;
+    const base = { me: "me", now: 0, distance: 2, worked: 0 };
+    expect(ExpansionPlan.refusal(intel, base)).toBeUndefined();
+    expect(ExpansionPlan.refusal(intel, { ...base, agreed: false })).toContain("agreed");
+    expect(ExpansionPlan.refusal(intel, { ...base, agreed: true, foreignNeighbour: "Ally" })).toBeUndefined();
+  });
 });

@@ -108,6 +108,15 @@ export class Explain {
       return show(`${name} is now a declared enemy: the war footing against them does not fade. unsworn("${name}") ends that.`);
     };
     g.unsworn = (name: string) => show(Conduct.unsworn(name) ? `${name} is no longer a declared enemy.` : `${name} was not a declared enemy.`);
+    g.agree = (room: string) => {
+      const list = (Memory.agreed ??= []);
+      if (!list.includes(room)) list.push(room);
+      return show(`Rooms agreed with our allies for us to claim: ${list.join(", ")}. While you have allies, the bot claims no other room.`);
+    };
+    g.disagree = (room: string) => {
+      Memory.agreed = (Memory.agreed ?? []).filter((r) => r !== room);
+      return show(`Rooms agreed with our allies: ${Memory.agreed.join(", ") || "none"}.`);
+    };
     g.unally = (name: string) =>
       show(Conduct.unally(name) ? `${name} is neutral again.` : `${name} was not cooperative.`);
     g.stages = () => show(Explain.stages());
