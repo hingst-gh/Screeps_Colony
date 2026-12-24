@@ -360,10 +360,11 @@ export const Tuning = {
   ALLY_BREAK_ACTS: 10,
   ALLY_BREAK_TICKS: 100,
   // An ally's armed group may wait in a room we own up to this many
-  // offensive parts for this many ticks; more, parked longer, is read
-  // as an attack.
+  // offensive parts for this many ticks; more, parked longer, is told
+  // to the owner (again after ALLY_PARK_REPEAT ticks).
   ALLY_PARK_PARTS: 50,
   ALLY_PARK_TICKS: 150,
+  ALLY_PARK_REPEAT: 3000,
   // A room where an ally attacked our creeps is left alone this long.
   ALLY_BACKOFF_TICKS: 5000,
   // Ticks added to the time it takes to make the defenders, when

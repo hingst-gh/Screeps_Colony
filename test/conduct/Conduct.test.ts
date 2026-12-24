@@ -115,12 +115,12 @@ describe("Conduct", () => {
     expect(Conduct.stanceOf("Neighbor")).toBe("cooperative");
     expect(game.notifications.join()).toContain("Neighbor is now treated as cooperative");
   });
-  it("ends an alliance on a sustained attack, and starts the peace count again", () => {
+  it("ends cooperation at once on a hostile act, and starts the peace count again", () => {
     Conduct.ally("Friend");
     expect(Conduct.stanceOf("Friend")).toBe("cooperative");
-    for (let i = 0; i < Tuning.ALLY_BREAK_ACTS; i++) Conduct.record("Friend", "W1N1", "attacked our creep", "creep");
+    Conduct.record("Friend", "W1N1", "attacked our creep", "creep");
     expect(Conduct.stanceOf("Friend")).toBe("hostile");
-    expect(game.notifications.join()).toContain("They were cooperative until now");
+    expect(game.notifications[0]).toContain("They were cooperative until now");
     game.setTick(1000 + ONE_ACT);
     expect(Conduct.stanceOf("Friend")).toBe("neutral");
     expect(Memory.players!.Friend.peace).toBe(0);
@@ -161,8 +161,8 @@ describe("Conduct", () => {
     expect(Conduct.atWar()).not.toContain("Foe");
   });
 
-  it("an ally the owner named survives a stray shot, not a sustained attack", () => {
-    Conduct.ally("Friend2");
+  it("a league member survives a stray shot, not a sustained attack", () => {
+    Conduct.league("Friend2");
     for (let i = 0; i < Tuning.ALLY_BREAK_ACTS - 1; i++) Conduct.record("Friend2", "W1N1", "attacked a creep");
     expect(Conduct.stanceOf("Friend2")).toBe("cooperative");
     expect(Conduct.atWar()).not.toContain("Friend2");

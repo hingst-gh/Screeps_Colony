@@ -176,7 +176,7 @@ export class DefenseProcess extends ColonyChild {
     for (const creep of visitors) {
       const player = creep.owner.username;
       if (Rules.isNpcEnemy(player) || Rules.isProtectedNpc(player) || Conduct.isHostile(player)) continue;
-      const named = Memory.players?.[player]?.ally === true;
+      const named = Conduct.inLeague(player);
       if (!named && !Rules.stagingApplies(Conduct.stanceOf(player)) && !Conduct.wasHostile(player)) continue;
       const types = creep.body.map((p) => p.type);
       const roles = Rules.combatRoles(types);
@@ -191,15 +191,18 @@ export class DefenseProcess extends ColonyChild {
     }
     this.state.loiter = now;
     for (const [player, group] of byPlayer) {
-      // RULE: an ally the owner named may march through and may wait a
-      // while. Only a large armed group that parks for a long time in a
-      // room we own is read as an attack. Trust, but be prepared.
-      if (Memory.players?.[player]?.ally === true) {
+      // RULE: a league member may march through and may wait. A large
+      // armed group that parks for long in a room we own is told to the
+      // owner, and nothing else: no shot, and they stay in the league
+      // until they do real harm. Trust, but be prepared.
+      if (Conduct.inLeague(player)) {
         const parked = group.filter((v) => v.stayed >= Tuning.ALLY_PARK_TICKS).reduce((sum, v) => sum + v.parts, 0);
-        if (parked <= Tuning.ALLY_PARK_PARTS) continue;
-        const what = `parked ${parked} offensive parts in our room for ${Tuning.ALLY_PARK_TICKS} ticks; the limit for an ally is ${Tuning.ALLY_PARK_PARTS}`;
-        const ticks = Conduct.record(player, room.name, what, "staging");
-        this.decide(`Ally ${player} ${what}. The alliance is ended and they are hostile for about ${ticks} ticks from now.`);
+        const record = Memory.players![player];
+        if (parked > Tuning.ALLY_PARK_PARTS && Game.time - (record.parked ?? -Infinity) > Tuning.ALLY_PARK_REPEAT) {
+          record.parked = Game.time;
+          Logger.notify(`League member ${player} has ${parked} offensive parts parked in ${room.name} for over ${Tuning.ALLY_PARK_TICKS} ticks. The bot does nothing about it unless they attack.`);
+          this.decide(`League member ${player} has ${parked} offensive parts parked here. Told the owner; no action unless they attack.`);
+        }
         continue;
       }
       const ordinary = Rules.stagingApplies(Conduct.stanceOf(player)) && Rules.isStaging(group);

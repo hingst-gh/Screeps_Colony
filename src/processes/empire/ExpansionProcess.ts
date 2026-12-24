@@ -231,7 +231,7 @@ export class ExpansionProcess extends Process {
       const choices: ClaimChoice[] = [];
       const candidates = new Set<string>();
       const enemyRooms = Conduct.enemyRooms();
-      const league = Conduct.allies().length > 0;
+      const league = Conduct.leaguers().length > 0;
       const ours = new Set(owned.map((o) => o.name));
       for (const reach of reaches.values()) for (const name of reach.keys()) if (!ours.has(name)) candidates.add(name);
       for (const name of [...candidates].sort()) {
@@ -241,9 +241,15 @@ export class ExpansionProcess extends Process {
           .map((n) => Intel.of(n)?.owner)
           .find((o) => o !== undefined && o !== me);
         const context = { me, now: Game.time, distance: from.distance, worked: worked(name), foreignNeighbour: foreign, avoidUntil: memory.avoid?.[name], enemy: ExpansionPlan.nearestEnemy(name, enemyRooms), agreed: league ? (Memory.agreed ?? []).includes(name) : undefined };
-        const refusal = ExpansionPlan.refusal(intel, context);
+        const refusal = (Memory.nogo ?? []).includes(name) ? "it is on the league's no-go list" : ExpansionPlan.refusal(intel, context);
         if (refusal || !intel) {
           lines.push(`  ${name}: not a candidate, ${refusal}.`);
+          // Only the agreement stands in the way: keep it as a wish for
+          // the owner to ask the league about.
+          if (intel && context.agreed === false && !(Memory.nogo ?? []).includes(name) && !ExpansionPlan.refusal(intel, { ...context, agreed: undefined })) {
+            const score = ExpansionPlan.score(intel, context);
+            (Memory.wanted ??= {})[name] = { at: Game.time, why: `to claim: ${intel.sources.length} source${intel.sources.length === 1 ? "" : "s"}, ${from.distance} room${from.distance === 1 ? "" : "s"} from ${from.parent}, score ${score}, nobody owns, reserves or works it` };
+          }
           continue;
         }
         const score = ExpansionPlan.score(intel, context);

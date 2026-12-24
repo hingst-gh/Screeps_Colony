@@ -34,7 +34,7 @@ export class MemoryStore {
     const owned = Object.values(Game.rooms).filter((room) => room.controller?.my);
     if (owned.length === 0 || colonies.some((name) => Game.rooms[name]?.controller?.my)) return false;
     const store = Memory as unknown as Record<string, unknown>;
-    const keep = new Set(["schema", "players", "log", "agreed"]);
+    const keep = new Set(["schema", "players", "log", "agreed", "nogo"]);
     for (const key of Object.keys(store)) if (!keep.has(key)) delete store[key];
     // A war was about rooms that are gone. Who was hostile is kept;
     // the war footing starts again only if they attack the new rooms.

@@ -80,3 +80,28 @@ harm them. Drenin's stance: trust, but be prepared.
 Not done yet: a walkable corridor past our ramparts for allies, a
 "league" standing of its own, and the lists of no-go and ask-first
 rooms.
+
+## Follow-up: the league, and rooms in three groups
+
+Drenin: "We should classify these as more than allies. Maybe Leagues."
+
+- `league("Name")` marks a league member. It is an ally plus: free
+  passage, room agreements, deference when harvesting, stepping away
+  where they fight back, and a stray shot is not held against them
+  (10 hostile acts in 100 ticks ends it). A plain `ally("Name")` is
+  only "never fired on first" and loses that on one hostile act, as
+  before. `players()` shows which is which. `unally("Name")` ends both.
+- A large armed group of a league member parked in a room we own
+  (more than 50 offensive parts for 150 ticks) is reported to the
+  owner, at most once per 3,000 ticks. The bot does not fire and does
+  not end the league over it; only real harm does.
+- Rooms are in three groups, all set by console and kept through a
+  respawn:
+  - agreed: `agree(room)`. The only rooms claimed while there is a
+    league.
+  - no-go: `nogo(room)`, `unnogo(room)`. Never claimed or harvested.
+  - everything else is "ask first". The bot does not claim it, and
+    leaves it when a league member digs there, but writes down that it
+    would like it and why, in `Memory.wanted`. `rooms()` prints all
+    three groups with those reasons. `agree(room)` after the league
+    says yes.

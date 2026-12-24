@@ -108,9 +108,29 @@ export class Explain {
       return show(`${name} is now a declared enemy: the war footing against them does not fade. unsworn("${name}") ends that.`);
     };
     g.unsworn = (name: string) => show(Conduct.unsworn(name) ? `${name} is no longer a declared enemy.` : `${name} was not a declared enemy.`);
+    g.league = (name: string) => {
+      Conduct.league(name);
+      return show(`${name} is now a league member: free passage, room agreements, and a stray shot is not held against them. unally("${name}") ends it.`);
+    };
+    g.nogo = (room: string) => {
+      const list = (Memory.nogo ??= []);
+      if (!list.includes(room)) list.push(room);
+      Memory.agreed = (Memory.agreed ?? []).filter((r) => r !== room);
+      return show(`No-go rooms (never claimed or harvested): ${list.join(", ")}.`);
+    };
+    g.unnogo = (room: string) => {
+      Memory.nogo = (Memory.nogo ?? []).filter((r) => r !== room);
+      return show(`No-go rooms: ${Memory.nogo.join(", ") || "none"}.`);
+    };
+    g.rooms = () => {
+      const wanted = Object.entries(Memory.wanted ?? {}).map(([room, w]) => `  ${room} (tick ${w.at}): ${w.why}`);
+      return show([`Agreed, may claim: ${(Memory.agreed ?? []).join(", ") || "none"}.`, `No-go: ${(Memory.nogo ?? []).join(", ") || "none"}.`, wanted.length > 0 ? "Ask first; the bot would like:" : "Ask first: nothing wanted right now.", ...wanted].join("\n"));
+    };
     g.agree = (room: string) => {
       const list = (Memory.agreed ??= []);
       if (!list.includes(room)) list.push(room);
+      Memory.nogo = (Memory.nogo ?? []).filter((r) => r !== room);
+      if (Memory.wanted) delete Memory.wanted[room];
       return show(`Rooms agreed with our allies for us to claim: ${list.join(", ")}. While you have allies, the bot claims no other room.`);
     };
     g.disagree = (room: string) => {

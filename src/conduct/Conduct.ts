@@ -87,15 +87,14 @@ export class Conduct {
     if (Rules.isNpcEnemy(player) || Rules.isProtectedNpc(player)) return 0;
     const before = Conduct.stanceOf(player);
     const record = Conduct.entry(player);
-    // An ally the owner named is not dropped for a stray shot. Only a
+    // A league member is not dropped for a stray shot. Only a
     // sustained attack ends the alliance: ALLY_BREAK_ACTS hostile acts
     // within ALLY_BREAK_TICKS. Until then nothing is held against them.
-    // (A large group parked in our room is not a stray act: it ends it.)
-    if (record.ally && kind !== "staging") {
+    if (record.league) {
       if (record.slipAt === undefined || Game.time - record.slipAt > Tuning.ALLY_BREAK_TICKS) {
         record.slipAt = Game.time;
         record.slips = 0;
-        Logger.notify(`Ally ${player}: ${what} in ${room} at tick ${Game.time}. Not held against them unless it goes on (${Tuning.ALLY_BREAK_ACTS} acts in ${Tuning.ALLY_BREAK_TICKS} ticks ends the alliance).`);
+        Logger.notify(`League member ${player}: ${what} in ${room} at tick ${Game.time}. Not held against them unless it goes on (${Tuning.ALLY_BREAK_ACTS} acts in ${Tuning.ALLY_BREAK_TICKS} ticks ends the alliance).`);
       }
       record.slips = (record.slips ?? 0) + 1;
       // Their answer to our being there: we leave that room alone for
@@ -114,6 +113,7 @@ export class Conduct {
     while (record.acts.length > Tuning.ACTS_KEPT) record.acts.shift();
     const lostTrust = record.ally === true || record.earned === true;
     delete record.ally;
+    delete record.league;
     delete record.earned;
     const ticks = Rules.hostileTicksLeft(record, Game.time);
     if (before !== "hostile") {
@@ -179,6 +179,7 @@ export class Conduct {
     const record = Conduct.entry(player);
     record.sworn = true;
     delete record.ally;
+    delete record.league;
     delete record.earned;
   }
 
@@ -189,9 +190,21 @@ export class Conduct {
     return true;
   }
 
-  // Players the owner has named as allies.
-  static allies(): string[] {
-    return Object.entries(Conduct.players()).filter(([, record]) => record.ally === true).map(([name]) => name);
+  // The owner's word that a player is in our league: an ally, and more.
+  // League members may pass through and wait in our rooms, room
+  // agreements are kept with them, a stray shot is not held against
+  // them, and where they fight back we step away.
+  static league(player: string): void {
+    Conduct.ally(player);
+    Conduct.entry(player).league = true;
+  }
+
+  static leaguers(): string[] {
+    return Object.entries(Conduct.players()).filter(([, record]) => record.league === true).map(([name]) => name);
+  }
+
+  static inLeague(player: string): boolean {
+    return Memory.players?.[player]?.league === true;
   }
 
   // Rooms that players at war with us own, as far as scouts have seen.
@@ -205,6 +218,7 @@ export class Conduct {
     const record = Conduct.players()[player];
     if (!record || (!record.ally && !record.earned)) return false;
     delete record.ally;
+    delete record.league;
     delete record.earned;
     record.peace = 0;
     return true;
@@ -220,7 +234,7 @@ export class Conduct {
       const stance = Rules.stance(record, Game.time);
       let text = `${name}: `;
       if (stance === "hostile") text += `HOSTILE for ${Rules.hostileTicksLeft(record, Game.time)} more ticks`;
-      else if (stance === "cooperative") text += record.ally ? "cooperative (set by you)" : "cooperative (earned by peaceful contact)";
+      else if (stance === "cooperative") text += record.league ? "LEAGUE member (set by you): passage, room agreements, patience for stray shots" : record.ally ? "cooperative (set by you)" : "cooperative (earned by peaceful contact)";
       else text += `neutral, ${record.peace ?? 0} of ${Tuning.COOPERATIVE_AFTER_PEACE_TICKS} peaceful ticks toward cooperative`;
       lines.push(text);
       for (const act of record.acts) lines.push(`  tick ${act.tick} in ${act.room}: ${act.what}`);

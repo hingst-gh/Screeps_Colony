@@ -478,7 +478,7 @@ describe("a cooperative player who was hostile before", () => {
   });
 });
 
-describe("an ally the owner named", () => {
+describe("a league member", () => {
   it("may bring an army into our room: no shots, no defenders, no siege footing", () => {
     const sim = bareRoom();
     sim.controller.level = 3;
@@ -486,7 +486,7 @@ describe("an ally the owner named", () => {
     const kernel = newKernel();
     run(sim, kernel, 3);
     Conduct.record("Neighbor", "W24S27", "attacked a creep", "creep");
-    Conduct.ally("Neighbor");
+    Conduct.league("Neighbor");
     for (let i = 0; i < 4; i++) {
       const big = sim.addCreep(`brute${i}`, [...Array(25).fill("attack"), ...Array(25).fill("move")], 30 + i, 30, "Neighbor");
       big.hitsMax = big.hits = 5000;
@@ -498,21 +498,20 @@ describe("an ally the owner named", () => {
     expect(Memory.colonies!.W24S27.threat).toBe(0);
     expect(Object.values(Game.creeps).filter((c) => c.memory.role === "defender")).toEqual([]);
   });
-  it("is read as attacking when a large armed group parks in our room for long", () => {
+  it("is reported, not attacked, when a large armed group parks in our room for long", () => {
     const sim = bareRoom();
     sim.controller.level = 3;
     sim.addStructure("tower", 27, 25, 1000);
     const kernel = newKernel();
     run(sim, kernel, 3);
-    Conduct.ally("Neighbor");
+    Conduct.league("Neighbor");
     for (let i = 0; i < 4; i++) {
       const big = sim.addCreep(`brute${i}`, [...Array(25).fill("attack"), ...Array(25).fill("move")], 30 + i, 30, "Neighbor");
       big.hitsMax = big.hits = 500000;
     }
-    run(sim, kernel, Tuning.ALLY_PARK_TICKS - 20);
+    run(sim, kernel, Tuning.ALLY_PARK_TICKS + 20);
     expect(Conduct.stanceOf("Neighbor")).toBe("cooperative");
-    run(sim, kernel, 40);
-    expect(Conduct.stanceOf("Neighbor")).toBe("hostile");
+    expect(sim.notifications.join()).toContain("parked in W24S27");
   });
 });
 
