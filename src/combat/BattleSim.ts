@@ -12,6 +12,12 @@
 //   HEAL exclude each other, and so do RANGED_ATTACK and ranged healing;
 // - damage destroys body parts from the front, 100 hits each;
 // - a creep on its own side's rampart takes no damage: the rampart does;
+// - a creep struck hand to hand strikes back with all its ATTACK parts,
+//   unless it stands on a rampart (then the rampart was struck) or the
+//   striker does;
+// - a mass attack does 10, 4 or 1 a RANGED_ATTACK part at 1, 2 or 3
+//   tiles to every enemy creep in reach that is not on a rampart, and
+//   to every enemy rampart in reach;
 // - towers do 600 at 5 tiles or nearer, falling to 150 at 20 or more,
 //   and repair 800 falling to 200 the same way; a shot or a repair
 //   costs 10 energy of the 1,000 a tower holds;
@@ -60,6 +66,7 @@ export interface Order {
   move?: { x: number; y: number }; // step one tile toward this spot
   attack?: string; // unit id, adjacent
   ranged?: string; // unit id, within 3
+  mass?: boolean; // mass attack in place of the single shot
   heal?: string; // unit id: adjacent heals 12 a part, within 3 heals 4
   wreck?: number; // rampart key, adjacent: WORK dismantles, else ATTACK, else RANGED_ATTACK within 3
   mend?: number; // rampart key of its own side within 3: WORK repairs 100 a part, in place of wrecking
@@ -155,15 +162,34 @@ export class BattleSim {
       if (healsFar) healing[near!.id] = (healing[near!.id] ?? 0) + BattleSim.parts(u, "heal") * 4;
       // ATTACK gives way to healing; RANGED_ATTACK only to ranged healing.
       const melee = o.attack ? byId[o.attack] : undefined;
-      if (melee && !healsNear && !healsFar && melee.side !== u.side && BattleSim.range(u, melee) <= 1) hit(melee, BattleSim.parts(u, "attack") * 30);
-      const shot = o.ranged ? byId[o.ranged] : undefined;
+      if (melee && !healsNear && !healsFar && melee.side !== u.side && BattleSim.range(u, melee) <= 1) {
+        hit(melee, BattleSim.parts(u, "attack") * 30);
+        // The one struck strikes back, rampart or no rampart under the
+        // striker deciding it. The blow back is not shielded.
+        if (!battle.ramparts[melee.x * 50 + melee.y] && !battle.ramparts[u.x * 50 + u.y]) damage[u.id] = (damage[u.id] ?? 0) + BattleSim.parts(melee, "attack") * 30;
+      }
+      const shot = o.ranged && !o.mass ? byId[o.ranged] : undefined;
       if (shot && !healsFar && shot.side !== u.side && BattleSim.range(u, shot) <= 3) hit(shot, BattleSim.parts(u, "ranged") * 10);
+      if (o.mass && !healsFar && BattleSim.parts(u, "ranged") > 0) {
+        const power = BattleSim.parts(u, "ranged") * 10;
+        const rate = [1, 1, 0.4, 0.1];
+        for (const foe of battle.units) {
+          const r = BattleSim.range(u, foe);
+          if (foe.side === u.side || r > 3 || battle.ramparts[foe.x * 50 + foe.y]) continue;
+          damage[foe.id] = (damage[foe.id] ?? 0) + Math.round(power * rate[r]);
+        }
+        for (const [key, rampart] of Object.entries(battle.ramparts)) {
+          const r = BattleSim.range(u, { x: Math.floor(Number(key) / 50), y: Number(key) % 50 });
+          if (rampart.side === u.side || r > 3) continue;
+          wall[Number(key)] = (wall[Number(key)] ?? 0) + Math.round(power * rate[r]);
+        }
+      }
       if (o.wreck !== undefined && battle.ramparts[o.wreck] && battle.ramparts[o.wreck].side !== u.side) {
         const spot = { x: Math.floor(o.wreck / 50), y: o.wreck % 50 };
         const r = BattleSim.range(u, spot);
         let amount = 0;
         if (r <= 1 && !healsNear && !healsFar && !melee) amount = BattleSim.parts(u, "work") * 50 || BattleSim.parts(u, "attack") * 30;
-        if (amount === 0 && r <= 3 && !healsFar && !shot) amount = BattleSim.parts(u, "ranged") * 10;
+        if (amount === 0 && r <= 3 && !healsFar && !shot && !o.mass) amount = BattleSim.parts(u, "ranged") * 10;
         wall[o.wreck] = (wall[o.wreck] ?? 0) + amount;
       } else if (o.mend !== undefined && battle.ramparts[o.mend] && battle.ramparts[o.mend].side === u.side && !melee && !healsNear) {
         const spot = { x: Math.floor(o.mend / 50), y: o.mend % 50 };

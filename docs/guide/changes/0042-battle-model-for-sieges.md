@@ -28,3 +28,22 @@ Nothing in the live bot sets these numbers yet. Next uses, in order of
 value for defence: the enemy's TOUGH boosts when sizing defenders
 against a boosted force, and our own tower energy when the room's
 storage is low.
+
+## Added later: hitting back and mass attack
+
+Two more rules from the game's engine source, asked for by the siege
+thread. Like the rest of this note they change nothing in the live bot
+until a plan uses them.
+
+- **Hitting back.** A creep struck hand to hand strikes back in the
+  same tick with all its ATTACK parts, whether or not it attacked
+  itself. Not when the one struck stands on a rampart (the rampart
+  took the blow), and not when the striker stands on one.
+- **Mass attack** (`Order.mass`). In place of its single shot, a
+  ranged creep does 10, 4 or 1 a RANGED_ATTACK part at 1, 2 or 3 tiles
+  to every enemy creep in reach that is not on a rampart, and to every
+  enemy rampart in reach. This is the answer to cheap one-part
+  blockers: ten parts kill every blocker beside the creep in one tick.
+
+Still not modelled: fatigue and swamp, which creep a tower chooses to
+heal.

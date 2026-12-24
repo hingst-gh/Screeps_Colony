@@ -181,5 +181,34 @@ describe("battle model: boosts, tower energy, repair and age", () => {
     expect(out.ticks).toBe(3);
     expect(out.winner).toBe(0);
   });
+  it("strikes back when struck hand to hand, but not from or onto a rampart", () => {
+    const a = unit("a", 0, 10, 10, ["attack", "attack", "move", "move"]);
+    const b = unit("b", 1, 11, 10, ["attack", "attack", "attack", "move"]);
+    const strike: Policy = (_b, side) => ({ units: (side === 0 ? { a: { attack: "b" } } : {}) as Record<string, Order>, towers: [] });
+    const open: Battle = { units: [{ ...a }, { ...b }], towers: [], ramparts: {} };
+    BattleSim.step(open, [strike, idle]);
+    expect(open.units[1].hits).toBe(400 - 60);
+    expect(open.units[0].hits).toBe(400 - 90); // b did not attack, and still hit back
+    const onRampart: Battle = { units: [{ ...a }, { ...b }], towers: [], ramparts: { [10 * 50 + 10]: { side: 0, hits: 1000 } } };
+    BattleSim.step(onRampart, [strike, idle]);
+    expect(onRampart.units[0].hits).toBe(400);
+    expect(onRampart.units[1].hits).toBe(340);
+  });
+  it("mass attacks everything in reach by distance, sparing who stands on a rampart", () => {
+    const m = unit("m", 1, 10, 10, [...Array(10).fill("ranged"), "move"] as Unit["body"]);
+    const near = unit("n", 0, 11, 10, ["move"]);
+    const mid = unit("d", 0, 12, 10, ["move", "move"]);
+    const far = unit("f", 0, 13, 10, ["move", "move"]);
+    const covered = unit("c", 0, 10, 12, ["move", "move"]);
+    const key = 10 * 50 + 12;
+    const battle: Battle = { units: [m, near, mid, far, covered], towers: [], ramparts: { [key]: { side: 0, hits: 1000 } } };
+    const mass: Policy = (_b, side) => ({ units: (side === 1 ? { m: { mass: true, ranged: "f" } } : {}) as Record<string, Order>, towers: [] });
+    BattleSim.step(battle, [idle, mass]);
+    // 100 beside it kills a one-part blocker in a tick.
+    expect(battle.units.some((u) => u.id === "n")).toBe(false);
+    expect(mid.hits).toBe(200 - 40);
+    expect(far.hits).toBe(200 - 10); // no single shot on top
+    expect(covered.hits).toBe(200);
+    expect(battle.ramparts[key].hits).toBe(1000 - 40);
+  });
 });
-
