@@ -177,7 +177,17 @@ interface HostileActRecord {
   what: string;
 }
 
+// How a player's fighting creeps have behaved near ours (combat/Habits.ts).
+interface HabitMemory {
+  h?: number; // ticks they stood still
+  c?: number; // ticks they came closer
+  k?: number; // ticks they backed off while in reach
+  f?: number; // times they ran while hurt
+  fa?: number; // average share of health at which they ran
+}
+
 interface PlayerMemory {
+  habit?: HabitMemory;
   weight?: number; // hostility as of tick `at`; it fades with time (conduct/Rules.ts)
   at?: number;
   acts: HostileActRecord[]; // the latest few, for players()

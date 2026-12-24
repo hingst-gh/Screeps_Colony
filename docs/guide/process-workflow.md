@@ -41,6 +41,7 @@ flowchart TD
 | Colony ROOM | Empire | critical | every tick | Keep the room's processes below running; adopt stray creeps in the room. |
 | Conduct | Empire | low | every 10 ticks | Count each visiting player's peaceful time in owned rooms; make them cooperative when they have earned it. |
 | Intel | Empire | low | every 10 ticks | Note what is visible in rooms we do not own. |
+| Habits | Empire | low | every tick | Tallies how the fighting creeps of players who attacked us behave near ours (stand, close in, back off, run when hurt). Fights are played ahead with that record. |
 | Expansion | Empire | low | every tick | While the account may own another room: choose it, order and direct the claimer, order settlers for young colonies. |
 | Scout ROOM | Colony | low | every tick | Send one cheap creep to look at neighbouring rooms not seen recently; two rooms out while a new room is wanted. |
 | Outposts ROOM | Colony | normal | every tick | Choose remote sources, order and direct remote miners and haulers, call them home from danger. |
