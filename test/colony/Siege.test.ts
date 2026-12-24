@@ -119,6 +119,34 @@ describe("defenders on the ramparts", () => {
   });
 });
 
+describe("block and outlast", () => {
+  it("stands a one-MOVE creep in a breach when the enemy cannot hurt creeps", () => {
+    const { sim, kernel } = room();
+    for (const y of [24, 26]) sim.addStructure("rampart", 32, y, 0).hits = 50000;
+    run(sim, kernel, 2);
+    Memory.colonies!.W24S27.wall = { t: [32 * 50 + 24, 32 * 50 + 25, 32 * 50 + 26], at: Game.time, level: 4 };
+    const wrecker = sim.addCreep("wrecker", ["work", "work", "work", "work", "work", "move"], 35, 25, "Raider");
+    wrecker.hitsMax = wrecker.hits = 100000;
+    run(sim, kernel, 2);
+    expect(Memory.colonies!.W24S27.spawn.plug?.want).toBe(1);
+    const plug = sim.addCreep("plug1", ["move"], 27, 25);
+    plug.memory = { role: "defender", colony: "W24S27", req: "plug" };
+    run(sim, kernel, 12);
+    expect([plug.pos.x, plug.pos.y]).toEqual([32, 25]);
+  });
+
+  it("makes no plugs when the enemy has anything that shoots", () => {
+    const { sim, kernel } = room();
+    for (const y of [24, 26]) sim.addStructure("rampart", 32, y, 0).hits = 50000;
+    run(sim, kernel, 2);
+    Memory.colonies!.W24S27.wall = { t: [32 * 50 + 24, 32 * 50 + 25, 32 * 50 + 26], at: Game.time, level: 4 };
+    const hunter = sim.addCreep("hunter", ["ranged_attack", "work", "work", "work", "work", "work", "move"], 35, 25, "Raider");
+    hunter.hitsMax = hunter.hits = 100000;
+    run(sim, kernel, 2);
+    expect(Memory.colonies!.W24S27.spawn.plug).toBeUndefined();
+  });
+});
+
 describe("war footing", () => {
   it("lasts after hostility has faded, and holds energy back for the defence stock", () => {
     const { sim, kernel } = room();

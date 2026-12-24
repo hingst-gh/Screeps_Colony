@@ -316,6 +316,8 @@ export const Tuning = {
   // the enemy in the room has no ATTACK parts and at most this many
   // RANGED_ATTACK parts.
   GAP_HOLD_MAX_RANGED: 10,
+  // The most one-MOVE creeps made to stand in breaches at one time.
+  PLUGS_MAX: 6,
   // The battle model is played at most once in this many ticks for a
   // room: a fight needs its CPU.
   MODEL_REPLAY_TICKS: 50,

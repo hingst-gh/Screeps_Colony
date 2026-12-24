@@ -332,7 +332,7 @@ export class DefenseProcess extends ColonyChild {
     const capacity = view.room.energyCapacityAvailable;
     const small = (kind: "defender" | "archer"): number => {
       const full = Bodies.build(kind, capacity).length;
-      return defenders.filter((c) => (c.memory.req === "archer") === (kind === "archer") && c.body.length < 0.6 * full).length;
+      return defenders.filter((c) => c.memory.req !== "plug" && (c.memory.req === "archer") === (kind === "archer") && c.body.length < 0.6 * full).length;
     };
     if (melee > 0) melee = Math.min(Tuning.DEFENDERS_MAX, melee + small("defender"));
     if (ranged > 0) ranged = Math.min(Tuning.DEFENDERS_MAX, ranged + small("archer"));
@@ -350,6 +350,23 @@ export class DefenseProcess extends ColonyChild {
     if (ranged > 0) {
       ColonyStore.request(this.roomName, { key: "archer", role: "defender", kind: "archer", want: ranged, priority: Tuning.SPAWN_PRIORITY_DEFENDER - 1, lead, fullOnly, by: this.label, reason: `${reason}; ranged, for what stands back from the wall` });
     }
+    // Block and outlast: against a force that cannot hurt creeps at
+    // all, a breach is closed by anything that stands in it. A one-MOVE
+    // creep costs 50 energy and 3 ticks, so each gap gets one and the
+    // fighters stay free for the ramparts beside the wall-breakers.
+    const open = this.gaps(view, allowed, true).length;
+    if (open > 0) {
+      ColonyStore.request(this.roomName, {
+        key: "plug",
+        role: "defender",
+        kind: "scout",
+        want: Math.min(Tuning.PLUGS_MAX, open),
+        priority: Tuning.SPAWN_PRIORITY_DEFENDER + 2,
+        lead: Tuning.REPLACE_DEFAULT_DISTANCE,
+        by: this.label,
+        reason: `${open} gaps in the rampart line, and the enemy here has nothing that can hurt a creep: one cheap creep stands in each`,
+      });
+    }
     if (want > 0) {
       const text = `${melee} close-combat and ${ranged} ranged`;
       if (this.state.wanted !== text) this.decide(`Ordered ${text} defenders: ${reason}`);
@@ -364,21 +381,9 @@ export class DefenseProcess extends ColonyChild {
       .filter((r) => !view.structures.some((s) => s.pos.x === r.pos.x && s.pos.y === r.pos.y && s.structureType !== STRUCTURE_RAMPART && s.structureType !== STRUCTURE_ROAD && s.structureType !== STRUCTURE_CONTAINER))
       .map((r) => ({ x: r.pos.x, y: r.pos.y }));
     // A line tile whose rampart has fallen is still held, by standing on
-    // it: wall-breakers cannot hurt creeps, and a creep in the gap closes
-    // it. Only while the enemy here has no close fighters and few ranged
-    // parts; against those an unshielded tile is no post.
-    const teeth = allowed.reduce((sum, h) => sum + DefenseProcess.count(h, "attack"), 0);
-    const shots = allowed.reduce((sum, h) => sum + DefenseProcess.count(h, "ranged_attack"), 0);
-    if (allowed.length > 0 && teeth === 0 && shots <= Tuning.GAP_HOLD_MAX_RANGED && this.colony.wall) {
-      const terrain = view.room.getTerrain();
-      for (const key of this.colony.wall.t) {
-        const x = Math.floor(key / 50);
-        const y = key % 50;
-        if (terrain.get(x, y) === TERRAIN_MASK_WALL || ramparts.some((r) => r.x === x && r.y === y)) continue;
-        if (view.structures.some((s) => s.pos.x === x && s.pos.y === y && s.structureType !== STRUCTURE_ROAD && s.structureType !== STRUCTURE_CONTAINER)) continue;
-        ramparts.push({ x, y });
-      }
-    }
+    // it (see gaps()).
+    const gaps = this.gaps(view, allowed);
+    for (const g of gaps) ramparts.push(g);
     const fighters = allowed.filter((h) => DefenseProcess.count(h, "attack") + DefenseProcess.count(h, "ranged_attack") + DefenseProcess.count(h, "work") > 0);
     const park = allowed.length === 0 ? this.parkingSpot(view) : undefined;
     const taken = new Set<number>();
@@ -397,8 +402,35 @@ export class DefenseProcess extends ColonyChild {
     const isArcher = (c: Creep): boolean => DefenseProcess.count(c, "ranged_attack") > 0;
     // Close fighters choose their ramparts first: they must stand right
     // beside the enemy, while a ranged defender reaches 3 tiles.
+    // Plugs go to the gaps, each to the nearest no other plug is going
+    // to. A fighter keeps holding a gap until the plug stands beside
+    // it; then the two change places in one tick, so the gap is never
+    // open. With anything armed in the room plugs wait by the spawn.
+    const isPlug = (c: Creep): boolean => c.memory.req === "plug";
+    const soft = this.gaps(view, allowed, true);
+    const aimed = new Set<number>();
+    const far = (c: Creep, g: { x: number; y: number }): number => Math.max(Math.abs(c.pos.x - g.x), Math.abs(c.pos.y - g.y));
+    for (const creep of defenders) {
+      if (!isPlug(creep) || creep.spawning) continue;
+      let spot: { x: number; y: number } | undefined;
+      for (const g of soft) {
+        if (aimed.has(g.x * 50 + g.y)) continue;
+        if (!spot || far(creep, g) < far(creep, spot)) spot = g;
+      }
+      delete creep.memory.task;
+      if (!spot) {
+        const home = view.spawns[0];
+        if (home && creep.pos.getRangeTo(home) > 3) walk(creep, { x: home.pos.x, y: home.pos.y });
+        continue;
+      }
+      aimed.add(spot.x * 50 + spot.y);
+      const range = far(creep, spot);
+      if (range <= 1) taken.add(spot.x * 50 + spot.y);
+      if (range === 1) creep.moveTo(new RoomPosition(spot.x, spot.y, this.roomName), { reusePath: 0, ignoreCreeps: true });
+      else if (range > 1) walk(creep, spot);
+    }
     for (const creep of [...defenders].sort((a, b) => Number(isArcher(a)) - Number(isArcher(b)))) {
-      if (creep.spawning) continue;
+      if (creep.spawning || isPlug(creep)) continue;
       const archer = isArcher(creep);
       let nearest: Creep | undefined;
       for (const h of fighters.length > 0 ? fighters : allowed) {
@@ -436,7 +468,29 @@ export class DefenseProcess extends ColonyChild {
     return support;
   }
 
-  // The tiles outside the cover, listed once per wall plan.
+  // Tiles of the rampart line that have no rampart, while standing in
+  // them is safe: the enemy here has no ATTACK parts and few
+  // RANGED_ATTACK parts (none at all when `unarmedOnly`, for 100-hit
+  // plugs). Wall-breakers cannot hurt creeps, and a creep on a tile
+  // blocks it.
+  private gaps(view: RoomView, allowed: Creep[], unarmedOnly = false): Array<{ x: number; y: number }> {
+    const out: Array<{ x: number; y: number }> = [];
+    if (allowed.length === 0 || !this.colony.wall) return out;
+    const teeth = allowed.reduce((sum, h) => sum + DefenseProcess.count(h, "attack"), 0);
+    const shots = allowed.reduce((sum, h) => sum + DefenseProcess.count(h, "ranged_attack"), 0);
+    if (teeth > 0 || shots > (unarmedOnly ? 0 : Tuning.GAP_HOLD_MAX_RANGED)) return out;
+    const terrain = view.room.getTerrain();
+    for (const key of this.colony.wall.t) {
+      const x = Math.floor(key / 50);
+      const y = key % 50;
+      if (terrain.get(x, y) === TERRAIN_MASK_WALL) continue;
+      if (view.structures.some((s) => s.pos.x === x && s.pos.y === y && s.structureType !== STRUCTURE_ROAD && s.structureType !== STRUCTURE_CONTAINER)) continue;
+      out.push({ x, y });
+    }
+    return out;
+  }
+
+
   private static outsides: Record<string, { cover: Set<number>; tiles: number[] }> = {};
   private outside(cover: Set<number>): number[] {
     const cached = DefenseProcess.outsides[this.roomName];
