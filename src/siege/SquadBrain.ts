@@ -31,6 +31,7 @@ export interface SquadState {
   tick: number;
   way: number; // index into plan.ways
   behind: number; // ticks running with healing below damage
+  run?: number; // ticks running the same creep was hit
   retreating?: string; // why the squad is leaving
   done?: boolean; // the wall is broken
   hits: Record<string, number>; // each creep's health last tick
@@ -90,6 +91,7 @@ export class SquadBrain {
 
       // Who was hit: the defender usually stays on the same creep.
       let worst = 0;
+      const before = state.struck;
       for (const u of mine) {
         const drop = (state.hits[u.id] ?? u.hits) - u.hits;
         if (drop > worst) {
@@ -97,6 +99,8 @@ export class SquadBrain {
           state.struck = u.id;
         }
       }
+      // How many ticks running the same creep was hit.
+      state.run = worst > 0 ? (state.struck === before ? (state.run ?? 0) + 1 : 1) : 0;
       state.hits = {};
       for (const u of mine) state.hits[u.id] = u.hits;
 
@@ -155,14 +159,17 @@ export class SquadBrain {
       // counts would choose, else the one hit last, else the most exposed.
       const exposed = mine.filter((u) => SquadBrain.threat(battle, u) > 0);
       const struck = exposed.find((u) => u.id === state.struck);
-      const target = Playbooks.focus(battle, side === 0 ? 1 : 0) ?? struck ?? exposed.sort((a, b) => SquadBrain.threat(battle, b) - SquadBrain.threat(battle, a))[0];
+      // A defender seen to stay on one creep is believed over the guess.
+      const target = ((state.run ?? 0) >= 2 ? struck : undefined) ?? Playbooks.focus(battle, side === 0 ? 1 : 0) ?? struck ?? exposed.sort((a, b) => SquadBrain.threat(battle, b) - SquadBrain.threat(battle, a))[0];
 
       // The stop rule.
       if (!state.retreating && !state.done) {
-        if (target) {
-          const taken = BattleSim.taken(target, SquadBrain.threat(battle, target));
+        // Judged on the creep that really was hit, where one was.
+        const judged = (worst > 0 ? struck : undefined) ?? target;
+        if (judged) {
+          const taken = BattleSim.taken(judged, SquadBrain.threat(battle, judged));
           // Counted only while the defender really is hitting us.
-          state.behind = worst > 0 && SquadBrain.healingOn(mine, target) < taken ? state.behind + 1 : 0;
+          state.behind = worst > 0 && SquadBrain.healingOn(mine, judged) < taken ? state.behind + 1 : 0;
           if (state.behind >= Tuning.SIEGE_BEHIND_TICKS) state.retreating = `healing has been below the ${Math.round(taken)} damage a tick for ${state.behind} ticks`;
         } else state.behind = 0;
         if (!state.retreating && healers.length < (plan.minHealers ?? 0)) state.retreating = `only ${healers.length} healer(s) left`;

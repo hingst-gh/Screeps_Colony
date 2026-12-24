@@ -781,7 +781,7 @@ explain("Links W24S27")        the link plan and what was sent
 explain("Walls W24S27")        the rampart line and how far it is built
 explain(2)                     the same, by process number
 siegeplan("W24S27")            what breaking a room in sight would take; on our own room, where it is weakest
-besiege("W1N1", "threat")      name a room for a siege (kept as a list only, for now); unsiege, sieges
+besiege("W1N1", "threat")      name a room for a siege: the bot scouts it and sends a squad if it can; unsiege calls it off, sieges lists
 log.level("debug")             show more detail from everything
 log.level("debug", "Colony")   more detail from names starting with "Colony"
 log.level("info")              back to normal
@@ -905,3 +905,4 @@ is removed once a live check has seen it work.
 | Rampart line that leaves the road open | Level 4 with storage, when the line is planned | `explain("Walls ROOM")` names no shut sides; if it does, tell the owner | 0045 |
 | Claiming an agreed room once its owner is gone | An agreed room owned by a player outside the league | A scout looks in every 6,000 ticks; the claim follows within 1,500 ticks of the room being empty; a partner's workers produce a `Memory.wanted` entry, not a claim | 0045 |
 | Battle model: boosts, tower energy, repair, age | Nothing sets these yet | - | 0042 |
+| Siege of a named room | You type `besiege("ROOM")`; nothing else starts it | A Siege process in `ps()`; one scout; a notification "not started" with the reason, or siege creeps made only when no other wish is open and storage is above the reserve plus 20,000; `explain("Siege")` shows the step | 0045 |

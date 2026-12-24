@@ -12,7 +12,7 @@ interface LogMemory {
   tags: { [tag: string]: LogLevel };
 }
 
-type Role = "pioneer" | "miner" | "hauler" | "builder" | "upgrader" | "excessUpgrader" | "defender" | "remoteMiner" | "remoteHauler" | "reserver" | "claimer" | "guard" | "scout" | "mineralMiner" | "keeper" | "depositMiner" | "idle";
+type Role = "pioneer" | "miner" | "hauler" | "builder" | "upgrader" | "excessUpgrader" | "defender" | "remoteMiner" | "remoteHauler" | "reserver" | "claimer" | "guard" | "scout" | "mineralMiner" | "keeper" | "depositMiner" | "siege" | "idle";
 
 // One job a creep is carrying out. Written by a process, performed by the
 // creep runner, deleted when finished.
@@ -42,6 +42,7 @@ interface CreepMemory {
   had?: number; // remote haulers: energy carried last tick, to count what they hand in
   dep?: { id: string; room: string; x: number; y: number; n: number }; // deposit harvesters: the deposit they work, and its distance in rooms
   job?: { f: string; t: string; r: string; n: number }; // keepers: the move in hand (from, to, resource, amount)
+  siege?: string; // siege creeps: the room they are sent against
   task?: TaskMemory;
 }
 
@@ -49,7 +50,7 @@ interface CreepMemory {
 interface SpawnRequest {
   key: string; // "hauler", or "miner:<sourceId>"
   role: Role;
-  kind: "worker" | "miner" | "hauler" | "roadHauler" | "upgrader" | "defender" | "archer" | "remoteMiner" | "reservedMiner" | "reserver" | "claimer" | "guard" | "scout" | "mineralMiner" | "keeper" | "depositMiner"; // which body recipe
+  kind: "worker" | "miner" | "hauler" | "roadHauler" | "upgrader" | "defender" | "archer" | "remoteMiner" | "reservedMiner" | "reserver" | "claimer" | "guard" | "scout" | "mineralMiner" | "keeper" | "depositMiner" | "siegeWrecker" | "siegeHealer" | "siegeRanged"; // which body recipe
   want: number; // how many should be alive
   for?: string; // the colony the creep will belong to, when it is made for another room (settlers)
   priority: number;
@@ -239,4 +240,23 @@ type SiegeGoal = "threat" | "claim" | "outposts" | "ally";
 
 interface SiegeMemory {
   targets: { [room: string]: { goal: SiegeGoal; ally?: string; at: number } }; // ally: the league member we help there; at: tick it was named
+  ops?: { [room: string]: SiegeOpMemory }; // what the bot is doing about each target (siege/SiegeProcess.ts)
+}
+
+// One siege in progress. `plan` and `brain` are the squad's way in and
+// what it remembers between ticks (siege/SquadBrain.ts).
+interface SiegeOpMemory {
+  state: "scout" | "wait" | "gather" | "march" | "fight" | "leave";
+  since: number; // tick this state began
+  why: string; // the reason for it, for explain()
+  home?: string; // the colony that makes the squad
+  stage?: string; // the room where the squad meets before going in
+  squad?: { w: number; h: number; r: number }; // wreckers, healers, ranged fighters wanted
+  cost?: number; // energy of one such squad
+  spent: number; // energy of all siege creeps made so far
+  seen: string[]; // names of creeps already counted in `spent`
+  retry?: number; // "wait": tick to look again
+  told?: string; // the last thing the owner was told, so it is said once
+  plan?: import("../src/siege/SquadBrain").SquadPlan;
+  brain?: import("../src/siege/SquadBrain").SquadState;
 }

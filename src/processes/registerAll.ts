@@ -22,6 +22,7 @@ import { ConductProcess } from "./empire/ConductProcess";
 import { EmpireProcess } from "./empire/EmpireProcess";
 import { HabitsProcess } from "./empire/HabitsProcess";
 import { IntelProcess } from "./empire/IntelProcess";
+import { SiegeProcess } from "../siege/SiegeProcess";
 
 // Every kind of process the bot can run. A new process class must be added
 // here, or the kernel will not know how to build it.
@@ -49,5 +50,6 @@ export function registerAll(registry: ProcessRegistry): ProcessRegistry {
   registry.register(DepositProcess.TYPE, DepositProcess);
   registry.register(TradeProcess.TYPE, TradeProcess);
   registry.register(ExpansionProcess.TYPE, ExpansionProcess);
+  registry.register(SiegeProcess.TYPE, SiegeProcess);
   return registry;
 }

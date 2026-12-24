@@ -1,0 +1,255 @@
+import { describe, expect, it } from "vitest";
+import { Conduct } from "../../src/conduct/Conduct";
+import { Tuning } from "../../src/config/Tuning";
+import { CreepRunner } from "../../src/creeps/CreepRunner";
+import { Explain } from "../../src/kernel/Explain";
+import { Kernel } from "../../src/kernel/Kernel";
+import { ProcessRegistry } from "../../src/kernel/ProcessRegistry";
+import { registerAll } from "../../src/processes/registerAll";
+import { SiegeProcess } from "../../src/siege/SiegeProcess";
+import { SiegeScan } from "../../src/siege/SiegeScan";
+import { SiegeTargets } from "../../src/siege/SiegeTargets";
+import { Sim, SimCreep, SimStructure } from "../helpers/sim";
+
+// The test world has no dismantling, healing or recycling: added here,
+// with the game's numbers.
+const creepProto = SimCreep.prototype as unknown as Record<string, unknown>;
+const count = (c: SimCreep, part: string): number => c.body.filter((p) => p.type === part).length;
+creepProto.dismantle = function (this: SimCreep, target: SimStructure): number {
+  if (!this.pos.isNearTo(target)) return -9;
+  target.hits -= count(this, "work") * 50;
+  return 0;
+};
+// Healing and tower fire of one tick land together, as in the game.
+const healed = new Map<SimCreep, number>();
+creepProto.heal = function (this: SimCreep, target: SimCreep): number {
+  if (!this.pos.isNearTo(target)) return -9;
+  healed.set(target, (healed.get(target) ?? 0) + count(this, "heal") * 12);
+  return 0;
+};
+creepProto.rangedHeal = function (this: SimCreep, target: SimCreep): number {
+  if (this.pos.getRangeTo(target) > 3) return -9;
+  healed.set(target, (healed.get(target) ?? 0) + count(this, "heal") * 4);
+  return 0;
+};
+(SimStructure.prototype as unknown as Record<string, unknown>).recycleCreep = function (this: SimStructure, creep: SimCreep): number {
+  if (!this.pos.isNearTo(creep)) return -9;
+  creep.hits = 0;
+  return 0;
+};
+
+const HOME = "W24S27";
+const TARGET = "W22S27";
+
+// Home with a spawn, extensions and a full storage; one room between it
+// and the target, which has a spawn under a rampart and, if asked, a
+// tower with a little energy.
+function world(opts: { tower?: boolean; stored?: number; owner?: string; extensions?: number; spawns?: number } = {}): Sim {
+  const sim = new Sim(HOME);
+  const g = globalThis as unknown as Record<string, unknown>;
+  for (const [k, v] of Object.entries({ STRUCTURE_WALL: "constructedWall", STRUCTURE_TERMINAL: "terminal", FIND_POWER_CREEPS: 121, FIND_MINERALS: 116 })) g[k] ??= v;
+  sim.controller.level = 4;
+  sim.addStructure("spawn", 25, 25, 300);
+  for (let i = 0; i < (opts.extensions ?? 20); i++) sim.addStructure("extension", 15 + (i % 10), 30 + Math.floor(i / 10), 50);
+  for (let i = 1; i < (opts.spawns ?? 1); i++) sim.addStructure("spawn", 25 + 3 * i, 22, 300);
+  sim.addStructure("storage", 27, 25, opts.stored ?? 200_000);
+  sim.addSource(10, 20);
+  sim.addRoom("W23S27");
+  sim.addRoom(TARGET, { owner: opts.owner ?? "Foe" });
+  sim.addStructure("spawn", 30, 30, 300, TARGET);
+  sim.addStructure("rampart", 30, 30, 0, TARGET).hits = 20_000;
+  if (opts.tower) sim.addStructure("tower", 34, 30, 1000, TARGET);
+  return sim;
+}
+
+function boot(sim: Sim): Kernel {
+  const kernel = new Kernel(registerAll(new ProcessRegistry()), "empire", "Empire");
+  kernel.onAct(() => CreepRunner.runAll());
+  void sim;
+  return kernel;
+}
+
+// One tick of the world. The target's tower fires at the nearest of
+// our creeps, with the game's falloff; the home room's energy is kept
+// topped up, since the economy is not what these tests are about.
+function tick(kernel: Kernel, sim: Sim): void {
+  // A tower's owner sees a creep one tick after it steps in.
+  const present = new Set(sim.creeps.filter((c) => c.my && c.pos.roomName === TARGET).map((c) => c.name));
+  kernel.tick();
+  for (const tower of sim.structures.filter((s) => s.structureType === "tower" && s.pos.roomName === TARGET && s.store!.energy >= 10)) {
+    const ours = sim.creeps.filter((c) => c.my && c.pos.roomName === TARGET && present.has(c.name)).sort((a, b) => tower.pos.getRangeTo(a) - tower.pos.getRangeTo(b))[0];
+    if (!ours) continue;
+    tower.store!.energy -= 10;
+    const range = tower.pos.getRangeTo(ours);
+    ours.hits -= range <= 5 ? 600 : range >= 20 ? 150 : Math.round(600 - (450 * (range - 5)) / 15);
+  }
+  for (const [creep, amount] of healed) creep.hits = Math.min(creep.hitsMax, creep.hits + amount);
+  healed.clear();
+  for (const s of sim.energyHolders(HOME)) s.store!.energy = s.store!.getCapacity();
+  sim.step();
+}
+
+function run(kernel: Kernel, sim: Sim, ticks: number, until?: () => boolean): number {
+  for (let i = 0; i < ticks; i++) {
+    tick(kernel, sim);
+    if (until?.()) return i + 1;
+  }
+  return ticks;
+}
+
+const op = (): SiegeOpMemory | undefined => Memory.siege?.ops?.[TARGET];
+const labels = (kernel: Kernel): string[] => kernel.table.all().map((r) => r.label);
+const siegeCreeps = (sim: Sim): SimCreep[] => sim.creeps.filter((c) => c.my && (c.memory as CreepMemory).role === "siege");
+
+describe("SiegeProcess: off until a target is named", () => {
+  it("does not exist, wishes for nothing and writes no memory without a target", () => {
+    const sim = world();
+    const kernel = boot(sim);
+    run(kernel, sim, 60);
+    expect(labels(kernel)).not.toContain("Siege");
+    expect(Memory.siege).toBeUndefined();
+    expect(siegeCreeps(sim)).toHaveLength(0);
+  });
+
+  it("refuses a league member's room and starts nothing for it", () => {
+    const sim = world({ owner: "Friend" });
+    const kernel = boot(sim);
+    run(kernel, sim, 5);
+    Conduct.league("Friend");
+    // Not seen yet, so the name is taken; the owner is checked on sight.
+    SiegeTargets.add(TARGET);
+    run(kernel, sim, 1500, () => op()?.state === "leave");
+    expect(op()?.state).toBe("leave");
+    expect(op()?.why).toMatch(/never besieged/);
+    run(kernel, sim, 300);
+    expect(siegeCreeps(sim).filter((c) => c.body.length > 1)).toHaveLength(0);
+    expect(sim.notifications.join("\n")).toMatch(/called off/);
+  });
+
+  it("stops and tidies up when the target is taken off the list", () => {
+    const sim = world();
+    const kernel = boot(sim);
+    run(kernel, sim, 5);
+    Memory.siege = { targets: { [TARGET]: { goal: "threat", at: Game.time } } };
+    run(kernel, sim, 30);
+    expect(labels(kernel)).toContain("Siege");
+    expect(op()?.state).toBe("scout");
+    SiegeTargets.remove(TARGET);
+    run(kernel, sim, 400, () => Memory.siege === undefined && !labels(kernel).includes("Siege"));
+    expect(Memory.siege).toBeUndefined();
+    expect(labels(kernel)).not.toContain("Siege");
+    expect(kernel.lastTick.crashed).toBe(0);
+  });
+});
+
+describe("SiegeProcess: a siege from start to finish", () => {
+  it("scouts, gathers from spare energy, goes in together, breaks the spawn and comes home", () => {
+    const sim = world();
+    const kernel = boot(sim);
+    run(kernel, sim, 5);
+    Memory.siege = { targets: { [TARGET]: { goal: "threat", at: Game.time } } };
+    const states: string[] = [];
+    const seen = (): boolean => {
+      const s = op()?.state;
+      if (s && states[states.length - 1] !== s) states.push(s);
+      return !sim.structures.some((x) => x.structureType === "spawn" && x.pos.roomName === TARGET);
+    };
+    const took = run(kernel, sim, 3000, seen);
+    expect(states.slice(0, 4), Explain.explain(kernel, "Siege")).toEqual(["scout", "gather", "march", "fight"]);
+    expect(took, Explain.explain(kernel, "Siege")).toBeLessThan(3000);
+    // The goal is met: the room comes off the list and the squad goes home.
+    run(kernel, sim, 400, () => Memory.siege === undefined);
+    expect(Memory.siege, Explain.explain(kernel, "Siege")).toBeUndefined();
+    expect(siegeCreeps(sim)).toHaveLength(0);
+    expect(sim.notifications.join("\n")).toContain("towers and spawns are gone");
+    expect(kernel.lastTick.crashed).toBe(0);
+  });
+
+  it("stands under one tower, breaks it and the spawn, and loses nobody", () => {
+    const sim = world({ tower: true, extensions: 100, spawns: 2 }); // 5,600 energy and two spawns, as at level 7
+    const kernel = boot(sim);
+    run(kernel, sim, 5);
+    Memory.siege = { targets: { [TARGET]: { goal: "threat", at: Game.time } } };
+    let most = 0;
+    let fought = false;
+    let lost = 0;
+    let before: string[] = [];
+    const took = run(kernel, sim, 4000, () => {
+      if (op()?.state === "fight") fought = true;
+      const now = siegeCreeps(sim).filter((c) => c.body.length > 1);
+      most = Math.max(most, now.length);
+      if (fought) lost += before.filter((n) => !now.some((c) => c.name === n) && sim.creeps.every((c) => c.name !== n) && op()?.state === "fight").length;
+      before = now.map((c) => c.name);
+      return Memory.siege === undefined;
+    });
+    expect(took, Explain.explain(kernel, "Siege")).toBeLessThan(4000);
+    expect(most).toBeGreaterThanOrEqual(3);
+    expect(fought).toBe(true);
+    expect(sim.structures.some((x) => x.pos.roomName === TARGET && (x.structureType === "tower" || x.structureType === "spawn"))).toBe(false);
+    expect(lost).toBe(0);
+    expect(kernel.lastTick.crashed).toBe(0);
+  });
+
+  it("sends an old creep home and brings its replacement in while the fight goes on", () => {
+    const sim = world();
+    sim.structures.find((x) => x.structureType === "rampart" && x.pos.roomName === TARGET)!.hits = 700_000;
+    const kernel = boot(sim);
+    run(kernel, sim, 5);
+    Memory.siege = { targets: { [TARGET]: { goal: "threat", at: Game.time } } };
+    run(kernel, sim, 3000, () => op()?.state === "fight" && siegeCreeps(sim).some((c) => c.pos.roomName === TARGET && c.body.some((b) => b.type === "work")));
+    expect(op()?.state, Explain.explain(kernel, "Siege")).toBe("fight");
+    const old = siegeCreeps(sim).find((c) => c.pos.roomName === TARGET && c.body.some((b) => b.type === "work"))!;
+    const first = siegeCreeps(sim).map((c) => c.name);
+    old.ticksToLive = 120;
+    run(kernel, sim, 10);
+    expect(old.pos.roomName === TARGET && (old.memory as CreepMemory).task?.t !== "travel").toBe(false);
+    // A creep made after the squad left joins the fight.
+    run(kernel, sim, 1500, () => siegeCreeps(sim).some((c) => !first.includes(c.name) && c.pos.roomName === TARGET) || Memory.siege === undefined);
+    expect(siegeCreeps(sim).some((c) => !first.includes(c.name) && c.pos.roomName === TARGET), Explain.explain(kernel, "Siege")).toBe(true);
+    expect(op()?.spent ?? 0).toBeLessThanOrEqual((op()?.cost ?? 0) * Tuning.SIEGE_BUDGET_SQUADS + 6000);
+    expect(kernel.lastTick.crashed).toBe(0);
+  });
+
+  it("waits, without making a creep, while storage is below the reserve", () => {
+    const sim = world({ stored: Tuning.SIEGE_SPARE_ENERGY });
+    const kernel = boot(sim);
+    run(kernel, sim, 5);
+    Memory.siege = { targets: { [TARGET]: { goal: "threat", at: Game.time } } };
+    run(kernel, sim, 1500, () => op()?.state === "gather");
+    expect(op()?.state).toBe("gather");
+    run(kernel, sim, 200);
+    expect(siegeCreeps(sim).filter((c) => c.body.length > 1)).toHaveLength(0);
+    expect(op()?.why).toMatch(/a siege is fed only above/);
+  });
+
+  it("does not start against a tower its bodies cannot stand under", () => {
+    const sim = world({ tower: true });
+    for (let i = 0; i < 5; i++) sim.addStructure("tower", 32 + i, 32, 1000, TARGET);
+    const kernel = boot(sim);
+    run(kernel, sim, 5);
+    Memory.siege = { targets: { [TARGET]: { goal: "threat", at: Game.time } } };
+    run(kernel, sim, 1500, () => op()?.state === "wait");
+    expect(op()?.state, Explain.explain(kernel, "Siege")).toBe("wait");
+    expect(sim.notifications.join("\n")).toMatch(/not started/);
+    expect(siegeCreeps(sim).filter((c) => c.body.length > 1)).toHaveLength(0);
+  });
+});
+
+describe("SiegeProcess.decide", () => {
+  it("says no during safe mode and names the ticks left", () => {
+    const sim = world();
+    const room = sim.roomOf(TARGET) as Room;
+    const facts = { ...SiegeScan.scan(room), safeMode: 5000 };
+    const d = SiegeProcess.decide(facts, 1300, 1000);
+    expect(d.go).toBe(false);
+    expect(d.why).toContain("5000");
+  });
+
+  it("takes one spare healer along", () => {
+    const sim = world();
+    const d = SiegeProcess.decide(SiegeScan.scan(sim.roomOf(TARGET) as Room), 1300, 1000);
+    expect(d.go, d.why).toBe(true);
+    expect(d.squad!.h).toBeGreaterThanOrEqual(1);
+    expect(d.cost).toBeGreaterThan(0);
+  });
+});

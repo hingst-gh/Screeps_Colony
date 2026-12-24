@@ -109,6 +109,21 @@ export class Arsenal {
     return best;
   }
 
+  // The body as the game wants it: TOUGH in front, then the working
+  // parts, MOVE and HEAL last, since parts are lost from the front.
+  static parts_(body: SiegeBody): BodyPartConstant[] {
+    const out: BodyPartConstant[] = [];
+    const add = (part: BodyPartConstant, n: number): void => {
+      for (let i = 0; i < n; i++) out.push(part);
+    };
+    add("tough", body.tough);
+    add("work", body.work);
+    add("ranged_attack", body.ranged);
+    add("move", body.move);
+    add("heal", body.heal);
+    return out;
+  }
+
   static describe(body: SiegeBody): string {
     const bits: string[] = [];
     if (body.tough) bits.push(`${body.tough} TOUGH`);

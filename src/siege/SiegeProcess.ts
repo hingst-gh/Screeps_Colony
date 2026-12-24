@@ -1,0 +1,434 @@
+import { ColonyStore } from "../colony/ColonyStore";
+import { Tuning } from "../config/Tuning";
+import { Process } from "../kernel/Process";
+import { Intel } from "../world/Intel";
+import { Arsenal } from "./Arsenal";
+import { Entry, EntryScore } from "./EntryScore";
+import { SiegeAdapter } from "./SiegeAdapter";
+import { SiegeFacts, SiegeScan } from "./SiegeScan";
+import { SiegeSim } from "./SiegeSim";
+import { SiegeTargets } from "./SiegeTargets";
+import { SquadBrain, SquadPlan, WayIn } from "./SquadBrain";
+
+type Op = SiegeOpMemory;
+const KINDS = [
+  ["w", "siegeWrecker"],
+  ["h", "siegeHealer"],
+  ["r", "siegeRanged"],
+] as const;
+
+// Carries out the sieges the owner has named (docs/guide/siege-plan.md).
+// It exists only while the siege list has a room on it, and does nothing
+// for a room until the owner names it. For each target it goes through:
+//
+//   scout   look at the room
+//   wait    not possible or not affordable now; look again later
+//   gather  make the squad from spare spawn time and spare energy
+//   march   walk to the room before the target and meet there
+//   fight   go in as one group, steered by SquadBrain
+//   leave   walk home and be taken apart at the spawn
+//
+// The economy comes first throughout: siege creeps are wished for below
+// every other wish, and only while the home room's storage holds its
+// defence reserve and more.
+export class SiegeProcess extends Process {
+  static readonly TYPE = "siege";
+
+  // Decides, from what the scout saw, whether to go and with what.
+  // Pure: used by the process and by tests.
+  static decide(facts: SiegeFacts, energyCapacity: number, workingTicks: number, spawns = 1): { go: boolean; why: string; squad?: Op["squad"]; cost?: number; best?: Entry; alternative?: Entry } {
+    if (facts.safeMode > 0) return { go: false, why: `safe mode runs there for ${facts.safeMode} more ticks` };
+    const arsenal = Arsenal.of(energyCapacity, 0);
+    const { best, alternative } = EntryScore.choose(EntryScore.entries(facts.map, arsenal, workingTicks));
+    if (!best) return { go: false, why: "no wall or vital building can be reached from the room's edge" };
+    if (!best.sizing.ok) return { go: false, why: `not possible with bodies of ${energyCapacity} energy: ${best.sizing.reasons.join("; ")}` };
+    const s = best.sizing;
+    if (s.waves > Tuning.SIEGE_BUDGET_SQUADS) return { go: false, why: `the wall would take ${s.waves} waves, more than the ${Tuning.SIEGE_BUDGET_SQUADS} a siege may cost` };
+    // One spare healer goes with the squad.
+    const squad = { w: s.wreckers, h: s.healers + 1, r: s.ranged };
+    // The squad leaves together, so the first creep made waits for the
+    // last. With too few spawns it would be old before the walk begins.
+    const parts = squad.w * Arsenal.parts_(arsenal.wrecker).length + squad.h * Arsenal.parts_(arsenal.healer).length + squad.r * Arsenal.parts_(arsenal.ranged).length;
+    const making = Math.ceil((parts * CREEP_SPAWN_TIME * Tuning.SIEGE_GATHER_SLACK) / Math.max(1, spawns));
+    if (making > CREEP_LIFE_TIME - workingTicks + Tuning.SIEGE_GATHER_SPARE) return { go: false, why: `the squad of ${squad.w + squad.h + squad.r} takes about ${making} ticks to make with ${spawns} spawn${spawns === 1 ? "" : "s"}; its first creep would be too old to fight` };
+    // The last check: play it against a defender who fires every tick.
+    const plan = SiegeProcess.plan(best, alternative, best.front);
+    const start = { x: Math.max(1, Math.min(48, best.front.x)), y: Math.max(1, Math.min(48, best.front.y)) };
+    const battle = { units: SiegeSim.squad(arsenal, { wreckers: squad.w, healers: squad.h, ranged: squad.r }, start), towers: facts.map.towers.map((t) => ({ side: 0 as const, x: t.x, y: t.y })), ramparts: Object.fromEntries(facts.map.barriers.map((b) => [b.x * 50 + b.y, { side: 0 as const, hits: Math.min(b.hits, 50_000) }])) };
+    const played = SiegeSim.play(battle, plan, SiegeSim.defender(), 200);
+    if (played.outcome.left[1] < battle.units.length || played.state.retreating) return { go: false, why: `played ahead, the squad ${played.state.retreating ? `withdrew (${played.state.retreating})` : "lost creeps"}` };
+    const cost = squad.w * Arsenal.cost(arsenal.wrecker) + squad.h * Arsenal.cost(arsenal.healer) + squad.r * Arsenal.cost(arsenal.ranged);
+    return { go: true, why: `wall at ${best.x},${best.y}: ${squad.w} wreckers, ${squad.h} healers, ${squad.r} ranged; about ${s.ticks} ticks`, squad, cost, best, alternative };
+  }
+
+  static plan(best: Entry, alternative: Entry | undefined, retreat: { x: number; y: number }): SquadPlan {
+    const way = (e: Entry): WayIn => ({ wall: e.x * 50 + e.y, stand: e.stand, support: e.support });
+    return { ways: alternative ? [way(best), way(alternative)] : [way(best)], retreat, minHealers: 1 };
+  }
+
+  private get ops(): { [room: string]: Op } {
+    const memory = (Memory.siege ??= { targets: {} });
+    return (memory.ops ??= {});
+  }
+
+  private squadOf(room: string): Creep[] {
+    return Object.values(Game.creeps).filter((c) => c.memory.siege === room && !c.spawning);
+  }
+
+  private set(room: string, op: Op, state: Op["state"], why: string): void {
+    if (op.state !== state || op.why !== why) this.decide(`${room}: ${state}, ${why}`);
+    if (op.state !== state) op.since = Game.time;
+    op.state = state;
+    op.why = why;
+  }
+
+  private tell(room: string, op: Op, text: string): void {
+    if (op.told === text) return;
+    op.told = text;
+    Game.notify(`Siege of ${room}: ${text}`);
+  }
+
+  run(): void {
+    const targets = SiegeTargets.all();
+    const ops = this.ops;
+    for (const room of Object.keys(ops)) {
+      const no = targets[room] ? SiegeTargets.refusal(room) : "it was taken off the siege list";
+      if (no && ops[room].state !== "leave") {
+        if (targets[room]) this.tell(room, ops[room], `called off. ${no}`);
+        this.set(room, ops[room], "leave", no);
+      }
+    }
+    for (const room of Object.keys(targets)) {
+      if (SiegeTargets.refusal(room)) continue;
+      ops[room] ??= { state: "scout", since: Game.time, why: "named by the owner", spent: 0, seen: [] };
+    }
+    let busy = false;
+    for (const room of Object.keys(ops)) {
+      this.runOp(room, ops[room]);
+      if (ops[room].state === "leave" && this.squadOf(room).length === 0 && !targets[room]) delete ops[room];
+      else busy = true;
+    }
+    if (!busy) {
+      delete Memory.siege?.ops;
+      if (Memory.siege && Object.keys(Memory.siege.targets).length === 0) delete Memory.siege;
+      this.sleep(Tuning.SIEGE_RESCORE_TICKS);
+    } else if (Object.keys(ops).every((room) => ops[room].state === "wait" || (ops[room].state === "leave" && this.squadOf(room).length === 0))) {
+      this.sleep(Tuning.SIEGE_RESCORE_TICKS);
+    }
+  }
+
+  // The colony that makes the squad: the strongest one near enough.
+  private homeFor(room: string): string | undefined {
+    let best: Room | undefined;
+    for (const r of Object.values(Game.rooms)) {
+      if (!r.controller?.my || Game.map.getRoomLinearDistance(r.name, room) > Tuning.SIEGE_MAX_ROOMS) continue;
+      if (!best || r.energyCapacityAvailable > best.energyCapacityAvailable) best = r;
+    }
+    return best?.name;
+  }
+
+  // Spare capacity: the home room is calm and its storage holds the
+  // defence reserve and more. Without storage there is nothing spare.
+  private spare(home: string): string | undefined {
+    const room = Game.rooms[home];
+    if (!room?.controller?.my) return `${home} is not ours`;
+    if (ColonyStore.of(home).threat >= 2) return `${home} is under attack`;
+    const stored = room.storage?.store.getUsedCapacity(RESOURCE_ENERGY) ?? 0;
+    const need = (Tuning.DEFENCE_RESERVE[room.controller.level] ?? 0) + Tuning.SIEGE_SPARE_ENERGY;
+    return stored >= need ? undefined : `${home} stores ${stored} energy; a siege is fed only above ${need}`;
+  }
+
+  private spawnIn(room: string): StructureSpawn | undefined {
+    return Object.values(Game.spawns).find((s) => s.pos.roomName === room);
+  }
+
+  private travelTicks(home: string, room: string): number {
+    return (Game.map.getRoomLinearDistance(home, room) + 1) * Tuning.SIEGE_TICKS_PER_ROOM;
+  }
+
+  private wishes(room: string, op: Op, on: boolean): void {
+    const home = op.home;
+    if (!home) return;
+    for (const [slot, kind] of KINDS) {
+      const key = `siege:${room}:${slot}`;
+      const want = op.squad?.[slot] ?? 0;
+      if (!on || want === 0) {
+        ColonyStore.withdraw(home, key);
+        continue;
+      }
+      ColonyStore.request(home, {
+        key,
+        role: "siege",
+        kind,
+        want,
+        priority: Tuning.SIEGE_SPAWN_PRIORITY,
+        fullOnly: true,
+        // Replaced early enough that the new creep overlaps the old.
+        lead: this.travelTicks(home, room) + 150 + Tuning.SIEGE_OVERLAP_TICKS,
+        memory: { siege: room },
+        by: this.label,
+        reason: `siege of ${room}, named by the owner`,
+      });
+    }
+  }
+
+  private count(op: Op, squad: Creep[]): void {
+    for (const c of squad) {
+      if (op.seen.includes(c.name)) continue;
+      op.seen.push(c.name);
+      if (op.seen.length > 60) op.seen.shift();
+      op.spent += c.body.reduce((sum, p) => sum + BODYPART_COST[p.type], 0);
+    }
+  }
+
+  private send(creep: Creep, room: string, why: string): void {
+    if (creep.pos.roomName === room && creep.pos.x > 0 && creep.pos.x < 49 && creep.pos.y > 0 && creep.pos.y < 49) return;
+    if (creep.memory.task?.t === "travel" && creep.memory.task.room === room) return;
+    creep.memory.task = { t: "travel", id: "", room, by: this.label, why };
+  }
+
+  private runOp(room: string, op: Op): void {
+    const home = (op.home ??= this.homeFor(room));
+    const all = this.squadOf(room);
+    const fighters = all.filter((c) => c.body.length > 1);
+    this.count(op, fighters);
+    const seen = Game.rooms[room];
+    if (seen && !seen.controller?.my) Intel.observe(seen);
+    // Who owns the room is only certain once it is seen: an ally's or
+    // league member's room is dropped here, before anything is planned.
+    const friend = seen ? SiegeTargets.refusal(room) : undefined;
+    if (friend && op.state !== "leave") {
+      this.tell(room, op, `called off. ${friend}`);
+      this.set(room, op, "leave", friend);
+    }
+
+    // Built so far: breaking a room's towers and spawns. That ends the
+    // goals "threat" and "ally", and is the first part of "claim".
+    if (SiegeTargets.all()[room]?.goal === "outposts" && op.state !== "leave") {
+      this.set(room, op, "wait", 'the goal "outposts" is not built yet; "threat" breaks a room\'s towers and spawns');
+      op.retry = Game.time + Tuning.SIEGE_RETRY_TICKS;
+      return;
+    }
+    if (!home) {
+      this.set(room, op, "wait", `no room of ours within ${Tuning.SIEGE_MAX_ROOMS} rooms`);
+      op.retry = Game.time + Tuning.SIEGE_RETRY_TICKS;
+      return;
+    }
+
+    if (op.state === "wait") {
+      this.wishes(room, op, false);
+      if (Game.time >= (op.retry ?? 0)) this.set(room, op, "scout", "looking again");
+      if (fighters.length > 0) this.goHome(room, op, fighters);
+      return;
+    }
+
+    if (op.state === "scout") {
+      if (!seen) {
+        ColonyStore.request(home, { key: `siege:${room}:scout`, role: "siege", kind: "scout", want: 1, priority: Tuning.SIEGE_SPAWN_PRIORITY, memory: { siege: room }, by: this.label, reason: `a look at ${room} before a siege` });
+        for (const c of all) this.send(c, room, `scouting ${room} for a siege`);
+        return;
+      }
+      const facts = SiegeScan.scan(seen);
+      const energy = Game.rooms[home]?.energyCapacityAvailable ?? 0;
+      const spawns = Object.values(Game.spawns).filter((sp) => sp.pos.roomName === home).length;
+      const d = SiegeProcess.decide(facts, energy, Math.min(Tuning.SIEGE_WORKING_TICKS, Math.max(0, 1500 - this.travelTicks(home, room) - 50)), spawns);
+      if (!d.go) {
+        this.set(room, op, "wait", d.why);
+        op.retry = Game.time + (facts.safeMode > 0 ? facts.safeMode : Tuning.SIEGE_RETRY_TICKS);
+        this.tell(room, op, `not started. ${d.why}. Looking again in ${op.retry - Game.time} ticks.`);
+        return;
+      }
+      op.squad = d.squad;
+      op.cost = d.cost;
+      this.set(room, op, "gather", d.why);
+      return;
+    }
+
+    if (op.state === "gather") {
+      const no = this.spare(home);
+      this.wishes(room, op, !no);
+      for (const c of fighters) {
+        const spawn = this.spawnIn(home);
+        if (c.pos.roomName !== home) this.send(c, home, "gathering for a siege");
+        else if (spawn && !c.memory.task && c.pos.getRangeTo(spawn) > 6) c.memory.task = { t: "park", id: "", x: spawn.pos.x, y: spawn.pos.y, by: this.label, why: "gathering for a siege" };
+      }
+      const want = (op.squad?.w ?? 0) + (op.squad?.h ?? 0) + (op.squad?.r ?? 0);
+      const need = this.travelTicks(home, room) + Tuning.SIEGE_MIN_LIFE;
+      if (fighters.length >= want && fighters.every((c) => (c.ticksToLive ?? 0) >= need)) {
+        op.stage = this.stagingRoom(home, room);
+        this.set(room, op, "march", `the squad of ${fighters.length} is complete`);
+      } else if (Game.time - op.since > Tuning.SIEGE_GATHER_TICKS) {
+        this.set(room, op, "leave", no ?? "the squad could not be gathered in time from spare spawn time");
+        this.tell(room, op, `given up for now. ${op.why}.`);
+      } else if (no) op.why = `waiting: ${no}`;
+      return;
+    }
+
+    if (op.state === "march") {
+      const stage = op.stage ?? home;
+      for (const c of fighters) this.send(c, stage, `meeting in ${stage} before ${room}`);
+      if (fighters.length === 0) this.set(room, op, "leave", "no creep of the squad is left");
+      else if (fighters.every((c) => c.pos.roomName === stage && !c.memory.task)) this.set(room, op, "fight", `the squad met in ${stage} and goes in together`);
+      return;
+    }
+
+    if (op.state === "fight") {
+      this.fight(room, op, home, fighters);
+      return;
+    }
+
+    // leave
+    this.wishes(room, op, false);
+    ColonyStore.withdraw(home, `siege:${room}:scout`);
+    this.goHome(room, op, this.cover(room, op, all));
+    if (all.length === 0 && SiegeTargets.has(room) && !SiegeTargets.refusal(room)) {
+      delete op.plan;
+      delete op.brain;
+      op.retry = Game.time + Tuning.SIEGE_RETRY_TICKS;
+      this.set(room, op, "wait", `${op.why}; looking again later`);
+    }
+  }
+
+  // Whether one creep can walk from the room's edge to the squad on
+  // its own: the towers' fire on the way, taken at its mean of 375 a
+  // tower a tick, must leave it more than half its hits.
+  private safeAlone(creep: Creep, target: Room | undefined, inside: Creep[]): boolean {
+    if (!target || inside.length < 2) return false;
+    const towers = target.find(FIND_STRUCTURES).filter((s) => s.structureType === STRUCTURE_TOWER && !(s as StructureTower).my && (s as StructureTower).store.getUsedCapacity(RESOURCE_ENERGY) >= 10).length;
+    if (towers === 0) return true;
+    const steps = Math.min(...inside.map((c) => Math.min(c.pos.x, 49 - c.pos.x, c.pos.y, 49 - c.pos.y))) + 10;
+    return towers * 375 * steps < creep.hits / 2;
+  }
+
+  // Leaving under fire: while more than one creep is still inside the
+  // target room, the squad walks to where it came in as a group and
+  // keeps healing. Returns the creeps that are free to walk home.
+  private cover(room: string, op: Op, all: Creep[]): Creep[] {
+    const target = Game.rooms[room];
+    const inside = all.filter((c) => c.body.length > 1 && c.pos.roomName === room);
+    if (!target || !op.plan || !op.brain || inside.length < 2) return all;
+    const at = op.plan.retreat;
+    const waiting = inside.filter((c) => Math.max(Math.abs(c.pos.x - at.x), Math.abs(c.pos.y - at.y)) > 2);
+    if (waiting.length === 0) return all;
+    op.brain.retreating ??= op.why;
+    const facts = SiegeScan.scan(target);
+    const hostiles = target.find(FIND_HOSTILE_CREEPS).filter((c) => !SiegeTargets.friend(c.owner.username));
+    for (const c of inside) delete c.memory.task;
+    const orders = SquadBrain.policy(op.plan, op.brain)(SiegeAdapter.battle(target, inside, hostiles, facts.map), 1);
+    SiegeAdapter.applyAll(inside, orders);
+    return all.filter((c) => !inside.includes(c));
+  }
+
+  // The room before the target on the way there.
+  private stagingRoom(home: string, room: string): string {
+    const route = Game.map.findRoute(home, room);
+    if (!Array.isArray(route) || route.length < 2) return home;
+    return route[route.length - 2].room;
+  }
+
+  private goHome(room: string, op: Op, creeps: Creep[]): void {
+    const home = op.home;
+    if (!home) return;
+    for (const c of creeps) {
+      if (c.pos.roomName !== home) {
+        this.send(c, home, `the siege of ${room} is over: ${op.why}`);
+        continue;
+      }
+      const spawn = this.spawnIn(home);
+      if (!spawn) continue;
+      delete c.memory.task;
+      if (spawn.recycleCreep(c) === ERR_NOT_IN_RANGE) c.moveTo(spawn, { reusePath: 10, range: 1 });
+    }
+  }
+
+  private fight(room: string, op: Op, home: string, fighters: Creep[]): void {
+    const budget = (op.cost ?? 0) * Tuning.SIEGE_BUDGET_SQUADS;
+    const no = this.spare(home);
+    this.wishes(room, op, !no && op.spent < budget);
+    if (ColonyStore.of(home).threat >= 2) return this.set(room, op, "leave", `${home} is under attack and comes first`);
+    if (fighters.length === 0) return this.set(room, op, "leave", op.spent >= budget ? "the budget is spent" : "no creep of the squad is left");
+
+    const target = Game.rooms[room];
+    const inside = fighters.filter((c) => c.pos.roomName === room);
+    const outside = fighters.filter((c) => c.pos.roomName !== room);
+    const need = this.travelTicks(home, room) + 50;
+    // Creeps near their end walk home to be taken apart.
+    for (const c of fighters) if ((c.ticksToLive ?? 1500) < need) this.send(c, home, "too old for the fight: going home to be taken apart");
+    // Nobody walks in alone under fire it cannot take. Those outside
+    // wait where the squad met, until the walk to the squad is safe for
+    // one creep, or a healer and another creep can go together.
+    const stage = op.stage ?? home;
+    const waiting = outside.filter((c) => (c.ticksToLive ?? 1500) >= need);
+    const heals = (c: Creep): boolean => c.body.some((p) => p.type === HEAL);
+    const pair = waiting.filter((c) => c.pos.roomName === stage).length >= 2 && waiting.some((c) => c.pos.roomName === stage && heals(c));
+    for (const c of waiting) {
+      if (c.pos.roomName !== stage && c.memory.task?.room !== room) this.send(c, stage, `joining the squad for ${room}`);
+      else if (c.pos.roomName === stage && (pair || inside.length === 0 || Game.time - op.since < 5 || this.safeAlone(c, target, inside))) this.send(c, room, `going into ${room} to join the squad`);
+    }
+    if (!target || inside.length === 0) return;
+
+    const facts = SiegeScan.scan(target);
+    if (facts.safeMode > 0) {
+      this.tell(room, op, `safe mode started there (${facts.safeMode} ticks). The squad is leaving.`);
+      return this.set(room, op, "leave", "safe mode started");
+    }
+    const active = inside.filter((c) => (c.ticksToLive ?? 1500) >= need);
+    for (const c of active) delete c.memory.task;
+    const hostiles = target.find(FIND_HOSTILE_CREEPS).filter((c) => !SiegeTargets.friend(c.owner.username));
+
+    // Where to break in next. Vital buildings that can be reached are
+    // taken before any further wall.
+    const goalLeft = facts.map.vital.filter((v) => v.type === STRUCTURE_TOWER || v.type === STRUCTURE_SPAWN);
+    if (goalLeft.length === 0) {
+      this.tell(room, op, "its towers and spawns are gone. The squad is coming home.");
+      delete Memory.siege!.targets[room];
+      return this.set(room, op, "leave", "the goal is met: no tower or spawn is left");
+    }
+    if (!op.plan || op.brain?.done) {
+      const arsenal = Arsenal.of(Game.rooms[home]?.energyCapacityAvailable ?? 0, 0);
+      const entries = EntryScore.entries(facts.map, arsenal);
+      const vital = entries.filter((e) => goalLeft.some((v) => v.x === e.x && v.y === e.y));
+      const { best, alternative } = EntryScore.choose(vital.length > 0 ? vital : entries);
+      if (!best) return this.set(room, op, "leave", "nothing more can be reached");
+      const first = active[0].pos;
+      op.plan = SiegeProcess.plan(best, alternative, op.plan?.retreat ?? { x: Math.max(1, Math.min(48, first.x)), y: Math.max(1, Math.min(48, first.y)) });
+      const log = op.brain?.log ?? [];
+      op.brain = SquadBrain.start();
+      op.brain.log = log;
+      this.decide(`${room}: next to break is ${best.open ? "the building" : "the wall"} at ${best.x},${best.y}`);
+    }
+    const extra = facts.map.vital.filter((v) => op.plan!.ways.some((w) => w.wall === v.x * 50 + v.y));
+    const battle = SiegeAdapter.battle(target, active, hostiles, facts.map, extra);
+    // A way in whose wall is already gone is dropped, so the brain never
+    // looks for a wall that is not there.
+    op.plan.ways = op.plan.ways.filter((w) => battle.ramparts[w.wall]);
+    if (op.plan.ways.length === 0) {
+      delete op.plan;
+      return;
+    }
+    if (op.brain!.way >= op.plan.ways.length) op.brain!.way = 0;
+    const orders = SquadBrain.policy(op.plan, op.brain!)(battle, 1);
+    SiegeAdapter.applyAll(active, orders);
+    if (op.brain!.retreating) {
+      this.tell(room, op, `the squad withdrew: ${op.brain!.retreating}.`);
+      this.set(room, op, "leave", op.brain!.retreating);
+    }
+  }
+
+  override status(): string {
+    const ops = Memory.siege?.ops ?? {};
+    const rooms = Object.keys(ops);
+    return rooms.length === 0 ? "no siege" : rooms.map((r) => `${r}: ${ops[r].state}`).join(", ");
+  }
+
+  explain(): string[] {
+    const ops = Memory.siege?.ops ?? {};
+    const lines = ["Carries out sieges of rooms you named with besiege(). Never starts one by itself, never against an ally or league member, and only from spare spawn time and spare energy."];
+    for (const [room, op] of Object.entries(ops)) {
+      lines.push(`${room}: ${op.state} since tick ${op.since}. ${op.why}.${op.home ? ` Home ${op.home}.` : ""} Spent ${op.spent} energy${op.cost ? ` of at most ${op.cost * Tuning.SIEGE_BUDGET_SQUADS}` : ""}.`);
+      for (const entry of op.brain?.log ?? []) lines.push(`    ${entry}`);
+    }
+    if (Object.keys(ops).length === 0) lines.push("No siege is running.");
+    return lines;
+  }
+}

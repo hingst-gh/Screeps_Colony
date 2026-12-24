@@ -576,4 +576,29 @@ export const Tuning = {
   // forward again above the second.
   SIEGE_SWAP_BELOW: 0.5,
   SIEGE_SWAP_BACK: 0.9,
+  // Siege creeps are wished for below every other wish, so they only
+  // use spawn time nothing else wants.
+  SIEGE_SPAWN_PRIORITY: -10,
+  // A siege is fed only while the home room's storage holds its defence
+  // reserve plus this much.
+  SIEGE_SPARE_ENERGY: 20000,
+  // The most a siege may spend on creeps, in squads' worth of energy.
+  SIEGE_BUDGET_SQUADS: 3,
+  // A home room further than this many rooms from the target is not used.
+  SIEGE_MAX_ROOMS: 6,
+  // A plan that was refused, or a squad that withdrew, is tried again
+  // after this long.
+  SIEGE_RETRY_TICKS: 1500,
+  // A squad that has not gathered in this long is given up.
+  SIEGE_GATHER_TICKS: 1500,
+  // Life a creep must have left when the squad sets off, beyond the walk.
+  SIEGE_MIN_LIFE: 600,
+  // A replacement is made this many ticks before a siege creep's end,
+  // beyond the walk, so the two overlap.
+  SIEGE_OVERLAP_TICKS: 150,
+  // Making the squad takes longer than its parts add up to, because the
+  // spawn serves the economy first: counted with this factor.
+  SIEGE_GATHER_SLACK: 1.25,
+  // How much of its working time a squad's first creep may lose waiting.
+  SIEGE_GATHER_SPARE: 300,
 } as const;

@@ -1,6 +1,7 @@
+import { Arsenal } from "../siege/Arsenal";
 import { Tuning } from "../config/Tuning";
 
-export type BodyKind = "worker" | "miner" | "hauler" | "roadHauler" | "upgrader" | "defender" | "archer" | "remoteMiner" | "reservedMiner" | "reserver" | "claimer" | "guard" | "scout" | "mineralMiner" | "keeper" | "depositMiner";
+export type BodyKind = "worker" | "miner" | "hauler" | "roadHauler" | "upgrader" | "defender" | "archer" | "remoteMiner" | "reservedMiner" | "reserver" | "claimer" | "guard" | "scout" | "mineralMiner" | "keeper" | "depositMiner" | "siegeWrecker" | "siegeHealer" | "siegeRanged";
 
 const COST: Record<string, number> = { work: 100, carry: 50, move: 50, attack: 80, ranged_attack: 150, heal: 250, tough: 10, claim: 600 };
 
@@ -17,6 +18,9 @@ export class Bodies {
     if (kind === "reserver" || kind === "claimer") return 650;
     if (kind === "roadHauler") return 300;
     if (kind === "scout") return 50;
+    if (kind === "siegeWrecker") return 150;
+    if (kind === "siegeHealer") return 300;
+    if (kind === "siegeRanged") return 200;
     if (kind === "guard") return 130;
     if (kind === "archer") return 200;
     if (kind === "mineralMiner") return 350;
@@ -49,6 +53,10 @@ export class Bodies {
     // crosses swamp and unpaved ground at full speed in its short life.
     if (kind === "claimer") return energy >= 700 ? ["claim", "move", "move"] : ["claim", "move"];
     if (kind === "scout") return ["move"];
+    // Siege creeps: the biggest unboosted body of each kind (siege/Arsenal.ts).
+    if (kind === "siegeWrecker") return Arsenal.parts_(Arsenal.of(energy, 0).wrecker);
+    if (kind === "siegeHealer") return Arsenal.parts_(Arsenal.of(energy, 0).healer);
+    if (kind === "siegeRanged") return Arsenal.parts_(Arsenal.of(energy, 0).ranged);
     if (kind === "roadHauler") return ["work", ...Bodies.hauler(energy - 150), "move"];
     return Bodies.hauler(energy);
   }
