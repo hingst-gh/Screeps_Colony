@@ -48,7 +48,7 @@ describe("EmpireProcess and ColonyProcess", () => {
     sim.controller.my = false;
     advance(kernel, sim, 12);
     expect(kernel.lastTick.crashed).toBe(0);
-    expect(kernel.table.all().map((r) => r.label)).toEqual(["Empire", "Conduct", "Intel", "Habits", "Expansion"]);
+    expect(kernel.table.all().map((r) => r.label)).toEqual(["Empire", "Conduct", "Intel", "Habits", "Expansion", "Share"]);
     expect(Explain.explain(kernel, "Empire")).toContain("Stopped Colony W24S27 because the room is no longer ours");
   });
 

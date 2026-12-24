@@ -22,6 +22,7 @@ import { UpgradeProcess } from "./colony/UpgradeProcess";
 import { ConductProcess } from "./empire/ConductProcess";
 import { EmpireProcess } from "./empire/EmpireProcess";
 import { HabitsProcess } from "./empire/HabitsProcess";
+import { ShareProcess } from "./empire/ShareProcess";
 import { IntelProcess } from "./empire/IntelProcess";
 import { SiegeProcess } from "../siege/SiegeProcess";
 import { SiegeBoosts } from "../siege/SiegeBoosts";
@@ -58,6 +59,7 @@ export function registerAll(registry: ProcessRegistry): ProcessRegistry {
   registry.register(LabProcess.TYPE, LabProcess);
   registry.register(TradeProcess.TYPE, TradeProcess);
   registry.register(ExpansionProcess.TYPE, ExpansionProcess);
+  registry.register(ShareProcess.TYPE, ShareProcess);
   registry.register(SiegeProcess.TYPE, SiegeProcess);
   return registry;
 }

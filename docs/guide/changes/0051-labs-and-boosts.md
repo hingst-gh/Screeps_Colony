@@ -34,8 +34,8 @@ block.
 - A reaction is kept until the goal is met or a reagent runs out, so
   the feeders are not emptied and refilled for nothing.
 - Minerals are never bought. A room makes what its own mineral and what
-  it is sent allow. Sending minerals between our rooms by terminal is
-  the next piece; until then a room with one mineral can make little.
+  it is sent allow. Other rooms of ours send the base minerals this room does not dig
+  (change 52).
 
 ## Who carries
 
