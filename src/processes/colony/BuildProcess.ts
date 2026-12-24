@@ -67,7 +67,9 @@ export class BuildProcess extends ColonyChild {
       // More builders only once safe mode is over: until then nothing
       // can be damaged, and the spawn is making defenders.
       const want = siege && !((view.room.controller?.safeMode ?? 0) > 0)
-        ? Tuning.SIEGE_BUILDERS
+        ? view.storage && view.storage.store[RESOURCE_ENERGY] < Tuning.SIEGE_STORAGE_FLOOR
+          ? Tuning.SIEGE_BUILDERS_LOW
+          : Tuning.SIEGE_BUILDERS
         : view.room.energyCapacityAvailable < Tuning.SMALL_ROOM_CAPACITY || (sites.length === 0 && !(war && weakRamparts > 0))
           ? 1
           : war && weakRamparts > 0

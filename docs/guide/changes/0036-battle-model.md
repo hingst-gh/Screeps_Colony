@@ -343,3 +343,14 @@ one that is lost is replaced after 100 ticks.
 
 Not built yet: more than one lookout per room, rooms further out than
 next door, and an estimate of when a sighted force arrives.
+
+## Follow-up: an energy floor under siege
+
+Seen live: storage fell from 3,650 to 0 in about 130 ticks while six
+builders mended ramparts, and the spawn had a full-size defender waiting
+for energy. Under siege, with storage below 2,000 (`SIEGE_STORAGE_FLOOR`),
+workers no longer draw from storage, and only 2 builders are wanted
+instead of 6. What is left goes to the tower and the extensions. In a
+lull builders also raise the line evenly: ramparts within 20,000 hits of
+each other count as equal and each builder takes the nearest, where
+before they all raised the same one.

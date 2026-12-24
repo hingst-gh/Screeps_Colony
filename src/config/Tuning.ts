@@ -315,6 +315,11 @@ export const Tuning = {
   // Builders wanted while an enemy force is here or next door: they mend
   // the rampart under attack.
   SIEGE_BUILDERS: 6,
+  // Under siege, with storage below this floor, workers do not draw
+  // from it and only this many builders are wanted: what is left is
+  // for the tower and the defenders.
+  SIEGE_STORAGE_FLOOR: 2000,
+  SIEGE_BUILDERS_LOW: 2,
   // Defenders stand in a breach (a line tile with no rampart) only while
   // the enemy in the room has no ATTACK parts and at most this many
   // RANGED_ATTACK parts.
