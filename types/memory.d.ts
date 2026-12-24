@@ -121,6 +121,7 @@ interface RemoteSourceMemory {
   ratio: number; // ongoing return: energy expected home in a miner's life, divided by crew cost plus upkeep
   road?: RemoteRoadMemory;
   swamp?: number; // tiles of its route that are swamp with no road on them
+  shared?: string; // another player digs at it too; capacity above is then our share
 }
 
 // What the bot worked out about a road to one remote source.
@@ -153,7 +154,7 @@ interface ReserveMemory {
 // What the bot last saw in a room it does not own.
 interface RoomIntelMemory {
   at: number; // tick of the last look
-  sources: Array<{ id: string; x: number; y: number; spots: number; capacity: number }>;
+  sources: Array<{ id: string; x: number; y: number; spots: number; capacity: number; o?: number; p?: string }>; // o, p: WORK parts another player has beside it, and who
   owner?: string; // player who owns the controller
   reserver?: string; // player (or "Invader") who has reserved it
   resv?: number; // ticks the reservation had left at that look

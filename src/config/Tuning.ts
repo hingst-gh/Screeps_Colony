@@ -256,6 +256,15 @@ export const Tuning = {
   // How often the bot notes down what it sees in rooms it does not own.
   INTEL_INTERVAL: 10,
 
+  // --- Sharing remote sources ---------------------------------------------
+  // Where another player digs at the same source, this share of what we
+  // dig there is handed to their creeps as thanks for the room.
+  GIFT_SHARE: 0.1,
+  // A gift is handed over once this much is owed, and no more than
+  // GIFT_OWED_MAX is ever owed (when nobody of theirs can take it).
+  GIFT_MIN: 100,
+  GIFT_OWED_MAX: 1000,
+
   // --- Defense ------------------------------------------------------------
   // Towers keep this much energy for fighting and never repair below it.
   TOWER_REPAIR_RESERVE: 500,

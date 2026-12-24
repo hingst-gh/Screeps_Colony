@@ -183,14 +183,24 @@ only after a scout has looked. A room is not used when:
 
 - another player owns it or has reserved it;
 - it is a Source Keeper room or holds an Invader stronghold;
-- another player's creeps were there when it was seen (the bot does not
-  move in on someone already at work; if they arrive after the bot, both
-  carry on);
+- a player who has attacked you works there (the bot does not move in
+  on them; where it already harvests it stays);
 - armed enemies were seen there in the last 500 ticks;
 - it does not pay. Your rule: worked with a container under the miner
   and no road, the energy expected home over the miner's life must be at
   least 1.5 times the cost of the miner and haulers plus the container's
   upkeep. Building costs are not part of this return.
+
+**Sharing with other players.** A room another player works without
+having reserved it is shared, not given up. Where their diggers stand
+at a source, only your part of its energy is counted (your WORK parts
+over everybody's) when the bot decides whether the source pays and how
+big a miner to send. The bot does not reserve a room it shares, because
+a reservation would stop the other player digging there. A tenth of what
+your miner digs at a shared source is handed to one of their creeps at
+the source, 100 energy or more at a time, as thanks. If they turn
+hostile the gifts stop and the usual danger rules apply. A room they
+have reserved cannot be dug in at all: the game refuses it.
 
 **Who does the work.** Each remote source gets one *remote miner*, which
 walks there and digs for the rest of its life (up to 3 WORK, one CARRY,

@@ -63,8 +63,14 @@ describe("which rooms may be harvested", () => {
     expect(ok(seen({ danger: 1050 }))).toBeUndefined();
   });
 
-  it("does not move in where another player already works, but stays where it already is", () => {
-    expect(ok(seen({ others: ["Neighbor"] }))).toBe("Neighbor already works there");
+  it("shares a room a peaceful player works, and keeps out of one worked by a player who attacked us", () => {
+    // A peaceful player at work there is shared with, not avoided.
+    expect(ok(seen({ others: ["Neighbor"] }))).toBeUndefined();
+    expect(OutpostPlan.refusal(seen({ others: ["Neighbor"] }), "me", 1100, false, ["Neighbor"])).toBe("Neighbor, who attacked us, works there");
+    expect(OutpostPlan.refusal(seen({ others: ["Neighbor"] }), "me", 1100, true, ["Neighbor"])).toBeUndefined();
+    // Our part of a shared source: by WORK parts, less the gift.
+    expect(OutpostPlan.ourCapacity(1500, 3, 0)).toBe(1500);
+    expect(OutpostPlan.ourCapacity(1500, 3, 3)).toBe(Math.floor(750 * (1 - Tuning.GIFT_SHARE)));
     expect(ok(seen({ others: ["Neighbor"] }), true)).toBeUndefined();
   });
 });
