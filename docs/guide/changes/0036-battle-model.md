@@ -102,3 +102,10 @@ the war goal, kept no defenders ready. Drenin spotted it by eye.
   defender under 60% of full size is made up for with one more.
 - Still open: a lookout on the hostile border, so that a gathering
   force is seen and not assumed.
+
+## Added the same day: builders mend the rampart under attack
+
+One WORK part mends 100 hits a tick; one of the enemy's takes down 50.
+While an enemy force is here or next door, builders mend the most
+damaged rampart first, whatever its goal, and once safe mode is over
+6 builders are wanted (after defenders in the spawn's order).
