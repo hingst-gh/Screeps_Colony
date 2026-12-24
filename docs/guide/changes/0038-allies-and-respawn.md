@@ -105,3 +105,19 @@ Drenin: "We should classify these as more than allies. Maybe Leagues."
     would like it and why, in `Memory.wanted`. `rooms()` prints all
     three groups with those reasons. `agree(room)` after the league
     says yes.
+
+## Follow-up: what patience does not cover, and leftovers of earlier owners
+
+- A league member who attacks our controller is out of the league at
+  once: the game allows one such attack per 1,000 ticks, so counting
+  to ten would never end. A hit on one of our buildings in a room we
+  own counts for three of the ten.
+- A league member's CLAIM creep within 3 tiles of our controller is
+  reported to the owner, not shot.
+- In a room we own, built walls and the buildings of another player
+  are removed, five a tick (`LEFTOVERS_PER_TICK`). The bot's plan has
+  no built walls and cannot use foreign buildings, and they sit on
+  tiles the plan needs. A building that still holds something is kept
+  until it is empty. The room's own fixtures (controller, terminal
+  node) are never touched. This covers the old walls in W29S22 and
+  whatever stands in a room we claim after someone else lost it.

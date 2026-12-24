@@ -169,4 +169,11 @@ describe("Conduct", () => {
     Conduct.record("Friend2", "W1N1", "attacked a creep");
     expect(Conduct.stanceOf("Friend2")).toBe("hostile");
   });
+
+  it("a league member who attacks our controller is out at once", () => {
+    Conduct.league("Friend3");
+    Conduct.record("Friend3", "W1N1", "attacked our controller", "controller");
+    expect(Conduct.stanceOf("Friend3")).toBe("hostile");
+    expect(Conduct.inLeague("Friend3")).toBe(false);
+  });
 });

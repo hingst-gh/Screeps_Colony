@@ -39,6 +39,18 @@ export class DefenseProcess extends ColonyChild {
     // The event log is only worth reading when someone else is here.
     if (visitors.length > 0 || view.allied.length > 0) this.readEvents(room);
 
+    // A league member's CLAIM creep beside our controller: told to the
+    // owner, not shot. If it attacks the controller the league ends.
+    const ctrl = room.controller;
+    if (ctrl?.my) {
+      for (const creep of view.allied) {
+        if (creep.pos.getRangeTo(ctrl) > 3 || !creep.body.some((p) => p.type === "claim")) continue;
+        const record = Memory.players?.[creep.owner.username];
+        if (!record || Game.time - (record.parked ?? -Infinity) <= Tuning.ALLY_PARK_REPEAT) continue;
+        record.parked = Game.time;
+        Logger.notify(`League member ${creep.owner.username} has a CLAIM creep beside our controller in ${room.name}. The bot does nothing unless it attacks.`);
+      }
+    }
     // Allies are no threat here, but a large armed group of theirs that
     // parks in a room we own is still watched.
     this.watchForStaging(room, room.controller?.my ? [...visitors, ...view.allied] : visitors);
