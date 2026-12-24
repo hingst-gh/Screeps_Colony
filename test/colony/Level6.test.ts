@@ -53,7 +53,7 @@ describe("controller level 6", () => {
     expect(Explain.explain(kernel, "Minerals W24S27")).toContain("Z");
 
     // Level 7: the factory goes on another tile touching storage.
-    expect(Explain.explain(kernel, "Trade W24S27")).toContain("No terminal or factory yet");
+    expect(Explain.explain(kernel, "Trade W24S27")).toContain("No terminal, labs or factory yet");
     sim.controller.level = 7;
     run(sim, kernel, 30);
     const factory = sim.sites.find((s) => s.structureType === "factory")!;

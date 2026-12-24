@@ -1,5 +1,6 @@
 import { LeftoverGoal, LeftoverPlan } from "../../layout/LeftoverPlan";
 import { ColonyStore } from "../../colony/ColonyStore";
+import { LabPlan } from "../../labs/LabPlan";
 import { Tuning } from "../../config/Tuning";
 import { SiegePlan } from "../../defense/SiegePlan";
 import { Duty, WorkerDuties } from "../../creeps/WorkerDuties";
@@ -183,6 +184,9 @@ export class BuildProcess extends ColonyChild {
     const taken = new Set<string>();
     for (const s of view.structures) taken.add(`${s.pos.x},${s.pos.y}`);
     for (const s of allSites) taken.add(`${s.pos.x},${s.pos.y}`);
+    // Ground set aside for the labs.
+    const labBlock = this.colony.labs;
+    if (labBlock && labBlock.x >= 0) for (const t of LabPlan.tiles(labBlock)) taken.add(`${t.x},${t.y}`);
     const walkable = (x: number, y: number): boolean => terrain.get(x, y) !== TERRAIN_MASK_WALL;
 
     // Tiles kept clear so creeps can always reach sources, the controller
@@ -357,6 +361,29 @@ export class BuildProcess extends ColonyChild {
           [...view.structures, ...allSites].some((s) => s.structureType === STRUCTURE_LINK && s.pos.x === x && s.pos.y === y);
         if (!has(core.lx, core.ly)) place(core.lx, core.ly, STRUCTURE_LINK, "the link beside storage, which sends energy to the controller");
         if (!has(clink.x, clink.y)) place(clink.x, clink.y, STRUCTURE_LINK, `the controller's link, ${clink.d} steps from storage`);
+      }
+    }
+
+    // The lab block (labs come at level 6): its ground is set aside as
+    // soon as storage stands, so nothing else is built on it.
+    if (view.storage && hub) {
+      let block = this.colony.labs;
+      if (!block || block.x < 0) {
+        const at = LabPlan.block(view.storage.pos, isFree, Tuning.LAB_BLOCK_RANGE);
+        if (at) {
+          block = this.colony.labs = { ...(block ?? {}), x: at.x, y: at.y };
+          this.decide(`Set aside the 4 by 4 block at ${at.x},${at.y} for the labs (from level 6), near storage`);
+        }
+      }
+      if (block && block.x >= 0) {
+        const allowed = (CONTROLLER_STRUCTURES as Record<string, Record<number, number>>)["lab"]?.[level] ?? 0;
+        const have = [...view.structures, ...allSites].filter((s) => s.structureType === "lab").length;
+        if (allowed > have) {
+          const used = (x: number, y: number): boolean => [...view.structures, ...allSites].some((o) => o.pos.x === x && o.pos.y === y);
+          const next = LabPlan.STAMP.map((p) => ({ x: block!.x + p.x, y: block!.y + p.y })).find((p) => !used(p.x, p.y));
+          if (next) place(next.x, next.y, "lab" as BuildableStructureConstant, `lab ${have + 1} of ${allowed}: labs make the compounds that boost creeps`);
+        }
+        for (const t of LabPlan.tiles(block)) taken.add(`${t.x},${t.y}`);
       }
     }
 

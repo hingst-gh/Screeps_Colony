@@ -2,10 +2,13 @@ import { ColonyStore } from "../../colony/ColonyStore";
 import { Tuning } from "../../config/Tuning";
 import { FactoryPlan, Recipe, Stock } from "../../trade/FactoryPlan";
 import { MarketPlan } from "../../trade/MarketPlan";
-import { Place, StockJob, StockPlan } from "../../trade/StockPlan";
+import { Place, StockPlan } from "../../trade/StockPlan";
+import { LabDesk } from "../../labs/LabDesk";
 import { ColonyChild } from "./ColonyChild";
 
-type Holder = StructureStorage | StructureTerminal | StructureFactory;
+type Holder = StructureStorage | StructureTerminal | StructureFactory | StructureLab;
+// A move for the keeper. Places are "storage", "terminal", "factory" or "lab:<id>".
+type Move = { from: string; to: string; resource: string; amount: number; why: string };
 
 // Runs the terminal and the factory (controller levels 6 and 7).
 //
@@ -24,8 +27,10 @@ export class TradeProcess extends ColonyChild {
     const storage = view.storage;
     const terminal = view.room.terminal?.my ? view.room.terminal : undefined;
     const factory = view.structures.find((s): s is StructureFactory => s.structureType === STRUCTURE_FACTORY);
-    if (!terminal && !factory) {
-      this.state.note = "No terminal or factory yet (controller levels 6 and 7).";
+    // The labs' moves are worked out by the lab code; the keeper does them.
+    const desk = LabDesk.look(view, this.colony);
+    if (!terminal && !factory && !desk) {
+      this.state.note = "No terminal, labs or factory yet (controller levels 6 and 7).";
       ColonyStore.withdraw(room, "keeper");
       return;
     }
@@ -39,9 +44,9 @@ export class TradeProcess extends ColonyChild {
     const stores = { storage: stockOf(storage), terminal: stockOf(terminal), factory: stockOf(factory) };
 
     // What to make, judged on everything the room holds.
-    const recipes = COMMODITIES as unknown as Record<string, Recipe>;
     let making: { product: string; recipe: Recipe } | undefined;
     if (factory) {
+      const recipes = COMMODITIES as unknown as Record<string, Recipe>;
       const all: Stock = {};
       for (const stock of Object.values(stores)) for (const [r, n] of Object.entries(stock ?? {})) all[r] = (all[r] ?? 0) + n;
       const product = FactoryPlan.pick(recipes, all);
@@ -54,7 +59,8 @@ export class TradeProcess extends ColonyChild {
     this.state.making = making?.product ?? "";
 
     // The keeper and its work.
-    const jobs = StockPlan.jobs({ ...stores, making });
+    // Labs first: a creep may be waiting for its boost.
+    const jobs: Move[] = [...(desk?.jobs ?? []), ...StockPlan.jobs({ ...stores, making })];
     const keepers = ColonyStore.byRole(room, "keeper");
     if (jobs.length > 0 && this.stage >= 2 && this.colony.threat < 2) {
       ColonyStore.request(room, {
@@ -65,12 +71,14 @@ export class TradeProcess extends ColonyChild {
         priority: Tuning.SPAWN_PRIORITY_KEEPER,
         lead: 0,
         by: this.label,
-        reason: `${jobs.length} moves waiting between storage, terminal and factory; first: ${jobs[0].why}`,
+        reason: `${jobs.length} moves waiting between storage, terminal, labs and factory; first: ${jobs[0].why}`,
       });
     } else {
       ColonyStore.withdraw(room, "keeper");
     }
-    const places: Record<Place, Holder | undefined> = { storage, terminal, factory };
+    const fixed: Record<Place, Holder | undefined> = { storage, terminal, factory };
+    const labs = new Map<string, StructureLab>((desk?.labs ?? []).map((lab) => [`lab:${lab.id}`, lab]));
+    const places = (name: string): Holder | undefined => labs.get(name) ?? fixed[name as Place];
     for (const creep of keepers) if (!creep.spawning) this.keep(creep, jobs, places);
     this.state.jobs = jobs.map((j) => `${j.amount} ${j.resource} from ${j.from} to ${j.to}: ${j.why}`);
 
@@ -78,12 +86,12 @@ export class TradeProcess extends ColonyChild {
   }
 
   // One keeper: finish the load in hand, then take the next move.
-  private keep(creep: Creep, jobs: StockJob[], places: Record<Place, Holder | undefined>): void {
+  private keep(creep: Creep, jobs: Move[], places: (name: string) => Holder | undefined): void {
     let job = creep.memory.job;
     const carried = (Object.keys(creep.store) as ResourceConstant[]).find((r) => creep.store[r] > 0);
     if (!job && carried) {
       // Something in hand with nowhere to go: back into storage.
-      const home = places.storage ?? places.terminal;
+      const home = places("storage") ?? places("terminal");
       if (home && creep.transfer(home, carried) === ERR_NOT_IN_RANGE) creep.moveTo(home, { reusePath: 10, range: 1, maxRooms: 1 });
       return;
     }
@@ -92,8 +100,8 @@ export class TradeProcess extends ColonyChild {
       if (!next) return;
       job = creep.memory.job = { f: next.from, t: next.to, r: next.resource, n: next.amount };
     }
-    const from = places[job.f as Place];
-    const to = places[job.t as Place];
+    const from = places(job.f);
+    const to = places(job.t);
     const resource = job.r as ResourceConstant;
     if (!from || !to) {
       delete creep.memory.job;
@@ -111,7 +119,7 @@ export class TradeProcess extends ColonyChild {
     }
     // Too old to finish a round: do not pick anything up.
     if ((creep.ticksToLive ?? CREEP_LIFE_TIME) < Tuning.KEEPER_LAST_TICKS) return;
-    const amount = Math.min(job.n, creep.store.getFreeCapacity(), from.store[resource]);
+    const amount = Math.min(job.n, creep.store.getFreeCapacity(), (from.store as StoreDefinition)[resource] ?? 0);
     if (amount <= 0) {
       delete creep.memory.job;
       return;
@@ -169,7 +177,7 @@ export class TradeProcess extends ColonyChild {
         ? `The factory is making ${this.state.making}. Made so far: ${this.state.made ?? 0}.`
         : `The factory has nothing to make. It makes ${FactoryPlan.GOODS.join(", ")}: each needs a bar pressed from a mineral and the resource of a highway deposit.`,
     ];
-    lines.push(jobs.length > 0 ? `The keeper's moves, in order:` : "Nothing to move between storage, terminal and factory, so no keeper is ordered.");
+    lines.push(jobs.length > 0 ? `The keeper's moves, in order:` : "Nothing to move between storage, terminal, labs and factory, so no keeper is ordered.");
     for (const job of jobs) lines.push(`  ${job}`);
     lines.push(`Sold so far: ${this.state.sold ?? 0} goods for ${this.state.credits ?? 0} credits. ${this.state.sale ?? "No sale tried yet."}`);
     lines.push(`It only sells finished goods to buy orders it can reach, checked every ${Tuning.TRADE_SELL_INTERVAL} ticks. It never buys and places no orders.`);

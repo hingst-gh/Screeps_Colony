@@ -497,6 +497,17 @@ bring. Digging waits while storage holds under 20,000 energy, while the
 room is under attack, and once the colony holds 100,000 of the mineral.
 `explain("Minerals ROOM")` says which.
 
+## Level 6: labs and boosts
+
+Labs stand in one 4 by 4 block near storage, set aside when storage is
+built. `Labs ROOM` chooses a boost compound the room can make from its
+minerals and has the labs make it; the keeper loads the two feeder labs
+and empties the rest. Other code asks `LabBoosts` to boost a creep: a
+lab is set aside, stocked and the creep walks to it; a request that
+cannot be met within 300 ticks is given up, so a boost never holds the
+labs back for longer. Minerals are never bought. Details and limits:
+change note 0051.
+
 ## Level 7: the factory, the keeper and selling
 
 At controller level 7 the factory is placed on another tile touching
@@ -895,6 +906,7 @@ is removed once a live check has seen it work.
 
 | What | Runs when | Look for | Change note |
 |---|---|---|---|
+| Labs and boosts | Storage stands (block set aside); level 6 (labs built) | "Set aside the 4 by 4 block" in Build at level 4; at level 6 three lab sites inside it, "The labs make ... next" in Labs, the keeper loading the two middle labs; nothing else built on the block | 0051 |
 | Ramparts beside the controller | Level 3, after the tower and its rampart | One rampart site at a time on the free tiles beside the controller; upgraders still reach their container | 0044 |
 | Leftovers of an earlier owner | A room we own holds built walls or another player's buildings | "Removed a leftover" in the log only for a wall that shuts off a source, the controller, the mineral or an exit; all others still standing | 0044 |
 | Fall back to the core | Armed enemies deal twice what our fighters do and nothing can be killed | "Falling back to the core" in Defense; fighters within 2 tiles of the tower | 0039 |

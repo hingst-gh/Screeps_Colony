@@ -631,4 +631,25 @@ export const Tuning = {
   // can raise ramparts against the nuke during its flight.
   SIEGE_NUKE_LEAD_TICKS: 700,
   SIEGE_NUKE_RAISE_ENERGY: 200000,
+  // Labs (controller level 6). They make boost compounds from the
+  // minerals the rooms dig, in this order, each until the room holds
+  // LAB_GOAL_AMOUNT of it; lower tiers are made on the way. Healing and
+  // armour first (defence), then repair, ranged, dismantling and moves.
+  LAB_GOALS: ["XLHO2", "XGHO2", "XLH2O", "XKHO2", "XUH2O", "XZH2O", "XZHO2", "LHO2", "GHO2", "LH2O", "KHO2", "UH2O", "ZH2O", "ZHO2", "LO", "GO", "LH", "KO", "UH", "ZH", "ZO"] as string[],
+  LAB_GOAL_AMOUNT: 3000,
+  // A reaction is started only when the room holds this much of both
+  // reagents; a feeder under LAB_FEEDER_LOW is topped up to LAB_BATCH;
+  // an output lab is emptied at LAB_UNLOAD_AT.
+  LAB_MIN_REAGENT: 100,
+  LAB_FEEDER_LOW: 100,
+  LAB_BATCH: 1000,
+  LAB_UNLOAD_AT: 1000,
+  LAB_REPLAN_TICKS: 500,
+  // The lab block stands within this many tiles of storage.
+  LAB_BLOCK_RANGE: 8,
+  // A creep's request for a boost holds labs back from reactions. It is
+  // given up after this many ticks: that is the most other work waits.
+  LAB_BOOST_HOLD_TICKS: 300,
+  // A creep with fewer ticks left than this is not worth unboosting.
+  LAB_UNBOOST_LAST_TICKS: 20,
 } as const;
