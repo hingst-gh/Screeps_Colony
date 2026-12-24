@@ -417,7 +417,7 @@ export const Tuning = {
   // most once per this many ticks.
   ALERT_COOLDOWN_TICKS: 5000,
   // Written on the bot's controllers so neighbours know what to expect.
-  CONTROLLER_SIGN: "Peaceful colony. Harvest in peace and you are welcome. Attack us and we defend.",
+  CONTROLLER_SIGN: "Managed territory. Contact me to coordinate.",
 
   // --- Defense: creeps ----------------------------------------------------
   // Civilians step away from a hostile armed creep this close, and stop
