@@ -85,6 +85,15 @@ room's safe mode runs or cools down (it cannot start another), the
 lines are now 60,000 to start upgrading and 40,000 to stop. The
 downgrade guard still applies.
 
+## War is tied to the player, not the room
+
+War footing ended by itself when the young colony whose raid had
+started it was lost: the check looked for acts in rooms owned now. The
+mark is now kept on the player (`war` in their record), set by an attack
+on a room owned at that time and by a fighting force of a hostile
+player standing in one, and it lasts 50,000 ticks whatever happens to
+the room or to the short list of acts.
+
 ## Why
 
 - A siege is won on energy. Every wasted tower shot and every unit sent

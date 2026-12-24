@@ -57,6 +57,11 @@ export class DefenseProcess extends ColonyChild {
     // only has to bridge the ticks until this runs again.
     if (force.dangerous > 0) this.colony.siege = Game.time + 10;
     else if (this.colony.siege !== undefined && this.colony.siege <= Game.time) delete this.colony.siege;
+    // A fighting force of a hostile player in our room is war, whether
+    // or not it has hit anything yet.
+    for (const h of allowed) {
+      if (ThreatModel.isDangerous(DefenseProcess.attacker(h))) Conduct.noteWar(h.owner.username);
+    }
     const enemies = Conduct.atWar();
     if (enemies.length > 0) this.colony.war = Game.time;
     else delete this.colony.war;

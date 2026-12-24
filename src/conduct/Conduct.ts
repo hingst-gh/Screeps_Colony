@@ -62,10 +62,23 @@ export class Conduct {
     const out: string[] = [];
     for (const [name, record] of Object.entries(Conduct.players())) {
       if (record.ally) continue;
-      const last = Math.max(0, ...record.acts.filter((act) => Game.rooms[act.room]?.controller?.my).map((act) => act.tick));
-      if (last > 0 && Game.time - last <= Tuning.WAR_MEMORY_TICKS) out.push(name);
+      // Records from before the war mark existed: an act in a room that
+      // is, or was, one of our colonies.
+      if (record.war === undefined) {
+        const last = Math.max(0, ...record.acts.filter((act) => Game.rooms[act.room]?.controller?.my || Memory.colonies?.[act.room] !== undefined).map((act) => act.tick));
+        if (last > 0) record.war = last;
+      }
+      if (record.war !== undefined && Game.time - record.war <= Tuning.WAR_MEMORY_TICKS) out.push(name);
     }
     return out;
+  }
+
+  // Mark a player as having attacked, or brought a force against, a room
+  // of ours. The mark stays with the player: it does not depend on the
+  // room still being ours, nor on the few acts kept in the record.
+  static noteWar(player: string): void {
+    if (Rules.isNpcEnemy(player) || Rules.isProtectedNpc(player)) return;
+    Conduct.entry(player).war = Game.time;
   }
 
   // Note a hostile act. Returns how many ticks the player is now hostile for.
@@ -78,6 +91,7 @@ export class Conduct {
     record.peace = 0;
     record.once = true;
     record.acts.push({ tick: Game.time, room, what });
+    if (Game.rooms[room]?.controller?.my) record.war = Game.time;
     while (record.acts.length > Tuning.ACTS_KEPT) record.acts.shift();
     const lostTrust = record.ally === true || record.earned === true;
     delete record.ally;

@@ -106,6 +106,10 @@ describe("war footing", () => {
     Memory.players!.Raider.weight = 0;
     expect(Conduct.stanceOf("Raider")).not.toBe("hostile");
     expect(Conduct.atWar()).toEqual(["Raider"]);
+    // The mark stays with the player even when the acts are pushed out
+    // of the record or the room is lost.
+    Memory.players!.Raider.acts = [];
+    expect(Conduct.atWar()).toEqual(["Raider"]);
     sim.addStructure("storage", 23, 23, 100);
     run(sim, kernel, 3);
     expect(Memory.colonies!.W24S27.war).toBeDefined();
