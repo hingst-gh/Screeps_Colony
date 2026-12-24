@@ -29,3 +29,12 @@ walking through, never counts against them.
 
 A room that lost its spawn being rebuilt by any other room of ours;
 keeping one safe mode for a real breach.
+
+## Follow-up: any room rebuilds a room that lost its spawn
+
+Settlers used to come only from a colony at level 4 with 1,300 spawn
+capacity. If the home room lost its spawn, the young refuge could not
+send anyone back. Now a room with no spawn at all is helped by the
+nearest room of ours that has one, whatever its size, when no full
+parent is in reach. The usual hold still applies: nobody is sent into
+a room under attack until it has been quiet for 500 ticks.

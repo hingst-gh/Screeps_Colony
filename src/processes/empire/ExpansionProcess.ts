@@ -17,6 +17,7 @@ import { RoomView } from "../../world/RoomView";
 // its Build process places the first spawn, and its Pioneer process
 // directs the settlers.
 export class ExpansionProcess extends Process {
+  private rescue?: unknown;
   static readonly TYPE = "expansion";
 
   private static exits(room: string): string[] {
@@ -52,6 +53,23 @@ export class ExpansionProcess extends Process {
       for (const [parent, reach] of sendReaches) {
         const distance = reach.get(room);
         if (distance !== undefined && (!best || distance < best.distance)) best = { parent, distance };
+      }
+      return best;
+    };
+
+    // A room that has no spawn at all (new, or lost in a fight) is
+    // helped by any room of ours that has one, however small: a few
+    // small workers rebuild a spawn, nobody rebuilds it from nothing.
+    const rescuers = (): Map<string, Map<string, number>> =>
+      ((this.rescue as Map<string, Map<string, number>> | undefined) ??= new Map(
+        facts.filter((c) => c.spawns > 0 && !sendReaches.has(c.name)).map((c) => [c.name, ExpansionPlan.reach(c.name, Tuning.EXPAND_RANGE, ExpansionProcess.exits, (room) => SafeRoute.passable(c.name, room))]),
+      ));
+    this.rescue = undefined;
+    const rescuer = (room: string): { parent: string; distance: number } | undefined => {
+      let best: { parent: string; distance: number } | undefined;
+      for (const [parent, reach] of rescuers()) {
+        const distance = reach.get(room);
+        if (parent !== room && distance !== undefined && (!best || distance < best.distance)) best = { parent, distance };
       }
       return best;
     };
@@ -94,7 +112,7 @@ export class ExpansionProcess extends Process {
         }
         continue;
       }
-      const from = nearest(young.name);
+      const from = nearest(young.name) ?? (young.spawns === 0 ? rescuer(young.name) : undefined);
       if (!from) {
         // A first room with its own spawn grows by itself.
         if (young.spawns > 0) continue;
