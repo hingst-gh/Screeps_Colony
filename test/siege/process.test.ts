@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Conduct } from "../../src/conduct/Conduct";
 import { Tuning } from "../../src/config/Tuning";
 import { CreepRunner } from "../../src/creeps/CreepRunner";
@@ -10,7 +10,7 @@ import { SiegeBoosts } from "../../src/siege/SiegeBoosts";
 import { SiegeProcess } from "../../src/siege/SiegeProcess";
 import { SiegeScan } from "../../src/siege/SiegeScan";
 import { SiegeTargets } from "../../src/siege/SiegeTargets";
-import { Sim, SimCreep, SimStructure } from "../helpers/sim";
+import { Sim, SimCreep, SimPos, SimStructure } from "../helpers/sim";
 
 // The test world has no dismantling, healing or recycling: added here,
 // with the game's numbers.
@@ -56,13 +56,19 @@ creepProto.rangedHeal = function (this: SimCreep, target: SimCreep): number {
 };
 
 let holdFire = false; // a defender who will not be drained
+let refill = false; // a defender whose haulers keep the tower fed
+// The game's border: a creep left standing on an exit tile changes rooms
+// every tick. On for the tests about bouncing. With it on, the boosted
+// squad's creeps arrive in another order and its stop rule sends it home
+// in one case: walking in as a block is not built yet (siege-plan.md).
+let border = false;
 const HOME = "W24S27";
 const TARGET = "W22S27";
 
 // Home with a spawn, extensions and a full storage; one room between it
 // and the target, which has a spawn under a rampart and, if asked, a
 // tower with a little energy.
-function world(opts: { tower?: boolean; stored?: number; owner?: string; extensions?: number; spawns?: number } = {}): Sim {
+function world(opts: { tower?: boolean; stored?: number; owner?: string; extensions?: number; spawns?: number; sources?: number } = {}): Sim {
   const sim = new Sim(HOME);
   const g = globalThis as unknown as Record<string, unknown>;
   for (const [k, v] of Object.entries({ STRUCTURE_WALL: "constructedWall", STRUCTURE_TERMINAL: "terminal", STRUCTURE_NUKER: "nuker", STRUCTURE_LAB: "lab", FIND_POWER_CREEPS: 121, FIND_HOSTILE_POWER_CREEPS: 9121, FIND_MY_STRUCTURES: 9108, FIND_MINERALS: 116, RESOURCE_GHODIUM: "G" })) g[k] ??= v;
@@ -77,6 +83,7 @@ function world(opts: { tower?: boolean; stored?: number; owner?: string; extensi
   sim.addStructure("spawn", 30, 30, 300, TARGET);
   sim.addStructure("rampart", 30, 30, 0, TARGET).hits = 20_000;
   if (opts.tower) sim.addStructure("tower", 34, 30, 1000, TARGET);
+  for (let i = 0; i < (opts.sources ?? 0); i++) sim.addSource(40, 10 + 5 * i, TARGET);
   return sim;
 }
 
@@ -91,6 +98,7 @@ function boot(sim: Sim): Kernel {
 // our creeps, with the game's falloff; the home room's energy is kept
 // topped up, since the economy is not what these tests are about.
 function tick(kernel: Kernel, sim: Sim): void {
+  const before = new Map(sim.creeps.map((c) => [c, `${c.pos.roomName}:${c.pos.x}:${c.pos.y}`]));
   // A tower's owner sees a creep one tick after it steps in.
   const present = new Set(sim.creeps.filter((c) => c.my && c.pos.roomName === TARGET).map((c) => c.name));
   kernel.tick();
@@ -103,8 +111,16 @@ function tick(kernel: Kernel, sim: Sim): void {
   }
   for (const [creep, amount] of healed) creep.hits = Math.min(creep.hitsMax, creep.hits + amount);
   healed.clear();
+  if (refill) for (const t of sim.structures) if (t.structureType === "tower" && t.pos.roomName === TARGET) t.store!.energy = Math.max(t.store!.energy, 500);
   for (const s of sim.energyHolders(HOME)) s.store!.energy = s.store!.getCapacity();
   sim.step();
+  // The border between the target and the room before it, as in the
+  // game: a creep left standing on an exit tile changes rooms every tick.
+  for (const c of border ? sim.creeps : []) {
+    if (before.get(c) !== `${c.pos.roomName}:${c.pos.x}:${c.pos.y}`) continue;
+    if (c.pos.roomName === TARGET && c.pos.x === 0) c.pos = new SimPos(49, c.pos.y, "W23S27");
+    else if (c.pos.roomName === "W23S27" && c.pos.x === 49) c.pos = new SimPos(0, c.pos.y, TARGET);
+  }
 }
 
 function run(kernel: Kernel, sim: Sim, ticks: number, until?: () => boolean): number {
@@ -304,7 +320,14 @@ describe("SiegeProcess: a defender who holds fire", () => {
 
 describe("SiegeProcess: boosted", () => {
   const none = SiegeBoosts.service;
+  // These are about boosts alone: wearing down from the border is off.
+  const tuning = Tuning as unknown as Record<string, number>;
+  const ratio = tuning.SIEGE_ATTRITION_RATIO;
+  beforeEach(() => {
+    tuning.SIEGE_ATTRITION_RATIO = 99;
+  });
   afterEach(() => {
+    tuning.SIEGE_ATTRITION_RATIO = ratio;
     SiegeBoosts.service = none;
     vi.restoreAllMocks();
   });
@@ -417,6 +440,72 @@ describe("SiegeProcess: a nuke of ours in flight", () => {
     expect(sim.structures.some((x) => x.pos.roomName === TARGET && x.structureType === "spawn")).toBe(false);
     expect(Game.time).toBeGreaterThan(at);
     expect(early).toBe(false);
+  });
+});
+
+describe("SiegeProcess: war of attrition", () => {
+  beforeEach(() => {
+    border = true;
+  });
+  afterEach(() => {
+    holdFire = false;
+    refill = false;
+    border = false;
+  });
+  // A level 6 home cannot stand at the tower, and two sources feed it,
+  // so it cannot be drained by standing there either.
+  const setup = (): { sim: Sim; kernel: Kernel } => {
+    const sim = world({ tower: true, extensions: 40, sources: 2 });
+    const kernel = boot(sim);
+    run(kernel, sim, 5);
+    SiegeTargets.add(TARGET);
+    return { sim, kernel };
+  };
+
+  it("probes with TOUGH, then bounces a self-healing creep that the tower cannot kill", () => {
+    refill = true;
+    const { sim, kernel } = setup();
+    run(kernel, sim, 1500, () => op()?.attr?.phase === "run");
+    expect(op()?.state, op()?.why).toBe("attrit");
+    expect(op()?.attr?.towers).toBe(1);
+    expect(siegeCreeps(sim).some((c) => c.body.some((p) => p.type === "tough") && !c.body.some((p) => p.type === "heal")) || sim.notifications.join("\n").includes("wearing down started")).toBe(true);
+    const [tough, heal, move] = op()!.attr!.body;
+    expect(heal * 24).toBeGreaterThanOrEqual(150 * 1.1);
+    expect((tough + heal + move) * 100).toBeGreaterThanOrEqual(250);
+    let inside = 0;
+    let both = 0;
+    run(kernel, sim, 2500, () => {
+      const b = siegeCreeps(sim).filter((c) => c.body.some((p) => p.type === "heal"));
+      if (b.some((c) => c.pos.roomName === TARGET)) inside++;
+      if (b.length > 0) both++;
+      return false;
+    });
+    const a = op()!.attr!;
+    expect(a.theirs, op()?.why).toBeGreaterThan(3000);
+    // What the defender spent against what we did.
+    expect(a.theirs / op()!.spent).toBeGreaterThan(0.5);
+    expect(inside).toBeGreaterThan(500);
+    expect(sim.notifications.join("\n")).not.toMatch(/wearing down ended/);
+    expect(kernel.lastTick.crashed).toBe(0);
+    void both;
+  });
+
+  it("ends for the price of a probe when the defender does not fire at the border", () => {
+    holdFire = true;
+    const { sim, kernel } = setup();
+    run(kernel, sim, 2500, () => sim.notifications.join("\n").includes("wearing down ended"));
+    expect(sim.notifications.join("\n")).toMatch(/does not fire at a creep on its border/);
+    expect(op()!.spent).toBeLessThan(100);
+    expect(siegeCreeps(sim).some((c) => c.body.some((p) => p.type === "heal"))).toBe(false);
+  });
+
+  it("stops when the defender stops paying", () => {
+    refill = true;
+    const { sim, kernel } = setup();
+    run(kernel, sim, 3000, () => (op()?.attr?.theirs ?? 0) > 500);
+    holdFire = true;
+    run(kernel, sim, 2000, () => sim.notifications.join("\n").includes("wearing down ended"));
+    expect(sim.notifications.join("\n")).toMatch(/stopped paying/);
   });
 });
 

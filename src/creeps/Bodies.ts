@@ -18,6 +18,7 @@ export class Bodies {
     if (kind === "reserver" || kind === "claimer") return 650;
     if (kind === "roadHauler") return 300;
     if (kind === "scout") return 50;
+    if (kind.startsWith("siegeBounce")) return 50;
     if (kind.startsWith("siegeWrecker")) return 150;
     if (kind.startsWith("siegeHealer")) return 300;
     if (kind.startsWith("siegeRanged")) return 200;
@@ -55,6 +56,11 @@ export class Bodies {
     if (kind === "scout") return ["move"];
     // Siege creeps: the biggest body of each kind, shaped for the boost
     // tier its name ends in, if any (siege/Arsenal.ts).
+    if (kind.startsWith("siegeBounce")) {
+      const [tough, heal, move] = kind.split("_").slice(1).map(Number);
+      const body = [...Array<BodyPartConstant>(tough || 0).fill("tough"), ...Array<BodyPartConstant>(Math.max(0, (move || 1) - 1)).fill("move"), ...Array<BodyPartConstant>(heal || 0).fill("heal"), "move" as BodyPartConstant];
+      return Bodies.cost(body) <= energy ? body : [];
+    }
     if (kind.startsWith("siege")) {
       const arsenal = Arsenal.of(energy, (Number(kind.slice(-1)) || 0) as 0 | 1 | 2 | 3);
       return Arsenal.parts_(kind.startsWith("siegeWrecker") ? arsenal.wrecker : kind.startsWith("siegeHealer") ? arsenal.healer : arsenal.ranged);

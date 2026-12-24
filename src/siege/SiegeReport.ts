@@ -1,4 +1,5 @@
 import { Tuning } from "../config/Tuning";
+import { Attrition } from "./Attrition";
 import { Arsenal, Tier } from "./Arsenal";
 import { Drain } from "./Drain";
 import { Entry, EntryScore } from "./EntryScore";
@@ -24,6 +25,10 @@ export class SiegeReport {
     for (const room of Object.values(Game.rooms)) if (room.controller?.my) rooms = Math.min(rooms, Game.map.getRoomLinearDistance(room.name, target));
     if (!Number.isFinite(rooms)) return Tuning.SIEGE_WORKING_TICKS;
     return Math.max(0, 1500 - rooms * Tuning.SIEGE_TICKS_PER_ROOM - 50);
+  }
+
+  private static todayEnergy(): number {
+    return Math.max(0, ...Object.values(Game.rooms).filter((r) => r.controller?.my).map((r) => r.energyCapacityAvailable));
   }
 
   static forRoom(roomName: string, energy?: number, tier?: Tier): string {
@@ -70,6 +75,9 @@ export class SiegeReport {
       if (alternative) lines.push(`    Second way in: ${SiegeReport.entry(alternative, arsenal)}`);
       if (!best.sizing.ok && facts.map.towers.length > 0) lines.push(`    Draining the towers first: ${Drain.plan(facts, arsenal, working).why}.`);
     }
+    // Wearing the towers down from the border, with the best body a
+    // level 6 room (2,300 energy) or the given energy can make.
+    if (!own && facts.map.towers.length > 0) lines.push(`  War of attrition, from the border: ${Attrition.plan(facts, energy ?? Math.max(2300, SiegeReport.todayEnergy()), 1500 - working).why}.`);
     if (facts.fortified?.length) lines.push(`  A power creep is holding ${facts.fortified.length} wall tile(s) untouchable right now (${facts.fortified.slice(0, 3).map((f) => `${f.x},${f.y}`).join(" ")}). The squad answers by changing to the other way in.`);
     // Nukes are a level 8 matter; shown where they could decide something.
     if (facts.level >= 7 || own) {
