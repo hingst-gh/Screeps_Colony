@@ -68,7 +68,8 @@ export class Conduct {
         const last = Math.max(0, ...record.acts.filter((act) => Game.rooms[act.room]?.controller?.my || Memory.colonies?.[act.room] !== undefined).map((act) => act.tick));
         if (last > 0) record.war = last;
       }
-      if (record.war !== undefined && Game.time - record.war <= Tuning.WAR_MEMORY_TICKS) out.push(name);
+      // A declared enemy stays one through any quiet spell.
+      if (record.sworn || (record.war !== undefined && Game.time - record.war <= Tuning.WAR_MEMORY_TICKS)) out.push(name);
     }
     return out;
   }
@@ -137,11 +138,35 @@ export class Conduct {
     record.at = Game.time;
     record.once = false;
     delete record.hostileUntil;
+    delete record.sworn;
     return true;
   }
 
   static ally(player: string): void {
     Conduct.entry(player).ally = true;
+  }
+
+  // The owner's word that a player means to destroy us. War with them
+  // no longer fades with time; forgive() or unsworn() ends it.
+  static sworn(player: string): void {
+    const record = Conduct.entry(player);
+    record.sworn = true;
+    delete record.ally;
+    delete record.earned;
+  }
+
+  static unsworn(player: string): boolean {
+    const record = Conduct.players()[player];
+    if (!record?.sworn) return false;
+    delete record.sworn;
+    return true;
+  }
+
+  // Rooms that players at war with us own, as far as scouts have seen.
+  static enemyRooms(): string[] {
+    const war = new Set(Conduct.atWar());
+    if (war.size === 0) return [];
+    return Object.entries(Memory.intel ?? {}).filter(([, intel]) => intel.owner !== undefined && war.has(intel.owner)).map(([room]) => room);
   }
 
   static unally(player: string): boolean {

@@ -103,6 +103,11 @@ export class Explain {
       Conduct.ally(name);
       return show(`${name} is now treated as cooperative. A hostile act by them ends that at once.`);
     };
+    g.sworn = (name: string) => {
+      Conduct.sworn(name);
+      return show(`${name} is now a declared enemy: the war footing against them does not fade. unsworn("${name}") ends that.`);
+    };
+    g.unsworn = (name: string) => show(Conduct.unsworn(name) ? `${name} is no longer a declared enemy.` : `${name} was not a declared enemy.`);
     g.unally = (name: string) =>
       show(Conduct.unally(name) ? `${name} is neutral again.` : `${name} was not cooperative.`);
     g.stages = () => show(Explain.stages());

@@ -475,6 +475,10 @@ export const Tuning = {
   EXPAND_SCORE_PER_ROOM: 4,
   EXPAND_SCORE_ADJACENT: 5,
   EXPAND_SCORE_WORKED_SOURCE: 6,
+  // A room within this many rooms of a room owned by a player at war
+  // with us loses this much score for each room it is nearer.
+  EXPAND_ENEMY_REACH: 5,
+  EXPAND_SCORE_ENEMY_ROOM: 8,
   // A claim that has not succeeded after this long is given up, and the
   // room left alone for the same time.
   EXPAND_CLAIM_TIMEOUT: 3000,
