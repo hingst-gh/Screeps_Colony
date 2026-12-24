@@ -116,3 +116,70 @@ describe("boosted parts", () => {
     expect(u.body.length).toBe(50);
   });
 });
+describe("battle model: boosts, tower energy, repair and age", () => {
+  it("lets a boosted TOUGH part take only its share of the damage", () => {
+    // Ten TOUGH at 0.3 soak 3,333 damage for 1,000 health.
+    const body: Unit["body"] = [...Array(10).fill("tough"), ...Array(10).fill("heal"), ...Array(5).fill("move")];
+    const u = unit("a", 1, 10, 10, body);
+    u.tough = 0.3;
+    expect(BattleSim.taken(u, 1000)).toBeCloseTo(300);
+    expect(BattleSim.taken(u, 3600)).toBeCloseTo(1000 + (3600 - 1000 / 0.3));
+    // Once the TOUGH parts are gone, damage lands in full.
+    u.hits = 1500;
+    expect(BattleSim.taken(u, 400)).toBe(400);
+    // A half-broken front part soaks only what it has left.
+    u.hits = 2450;
+    expect(BattleSim.taken(u, 100)).toBeCloseTo(30);
+    // Unboosted creeps are untouched by all this.
+    expect(BattleSim.taken(unit("b", 1, 1, 1, ["tough", "move"]), 150)).toBe(150);
+  });
+  it("counts a boost for one kind of part only", () => {
+    const u = unit("a", 1, 10, 10, ["work", "heal", "move"]);
+    u.boost = { work: 4 };
+    expect(BattleSim.parts(u, "work")).toBe(4);
+    expect(BattleSim.parts(u, "heal")).toBe(1);
+    expect(BattleSim.parts(u, "move")).toBe(1);
+  });
+  it("silences a tower that runs out of energy, and lets haulers keep it going", () => {
+    const foe = unit("f", 1, 10, 15, Array(40).fill("tough") as Unit["body"]);
+    const shoot: Policy = (_b, side) => ({ units: {}, towers: side === 0 ? ["f"] : [] });
+    const dry: Battle = { units: [{ ...foe }], towers: [{ side: 0, x: 10, y: 10, energy: 30 }], ramparts: {} };
+    for (let i = 0; i < 6; i++) BattleSim.step(dry, [shoot, idle]);
+    expect(dry.units[0].hits).toBe(4000 - 3 * 600);
+    expect(dry.towers[0].energy).toBe(0);
+    // Five energy a tick pays for a shot every other tick.
+    const fed: Battle = { units: [{ ...foe }], towers: [{ side: 0, x: 10, y: 10, energy: 0, refill: 5 }], ramparts: {} };
+    for (let i = 0; i < 6; i++) BattleSim.step(fed, [shoot, idle]);
+    expect(fed.units[0].hits).toBe(4000 - 3 * 600);
+    // The caller's towers are not changed by a run.
+    const start: Battle = { units: [{ ...foe }], towers: [{ side: 0, x: 10, y: 10, energy: 30 }], ramparts: {} };
+    BattleSim.run(start, [shoot, idle], 6);
+    expect(start.towers[0].energy).toBe(30);
+  });
+  it("repairs a rampart with towers and WORK parts, up to its limit", () => {
+    expect(BattleSim.towerRepair(4)).toBe(800);
+    expect(BattleSim.towerRepair(20)).toBe(200);
+    const key = 10 * 50 + 10;
+    const builder = unit("b", 0, 10, 8, ["work", "work", "work", "move"]);
+    const wrecker = unit("w", 1, 10, 11, [...Array(10).fill("work"), "move"] as Unit["body"]);
+    const battle: Battle = { units: [builder, wrecker], towers: [{ side: 0, x: 10, y: 6, energy: 1000 }], ramparts: { [key]: { side: 0, hits: 10000 } }, rampartMax: 10500 };
+    const theirs: Policy = () => ({ units: { w: { wreck: key } }, towers: [] });
+    const p: Policy = () => ({ units: { b: { mend: key } }, towers: [undefined], repairs: [key] });
+    BattleSim.step(battle, [p, theirs]);
+    // 500 wrecked, 800 from the tower and 300 from the builder, capped.
+    expect(battle.ramparts[key].hits).toBe(10500);
+    expect(battle.towers[0].energy).toBe(990);
+    // Without the tower the builder alone falls behind.
+    const alone: Policy = () => ({ units: { b: { mend: key } }, towers: [] });
+    BattleSim.step(battle, [alone, theirs]);
+    expect(battle.ramparts[key].hits).toBe(10500 - 500 + 300);
+  });
+  it("removes a creep whose life has run out", () => {
+    const old = unit("o", 1, 10, 10, ["work", "move"]);
+    old.life = 3;
+    const out = BattleSim.run({ units: [old, unit("d", 0, 30, 30, ["move"])], towers: [], ramparts: {} }, [idle, idle], 10);
+    expect(out.ticks).toBe(3);
+    expect(out.winner).toBe(0);
+  });
+});
+
