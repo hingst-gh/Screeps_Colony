@@ -114,7 +114,7 @@ export class SiegePlan {
     if (downgrade !== undefined && downgrade < Tuning.CONTROLLER_GUARD_TICKS) return undefined;
     if (colony.siege !== undefined && colony.siege > now) return "an enemy force is here or next door";
     if (colony.war !== undefined && stored !== undefined && !colony.spend) {
-      return `at war: storage holds ${stored}, and upgrading starts at ${Tuning.WAR_UPGRADE_ABOVE} and stops under the ${Tuning.WAR_STOCK_ENERGY} kept for defence`;
+      return `at war: storage holds ${stored}, kept for defence until the stock is well filled (${Tuning.WAR_UPGRADE_ABOVE}, or ${Tuning.WAR_UPGRADE_EXPOSED[0]} while safe mode runs or cools down)`;
     }
     if (colony.war !== undefined && colony.wallLow) return "at war, and the ramparts are not yet at their war goal";
     return undefined;
@@ -122,10 +122,13 @@ export class SiegePlan {
 
   // At war, may storage energy go to upgrading? It starts well above
   // the defence stock and stops at the stock, so that upgraders are not
-  // ordered and left idle each time storage crosses one line.
-  static spending(before: boolean, stored: number | undefined): boolean {
+  // ordered and left idle each time storage crosses one line. A room
+  // that has needed safe mode (it runs, or cools down and cannot be
+  // started again) is exposed: there both lines are much higher.
+  static spending(before: boolean, stored: number | undefined, exposed = false): boolean {
     if (stored === undefined) return true;
-    return stored >= Tuning.WAR_UPGRADE_ABOVE || (before && stored >= Tuning.WAR_STOCK_ENERGY);
+    const [start, stop] = exposed ? Tuning.WAR_UPGRADE_EXPOSED : [Tuning.WAR_UPGRADE_ABOVE, Tuning.WAR_STOCK_ENERGY];
+    return stored >= start || (before && stored >= stop);
   }
 
   // How strong ramparts should be. At war the goal is higher: the wall

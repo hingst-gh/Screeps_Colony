@@ -284,6 +284,9 @@ export const Tuning = {
   // At war upgrading starts when storage holds this much, and stops
   // again at the stock.
   WAR_UPGRADE_ABOVE: 30000,
+  // The same two lines for a room whose safe mode is running or cooling
+  // down: it cannot call on another, so it keeps far more in store.
+  WAR_UPGRADE_EXPOSED: [60000, 40000] as [number, number],
   // Raising walls past the usual goal starts at the stock and stops
   // when storage has sunk to this.
   WAR_STOCK_FLOOR: 12000,

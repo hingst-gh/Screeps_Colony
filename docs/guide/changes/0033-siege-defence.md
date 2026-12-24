@@ -77,6 +77,14 @@ left idle as soon as it dipped under. At war upgrading now starts at
 30,000 and stops at 15,000, which also leaves a larger stock for the
 hours after safe mode ends.
 
+## A room that used safe mode keeps more
+
+Storage reached 30,000 sooner than expected and four upgraders spent it
+back to 13,000 in 600 ticks, shortly before safe mode ends. While a
+room's safe mode runs or cools down (it cannot start another), the
+lines are now 60,000 to start upgrading and 40,000 to stop. The
+downgrade guard still applies.
+
 ## Why
 
 - A siege is won on energy. Every wasted tower shot and every unit sent
