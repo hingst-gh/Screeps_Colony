@@ -159,6 +159,13 @@ export class WorkerDuties {
           view.structures.filter((s) => s.structureType === STRUCTURE_RAMPART && s.hits < Tuning.RAMPART_URGENT_HITS),
         );
         if (target) return { t: "repair", id: target.id, why: "a rampart is about to decay away" };
+        // A rampart that is gone comes before raising those that stand:
+        // with no enemy in the room, its site is built first. A hole in
+        // the line is worth more than height on the rest of it.
+        if (view.hostiles.length === 0) {
+          const gap = nearest(view.sites.filter((x) => x.structureType === STRUCTURE_RAMPART));
+          if (gap) return { t: "build", id: gap.id, why: "rebuilding a rampart that is gone, before raising the others" };
+        }
         // At war the wall comes before other building: the weakest
         // rampart first, up to the higher goal.
         // An enemy force here or next door: the most damaged rampart,
