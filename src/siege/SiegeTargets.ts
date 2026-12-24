@@ -8,7 +8,7 @@ export class SiegeTargets {
   static readonly GOALS: { [goal in SiegeGoal]: string } = {
     threat: "remove a threat: stops when the room's towers and spawns are gone",
     claim: "clear a room we mean to claim: stops when its working buildings are gone and the controller is free",
-    outposts: "break outposts: stops when the player's creeps and containers there are gone",
+    outposts: "raid outposts: a pair of raiders hits the player's creeps in the rooms around; stops when none are left or it no longer pays",
     ally: "help an ally on a target they named: stops when the ally's aim is met or the ally calls it off",
   };
 

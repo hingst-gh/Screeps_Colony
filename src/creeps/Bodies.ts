@@ -19,6 +19,7 @@ export class Bodies {
     if (kind === "roadHauler") return 300;
     if (kind === "scout") return 50;
     if (kind.startsWith("siegeBounce")) return 50;
+    if (kind === "siegeRaid") return 500;
     if (kind.startsWith("siegeWrecker")) return 150;
     if (kind.startsWith("siegeHealer")) return 300;
     if (kind.startsWith("siegeRanged")) return 200;
@@ -56,6 +57,12 @@ export class Bodies {
     if (kind === "scout") return ["move"];
     // Siege creeps: the biggest body of each kind, shaped for the boost
     // tier its name ends in, if any (siege/Arsenal.ts).
+    // A raider: ranged attack with the MOVE to keep its speed, and one
+    // HEAL for itself. Up to 10 RANGED_ATTACK.
+    if (kind === "siegeRaid") {
+      const sets = Math.min(10, Math.floor((energy - 300) / 200));
+      return [...Bodies.repeat(["ranged_attack"], sets), ...Bodies.repeat(["move"], sets + 1), "heal"];
+    }
     if (kind.startsWith("siegeBounce")) {
       const [tough, heal, move] = kind.split("_").slice(1).map(Number);
       const body = [...Array<BodyPartConstant>(tough || 0).fill("tough"), ...Array<BodyPartConstant>(Math.max(0, (move || 1) - 1)).fill("move"), ...Array<BodyPartConstant>(heal || 0).fill("heal"), "move" as BodyPartConstant];
