@@ -34,7 +34,18 @@ export class BuildProcess extends ColonyChild {
     const sites = view.sites;
     const builders = ColonyStore.byRole(room, "builder");
     const war = this.colony.war !== undefined;
-    const rampartGoal = SiegePlan.rampartGoal(level, war, view.storage?.store[RESOURCE_ENERGY]);
+    // At war: may the walls go past the usual goal, and are they there yet?
+    if (war) {
+      if (SiegePlan.raising(this.colony.raise === true, view.storage?.store[RESOURCE_ENERGY])) this.colony.raise = true;
+      else delete this.colony.raise;
+      const full = SiegePlan.rampartGoal(level, true);
+      if (view.structures.some((s) => s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my && s.hits < 0.9 * full)) this.colony.wallLow = true;
+      else delete this.colony.wallLow;
+    } else {
+      delete this.colony.raise;
+      delete this.colony.wallLow;
+    }
+    const rampartGoal = SiegePlan.rampartGoal(level, war, this.colony.raise === true);
     const weakRamparts = view.structures.filter((s) => s.structureType === STRUCTURE_RAMPART && s.hits < (war ? 1 : 0.8) * rampartGoal).length;
     // Roads and containers wear out; someone has to mend them.
     const worn = view.structures.filter(

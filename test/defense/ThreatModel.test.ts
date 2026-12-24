@@ -104,8 +104,17 @@ describe("SiegePlan", () => {
   it("raises the rampart goal at war, once the defence stock is in storage", () => {
     expect(SiegePlan.rampartGoal(4, false)).toBe(Tuning.RAMPART_HITS[4]);
     expect(SiegePlan.rampartGoal(4, true)).toBe(Tuning.RAMPART_HITS[4] * Tuning.WAR_RAMPART_FACTOR);
-    expect(SiegePlan.rampartGoal(4, true, Tuning.WAR_STOCK_ENERGY)).toBe(Tuning.RAMPART_HITS[4] * Tuning.WAR_RAMPART_FACTOR);
-    expect(SiegePlan.rampartGoal(4, true, 27)).toBe(Tuning.RAMPART_HITS[4]);
+    expect(SiegePlan.rampartGoal(4, true, false)).toBe(Tuning.RAMPART_HITS[4]);
+    expect(SiegePlan.raising(false, undefined)).toBe(true);
+    expect(SiegePlan.raising(false, Tuning.WAR_STOCK_ENERGY - 1)).toBe(false);
+    expect(SiegePlan.raising(false, Tuning.WAR_STOCK_ENERGY)).toBe(true);
+    expect(SiegePlan.raising(true, Tuning.WAR_STOCK_FLOOR)).toBe(true);
+    expect(SiegePlan.raising(true, Tuning.WAR_STOCK_FLOOR - 1)).toBe(false);
+  });
+  it("keeps upgrading waiting at war until the walls are at their war goal", () => {
+    expect(SiegePlan.holdUpgrading({ war: 100, wallLow: true }, 20000, 20000, 100)).toContain("ramparts");
+    expect(SiegePlan.holdUpgrading({ war: 100 }, 20000, 20000, 100)).toBeUndefined();
+    expect(SiegePlan.holdUpgrading({ wallLow: true }, 20000, 20000, 100)).toBeUndefined();
   });
 });
 

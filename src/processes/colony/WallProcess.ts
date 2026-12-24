@@ -93,7 +93,7 @@ export class WallProcess extends ColonyChild {
     this.state.length = wall.t.length;
     this.state.built = standing.length;
     this.state.weakest = standing.reduce((least, s) => Math.min(least, s.hits), Infinity);
-    this.state.goal = SiegePlan.rampartGoal(level, this.colony.war !== undefined, view.storage?.store[RESOURCE_ENERGY]);
+    this.state.goal = SiegePlan.rampartGoal(level, this.colony.war !== undefined, this.colony.raise === true);
     this.sleep(Tuning.WALL_CHECK_TICKS);
   }
 

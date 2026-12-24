@@ -161,7 +161,7 @@ export class WorkerDuties {
         // At war the wall comes before other building: the weakest
         // rampart first, up to the higher goal.
         if (Memory.colonies?.[view.room.name]?.war === undefined) return undefined;
-        const goal = SiegePlan.rampartGoal(controller?.level ?? 0, true, view.storage?.store[RESOURCE_ENERGY]);
+        const goal = SiegePlan.rampartGoal(controller?.level ?? 0, true, Memory.colonies?.[view.room.name]?.raise === true);
         const step = Tuning.RAMPART_RAISE_STEP;
         const weak = view.structures
           .filter((s) => s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my && s.hits < goal)
