@@ -1,0 +1,183 @@
+import { Tuning } from "../config/Tuning";
+import { Arsenal } from "./Arsenal";
+import { ForceSizing, Sizing } from "./ForceSizing";
+
+// Which way into a walled room, and which second way to keep ready
+// (docs/guide/siege-plan.md, section 7). The room is plain data, so the
+// same scoring runs on a scouted enemy room, on one of our own rooms to
+// see it as an attacker would, and in tests.
+export interface Tile {
+  x: number;
+  y: number;
+}
+
+export interface SiegeMap {
+  walkable: (x: number, y: number) => boolean; // terrain a creep can stand on
+  barriers: Array<Tile & { hits: number }>; // ramparts and built walls
+  solid: Tile[]; // other things a creep cannot walk through
+  towers: Tile[];
+  vital: Array<Tile & { type: string; hits: number }>; // towers, spawns, storage, terminal
+  spawns: number;
+  towerFactor?: number; // above 1 when a power creep can strengthen the towers
+  repair?: number; // wall hits a tick the defender's builders are seen to put back
+}
+
+export interface Entry extends Tile {
+  open: boolean; // a vital building with no wall in front, not a wall
+  hits: number;
+  front: Tile; // where the worst-placed front creep stands
+  frontSlots: number;
+  healSlots: number;
+  damage: number; // raw damage a tick on the front tile
+  healerDamage: number;
+  towerRepair: number; // what the towers could put back if they repaired instead of firing
+  pathLength: number; // steps from the room's edge
+  pathDamage: number; // raw damage summed over those steps
+  behind: number; // tiles from this wall to the nearest vital building
+  pair: boolean; // a neighbouring wall tile of about the same strength, for a two tile gap
+  sizing: Sizing;
+  cost: number;
+}
+
+const key = (x: number, y: number): number => x * 50 + y;
+const range = (a: Tile, b: Tile): number => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+const NEAR: Array<[number, number]> = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
+
+export class EntryScore {
+  // 600 at 5 tiles or nearer, falling evenly to 150 at 20 or more.
+  static towerDamage(r: number): number {
+    return EntryScore.falloff(600, r);
+  }
+
+  static towerRepair(r: number): number {
+    return EntryScore.falloff(800, r);
+  }
+
+  private static falloff(full: number, r: number): number {
+    if (r <= 5) return full;
+    return Math.floor(full - (full * 0.75 * (Math.min(r, 20) - 5)) / 15);
+  }
+
+  static damageAt(map: SiegeMap, tile: Tile): number {
+    let sum = 0;
+    for (const t of map.towers) sum += EntryScore.towerDamage(range(t, tile));
+    return sum * (map.towerFactor ?? 1);
+  }
+
+  // Tiles that can be walked to from the room's edge without breaking
+  // anything: steps from the edge, and the tile each was reached from.
+  static outside(map: SiegeMap): { steps: Map<number, number>; from: Map<number, number> } {
+    const blocked = new Set<number>();
+    for (const b of map.barriers) blocked.add(key(b.x, b.y));
+    for (const s of map.solid) blocked.add(key(s.x, s.y));
+    const free = (x: number, y: number): boolean => x >= 0 && y >= 0 && x <= 49 && y <= 49 && !blocked.has(key(x, y)) && map.walkable(x, y);
+    const steps = new Map<number, number>();
+    const from = new Map<number, number>();
+    const queue: number[] = [];
+    for (let i = 0; i <= 49; i++) {
+      for (const [x, y] of [[i, 0], [i, 49], [0, i], [49, i]]) {
+        if (!free(x, y) || steps.has(key(x, y))) continue;
+        steps.set(key(x, y), 0);
+        queue.push(key(x, y));
+      }
+    }
+    for (let head = 0; head < queue.length; head++) {
+      const k = queue[head];
+      const x = Math.floor(k / 50);
+      const y = k % 50;
+      for (const [dx, dy] of NEAR) {
+        const nk = key(x + dx, y + dy);
+        if (!free(x + dx, y + dy) || steps.has(nk)) continue;
+        steps.set(nk, steps.get(k)! + 1);
+        from.set(nk, k);
+        queue.push(nk);
+      }
+    }
+    return { steps, from };
+  }
+
+  // Every way in, best first: those a squad of this arsenal can carry
+  // out before those it cannot, then by cost (ticks to break times the
+  // damage taken there, plus the damage on the way in).
+  static entries(map: SiegeMap, arsenal: Arsenal, workingTicks?: number): Entry[] {
+    const { steps, from } = EntryScore.outside(map);
+    const walls = new Map<number, number>();
+    for (const b of map.barriers) walls.set(key(b.x, b.y), (walls.get(key(b.x, b.y)) ?? 0) + b.hits);
+    const damage = new Map<number, number>();
+    const dmg = (k: number): number => {
+      let d = damage.get(k);
+      if (d === undefined) {
+        d = EntryScore.damageAt(map, { x: Math.floor(k / 50), y: k % 50 });
+        damage.set(k, d);
+      }
+      return d;
+    };
+    const outsideNear = (t: Tile): number[] => {
+      const list: number[] = [];
+      for (const [dx, dy] of NEAR) {
+        const x = t.x + dx;
+        const y = t.y + dy;
+        if (x >= 0 && y >= 0 && x <= 49 && y <= 49 && steps.has(key(x, y))) list.push(key(x, y));
+      }
+      return list;
+    };
+
+    const candidates: Array<Tile & { hits: number; open: boolean }> = [];
+    for (const [k, hits] of walls) candidates.push({ x: Math.floor(k / 50), y: k % 50, hits, open: false });
+    for (const v of map.vital) if (!walls.has(key(v.x, v.y))) candidates.push({ x: v.x, y: v.y, hits: v.hits, open: true });
+
+    const out: Entry[] = [];
+    for (const c of candidates) {
+      const stand = outsideNear(c).sort((p, q) => dmg(p) - dmg(q)).slice(0, 3);
+      if (stand.length === 0) continue;
+      const frontKey = stand[stand.length - 1]; // the worst placed of the front creeps
+      const front = { x: Math.floor(frontKey / 50), y: frontKey % 50 };
+      const healTiles = outsideNear(front).filter((k) => !stand.includes(k)).sort((p, q) => dmg(p) - dmg(q));
+      const used = healTiles.slice(0, 3);
+      const healerDamage = used.length > 0 ? dmg(used[used.length - 1]) : dmg(frontKey);
+
+      let pathDamage = 0;
+      for (let k: number | undefined = frontKey; k !== undefined; k = from.get(k)) pathDamage += dmg(k);
+
+      let towerRepair = 0;
+      for (const t of map.towers) towerRepair += EntryScore.towerRepair(range(t, c));
+      let behind = 99;
+      for (const v of map.vital) if (v.x !== c.x || v.y !== c.y) behind = Math.min(behind, range(v, c));
+      const pair = !c.open && NEAR.some(([dx, dy]) => {
+        const other = walls.get(key(c.x + dx, c.y + dy));
+        return other !== undefined && other <= c.hits * 1.5 && outsideNear({ x: c.x + dx, y: c.y + dy }).length > 0;
+      });
+
+      const sizing = ForceSizing.size({
+        arsenal,
+        damage: dmg(frontKey),
+        healerDamage,
+        hits: c.hits,
+        repair: map.repair ?? 0,
+        frontSlots: stand.length,
+        healSlots: healTiles.length,
+        workingTicks,
+        spawns: map.spawns,
+      });
+      // Towers that repair do not fire, so this is a second case, not
+      // an addition: the wall must fall in that case too.
+      if (sizing.ok && sizing.wreckers * Arsenal.wrecking(arsenal.wrecker, arsenal.tier) <= towerRepair) {
+        sizing.ok = false;
+        sizing.reasons.push(`the towers alone can repair this wall by ${towerRepair} a tick, as fast as it is broken`);
+      }
+      const cost = Number.isFinite(sizing.ticks) ? sizing.ticks * sizing.taken + pathDamage : Infinity;
+      out.push({ ...c, front, frontSlots: stand.length, healSlots: healTiles.length, damage: dmg(frontKey), healerDamage, towerRepair, pathLength: steps.get(frontKey)!, pathDamage, behind, pair, sizing, cost });
+    }
+    return out.sort((p, q) => Number(q.sizing.ok) - Number(p.sizing.ok) || p.cost - q.cost || p.hits - q.hits);
+  }
+
+  // The first choice and the second, which lies well away from the first
+  // when such a way in exists.
+  static choose(entries: Entry[]): { best?: Entry; alternative?: Entry } {
+    const best = entries[0];
+    if (!best) return {};
+    const rest = entries.slice(1);
+    const alternative = rest.find((e) => range(e, best) >= Tuning.SIEGE_ALTERNATIVE_APART) ?? rest.find((e) => range(e, best) > 1);
+    return { best, alternative };
+  }
+}

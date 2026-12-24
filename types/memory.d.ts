@@ -220,6 +220,7 @@ interface Memory {
   wanted?: { [room: string]: { at: number; why: string } }; // rooms outside the agreed list the bot would like, for the owner to ask the league about
   agreed?: string[]; // rooms the owner has agreed with allies that we may claim (console: agree, disagree)
   pixels?: { made: number; last?: number; why?: string }; // pixels the bot made from spare CPU
+  siege?: SiegeMemory; // rooms the owner has named for a siege (console: besiege, unsiege, sieges)
 }
 
 // What the empire is doing about new rooms (see ExpansionProcess).
@@ -231,4 +232,11 @@ interface ExpansionMemory {
   target?: { room: string; parent: string; since: number; score: number };
   avoid?: { [room: string]: number }; // rooms not to try again before this tick
   hold?: { [room: string]: number }; // young colonies under attack: nobody is sent before this tick
+}
+
+// What a siege of one room is for; it says where the siege stops.
+type SiegeGoal = "threat" | "claim" | "outposts" | "ally";
+
+interface SiegeMemory {
+  targets: { [room: string]: { goal: SiegeGoal; ally?: string; at: number } }; // ally: the league member we help there; at: tick it was named
 }

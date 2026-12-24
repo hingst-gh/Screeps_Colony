@@ -1,0 +1,226 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { mockGame } from "../helpers/mockGame";
+import { Arsenal } from "../../src/siege/Arsenal";
+import { EntryScore, SiegeMap } from "../../src/siege/EntryScore";
+import { ForceSizing } from "../../src/siege/ForceSizing";
+import { SiegeTargets } from "../../src/siege/SiegeTargets";
+
+describe("siege arsenal", () => {
+  it("builds the unboosted bodies of the plan", () => {
+    const l7 = Arsenal.of(5600, 0);
+    expect(l7.healer).toMatchObject({ heal: 18, move: 18 });
+    expect(l7.wrecker).toMatchObject({ work: 25, move: 25 });
+    expect(Arsenal.healing(l7.healer, 0)).toBe(216);
+    expect(Arsenal.wrecking(l7.wrecker, 0)).toBe(1250);
+    const l8 = Arsenal.of(12900, 0);
+    expect(l8.healer).toMatchObject({ heal: 25, move: 25 });
+    expect(Arsenal.cost(l8.healer)).toBe(7500);
+  });
+  it("never builds a body over the energy or over 50 parts", () => {
+    for (const energy of [300, 800, 2300, 5600, 12900]) {
+      for (const tier of [0, 1, 2, 3] as const) {
+        const a = Arsenal.of(energy, tier);
+        for (const body of [a.healer, a.wrecker, a.ranged]) {
+          expect(Arsenal.cost(body)).toBeLessThanOrEqual(energy);
+          expect(Arsenal.parts(body)).toBeLessThanOrEqual(50);
+        }
+      }
+    }
+  });
+  it("gives a boosted body TOUGH in front and fewer MOVE parts", () => {
+    const a = Arsenal.of(12900, 3);
+    expect(a.wrecker).toMatchObject({ tough: 10, work: 30, move: 10 });
+    expect(Arsenal.wrecking(a.wrecker, 3)).toBe(6000);
+    expect(Arsenal.healing(a.healer, 3)).toBe(1440);
+  });
+  it("cuts damage on boosted TOUGH parts only as far as they reach", () => {
+    const body = { tough: 10, work: 30, heal: 0, ranged: 0, move: 10 };
+    expect(Arsenal.taken(1000, body, 3)).toBeCloseTo(300);
+    expect(Math.round(Arsenal.taken(3600, body, 3))).toBe(1267); // six towers at close range
+    expect(Arsenal.taken(1000, body, 0)).toBe(1000);
+  });
+});
+
+describe("siege force sizing", () => {
+  const base = { hits: 1_000_000, repair: 0, frontSlots: 3, healSlots: 3 };
+  it("needs no more than one healer where nothing fires", () => {
+    const s = ForceSizing.size({ ...base, arsenal: Arsenal.of(5600, 0), damage: 0, healerDamage: 0 });
+    expect(s.ok).toBe(true);
+    expect(s.healers).toBe(1);
+    expect(s.wreckers).toBe(3);
+    expect(s.ticks).toBe(Math.ceil(1_000_000 / 3750));
+  });
+  it("keeps the margin: 1.25 times the damage, and enough with one healer lost", () => {
+    const s = ForceSizing.size({ ...base, arsenal: Arsenal.of(5600, 0), damage: 600, healerDamage: 600 });
+    expect(s.ok).toBe(true);
+    expect(s.healing).toBeGreaterThanOrEqual(600 * 1.25);
+    expect(ForceSizing.healing(s.healers - 1, 2, 216)).toBeGreaterThanOrEqual(600);
+  });
+  it("refuses a fed level 8 room without boosts and accepts it with them", () => {
+    const plain = ForceSizing.size({ ...base, arsenal: Arsenal.of(12900, 0), damage: 3600, healerDamage: 3000 });
+    expect(plain.ok).toBe(false);
+    expect(plain.reasons.join(" ")).toMatch(/unhealed|cannot cover/);
+    const boosted = ForceSizing.size({ ...base, arsenal: Arsenal.of(12900, 3), damage: 3600, healerDamage: 3000 });
+    expect(boosted.ok).toBe(true);
+    expect(boosted.compounds.heal).toBeGreaterThan(0);
+  });
+  it("counts healers beyond the free tiles at a third", () => {
+    expect(ForceSizing.healing(5, 3, 300)).toBe(1100);
+  });
+  it("plans more waves for a wall one wave cannot break, and none when repair wins", () => {
+    const long = ForceSizing.size({ ...base, hits: 10_000_000, arsenal: Arsenal.of(5600, 0), damage: 0, healerDamage: 0 });
+    expect(long.waves).toBe(Math.ceil(Math.ceil(10_000_000 / 3750) / 600));
+    const stuck = ForceSizing.size({ ...base, repair: 4000, arsenal: Arsenal.of(5600, 0), damage: 0, healerDamage: 0 });
+    expect(stuck.ok).toBe(false);
+    expect(stuck.reasons.join(" ")).toMatch(/repairs/);
+  });
+});
+
+// A walled box in the middle of an open room: walls on the square from
+// 20,20 to 30,30, one tower inside near the west wall.
+function box(hits: (x: number, y: number) => number): SiegeMap {
+  const barriers: SiegeMap["barriers"] = [];
+  for (let i = 20; i <= 30; i++) {
+    for (const [x, y] of [[i, 20], [i, 30], [20, i], [30, i]]) {
+      if (!barriers.some((b) => b.x === x && b.y === y)) barriers.push({ x, y, hits: hits(x, y) });
+    }
+  }
+  return { walkable: () => true, barriers, solid: [{ x: 22, y: 25 }], towers: [{ x: 22, y: 25 }], vital: [{ x: 22, y: 25, type: "tower", hits: 3000 }], spawns: 1 };
+}
+
+describe("siege entry scoring", () => {
+  it("knows tower damage and repair by range", () => {
+    expect(EntryScore.towerDamage(5)).toBe(600);
+    expect(EntryScore.towerDamage(10)).toBe(450);
+    expect(EntryScore.towerDamage(30)).toBe(150);
+    expect(EntryScore.towerRepair(3)).toBe(800);
+    expect(EntryScore.towerRepair(20)).toBe(200);
+  });
+  it("finds only what can be reached from the edge", () => {
+    const map = box(() => 1_000_000);
+    const { steps } = EntryScore.outside(map);
+    expect(steps.has(25 * 50 + 25)).toBe(false); // inside the box
+    expect(steps.has(19 * 50 + 25)).toBe(true);
+    const entries = EntryScore.entries(map, Arsenal.of(5600, 0));
+    expect(entries.length).toBe(40);
+    expect(entries.every((e) => !e.open)).toBe(true); // the tower is behind the wall
+  });
+  it("prefers the wall far from the tower when strengths are equal", () => {
+    const { best, alternative } = EntryScore.choose(EntryScore.entries(box(() => 1_000_000), Arsenal.of(5600, 0)));
+    expect(best!.x).toBe(30); // the east wall, 8 tiles from the tower
+    expect(best!.sizing.ok).toBe(true);
+    expect(alternative).toBeDefined();
+    expect(Math.max(Math.abs(alternative!.x - best!.x), Math.abs(alternative!.y - best!.y))).toBeGreaterThanOrEqual(8);
+  });
+  it("takes a much weaker wall even nearer the tower", () => {
+    const { best } = EntryScore.choose(EntryScore.entries(box((x, y) => (x === 25 && y === 20 ? 10_000 : 3_000_000)), Arsenal.of(5600, 0)));
+    expect([best!.x, best!.y]).toEqual([25, 20]);
+  });
+  it("reports an unwalled tower as an open way in", () => {
+    const map = box(() => 1_000_000);
+    map.barriers = map.barriers.filter((b) => !(b.x === 20 && b.y === 25));
+    const entries = EntryScore.entries(map, Arsenal.of(5600, 0));
+    expect(entries.some((e) => e.open && e.x === 22 && e.y === 25)).toBe(true);
+  });
+  it("counts stronger towers where a power creep can work", () => {
+    const map = box(() => 1_000_000);
+    const plain = EntryScore.damageAt(map, { x: 31, y: 25 });
+    map.towerFactor = 1.5;
+    expect(EntryScore.damageAt(map, { x: 31, y: 25 })).toBe(plain * 1.5);
+  });
+});
+
+describe("siege target list", () => {
+  beforeEach(() => {
+    mockGame({ memory: { players: { Friend: { acts: [], ally: true, league: true }, Other: { acts: [] } }, intel: { W5N5: { at: 1, sources: [], lairs: 0, core: false, others: [], owner: "Friend" }, W6N6: { at: 1, sources: [], lairs: 0, core: false, others: [], owner: "Other" } } } }).setRooms([{ name: "W1N1", my: true }]);
+  });
+  it("is empty until the owner names a room", () => {
+    expect(SiegeTargets.all()).toEqual({});
+    expect(Memory.siege).toBeUndefined();
+  });
+  it("refuses our own rooms, league members' rooms and bad names", () => {
+    expect(SiegeTargets.add("W1N1")).toMatch(/Refused.*own room/);
+    expect(SiegeTargets.add("W5N5")).toMatch(/Refused.*ally/);
+    expect(SiegeTargets.add("nowhere")).toMatch(/Refused/);
+    expect(Memory.siege).toBeUndefined();
+  });
+  it("accepts another room with a goal, and removes it again", () => {
+    expect(SiegeTargets.add("W6N6", "claim")).toMatch(/on the siege list/);
+    expect(SiegeTargets.all().W6N6.goal).toBe("claim");
+    expect(SiegeTargets.describe()).toMatch(/W6N6: claim/);
+    expect(SiegeTargets.remove("W6N6")).toMatch(/off the siege list/);
+    expect(Memory.siege).toBeUndefined();
+  });
+  it("puts a listed room on hold when its owner becomes an ally", () => {
+    SiegeTargets.add("W6N6");
+    Memory.players!.Other.league = true;
+    expect(SiegeTargets.refusal("W6N6")).toMatch(/ally/);
+    expect(SiegeTargets.describe()).toMatch(/ON HOLD/);
+  });
+  it("takes the ally goal only with a real ally's name", () => {
+    expect(SiegeTargets.add("W6N6", "ally", "Stranger")).toMatch(/Refused/);
+    expect(SiegeTargets.add("W6N6", "ally", "Friend")).toMatch(/on the siege list/);
+    expect(SiegeTargets.all().W6N6.ally).toBe("Friend");
+  });
+});
+
+// A hand-made room for the scan and the report: the box above, as game
+// objects.
+import { SiegeReport } from "../../src/siege/SiegeReport";
+import { SiegeScan } from "../../src/siege/SiegeScan";
+
+function fakeRoom(name: string, my: boolean, owner: string): Room {
+  const g = globalThis as unknown as Record<string, unknown>;
+  Object.assign(g, { TERRAIN_MASK_WALL: 1, FIND_STRUCTURES: 107, FIND_SOURCES: 105, FIND_MINERALS: 116, FIND_POWER_CREEPS: 121, RESOURCE_ENERGY: "energy", STRUCTURE_RAMPART: "rampart", STRUCTURE_WALL: "constructedWall", STRUCTURE_ROAD: "road", STRUCTURE_CONTAINER: "container", STRUCTURE_TOWER: "tower", STRUCTURE_SPAWN: "spawn", STRUCTURE_STORAGE: "storage", STRUCTURE_TERMINAL: "terminal" });
+  const structures: unknown[] = box(() => 2_000_000).barriers.map((b) => ({ structureType: "rampart", pos: { x: b.x, y: b.y }, hits: b.hits, isPublic: false, my }));
+  structures.push({ structureType: "tower", pos: { x: 22, y: 25 }, hits: 3000, store: { getUsedCapacity: () => 700 } });
+  structures.push({ structureType: "spawn", pos: { x: 25, y: 25 }, hits: 5000 });
+  structures.push({ structureType: "road", pos: { x: 10, y: 10 }, hits: 5000 });
+  return {
+    name,
+    energyCapacityAvailable: 800,
+    controller: { my, level: 4, pos: { x: 27, y: 27 }, owner: { username: owner }, safeModeAvailable: 1, isPowerEnabled: false },
+    getTerrain: () => ({ get: (x: number, y: number) => (x === 0 && y === 0 ? 1 : 0) }),
+    find: (type: number) => (type === 107 ? structures : []),
+  } as unknown as Room;
+}
+
+describe("siege report", () => {
+  beforeEach(() => {
+    mockGame({ memory: { players: { Friend: { acts: [], league: true } } } });
+    (Game as unknown as { map: unknown }).map = { getRoomLinearDistance: () => 2 };
+  });
+  it("scans a room into plain facts", () => {
+    const facts = SiegeScan.scan(fakeRoom("W6N6", false, "Other"));
+    expect(facts.map.barriers.length).toBe(40);
+    expect(facts.map.towers).toEqual([{ x: 22, y: 25 }]);
+    expect(facts.map.spawns).toBe(1);
+    expect(facts.towerEnergy).toBe(700);
+    expect(facts.weakest).toBe(2_000_000);
+    expect(facts.map.walkable(0, 0)).toBe(false);
+  });
+  it("says what a foreign room would take, and that only the owner can list it", () => {
+    const room = fakeRoom("W6N6", false, "Other");
+    (Game.rooms as Record<string, unknown>) = { W6N6: room, W1N1: { name: "W1N1", controller: { my: true }, energyCapacityAvailable: 800 } };
+    const text = SiegeReport.forRoom("W6N6");
+    expect(text).toMatch(/owner Other, level 4/);
+    expect(text).toMatch(/Not on the siege list/);
+    expect(text).toMatch(/our bodies today \(800 energy\)/);
+    expect(text).toMatch(/Controller is walled in/);
+    expect(text).toMatch(/a level 7 room, no boosts:\n\s+Best way in: wall at 30,/);
+  });
+  it("marks a league member's room as not allowed", () => {
+    (Game.rooms as Record<string, unknown>) = { W5N5: fakeRoom("W5N5", false, "Friend") };
+    expect(SiegeReport.forRoom("W5N5")).toMatch(/NOT ALLOWED/);
+  });
+  it("reads our own room as an attacker would", () => {
+    (Game.rooms as Record<string, unknown>) = { W1N1: fakeRoom("W1N1", true, "me") };
+    const text = SiegeReport.forRoom("W1N1");
+    expect(text).toMatch(/\(ours\), seen as an attacker would see it/);
+    expect(text).toMatch(/first place to strengthen/);
+    expect(text).not.toMatch(/our bodies today/);
+  });
+  it("says so when the room cannot be seen", () => {
+    expect(SiegeReport.forRoom("W9N9")).toMatch(/cannot be seen/);
+  });
+});
