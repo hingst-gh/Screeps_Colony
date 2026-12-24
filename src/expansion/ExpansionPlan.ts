@@ -15,6 +15,7 @@ export interface ClaimContext {
   worked: number; // sources there that one of our colonies harvests
   foreignNeighbour?: string; // a player who owns a room touching it
   avoidUntil?: number; // a failed attempt: not before this tick
+  agreed?: boolean; // only set while the owner has named allies: is this room on the agreed list?
   enemy?: number; // rooms to the nearest room owned by a player at war with us
 }
 
@@ -73,6 +74,8 @@ export class ExpansionPlan {
     if (!intel) return "nobody has looked at it yet";
     if (context.now - intel.at > Tuning.EXPAND_INTEL_MAX_AGE) return `it was last seen ${context.now - intel.at} ticks ago`;
     if (intel.owner) return intel.owner === context.me ? "it is already ours" : `${intel.owner} owns it`;
+    // RULE: while the owner has allies, only rooms agreed with them.
+    if (context.agreed === false) return "it is not on the list of rooms agreed with our allies";
     // RULE: never take a room another player has reserved or works in.
     if (intel.reserver && intel.reserver !== context.me) return `${intel.reserver} has reserved it`;
     // A room someone works in is theirs to keep: creeps that can dig,
@@ -81,7 +84,7 @@ export class ExpansionPlan {
     const lately = Object.entries(intel.seen ?? {}).filter(([player, tick]) => player !== context.me && context.now - tick <= Tuning.EXPAND_OTHERS_MEMORY);
     if (lately.length > 0) return `${lately.map(([player]) => player).join(" and ")} ${lately.length === 1 ? "has" : "have"} worked there in the last ${Tuning.EXPAND_OTHERS_MEMORY} ticks`;
     // RULE: do not settle on another player's doorstep.
-    if (context.foreignNeighbour) return `it touches a room ${context.foreignNeighbour} owns`;
+    if (context.foreignNeighbour && context.agreed !== true) return `it touches a room ${context.foreignNeighbour} owns`;
     if (!intel.ctrl) return "it has no controller";
     if (intel.lairs > 0) return "it is a Source Keeper room";
     if (intel.core) return "an Invader stronghold stands in it";

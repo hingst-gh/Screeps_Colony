@@ -355,6 +355,10 @@ export const Tuning = {
   // War footing lasts this long after a player's last attack on a room
   // the bot owns.
   WAR_MEMORY_TICKS: 50000,
+  // An ally named by the owner stays one through stray hostile acts;
+  // this many within this many ticks ends the alliance.
+  ALLY_BREAK_ACTS: 10,
+  ALLY_BREAK_TICKS: 100,
   // Ticks added to the time it takes to make the defenders, when
   // working out how long before the end of safe mode to order them.
   WAR_PREPARE_MARGIN: 100,

@@ -34,8 +34,11 @@ export class MemoryStore {
     const owned = Object.values(Game.rooms).filter((room) => room.controller?.my);
     if (owned.length === 0 || colonies.some((name) => Game.rooms[name]?.controller?.my)) return false;
     const store = Memory as unknown as Record<string, unknown>;
-    const keep = new Set(["schema", "players", "log"]);
+    const keep = new Set(["schema", "players", "log", "agreed"]);
     for (const key of Object.keys(store)) if (!keep.has(key)) delete store[key];
+    // A war was about rooms that are gone. Who was hostile is kept;
+    // the war footing starts again only if they attack the new rooms.
+    for (const record of Object.values(Memory.players ?? {})) delete record.war;
     Logger.warn("Memory", `Respawn: none of ${colonies.join(", ")} is ours any more and ${owned.map((r) => r.name).join(", ")} is. Memory of the old rooms cleared; what is known about players kept.`);
     return true;
   }

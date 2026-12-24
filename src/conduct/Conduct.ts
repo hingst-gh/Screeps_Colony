@@ -87,6 +87,20 @@ export class Conduct {
     if (Rules.isNpcEnemy(player) || Rules.isProtectedNpc(player)) return 0;
     const before = Conduct.stanceOf(player);
     const record = Conduct.entry(player);
+    // An ally the owner named is not dropped for a stray shot. Only a
+    // sustained attack ends the alliance: ALLY_BREAK_ACTS hostile acts
+    // within ALLY_BREAK_TICKS. Until then nothing is held against them.
+    if (record.ally) {
+      if (record.slipAt === undefined || Game.time - record.slipAt > Tuning.ALLY_BREAK_TICKS) {
+        record.slipAt = Game.time;
+        record.slips = 0;
+        Logger.notify(`Ally ${player}: ${what} in ${room} at tick ${Game.time}. Not held against them unless it goes on (${Tuning.ALLY_BREAK_ACTS} acts in ${Tuning.ALLY_BREAK_TICKS} ticks ends the alliance).`);
+      }
+      record.slips = (record.slips ?? 0) + 1;
+      if (record.slips < Tuning.ALLY_BREAK_ACTS) return 0;
+      delete record.slips;
+      delete record.slipAt;
+    }
     record.weight = Rules.weightAfterAct(record, kind, Game.time);
     record.at = Game.time;
     record.peace = 0;
@@ -169,6 +183,11 @@ export class Conduct {
     if (!record?.sworn) return false;
     delete record.sworn;
     return true;
+  }
+
+  // Players the owner has named as allies.
+  static allies(): string[] {
+    return Object.entries(Conduct.players()).filter(([, record]) => record.ally === true).map(([name]) => name);
   }
 
   // Rooms that players at war with us own, as far as scouts have seen.

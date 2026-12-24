@@ -191,7 +191,7 @@ describe("a respawn", () => {
     expect(MemoryStore.respawned()).toBe(true);
     expect(Memory.colonies).toBeUndefined();
     expect(Memory.intel).toBeUndefined();
-    expect((Memory.players as unknown as Record<string, { war?: number }>).Foe.war).toBe(5);
+    expect((Memory.players as unknown as Record<string, { war?: number; acts: unknown[] }>).Foe).toEqual({ acts: [] });
     expect(Memory.schema).toBe(1);
   });
 });
