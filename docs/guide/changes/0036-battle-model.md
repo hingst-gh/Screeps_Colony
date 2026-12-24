@@ -354,3 +354,14 @@ instead of 6. What is left goes to the tower and the extensions. In a
 lull builders also raise the line evenly: ramparts within 20,000 hits of
 each other count as equal and each builder takes the nearest, where
 before they all raised the same one.
+
+## Follow-up: lookout first; no new defenders on an empty stock
+
+- The lookout wish now comes ahead of defenders. It costs 50 energy and
+  3 ticks, and what it sees decides which defenders are worth making;
+  queued behind them with an empty storage it was not made at all.
+- With no enemy in the room, storage below 2,000 and at least one
+  defender alive, no further defenders are made or replaced. Live, six
+  stood in an empty room while storage sat at 271 and the tower had
+  dealt with lone attackers by itself. Orders resume when an enemy
+  enters or the stock recovers.

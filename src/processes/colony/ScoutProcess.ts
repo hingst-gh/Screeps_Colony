@@ -94,7 +94,9 @@ export class ScoutProcess extends ColonyChild {
         role: "scout",
         kind: "scout",
         want: 1,
-        priority: Tuning.SPAWN_PRIORITY_DEFENDER - 2,
+        // Ahead of defenders: it costs 50 energy and 3 ticks, and what it
+        // sees decides which defenders are worth making.
+        priority: Tuning.SPAWN_PRIORITY_DEFENDER + 3,
         by: this.label,
         reason: `at war: keeping watch on ${name}, where the enemy gathers`,
       });
