@@ -289,3 +289,11 @@ all three died within about 90 ticks, cut off from the healers outside.
   tombstones and ruins within 5 tiles of an enemy or 2 tiles of the
   rampart line are left alone by haulers and workers, and errands for
   them already under way are called off. Storage and containers serve.
+
+## Follow-up: creeps without orders; ranged defenders and close fighters
+
+- A creep of the colony that can fight, or was made as a plug, but
+  carries a role no process directs (left over from a console action) is
+  taken back as a defender at the start of every Defense run.
+- A ranged defender standing off a rampart with an enemy close fighter
+  within 2 tiles steps back toward the tower and keeps shooting.

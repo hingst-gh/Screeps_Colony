@@ -41,6 +41,18 @@ export class DefenseProcess extends ColonyChild {
 
     this.watchForStaging(room, visitors);
 
+    // Creeps of this colony that can fight or were made as plugs, but
+    // carry a role no process directs (left by a console action, say),
+    // are taken back as defenders, so none stands without orders.
+    for (const creep of ColonyStore.creeps(this.roomName)) {
+      const role = creep.memory.role as string;
+      const armed = DefenseProcess.count(creep, "attack") + DefenseProcess.count(creep, "ranged_attack") > 0;
+      if (role === "plug" || (role === "hold" && armed)) {
+        if (role === "plug") creep.memory.req = "plug";
+        creep.memory.role = "defender";
+        delete creep.memory.task;
+      }
+    }
     const allowed = visitors.filter((h) => Conduct.mayTarget(h.owner.username, room.name));
     const watched = visitors.filter((h) => !allowed.includes(h));
     const attackers = allowed.map((h) => DefenseProcess.attacker(h));
@@ -539,6 +551,19 @@ export class DefenseProcess extends ColonyChild {
           } else if (creep.attack(target) === OK) support[target.id] = (support[target.id] ?? 0) + DefenseProcess.count(creep, "attack") * 30;
         }
         continue;
+      }
+      // A ranged defender caught off a rampart with a close fighter of
+      // theirs within 2 tiles steps back toward the tower, and shoots.
+      if (isArcher(creep) && !rampartAt.has(here.x * 50 + here.y)) {
+        const brute = allowed.find((h) => DefenseProcess.count(h, "attack") > 0 && far(h, here) <= 2);
+        const tower = view.structures.find((st) => st.structureType === STRUCTURE_TOWER);
+        if (brute && tower) {
+          delete creep.memory.task;
+          if (far(creep, tower.pos) > 1) creep.moveTo(tower, { reusePath: 0 });
+          const shot = allowed.filter((h) => far(h, here) <= 3).sort((a, b) => (support[b.id] ?? 0) - (support[a.id] ?? 0) || a.hits - b.hits)[0];
+          if (shot && creep.rangedAttack(shot) === OK) support[shot.id] = (support[shot.id] ?? 0) + DefenseProcess.count(creep, "ranged_attack") * 10;
+          continue;
+        }
       }
       const archer = isArcher(creep);
       let nearest: Creep | undefined;
