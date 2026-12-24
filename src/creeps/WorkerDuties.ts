@@ -160,6 +160,15 @@ export class WorkerDuties {
         if (target) return { t: "repair", id: target.id, why: "a rampart is about to decay away" };
         // At war the wall comes before other building: the weakest
         // rampart first, up to the higher goal.
+        // An enemy force here or next door: the most damaged rampart,
+        // whatever its goal. That is the one being taken down.
+        const siege = Memory.colonies?.[view.room.name]?.siege;
+        if (siege !== undefined && siege > Game.time) {
+          const hit = view.structures
+            .filter((s) => s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my && s.hits < s.hitsMax)
+            .sort((a, b) => a.hits - b.hits || creep.pos.getRangeTo(a) - creep.pos.getRangeTo(b))[0];
+          if (hit) return { t: "repair", id: hit.id, why: "under siege: mending the weakest rampart" };
+        }
         if (Memory.colonies?.[view.room.name]?.war === undefined) return undefined;
         const goal = SiegePlan.rampartGoal(controller?.level ?? 0, true, Memory.colonies?.[view.room.name]?.raise === true);
         const step = Tuning.RAMPART_RAISE_STEP;

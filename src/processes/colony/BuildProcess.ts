@@ -59,9 +59,20 @@ export class BuildProcess extends ColonyChild {
         s.hits < s.hitsMax * Tuning.REPAIR_BELOW &&
         !view.isRetired(s.id),
     ).length;
-    if (this.stage >= 2 && (sites.length > 0 || weakRamparts > 0 || worn > 0)) {
-      const want =
-        view.room.energyCapacityAvailable < Tuning.SMALL_ROOM_CAPACITY || (sites.length === 0 && !(war && weakRamparts > 0)) ? 1 : war && weakRamparts > 0 ? Tuning.WAR_BUILDERS : Tuning.BUILDERS;
+    // An enemy force here or next door: builders mend the rampart under
+    // attack from inside the wall. One WORK part mends 100 a tick, and
+    // one of theirs takes down 50.
+    const siege = this.colony.siege !== undefined && this.colony.siege > Game.time && view.structures.some((s) => s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my);
+    if (this.stage >= 2 && (sites.length > 0 || weakRamparts > 0 || worn > 0 || siege)) {
+      // More builders only once safe mode is over: until then nothing
+      // can be damaged, and the spawn is making defenders.
+      const want = siege && !((view.room.controller?.safeMode ?? 0) > 0)
+        ? Tuning.SIEGE_BUILDERS
+        : view.room.energyCapacityAvailable < Tuning.SMALL_ROOM_CAPACITY || (sites.length === 0 && !(war && weakRamparts > 0))
+          ? 1
+          : war && weakRamparts > 0
+            ? Tuning.WAR_BUILDERS
+            : Tuning.BUILDERS;
       ColonyStore.request(room, {
         key: "builder",
         role: "builder",
@@ -70,7 +81,9 @@ export class BuildProcess extends ColonyChild {
         priority: Tuning.SPAWN_PRIORITY_BUILDER,
         by: this.label,
         reason:
-          sites.length > 0
+          siege
+            ? "an enemy force is here or next door: mending the ramparts they attack"
+            : sites.length > 0
             ? `${sites.length} construction sites to build`
             : weakRamparts > 0
               ? `${weakRamparts} ramparts below their goal${war ? " (raised: at war)" : ""}`

@@ -304,6 +304,9 @@ export const Tuning = {
   // ...this many builders raise the walls (labour, not energy, was the
   // limit with two), towers are refilled whenever under TOWER_WAR_FULL...
   WAR_BUILDERS: 4,
+  // Builders wanted while an enemy force is here or next door: they mend
+  // the rampart under attack.
+  SIEGE_BUILDERS: 6,
   TOWER_WAR_FULL: 950,
   WAR_GARRISON: 4,
   // War footing lasts this long after a player's last attack on a room
