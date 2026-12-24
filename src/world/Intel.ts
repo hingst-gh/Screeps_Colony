@@ -84,13 +84,23 @@ export class Intel {
     const controller = room.controller;
     const intel: RoomIntelMemory = {
       at: Game.time,
-      sources: view.sources.map((s) => ({
-        id: s.id,
-        x: s.pos.x,
-        y: s.pos.y,
-        spots: view.spotsAt(s),
-        capacity: s.energyCapacity,
-      })),
+      sources: view.sources.map((s) => {
+        const note: RoomIntelMemory["sources"][number] = { id: s.id, x: s.pos.x, y: s.pos.y, spots: view.spotsAt(s), capacity: s.energyCapacity };
+        // Another player's diggers beside it: the source is shared.
+        const by: { [player: string]: number } = {};
+        for (const creep of view.hostiles) {
+          const owner = creep.owner.username;
+          if (Rules.isNpcEnemy(owner) || Rules.isProtectedNpc(owner) || creep.pos.getRangeTo(s) > 1) continue;
+          const works = creep.body.filter((p) => p.type === WORK && p.hits > 0).length;
+          if (works > 0) by[owner] = (by[owner] ?? 0) + works;
+        }
+        const top = Object.entries(by).sort((a, b) => b[1] - a[1])[0];
+        if (top) {
+          note.o = Object.values(by).reduce((sum, w) => sum + w, 0);
+          note.p = top[0];
+        }
+        return note;
+      }),
       lairs: view.structures.filter((s) => s.structureType === STRUCTURE_KEEPER_LAIR).length,
       core: false,
       others: [...players].sort(),

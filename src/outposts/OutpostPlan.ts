@@ -9,6 +9,7 @@ export interface Candidate {
   capacity: number;
   distance: number;
   swamp?: number; // tiles of the route that are swamp with no road
+  shared?: string; // another player digs at it too; capacity is then our part
   pays: boolean;
   // Forecast net return on whichever is scarce: energy gained per energy
   // spent, or net energy per tick of spawn time. Higher is better.
@@ -29,7 +30,8 @@ export class OutpostPlan {
 
   // Why a room may not be harvested, or nothing when it may.
   //   inUse: the colony already harvests there
-  static refusal(intel: RoomIntelMemory | undefined, me: string, now: number, inUse: boolean): string | undefined {
+  //   enemies: players at war with us or hostile now
+  static refusal(intel: RoomIntelMemory | undefined, me: string, now: number, inUse: boolean, enemies: string[] = []): string | undefined {
     if (!intel) return "nobody has looked at it yet";
     // RULE: never work a room another player owns or has reserved.
     if (intel.owner && intel.owner !== me) return `${intel.owner} owns it`;
@@ -40,10 +42,22 @@ export class OutpostPlan {
     if (intel.core) return intel.coreLvl === 0 ? "an Invader core stands in it and holds its controller; a guard is sent to destroy it" : "an Invader stronghold stands in it";
     if (intel.sources.length === 0) return "it has no sources";
     if (intel.danger !== undefined && intel.danger > now) return `armed enemies were seen there; left alone until tick ${intel.danger}`;
-    // RULE: do not move in on a room where another player is already at
-    // work. Once the colony harvests there, a newcomer is lived with.
-    if (!inUse && intel.others.length > 0) return `${intel.others.join(" and ")} already ${intel.others.length === 1 ? "works" : "work"} there`;
+    // RULE: a room another player works without having reserved it is
+    // shared, not given up: on a crowded map there is no other way to
+    // grow. Only a player who has attacked us keeps the bot from moving
+    // in. A reserved room cannot be dug in at all (the game refuses).
+    const foes = intel.others.filter((p) => enemies.includes(p));
+    if (!inUse && foes.length > 0) return `${foes.join(" and ")}, who attacked us, ${foes.length === 1 ? "works" : "work"} there`;
     return undefined;
+  }
+
+  // A shared source gives each side what its diggers can take: our part
+  // of its energy is our WORK parts over everybody's, and from that the
+  // gift to the other player comes off.
+  //   theirs: WORK parts another player has beside the source
+  static ourCapacity(capacity: number, ours: number, theirs: number): number {
+    if (theirs <= 0 || ours <= 0) return capacity;
+    return Math.floor(capacity * (ours / (ours + theirs)) * (1 - Tuning.GIFT_SHARE));
   }
 
   // Pick sources: the ones already in use stay as long as they qualify, so

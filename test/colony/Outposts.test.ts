@@ -108,14 +108,13 @@ describe("a colony whose room has one source", () => {
     expect(sim.creeps.some((c) => c.my && (c.memory.role === "remoteMiner" || c.memory.role === "remoteHauler") && c.pos.roomName === "W23S27")).toBe(true);
   }, 60000);
 
-  it("stays out of a room another player owns, has reserved or already works", () => {
-    for (const setup of ["owned", "reserved", "worked"]) {
+  it("stays out of a room another player owns or has reserved", () => {
+    for (const setup of ["owned", "reserved"]) {
       const sim = new Sim("W24S27");
       sim.addStructure("spawn", 30, 25, 300);
       sim.addSource(20, 20);
-      sim.addRoom("W23S27", setup === "owned" ? { owner: "Neighbor" } : setup === "reserved" ? { reserver: "Neighbor" } : {});
+      sim.addRoom("W23S27", setup === "owned" ? { owner: "Neighbor" } : { reserver: "Neighbor" });
       sim.addSource(10, 25, "W23S27");
-      if (setup === "worked") sim.addCreep("theirs", ["work", "carry", "move"], 11, 25, "Neighbor", "W23S27");
       const kernel = newKernel();
       run(sim, kernel, 800);
       expect(Memory.intel!.W23S27, setup).toBeDefined();
@@ -123,6 +122,33 @@ describe("a colony whose room has one source", () => {
       expect(roles(sim).remoteMiner, setup).toBeUndefined();
       expect(Explain.explain(kernel, "Outposts W24S27"), setup).toContain("W23S27: not used, Neighbor");
     }
+  }, 60000);
+
+  it("shares a source a peaceful player digs at: counts our part, and keeps out if they attacked us", () => {
+    const build = (): Sim => {
+      const sim = new Sim("W24S27");
+      sim.addStructure("spawn", 30, 25, 300);
+      sim.addSource(20, 20);
+      sim.addRoom("W23S27", {});
+      sim.addSource(10, 25, "W23S27");
+      sim.addCreep("theirs", ["work", "carry", "move"], 11, 25, "Neighbor", "W23S27");
+      return sim;
+    };
+    const sim = build();
+    const kernel = newKernel();
+    run(sim, kernel, 800);
+    const [source] = Memory.colonies!.W24S27.outposts!.sources;
+    expect(source.shared).toBe("Neighbor");
+    expect(source.capacity).toBeLessThan(1500);
+    expect(Explain.explain(kernel, "Outposts W24S27")).toContain("Neighbor digs there too");
+
+    const hostile = build();
+    const kernel2 = newKernel();
+    run(hostile, kernel2, 3);
+    Conduct.record("Neighbor", "W24S27", "attacked a creep", "creep");
+    run(hostile, kernel2, 800);
+    expect(Memory.colonies!.W24S27.outposts!.sources).toEqual([]);
+    expect(Explain.explain(kernel2, "Outposts W24S27")).toContain("Neighbor, who attacked us, works there");
   }, 60000);
 
   it("treats an attack on a harvester next door as a hostile act", () => {

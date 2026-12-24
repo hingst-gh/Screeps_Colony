@@ -1,3 +1,4 @@
+import { Conduct } from "../../conduct/Conduct";
 import { ColonyStore } from "../../colony/ColonyStore";
 import { SpawnLedger } from "../../colony/SpawnLedger";
 import { SpawnReport } from "../../colony/SpawnReport";
@@ -88,10 +89,11 @@ export class OutpostsProcess extends ColonyChild {
     this.state.scarce = scarce;
     if (wanted > 0 && spawn && dropOff) {
       const me = spawn.owner.username;
+      const enemies = [...new Set([...Conduct.atWar(), ...Object.keys(Memory.players ?? {}).filter((p) => Conduct.isHostile(p))])];
       for (const room of ScoutProcess.neighbours(home)) {
         const intel = Intel.of(room);
         const inUse = current.some((s) => s.room === room);
-        const refusal = OutpostPlan.refusal(intel, me, Game.time, inUse);
+        const refusal = OutpostPlan.refusal(intel, me, Game.time, inUse, enemies);
         if (refusal || !intel) {
           verdicts.push(`${room}: not used, ${refusal}`);
           continue;
@@ -104,14 +106,18 @@ export class OutpostsProcess extends ColonyChild {
             : Math.ceil(WorldPos.range(dropOff, { x: source.x, y: source.y, roomName: room }) * Tuning.HAUL_DETOUR);
           // Swamp on the way with no road on it slows every trip.
           const swamp = route ? route.tiles.filter((t) => t.swamp && !this.hasRoad(t)).length : 0;
-          const miner = minerFor(room, source.capacity);
-          const estimate = RemotePlan.estimate(distance, source.capacity, miner, haulerBody, { ...plain, swamp });
+          // Shared with another player's diggers: count only our part.
+          const full = minerFor(room, source.capacity).filter((p) => p === "work").length;
+          const theirs = source.p && !enemies.includes(source.p) ? source.o ?? 0 : 0;
+          const capacity = OutpostPlan.ourCapacity(source.capacity, full, theirs);
+          const miner = minerFor(room, capacity);
+          const estimate = RemotePlan.estimate(distance, capacity, miner, haulerBody, { ...plain, swamp });
           const spawnTicks = (miner.length + estimate.haulers * haulerBody.length) * CREEP_SPAWN_TIME;
           const perSpawnTick = spawnTicks > 0 ? estimate.net / spawnTicks : 0;
           const score = scarce === "time" ? perSpawnTick : estimate.ratio;
-          candidates.push({ room, ...source, distance, swamp, pays: estimate.pays, score });
+          candidates.push({ room, ...source, capacity, shared: theirs > 0 ? source.p : undefined, distance, swamp, pays: estimate.pays, score });
           verdicts.push(
-            `${room} source at ${source.x},${source.y}: about ${distance} tiles from the drop-off point${swamp > 0 ? `, ${swamp} of them swamp with no road` : ""}. A miner and ${estimate.haulers} haulers cost ${estimate.crew}, upkeep of its container ${Math.round(estimate.upkeep)}, and they should bring home about ${Math.round(estimate.income)} in the miner's life, ${estimate.ratio.toFixed(1)} times that cost, a net ${perSpawnTick.toFixed(1)} energy per tick of spawn time` +
+            `${room} source at ${source.x},${source.y}: about ${distance} tiles from the drop-off point${swamp > 0 ? `, ${swamp} of them swamp with no road` : ""}${theirs > 0 ? `. ${source.p} digs there too with ${theirs} WORK parts, so our part is ${capacity} of its ${source.capacity} energy, a tenth of what we dig set aside as a gift to them` : ""}. A miner and ${estimate.haulers} haulers cost ${estimate.crew}, upkeep of its container ${Math.round(estimate.upkeep)}, and they should bring home about ${Math.round(estimate.income)} in the miner's life, ${estimate.ratio.toFixed(1)} times that cost, a net ${perSpawnTick.toFixed(1)} energy per tick of spawn time` +
               (estimate.pays ? "" : `, under the ${Tuning.REMOTE_MIN_RETURN} needed`),
           );
         }
@@ -135,6 +141,7 @@ export class OutpostsProcess extends ColonyChild {
         capacity: c.capacity,
         distance: c.distance,
         swamp: c.swamp,
+        shared: c.shared,
         haulers: without.haulers,
         ratio: Math.round(without.ratio * 10) / 10,
       };
@@ -205,7 +212,10 @@ export class OutpostsProcess extends ColonyChild {
               reserved: RemotePlan.estimate(s.distance, SOURCE_ENERGY_CAPACITY, bigMinerBody, haulerBody, setup),
             };
           });
-        const verdict = ReservePlan.verdict(pairs, reserverBody, distance);
+        let verdict = ReservePlan.verdict(pairs, reserverBody, distance);
+        // A reservation would shut out the player we share the room with.
+        const partner = sources.find((s) => s.room === room && s.shared)?.shared;
+        if (partner) verdict = { ...verdict, ok: false, why: `${partner} digs there too, and a reservation would shut them out` };
         reserve[room] = { ok: verdict.ok, ratio: Math.round(verdict.ratio * 10) / 10, distance, cycle: Math.round(verdict.cycle), x: ctrl.x, y: ctrl.y };
         if (verdict.why) reserve[room].why = verdict.why;
         if (verdict.ok && !before[room]?.ok) {
@@ -356,6 +366,15 @@ export class OutpostsProcess extends ColonyChild {
       task({ t: "travel", id: "", room: s.room, x: s.x, y: s.y, why: `going to the source in ${s.room}` });
     };
 
+    // At a shared source a tenth of what the miner digs is owed to the
+    // other player.
+    const owed = (this.state.owed as Record<string, number> | undefined) ?? {};
+    if (role === "remoteMiner" && source?.shared && here === source.room && creep.memory.task?.t === "mine") {
+      const works = creep.body.filter((p) => p.type === WORK).length;
+      owed[source.id] = Math.min(Tuning.GIFT_OWED_MAX, (owed[source.id] ?? 0) + works * 2 * Tuning.GIFT_SHARE);
+      this.state.owed = owed;
+    }
+
     // Danger overrides whatever it was doing out there.
     if (unsafe && here !== home) {
       if (creep.memory.task?.t !== "travel" || creep.memory.task.room !== home) {
@@ -448,6 +467,28 @@ export class OutpostsProcess extends ColonyChild {
     const free = creep.store.getFreeCapacity();
     const remote = RoomView.of(creep.room);
     const at = { x: source.x, y: source.y };
+    // The gift: handed to one of the other player's creeps near the
+    // source that can carry it. If none can, it stays owed.
+    const due = source.shared ? Math.floor(owed[source.id] ?? 0) : 0;
+    if (due >= Tuning.GIFT_MIN && energy > 0 && !Conduct.isHostile(source.shared!)) {
+      const taker = remote.hostiles
+        .filter((h) => h.owner.username === source!.shared && h.store.getFreeCapacity(RESOURCE_ENERGY) > 0 && Matcher.range(h.pos, at) <= Tuning.TRAVEL_ARRIVE_RANGE)
+        .sort((a, b) => creep.pos.getRangeTo(a) - creep.pos.getRangeTo(b))[0];
+      if (taker) {
+        const amount = Math.min(due, energy, taker.store.getFreeCapacity(RESOURCE_ENERGY));
+        if (creep.pos.getRangeTo(taker) > 1) {
+          creep.moveTo(taker, { reusePath: 3 });
+          return;
+        }
+        if (creep.transfer(taker, RESOURCE_ENERGY, amount) === OK) {
+          owed[source.id] = (owed[source.id] ?? 0) - amount;
+          this.state.owed = owed;
+          this.state.gifted = ((this.state.gifted as number | undefined) ?? 0) + amount;
+          this.decide(`Gave ${amount} energy to ${source.shared}'s ${taker.name} in ${source.room}: a tenth of what is dug at the source we share`);
+          return;
+        }
+      }
+    }
     const pile =
       free > 0
         ? remote.dropped
@@ -617,6 +658,7 @@ export class OutpostsProcess extends ColonyChild {
         : `The drop-off container${hub ? ` at ${hub.x},${hub.y}` : ""} is not built yet, so haulers top up the spawn and extensions first and put the rest on the ground there. Energy on the ground decays, and that loss is counted.`,
     );
     lines.push("While a room is unsafe its miner and haulers come home and wait.");
+    lines.push(`A source another player digs at too is shared, not given up: only our part of its energy is counted, the room is not reserved, and ${Tuning.GIFT_SHARE * 100}% of what we dig there is handed to their creeps. Given so far: ${this.state.gifted ?? 0}.`);
     lines.push("What it found in the neighbouring rooms:");
     for (const verdict of (this.state.verdicts as string[] | undefined) ?? []) lines.push(`  ${verdict}`);
     lines.push(
