@@ -268,6 +268,10 @@ export const Tuning = {
   SCOUT_REFRESH_TICKS: 3000,
   // Rooms another player owns are looked at this many times less often.
   SCOUT_OWNED_ROOM_FACTOR: 10,
+  // ...except an agreed room that a player outside the league owns: it
+  // is ours once they are gone, so it is looked at this many times less
+  // often than a free room, to notice soon when it falls empty.
+  SCOUT_PROMISED_ROOM_FACTOR: 2,
   // A creep sent to a tile in another room has arrived within this range.
   TRAVEL_ARRIVE_RANGE: 3,
   // How often the bot notes down what it sees in rooms it does not own.
@@ -462,6 +466,10 @@ export const Tuning = {
   // The line is drawn this many tiles out from the base, so ranged
   // attacks from outside it (range 3) reach nothing.
   WALL_MARGIN: 3,
+  // With a league, a line that shuts the way between two sides of the
+  // room is drawn again with less margin, down to this, to keep the
+  // road open for them.
+  WALL_MARGIN_LEAST: 1,
   // Extensions and towers the base is expected to hold in the end; the
   // line leaves room for them.
   WALL_BASE_STRUCTURES: 66,
@@ -497,6 +505,10 @@ export const Tuning = {
   // A room where another player's working creeps (WORK or CLAIM parts)
   // were seen within this many ticks is not claimed (about a day).
   EXPAND_OTHERS_MEMORY: 25000,
+  // In a room the league agreed is ours, a player outside the league
+  // counts as working there only this long after last being seen: one
+  // creep's life. Their claim to it ended with the agreement.
+  EXPAND_AGREED_OTHERS_MEMORY: 1500,
   // A young colony that was attacked gets settlers again after this
   // many quiet ticks.
   SETTLE_QUIET_TICKS: 500,

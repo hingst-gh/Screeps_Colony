@@ -200,6 +200,18 @@ describe("rooms near an enemy", () => {
     expect(ExpansionPlan.refusal(intel, { ...base, agreed: false })).toContain("agreed");
     expect(ExpansionPlan.refusal(intel, { ...base, agreed: true, foreignNeighbour: "Ally" })).toBeUndefined();
   });
+  it("claims an agreed room once its former owner's creeps are gone, but not past a league partner's workers", () => {
+    const room = (seen: Record<string, number>): RoomIntelMemory =>
+      ({ at: 5000, sources: [{ id: "a", x: 1, y: 1, spots: 1, capacity: 3000 }], ctrl: { x: 5, y: 5 }, lairs: 0, core: false, others: [], seen }) as unknown as RoomIntelMemory;
+    const base = { me: "me", now: 5000, distance: 3, worked: 0, league: ["Partner"] };
+    // Outside an agreement a player seen working there counts for a long time.
+    expect(ExpansionPlan.refusal(room({ Former: 3000 }), base)).toContain("Former has worked there");
+    // In an agreed room only while their creeps can still be alive.
+    expect(ExpansionPlan.refusal(room({ Former: 3000 }), { ...base, agreed: true })).toBeUndefined();
+    expect(ExpansionPlan.refusal(room({ Former: 4000 }), { ...base, agreed: true })).toContain("Former has worked there");
+    // A league partner's workers keep the room, and the reason says so.
+    expect(ExpansionPlan.refusal(room({ Partner: 100 }), { ...base, agreed: true })).toBe("our league partner Partner works there");
+  });
   it("leaves a room an ally works to them unless it is agreed as ours, and backs off where an ally fought", () => {
     const intel = { at: 0, sources: [{ id: "a", x: 1, y: 1, spots: 1, capacity: 3000, o: 5, p: "Ally" }], lairs: 0, core: false, others: ["Ally"] } as unknown as RoomIntelMemory;
     expect(OutpostPlan.refusal(intel, "me", 0, true, [], { allies: ["Ally"], agreed: false })).toContain("our ally Ally works there");

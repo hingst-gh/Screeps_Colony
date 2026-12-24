@@ -44,7 +44,11 @@ export class ScoutProcess extends ColonyChild {
       if (Intel.unsafe(name)) return false;
       const holder = intel.owner ?? intel.reserver;
       const risky = intel.owner !== undefined || (intel.danger !== undefined && !intel.dnpc) || (holder !== undefined && enemies.includes(holder));
-      const patience = risky ? Tuning.SCOUT_REFRESH_TICKS * Tuning.SCOUT_OWNED_ROOM_FACTOR : Tuning.SCOUT_REFRESH_TICKS;
+      // A room the league agreed is ours, still owned by a player
+      // outside it, is watched more closely: it is ours to claim the
+      // day they are gone.
+      const promised = intel.owner !== undefined && !Conduct.inLeague(intel.owner) && !enemies.includes(intel.owner) && Conduct.leaguers().length > 0 && (Memory.agreed ?? []).includes(name);
+      const patience = (promised ? Tuning.SCOUT_PROMISED_ROOM_FACTOR : risky ? Tuning.SCOUT_OWNED_ROOM_FACTOR : 1) * Tuning.SCOUT_REFRESH_TICKS;
       return Game.time - intel.at > patience;
     });
     this.state.looking = looking;

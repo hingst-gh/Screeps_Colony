@@ -242,7 +242,8 @@ export class ExpansionProcess extends Process {
       const choices: ClaimChoice[] = [];
       const candidates = new Set<string>();
       const enemyRooms = Conduct.enemyRooms();
-      const league = Conduct.leaguers().length > 0;
+      const leaguers = Conduct.leaguers();
+      const league = leaguers.length > 0;
       const ours = new Set(owned.map((o) => o.name));
       for (const reach of reaches.values()) for (const name of reach.keys()) if (!ours.has(name)) candidates.add(name);
       for (const name of [...candidates].sort()) {
@@ -251,7 +252,7 @@ export class ExpansionProcess extends Process {
         const foreign = ExpansionProcess.exits(name)
           .map((n) => Intel.of(n)?.owner)
           .find((o) => o !== undefined && o !== me);
-        const context = { me, now: Game.time, distance: from.distance, worked: worked(name), foreignNeighbour: foreign, avoidUntil: memory.avoid?.[name], enemy: ExpansionPlan.nearestEnemy(name, enemyRooms), agreed: league ? (Memory.agreed ?? []).includes(name) : undefined };
+        const context = { me, now: Game.time, distance: from.distance, worked: worked(name), foreignNeighbour: foreign, avoidUntil: memory.avoid?.[name], enemy: ExpansionPlan.nearestEnemy(name, enemyRooms), agreed: league ? (Memory.agreed ?? []).includes(name) : undefined, league: leaguers };
         const refusal = (Memory.nogo ?? []).includes(name) ? "it is on the league's no-go list" : ExpansionPlan.refusal(intel, context);
         if (refusal || !intel) {
           lines.push(`  ${name}: not a candidate, ${refusal}.`);
@@ -260,6 +261,12 @@ export class ExpansionProcess extends Process {
           if (intel && context.agreed === false && !(Memory.nogo ?? []).includes(name) && !ExpansionPlan.refusal(intel, { ...context, agreed: undefined })) {
             const score = ExpansionPlan.score(intel, context);
             (Memory.wanted ??= {})[name] = { at: Game.time, why: `to claim: ${intel.sources.length} source${intel.sources.length === 1 ? "" : "s"}, ${from.distance} room${from.distance === 1 ? "" : "s"} from ${from.parent}, score ${score}, nobody owns, reserves or works it` };
+          }
+          // An agreed room that only a league partner's workers keep
+          // us out of: the owner said they would ask for it when we
+          // need it, so say when that is.
+          if (intel && context.agreed === true && refusal?.startsWith("our league partner") && !ExpansionPlan.refusal({ ...intel, seen: undefined }, context)) {
+            (Memory.wanted ??= {})[name] = { at: Game.time, why: `agreed room we would claim now, but ${refusal}: ${intel.sources.length} source${intel.sources.length === 1 ? "" : "s"}, ${from.distance} room${from.distance === 1 ? "" : "s"} from ${from.parent}` };
           }
           continue;
         }

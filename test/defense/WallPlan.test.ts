@@ -63,4 +63,18 @@ describe("the rampart line", () => {
     WallPlan.cut((x, y) => (x * 7 + y * 13) % 11 !== 0, WallPlan.grow([{ x: 20, y: 30 }], 8));
     expect(Date.now() - started).toBeLessThan(500);
   });
+  it("tells when a line shuts the way between two sides of the room", () => {
+    // An open room with a rock wall down the middle and one gap in it.
+    const walkable = (x: number, y: number): boolean => x !== 25 || (y >= 20 && y <= 22);
+    expect(WallPlan.shuts(walkable, [])).toEqual([]);
+    const gap = [20, 21, 22].map((y) => ({ x: 25, y }));
+    // The gap is the only way from the left half to the right half.
+    expect(WallPlan.shuts(walkable, gap)).toEqual(["right-left"]);
+    // With a second gap elsewhere the way stays open.
+    const two = (x: number, y: number): boolean => walkable(x, y) || (x === 25 && y === 40);
+    expect(WallPlan.shuts(two, gap)).toEqual([]);
+    // Sides the rock already keeps apart are not counted.
+    const apart = (x: number, y: number): boolean => x !== 25;
+    expect(WallPlan.shuts(apart, gap)).toEqual([]);
+  });
 });
