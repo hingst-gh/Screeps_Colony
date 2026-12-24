@@ -244,3 +244,29 @@ stood beside two close fighters, out of reach of its big healers. The
 battle model had said no kill was possible because it gives every target
 all the healing in the room. It should count only healers within reach of
 the target; that is the opening a sortie rule would look for.
+
+## Follow-up: the breach of tick 75750257, and enemies inside the wall
+
+**What happened.** The plug swap of the "block and outlast" change
+released the fighter on the gap at 37,21 when a plug stood beside it. The
+wall-breaker next to that gap moved into the tile in the same tick and
+won it from the plug. One boosted wall-breaker and two big healers came
+in and started on the tower's rampart. The go-live thread closed the gap
+behind them by console and put every fighter on one target at a time;
+all three died within about 90 ticks, cut off from the healers outside.
+
+**Rules that follow.**
+
+- A fighter on a gap is never released while an enemy stands next to the
+  gap. The plug waits right behind it. A plug takes over only a gap that
+  is empty or has no enemy beside it. (The engine does favour an exact
+  exchange of tiles between two creeps over an outsider stepping in; a
+  trade of that kind, for a fighter about to die of age, is not built.)
+- A fighter standing on a gap with an enemy within 2 tiles stays there
+  whatever else happens, and strikes what stands beside it.
+- When enemies that cannot hurt a creep are behind the line, every
+  fighter that is not holding a pressed gap goes for one of them: the
+  one that heals most, then the most hurt. Each walks on a fresh path to
+  a free tile within reach, and stays behind the wall.
+- A wall plan that does not close has no "inside": the rule above and
+  the walking limit are then switched off instead of misfiring.
