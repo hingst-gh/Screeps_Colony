@@ -15,6 +15,7 @@ export class PioneerProcess extends ColonyChild {
   // leave any construction sites (such as ones a previous bot placed) for later.
   private static readonly LEVEL_ONE_DUTIES: Duty[] = ["fill", "upgrade"];
   private static readonly NO_SPAWN_DUTIES: Duty[] = ["guard", "build", "upgrade"];
+  private static readonly NO_SPAWN_LEVEL_ONE_DUTIES: Duty[] = ["upgrade", "build"];
 
   run(): void {
     const view = this.view;
@@ -57,7 +58,10 @@ export class PioneerProcess extends ColonyChild {
     const levelOne = (view.room.controller?.level ?? 0) < 2;
     // A room without a spawn (just claimed, or its spawn was lost) needs
     // one built before anything else.
-    const duties = view.spawns.length === 0 ? PioneerProcess.NO_SPAWN_DUTIES : levelOne ? PioneerProcess.LEVEL_ONE_DUTIES : PioneerProcess.DUTIES;
+    // A new room without a spawn: the first 200 energy goes to the
+    // controller. Level 2 brings a safe mode, which protects the room
+    // long before a 15,000-energy spawn could.
+    const duties = view.spawns.length === 0 ? (levelOne ? PioneerProcess.NO_SPAWN_LEVEL_ONE_DUTIES : PioneerProcess.NO_SPAWN_DUTIES) : levelOne ? PioneerProcess.LEVEL_ONE_DUTIES : PioneerProcess.DUTIES;
     let assigned = 0;
     for (const creep of pioneers) {
       if (WorkerDuties.assign(creep, view, duties, { by: this.label, allowHarvest: true, topUp: true })) assigned++;

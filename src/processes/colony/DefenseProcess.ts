@@ -351,6 +351,22 @@ export class DefenseProcess extends ColonyChild {
       .filter((s) => s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my)
       .filter((r) => !view.structures.some((s) => s.pos.x === r.pos.x && s.pos.y === r.pos.y && s.structureType !== STRUCTURE_RAMPART && s.structureType !== STRUCTURE_ROAD && s.structureType !== STRUCTURE_CONTAINER))
       .map((r) => ({ x: r.pos.x, y: r.pos.y }));
+    // A line tile whose rampart has fallen is still held, by standing on
+    // it: wall-breakers cannot hurt creeps, and a creep in the gap closes
+    // it. Only while the enemy here has no close fighters and few ranged
+    // parts; against those an unshielded tile is no post.
+    const teeth = allowed.reduce((sum, h) => sum + DefenseProcess.count(h, "attack"), 0);
+    const shots = allowed.reduce((sum, h) => sum + DefenseProcess.count(h, "ranged_attack"), 0);
+    if (allowed.length > 0 && teeth === 0 && shots <= Tuning.GAP_HOLD_MAX_RANGED && this.colony.wall) {
+      const terrain = view.room.getTerrain();
+      for (const key of this.colony.wall.t) {
+        const x = Math.floor(key / 50);
+        const y = key % 50;
+        if (terrain.get(x, y) === TERRAIN_MASK_WALL || ramparts.some((r) => r.x === x && r.y === y)) continue;
+        if (view.structures.some((s) => s.pos.x === x && s.pos.y === y && s.structureType !== STRUCTURE_ROAD && s.structureType !== STRUCTURE_CONTAINER)) continue;
+        ramparts.push({ x, y });
+      }
+    }
     const fighters = allowed.filter((h) => DefenseProcess.count(h, "attack") + DefenseProcess.count(h, "ranged_attack") + DefenseProcess.count(h, "work") > 0);
     const park = allowed.length === 0 ? this.parkingSpot(view) : undefined;
     const taken = new Set<number>();
