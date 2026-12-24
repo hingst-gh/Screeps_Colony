@@ -465,6 +465,13 @@ export const Tuning = {
   // removed only when walking round it costs more than this many tiles.
   LEFTOVER_CHECK_TICKS: 500,
   LEFTOVER_DETOUR: 20,
+  // Another owner's building that takes a slot we need (the game counts
+  // every extension in the room against our limit, whoever built it) is
+  // removed once it holds no more energy than this. What it still holds
+  // falls into a ruin that lasts 500 ticks, which haulers empty; more
+  // than this is carried out first.
+  LEFTOVER_RUIN_ENERGY: 1000,
+  LEFTOVER_SLOT_CHECK_TICKS: 25,
   WALL_FROM_LEVEL: 3,
   // Below level 4 the line waits while safe mode still runs longer than
   // this: nothing can attack, and the energy raises the controller

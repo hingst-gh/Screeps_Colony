@@ -64,6 +64,18 @@ export class RoomView {
   get ruins(): Ruin[] {
     return this.find<Ruin>(FIND_RUINS);
   }
+  // Buildings another player left in a room that is now ours, with
+  // energy in them. We cannot use them, but we can take what they hold,
+  // unless one of that player's ramparts still covers the tile.
+  get loot(): AnyStoreStructure[] {
+    if (!this.room.controller?.my) return [];
+    const foreign = this.structures.filter((s) => (s as OwnedStructure).owner !== undefined && (s as OwnedStructure).my === false);
+    if (foreign.length === 0) return [];
+    const covered = new Set(foreign.filter((s) => s.structureType === STRUCTURE_RAMPART && !(s as StructureRampart).isPublic).map((s) => s.pos.x * 50 + s.pos.y));
+    return foreign.filter(
+      (s) => (s.structureType as string) !== "nuker" && ((s as AnyStoreStructure).store?.[RESOURCE_ENERGY] ?? 0) > 0 && !covered.has(s.pos.x * 50 + s.pos.y),
+    ) as AnyStoreStructure[];
+  }
   // Creeps of other players, without those of league members.
   // An ally's army passing through, or waiting here, is not a threat:
   // no defenders, no tower fire, no siege footing, nobody flees. An ally
