@@ -163,14 +163,15 @@ describe("battle model: boosts, tower energy, repair and age", () => {
     const builder = unit("b", 0, 10, 8, ["work", "work", "work", "move"]);
     const wrecker = unit("w", 1, 10, 11, [...Array(10).fill("work"), "move"] as Unit["body"]);
     const battle: Battle = { units: [builder, wrecker], towers: [{ side: 0, x: 10, y: 6, energy: 1000 }], ramparts: { [key]: { side: 0, hits: 10000 } }, rampartMax: 10500 };
-    const p: Policy = (_b, side) => (side === 0 ? { units: { b: { mend: key } }, towers: [undefined], repairs: [key] } : { units: { w: { wreck: key } }, towers: [] });
-    BattleSim.step(battle, [p, p]);
+    const theirs: Policy = () => ({ units: { w: { wreck: key } }, towers: [] });
+    const p: Policy = () => ({ units: { b: { mend: key } }, towers: [undefined], repairs: [key] });
+    BattleSim.step(battle, [p, theirs]);
     // 500 wrecked, 800 from the tower and 300 from the builder, capped.
     expect(battle.ramparts[key].hits).toBe(10500);
     expect(battle.towers[0].energy).toBe(990);
     // Without the tower the builder alone falls behind.
-    const alone: Policy = (_b, side) => (side === 0 ? { units: { b: { mend: key } }, towers: [] } : { units: { w: { wreck: key } }, towers: [] });
-    BattleSim.step(battle, [alone, p]);
+    const alone: Policy = () => ({ units: { b: { mend: key } }, towers: [] });
+    BattleSim.step(battle, [alone, theirs]);
     expect(battle.ramparts[key].hits).toBe(10500 - 500 + 300);
   });
   it("removes a creep whose life has run out", () => {
