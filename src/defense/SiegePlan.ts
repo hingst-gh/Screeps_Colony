@@ -152,6 +152,9 @@ export class SiegePlan {
   // Storage and containers behind the wall serve instead.
   static shunLoose(colony: { siege?: number; wall?: { t: number[] } } | undefined, pos: Point, hostiles: Array<{ pos: Point }>, now: number): boolean {
     if (!colony || colony.siege === undefined || colony.siege <= now) return false;
+    // A lull: with no enemy in the room everything lying about is
+    // collected, the piles by the wall included.
+    if (hostiles.length === 0) return false;
     if (hostiles.some((h) => Matcher.range(h.pos, pos) <= Tuning.LOOSE_SHUN_ENEMY)) return true;
     for (const key of colony.wall?.t ?? []) {
       if (Math.max(Math.abs(Math.floor(key / 50) - pos.x), Math.abs((key % 50) - pos.y)) <= Tuning.LOOSE_SHUN_LINE) return true;
