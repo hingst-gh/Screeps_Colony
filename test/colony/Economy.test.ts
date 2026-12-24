@@ -171,9 +171,18 @@ describe("upgraders in a room with energy to spare", () => {
     let strayed = 0;
     let shared = 0;
     const range = (a: { x: number; y: number }, b: { x: number; y: number }): number => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+    let settledSeen = 0;
+    let offTile = 0;
     run(sim, kernel, 5000, () => {
       const standard = sim.creeps.filter((c) => c.my && c.memory.role === "upgrader");
       mostStandard = Math.max(mostStandard, standard.length);
+      if (sim.time % 500 === 0) {
+        const settled = standard.filter((c) => !c.spawning && (c.ticksToLive ?? 1500) < 1300 && c.memory.at !== undefined);
+        if (settled.length > 0) {
+          settledSeen = settled.length;
+          offTile = settled.filter((c) => c.pos.x !== c.memory.at!.x || c.pos.y !== c.memory.at!.y).length;
+        }
+      }
       const box = sim.structures.find((s) => s.structureType === "container" && range(s.pos, sim.controller.pos) <= 3);
       if (!box) return;
       const tiles = standard.map((c) => c.memory.at).filter((at) => at !== undefined);
@@ -196,10 +205,11 @@ describe("upgraders in a room with energy to spare", () => {
     expect(mostStandard).toBeLessThanOrEqual(9);
     expect(strayed).toBe(0);
     expect(shared).toBe(0);
-    // At the end every settled standard upgrader is on its own tile.
-    const settled = sim.creeps.filter((c) => c.my && c.memory.role === "upgrader" && !c.spawning && (c.ticksToLive ?? 1500) < 1300);
-    expect(settled.length).toBeGreaterThanOrEqual(1);
-    for (const creep of settled) expect({ x: creep.pos.x, y: creep.pos.y }).toEqual(creep.memory.at);
+    // The last settled standard upgraders seen were each on their own
+    // tile. (At the very end there may be none: a new level's building
+    // comes before upgrading.)
+    expect(settledSeen).toBeGreaterThanOrEqual(1);
+    expect(offTile).toBe(0);
     expect(sim.spentBy.upgrader ?? 0).toBeGreaterThan(5000);
     const text = Explain.explain(kernel, "Upgrade W24S27");
     expect(text).toContain("tiles in reach of both the container and the controller");

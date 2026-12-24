@@ -451,6 +451,13 @@ export const Tuning = {
   RAMPART_RAISE_STEP: 20000,
 
   // --- The rampart line ---------------------------------------------------
+  // Ramparts on the tiles beside the controller from this level, once a
+  // tower stands, so no enemy can stand there to block safe mode.
+  CONTROLLER_RING_FROM_LEVEL: 3,
+  // Leftovers of an earlier owner are looked at this often, and one is
+  // removed only when walking round it costs more than this many tiles.
+  LEFTOVER_CHECK_TICKS: 500,
+  LEFTOVER_DETOUR: 20,
   WALL_FROM_LEVEL: 4,
   // The line is drawn this many tiles out from the base, so ranged
   // attacks from outside it (range 3) reach nothing.

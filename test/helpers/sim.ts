@@ -422,11 +422,17 @@ export class SimStructure implements SimObject {
       this.hitsMax = 300000;
     }
     if (STORE_CAPACITY[structureType]) this.store = makeStore(STORE_CAPACITY[structureType]);
-    if (structureType !== "container" && structureType !== "road") {
+    if (structureType !== "container" && structureType !== "road" && structureType !== "constructedWall") {
       this.my = sim.owns(pos.roomName);
       this.owner = { username: this.my ? "me" : structureType === "keeperLair" ? "Source Keeper" : "Invader" };
     }
     if (structureType === "spawn") this.name = `Spawn${sim.structures.filter((s) => s.structureType === "spawn").length + 1}`;
+  }
+  // The owner of a room may remove any structure in it.
+  destroy(): number {
+    this.hits = 0;
+    this.sim.destroyed.push(`${this.structureType} ${this.pos.x},${this.pos.y}`);
+    return C.OK;
   }
   spawnCreep(body: string[], name: string, opts: { memory: CreepMemory }): number {
     if (this.spawning) return C.ERR_BUSY;
@@ -512,6 +518,7 @@ export class Sim {
   logs: string[] = [];
   notifications: string[] = [];
   spawned: string[] = [];
+  destroyed: string[] = [];
   harvested = 0;
   upgraded = 0;
   built = 0;

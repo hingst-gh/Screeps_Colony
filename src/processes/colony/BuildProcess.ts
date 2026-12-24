@@ -1,3 +1,4 @@
+import { LeftoverGoal, LeftoverPlan } from "../../layout/LeftoverPlan";
 import { ColonyStore } from "../../colony/ColonyStore";
 import { Tuning } from "../../config/Tuning";
 import { SiegePlan } from "../../defense/SiegePlan";
@@ -6,6 +7,10 @@ import { Placement } from "../../layout/Placement";
 import { RoadPlan } from "../../layout/RoadPlan";
 import { RoomView } from "../../world/RoomView";
 import { ColonyChild } from "./ColonyChild";
+
+// Another player's buildings that block the way and can be removed when
+// they do. Storage and the like are left alone while they hold anything.
+const LEFTOVER_TYPES: string[] = ["rampart", "spawn", "extension", "tower", "storage", "link", "lab", "terminal", "factory", "observer", "nuker", "powerSpawn"];
 
 // Decides what gets built and where, and directs the builders.
 //
@@ -270,7 +275,37 @@ export class BuildProcess extends ColonyChild {
       if (bare && room.createConstructionSite(bare.pos.x, bare.pos.y, STRUCTURE_RAMPART) === OK) {
         this.decide(`Placed a rampart site over the ${bare.structureType} at ${bare.pos.x},${bare.pos.y}`);
       }
+      // Then the tiles beside the controller, once a tower stands. An
+      // enemy CLAIM creep beside the controller can block safe mode for
+      // 1,000 ticks; on our ramparts no enemy can stand there. Our own
+      // creeps walk over them as before.
+      if (!bare && level >= Tuning.CONTROLLER_RING_FROM_LEVEL && view.towers.length > 0) {
+        const c = room.controller!.pos;
+        const held = new Set(
+          view.structures
+            .filter((s) => s.structureType !== STRUCTURE_ROAD && s.structureType !== STRUCTURE_CONTAINER && s.structureType !== STRUCTURE_RAMPART)
+            .map((s) => `${s.pos.x},${s.pos.y}`),
+        );
+        let open: { x: number; y: number } | undefined;
+        let left = 0;
+        for (let dx = -1; dx <= 1; dx++) {
+          for (let dy = -1; dy <= 1; dy++) {
+            const x = c.x + dx;
+            const y = c.y + dy;
+            if ((dx === 0 && dy === 0) || x < 1 || y < 1 || x > 48 || y > 48) continue;
+            if (!walkable(x, y) || covered.has(`${x},${y}`) || held.has(`${x},${y}`)) continue;
+            left++;
+            open ??= { x, y };
+          }
+        }
+        this.state.ringOpen = left;
+        if (open && room.createConstructionSite(open.x, open.y, STRUCTURE_RAMPART) === OK) {
+          this.decide(`Placed a rampart site beside the controller at ${open.x},${open.y}: no enemy can stand there to block safe mode (${left - 1} more to come)`);
+        }
+      }
     }
+
+    this.clearLeftovers(view);
 
     // Storage, on the tile planned for it, as soon as the level allows
     // one. The drop-off container beside it stays in use until then.
@@ -413,6 +448,66 @@ export class BuildProcess extends ColonyChild {
         : `${missing} road tiles still to build on ${routes.length} routes, at most ${Tuning.ROAD_SITES_MAX} sites at a time.`;
   }
 
+  // Built walls and other players' buildings in a room we own are kept:
+  // a wall may help the defence. One is removed only when it is in the
+  // way of the walk from the spawn to a source, the controller, the
+  // mineral or an exit (layout/LeftoverPlan.ts). Looked at rarely, and
+  // not at all in a room without leftovers.
+  private clearLeftovers(view: RoomView): void {
+    if (Game.time < ((this.state.nextLeftovers as number | undefined) ?? 0)) return;
+    this.state.nextLeftovers = Game.time + Tuning.LEFTOVER_CHECK_TICKS;
+    const room = view.room;
+    const anchor = view.spawns[0];
+    if (!anchor || !room.controller?.my) return;
+    const edge = (p: { x: number; y: number }): boolean => p.x === 0 || p.y === 0 || p.x === 49 || p.y === 49;
+    const removable = new Map<number, AnyStructure>();
+    const fixed = new Set<number>();
+    for (const s of view.structures) {
+      const key = s.pos.x * 50 + s.pos.y;
+      const mine = (s as OwnedStructure).my === true;
+      const foreign = (s as OwnedStructure).owner !== undefined && !mine;
+      if (s.structureType === STRUCTURE_ROAD || s.structureType === STRUCTURE_CONTAINER) continue;
+      if (s.structureType === STRUCTURE_RAMPART && mine) continue;
+      // Walls on the room's edge belong to the zone, not to a player, and
+      // what still holds something is emptied first, not destroyed.
+      const holds = ((s as AnyStoreStructure).store?.getUsedCapacity() ?? 0) > 0;
+      const old = ((s.structureType as string) === "constructedWall" || (foreign && LEFTOVER_TYPES.includes(s.structureType))) && !edge(s.pos) && s.hits > 0 && !holds;
+      if (old && !fixed.has(key)) removable.set(key, s);
+      else {
+        fixed.add(key);
+        removable.delete(key);
+      }
+    }
+    this.state.leftovers = removable.size;
+    if (removable.size === 0 || view.hostiles.length > 0 || Game.cpu.bucket < Tuning.WALL_PLAN_MIN_BUCKET) return;
+    const terrain = room.getTerrain();
+    const walkable = (x: number, y: number): boolean => terrain.get(x, y) !== TERRAIN_MASK_WALL && !fixed.has(x * 50 + y);
+    const goals: LeftoverGoal[] = [
+      ...view.sources.map((s) => ({ name: "a source", tiles: [{ x: s.pos.x, y: s.pos.y }], range: 1 })),
+      { name: "the controller", tiles: [{ x: room.controller.pos.x, y: room.controller.pos.y }], range: 1 },
+      ...room.find(FIND_MINERALS).map((m) => ({ name: "the mineral", tiles: [{ x: m.pos.x, y: m.pos.y }], range: 1 })),
+    ];
+    // One goal per side of the room that has a way out.
+    const sides: Array<[string, (i: number) => { x: number; y: number }]> = [
+      ["the north exit", (i) => ({ x: i, y: 0 })],
+      ["the south exit", (i) => ({ x: i, y: 49 })],
+      ["the west exit", (i) => ({ x: 0, y: i })],
+      ["the east exit", (i) => ({ x: 49, y: i })],
+    ];
+    for (const [name, at] of sides) {
+      const tiles: Array<{ x: number; y: number }> = [];
+      for (let i = 1; i < 49; i++) if (walkable(at(i).x, at(i).y)) tiles.push(at(i));
+      if (tiles.length > 0) goals.push({ name, tiles, range: 0 });
+    }
+    const out = LeftoverPlan.inTheWay(walkable, new Set(removable.keys()), { x: anchor.pos.x, y: anchor.pos.y }, goals, Tuning.LEFTOVER_DETOUR);
+    for (const key of out) {
+      const s = removable.get(key)!;
+      if (s.destroy() === OK) {
+        this.decide(`Removed a leftover ${s.structureType} at ${s.pos.x},${s.pos.y}: it stood in the way from the spawn to a source, the controller, the mineral or an exit (going round would cost more than ${Tuning.LEFTOVER_DETOUR} tiles). ${removable.size - 1} other leftovers stay.`);
+      }
+    }
+  }
+
   override status(): string {
     const sites = (this.state.sites as string[] | undefined) ?? [];
     return `${sites.length} sites, ${this.state.builders ?? 0} builders`;
@@ -432,6 +527,10 @@ export class BuildProcess extends ColonyChild {
     if (hub) lines.push(`Storage is planned at ${hub.sx},${hub.sy}. Until it can be built (controller level 4), a container beside it at ${hub.x},${hub.y} is the colony's drop-off point.`);
     lines.push("Places: source containers, the drop-off container and a controller container (stage 2), extensions, towers, ramparts over the spawn and towers (stage 2), then roads from the drop-off point to the sources, the controller and toward remote sources. Storage is built on its planned tile once the controller level allows one (level 4).");
     if (this.state.roads) lines.push(this.state.roads as string);
+    if ((this.state.ringOpen as number) > 0) lines.push(`${this.state.ringOpen} tiles beside the controller still wait for a rampart, so that no enemy can stand there to block safe mode.`);
+    if ((this.state.leftovers as number) > 0) {
+      lines.push(`${this.state.leftovers} walls or buildings of an earlier owner stand in the room. They are kept; one is removed only when walking round it would cost more than ${Tuning.LEFTOVER_DETOUR} tiles. Nothing is spent on raising them.`);
+    }
     return lines;
   }
 }
