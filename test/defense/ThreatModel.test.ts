@@ -103,6 +103,10 @@ describe("SiegePlan", () => {
     expect(SiegePlan.spending(true, Tuning.WAR_STOCK_ENERGY)).toBe(true);
     expect(SiegePlan.spending(true, Tuning.WAR_STOCK_ENERGY - 1)).toBe(false);
     expect(SiegePlan.spending(false, undefined)).toBe(true);
+    expect(SiegePlan.spending(true, 35000, true)).toBe(false);
+    expect(SiegePlan.spending(false, 59999, true)).toBe(false);
+    expect(SiegePlan.spending(false, 60000, true)).toBe(true);
+    expect(SiegePlan.spending(true, 40000, true)).toBe(true);
     expect(SiegePlan.holdUpgrading({ war: 100 }, undefined, 20000, 100)).toBeUndefined();
     expect(SiegePlan.holdUpgrading({ siege: 300, war: 100 }, 0, Tuning.CONTROLLER_GUARD_TICKS - 1, 100)).toBeUndefined();
   });
