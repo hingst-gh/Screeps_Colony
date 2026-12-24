@@ -150,4 +150,14 @@ describe("Conduct", () => {
     game.setTick(1000 + Tuning.ALERT_COOLDOWN_TICKS);
     expect(Conduct.alertDue("Neighbor")).toBe(true);
   });
+
+  it("an ally is no longer at war, declared enemy or not", () => {
+    Conduct.sworn("Foe");
+    expect(Conduct.atWar()).toContain("Foe");
+    Conduct.ally("Foe");
+    expect(Conduct.atWar()).not.toContain("Foe");
+    expect(Conduct.stanceOf("Foe")).toBe("cooperative");
+    Conduct.unally("Foe");
+    expect(Conduct.atWar()).not.toContain("Foe");
+  });
 });

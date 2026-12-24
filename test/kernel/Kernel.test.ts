@@ -173,3 +173,25 @@ describe("Kernel", () => {
     expect((Memory as unknown as { creeps: object }).creeps).toEqual({});
   });
 });
+
+import { MemoryStore } from "../../src/kernel/MemoryStore";
+describe("a respawn", () => {
+  it("clears what Memory says about rooms that are no longer ours, and keeps the players", () => {
+    mockGame();
+    const g = Game as unknown as { rooms: Record<string, unknown> };
+    Memory.schema = 1;
+    Memory.colonies = { W1N1: { stage: 2, stageSince: 1, spawn: {}, threat: 0 } } as never;
+    Memory.players = { Foe: { acts: [], war: 5 } } as never;
+    Memory.intel = { W2N1: {} } as never;
+    g.rooms = { W1N1: { name: "W1N1", controller: { my: true } } };
+    expect(MemoryStore.respawned()).toBe(false);
+    g.rooms = {};
+    expect(MemoryStore.respawned()).toBe(false); // between rooms: nothing owned yet
+    g.rooms = { W9N9: { name: "W9N9", controller: { my: true } } };
+    expect(MemoryStore.respawned()).toBe(true);
+    expect(Memory.colonies).toBeUndefined();
+    expect(Memory.intel).toBeUndefined();
+    expect((Memory.players as unknown as Record<string, { war?: number }>).Foe.war).toBe(5);
+    expect(Memory.schema).toBe(1);
+  });
+});
