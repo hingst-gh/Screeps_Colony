@@ -121,11 +121,14 @@ export const Tuning = {
 
   // --- Creep counts -------------------------------------------------------
   PIONEERS_PER_SOURCE_MAX: 3,
-  PIONEERS_MAX: 8,
+  // 16, not 8: a loaded 300-energy pioneer walks at half speed on plains
+  // and far slower through swamp, so eight cannot carry off what four
+  // miners dig (seen live: 1,900 energy lying by the sources, spawn idle).
+  PIONEERS_MAX: 16,
   PIONEERS_MIN: 2,
   // In stage 1, one extra pioneer per this much energy lying unused on the
   // ground or in source containers, up to PIONEERS_MAX.
-  PIONEER_PER_SPARE_ENERGY: 250,
+  PIONEER_PER_SPARE_ENERGY: 150,
   HAULERS_MAX: 6,
   // Haulers are sized for a round trip this much longer than the straight
   // distance, to allow for detours, loading and waiting.

@@ -5,7 +5,8 @@
 // addRoom(); they hold sources, creeps and structures, are only visible
 // while one of our creeps is inside, and are reached by walking off the
 // edge of a room. Movement is simplified (one tile per tick, straight at
-// the target, no collisions or fatigue), so timings are optimistic, but the
+// the target, no collisions, and no fatigue unless `fatigue` is switched
+// on), so timings are optimistic, but the
 // bot's decisions are exercised for real.
 
 import { Routes } from "../../src/outposts/Routes";
@@ -218,15 +219,31 @@ export class SimCreep implements SimObject {
     if (!all.creeps) all.creeps = {};
     all.creeps[this.name] = value;
   }
+  fatigue = 0;
+  // What one step onto the tile it now stands on costs.
+  private tire(): void {
+    if (!this.sim.fatigue) return;
+    const loaded = Math.ceil(this.store.getUsedCapacity() / 50);
+    const weight = this.body.filter((p) => p.type !== "move" && p.type !== "carry").length + loaded;
+    const key = `${this.pos.x},${this.pos.y}`;
+    const road = this.sim.structures.some((s) => s.structureType === "road" && s.pos.x === this.pos.x && s.pos.y === this.pos.y && s.pos.roomName === this.pos.roomName);
+    this.fatigue += weight * (road ? 1 : this.sim.swamps.has(key) ? 10 : 2);
+  }
+  rest(): void {
+    this.fatigue = Math.max(0, this.fatigue - 2 * this.count("move"));
+  }
   move(direction: number): number {
     const d = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]][direction - 1];
     if (!d) return C.ERR_INVALID_ARGS;
+    if (this.fatigue > 0) return C.ERR_TIRED;
     this.pos = new SimPos(this.pos.x + d[0], this.pos.y + d[1], this.pos.roomName);
     this.sim.moves++;
+    this.tire();
     return C.OK;
   }
   moveTo(target: SimPos | { pos: SimPos }, _opts?: unknown): number {
     let p = "pos" in target ? target.pos : target;
+    if (this.fatigue > 0) return C.ERR_TIRED;
     if (p.roomName !== this.pos.roomName) {
       // Another room: walk to the middle of the edge that leads there, and
       // step through to the matching edge of the next room.
@@ -245,6 +262,7 @@ export class SimCreep implements SimObject {
     if (!this.sim.collisions) {
       this.pos = new SimPos(this.pos.x + dx, this.pos.y + dy, this.pos.roomName);
       this.sim.moves++;
+      this.tire();
       return C.OK;
     }
     // With collisions on: straight at the target, or a step to either side
@@ -257,6 +275,7 @@ export class SimCreep implements SimObject {
       if (this.sim.creeps.some((c) => c !== this && !c.spawning && c.pos.x === x && c.pos.y === y && c.pos.roomName === this.pos.roomName)) continue;
       this.pos = new SimPos(x, y, this.pos.roomName);
       this.sim.moves++;
+      this.tire();
       break;
     }
     return C.OK;
@@ -533,6 +552,12 @@ export class Sim {
   walls = new Set<string>();
   attacks: string[] = [];
   collisions = false; // when true, creeps cannot share a tile or enter walls
+  // When true, creeps tire as in the game: every part that is not MOVE
+  // (CARRY only while it holds something) adds 2 on plains, 10 on swamp
+  // and 1 on a road for each step, and every MOVE part takes 2 off a
+  // tick. Off by default, so older tests keep their timings.
+  fatigue = false;
+  swamps = new Set<string>();
   controller: SimController;
   room: {
     name: string;
@@ -825,6 +850,7 @@ export class Sim {
       if (held < 300 && spawn.store!.getFreeCapacity() > 0) spawn.store!.energy++;
     }
     for (const creep of this.creeps) if (!creep.spawning) creep.ticksToLive--;
+    for (const creep of this.creeps) creep.rest();
     this.creeps = this.creeps.filter((c) => c.ticksToLive > 0 && c.hits > 0);
     // Containers in rooms nobody owns wear out fast.
     if (this.time % C.CONTAINER_DECAY_TIME === 0) {
