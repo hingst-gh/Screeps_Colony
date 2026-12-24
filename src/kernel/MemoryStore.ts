@@ -23,6 +23,23 @@ export class MemoryStore {
     return true;
   }
 
+  // A respawn: the account owns a room, and not one of the colonies in
+  // Memory is a room it owns. Everything Memory says about rooms,
+  // creeps, walls and plans describes a world that is gone, so it is
+  // cleared. What was learned about other players is kept, and so are
+  // the owner's settings in the log. Returns true when it cleared.
+  static respawned(): boolean {
+    const colonies = Object.keys(Memory.colonies ?? {});
+    if (colonies.length === 0) return false;
+    const owned = Object.values(Game.rooms).filter((room) => room.controller?.my);
+    if (owned.length === 0 || colonies.some((name) => Game.rooms[name]?.controller?.my)) return false;
+    const store = Memory as unknown as Record<string, unknown>;
+    const keep = new Set(["schema", "players", "log"]);
+    for (const key of Object.keys(store)) if (!keep.has(key)) delete store[key];
+    Logger.warn("Memory", `Respawn: none of ${colonies.join(", ")} is ours any more and ${owned.map((r) => r.name).join(", ")} is. Memory of the old rooms cleared; what is known about players kept.`);
+    return true;
+  }
+
   // Screeps never removes Memory.creeps entries itself, so dead creeps would
   // pile up until Memory hit its 2 MB limit.
   static collectGarbage(): number {

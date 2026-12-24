@@ -49,7 +49,7 @@ export class Kernel implements KernelApi {
   }
 
   tick(): void {
-    if (MemoryStore.boot()) {
+    if (MemoryStore.boot() || MemoryStore.respawned()) {
       this.instances.clear();
       this.decisionLog.clear();
     }

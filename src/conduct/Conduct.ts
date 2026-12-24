@@ -142,8 +142,17 @@ export class Conduct {
     return true;
   }
 
+  // The owner's word that a player is an ally. It ends any war with
+  // them: the declared-enemy mark, the war mark and old hostility go.
   static ally(player: string): void {
-    Conduct.entry(player).ally = true;
+    const record = Conduct.entry(player);
+    record.ally = true;
+    delete record.sworn;
+    delete record.war;
+    delete record.hostileUntil;
+    record.weight = 0;
+    record.at = Game.time;
+    record.acts = [];
   }
 
   // The owner's word that a player means to destroy us. War with them
