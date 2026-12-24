@@ -150,6 +150,10 @@ export class HaulingProcess extends ColonyChild {
     for (const box of view.sourceContainers) {
       supplies.push({ id: box.id, pos: box.pos, available: box.store[RESOURCE_ENERGY] - view.reserved(box.id), decays: false });
     }
+    // What an earlier owner left in buildings we cannot use.
+    for (const left of view.loot) {
+      supplies.push({ id: left.id, pos: left.pos, available: left.store[RESOURCE_ENERGY] - view.reserved(left.id), decays: false });
+    }
     if (oldBox) {
       supplies.push({ id: oldBox.id, pos: oldBox.pos, available: oldBox.store[RESOURCE_ENERGY] - view.reserved(oldBox.id), decays: false });
     }

@@ -144,6 +144,7 @@ export class BuildProcess extends ColonyChild {
     const room = view.room;
     const level = room.controller!.level;
     const anchor = view.spawns[0];
+    this.freeSlots(view);
     if (!anchor) {
       // A room just claimed: its first spawn, on the most open ground
       // near the sources and the controller. Settlers from the colony
@@ -152,8 +153,10 @@ export class BuildProcess extends ColonyChild {
       const sited = sites.find((s) => s.structureType === STRUCTURE_SPAWN);
       if (!sited) {
         const land = room.getTerrain();
+        // Not on a tile an earlier owner's building still stands on.
+        const held = new Set(view.structures.filter((s) => s.structureType !== STRUCTURE_ROAD).map((s) => s.pos.x * 50 + s.pos.y));
         const spot = Placement.spawnSpot(
-          (x, y) => land.get(x, y) !== TERRAIN_MASK_WALL,
+          (x, y) => land.get(x, y) !== TERRAIN_MASK_WALL && !held.has(x * 50 + y),
           [...view.sources.map((s) => s.pos), room.controller!.pos],
           Tuning.SPAWN_SPOT_CLEARANCE,
         );
@@ -448,6 +451,54 @@ export class BuildProcess extends ColonyChild {
         : `${missing} road tiles still to build on ${routes.length} routes, at most ${Tuning.ROAD_SITES_MAX} sites at a time.`;
   }
 
+  // The game counts every building of a kind in the room against our
+  // limit for that kind, whoever built it, and we cannot use another
+  // player's. So one that takes a slot we need is in the way of the
+  // plan, and is removed: only then, only as many as needed for the
+  // next one of ours, and only once it holds little (what it holds
+  // falls into a ruin, which haulers empty). One that holds something
+  // other than energy is never removed here; the owner decides.
+  private freeSlots(view: RoomView): void {
+    if (Game.time < ((this.state.nextSlots as number | undefined) ?? 0)) return;
+    this.state.nextSlots = Game.time + Tuning.LEFTOVER_SLOT_CHECK_TICKS;
+    delete this.state.slots;
+    const room = view.room;
+    if (!room.controller?.my) return;
+    const foreign = view.structures.filter((s) => (s as OwnedStructure).owner !== undefined && (s as OwnedStructure).my === false && s.structureType !== STRUCTURE_RAMPART);
+    if (foreign.length === 0) return;
+    const level = room.controller.level;
+    const sites = room.find(FIND_CONSTRUCTION_SITES);
+    const notes: string[] = [];
+    for (const type of [...new Set(foreign.map((s) => s.structureType))]) {
+      const allowed = (CONTROLLER_STRUCTURES as Record<string, Record<number, number>>)[type]?.[level] ?? 0;
+      const theirs = foreign.filter((s) => s.structureType === type);
+      const ours = view.structures.filter((s) => s.structureType === type && (s as OwnedStructure).my === true).length + sites.filter((s) => s.structureType === type).length;
+      // No slot of ours is taken while we have all we may build, or
+      // while one is still free.
+      if (allowed === 0 || ours >= allowed || ours + theirs.length < allowed) continue;
+      if (view.hostiles.length > 0) continue;
+      const storeOf = (s: AnyStructure): StoreDefinition | undefined => (s as { store?: StoreDefinition }).store;
+      const other = (s: AnyStructure): boolean => {
+        const store = storeOf(s);
+        return store !== undefined && (store.getUsedCapacity() ?? 0) > (store[RESOURCE_ENERGY] ?? 0);
+      };
+      const energy = (s: AnyStructure): number => storeOf(s)?.[RESOURCE_ENERGY] ?? 0;
+      const ready = theirs.filter((s) => !other(s) && energy(s) <= Tuning.LEFTOVER_RUIN_ENERGY).sort((a, b) => energy(a) - energy(b));
+      const s = ready[0];
+      if (s && s.destroy() === OK) {
+        this.decide(`Removed an earlier owner's ${type} at ${s.pos.x},${s.pos.y}: it took a slot we need (level ${level} allows ${allowed}, and the game counts theirs). ${theirs.length - 1} of theirs still stand.`);
+      } else if (!s) {
+        const mixed = theirs.filter(other).length;
+        notes.push(
+          mixed > 0
+            ? `An earlier owner's ${type} takes the slot we need and holds resources other than energy. It is not removed without the owner's word: destroy it by hand, or empty it.`
+            : `An earlier owner's ${type} takes the slot we need; it is being emptied first (over ${Tuning.LEFTOVER_RUIN_ENERGY} energy in it).`,
+        );
+      }
+    }
+    if (notes.length > 0) this.state.slots = notes;
+  }
+
   // Built walls and other players' buildings in a room we own are kept:
   // a wall may help the defence. One is removed only when it is in the
   // way of the walk from the spawn to a source, the controller, the
@@ -528,6 +579,7 @@ export class BuildProcess extends ColonyChild {
     lines.push("Places: source containers, the drop-off container and a controller container (stage 2), extensions, towers, ramparts over the spawn and towers (stage 2), then roads from the drop-off point to the sources, the controller and toward remote sources. Storage is built on its planned tile once the controller level allows one (level 4).");
     if (this.state.roads) lines.push(this.state.roads as string);
     if ((this.state.ringOpen as number) > 0) lines.push(`${this.state.ringOpen} tiles beside the controller still wait for a rampart, so that no enemy can stand there to block safe mode.`);
+    for (const note of (this.state.slots as string[] | undefined) ?? []) lines.push(note);
     if ((this.state.leftovers as number) > 0) {
       lines.push(`${this.state.leftovers} walls or buildings of an earlier owner stand in the room. They are kept; one is removed only when walking round it would cost more than ${Tuning.LEFTOVER_DETOUR} tiles. Nothing is spent on raising them.`);
     }
