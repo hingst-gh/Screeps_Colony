@@ -1,0 +1,296 @@
+import { Battle, BattleSim, Order, Orders, Policy, Unit } from "../combat/BattleSim";
+import { Playbooks } from "../combat/Playbooks";
+import { Tuning } from "../config/Tuning";
+import { Tile } from "./EntryScore";
+
+// One mind for a whole siege squad (docs/guide/siege-plan.md, sections
+// 5 to 7). Each tick it looks at the fight as plain data and gives every
+// creep its orders together, so the squad acts as one group: it goes in
+// as a block, heals the creep that will be hit, shoots what steps into
+// the gap, changes to the other way in when this one is not working, and
+// leaves together when healing falls behind.
+//
+// It is a `Policy` of the battle model, so a siege can be played ahead
+// in tests and before creeps are made. The same function is meant to
+// steer real creeps later, from a `Battle` built out of the room.
+export interface WayIn {
+  wall: number; // rampart or wall to break, as x * 50 + y
+  stand: Tile[]; // tiles next to it for the wreckers
+  support: Tile[]; // tiles behind those for healers and ranged fighters
+}
+
+export interface SquadPlan {
+  ways: WayIn[]; // first choice, then the alternatives
+  retreat: Tile; // where the squad goes when it withdraws
+  minHealers?: number; // with fewer healers alive the squad withdraws
+}
+
+// What the squad remembers between ticks. Plain data, so it can live in
+// Memory.
+export interface SquadState {
+  tick: number;
+  way: number; // index into plan.ways
+  behind: number; // ticks running with healing below damage
+  retreating?: string; // why the squad is leaving
+  done?: boolean; // the wall is broken
+  hits: Record<string, number>; // each creep's health last tick
+  struck?: string; // the creep that lost most health last tick
+  resting: Record<string, boolean>; // front creeps that stepped back to be healed
+  sampleAt: number; // tick and strength of the wall at the last look
+  sampleHits: number;
+  stuck: number; // ticks the wall has not weakened while we stood at it
+  log: string[]; // decisions, newest last
+}
+
+const tileOf = (key: number): Tile => ({ x: Math.floor(key / 50), y: key % 50 });
+
+export class SquadBrain {
+  static start(): SquadState {
+    return { tick: 0, way: 0, behind: 0, hits: {}, resting: {}, sampleAt: 0, sampleHits: 0, stuck: 0, log: [] };
+  }
+
+  // Raw damage a tick that can land on this creep where it stands.
+  static threat(battle: Battle, unit: Unit): number {
+    let raw = 0;
+    for (const t of battle.towers) {
+      if (t.side === unit.side || (t.energy !== undefined && t.energy < 10)) continue;
+      raw += BattleSim.towerDamage(BattleSim.range(t, unit));
+    }
+    for (const f of battle.units) {
+      if (f.side === unit.side) continue;
+      const r = BattleSim.range(f, unit);
+      if (r <= 1) raw += BattleSim.parts(f, "attack") * 30;
+      if (r <= 3) raw += BattleSim.parts(f, "ranged") * 10;
+    }
+    return raw;
+  }
+
+  // Healing a tick that reaches this creep from where the healers stand.
+  static healingOn(mine: Unit[], unit: Unit): number {
+    let sum = 0;
+    for (const h of mine) {
+      const r = BattleSim.range(h, unit);
+      if (r <= 1) sum += BattleSim.parts(h, "heal") * 12;
+      else if (r <= 3) sum += BattleSim.parts(h, "heal") * 4;
+    }
+    return sum;
+  }
+
+  private static say(state: SquadState, text: string): void {
+    state.log.push(`${state.tick}: ${text}`);
+    if (state.log.length > 20) state.log.shift();
+  }
+
+  static policy(plan: SquadPlan, state: SquadState): Policy {
+    return (battle, side) => {
+      const orders: Orders = { units: {}, towers: [] };
+      const mine = battle.units.filter((u) => u.side === side);
+      const foes = battle.units.filter((u) => u.side !== side);
+      state.tick++;
+
+      // Who was hit: the defender usually stays on the same creep.
+      let worst = 0;
+      for (const u of mine) {
+        const drop = (state.hits[u.id] ?? u.hits) - u.hits;
+        if (drop > worst) {
+          worst = drop;
+          state.struck = u.id;
+        }
+      }
+      state.hits = {};
+      for (const u of mine) state.hits[u.id] = u.hits;
+
+      const wreckers = mine.filter((u) => BattleSim.parts(u, "work") > 0);
+      const healers = mine.filter((u) => BattleSim.parts(u, "heal") > 0 && BattleSim.parts(u, "work") === 0 && BattleSim.parts(u, "ranged") === 0);
+      const shooters = mine.filter((u) => BattleSim.parts(u, "ranged") > 0 && BattleSim.parts(u, "work") === 0);
+
+      let way = plan.ways[state.way];
+      if (!state.done && way && !battle.ramparts[way.wall]) {
+        state.done = true;
+        SquadBrain.say(state, `the wall at ${tileOf(way.wall).x},${tileOf(way.wall).y} is broken`);
+      }
+
+      // The other way in, judged every so often from what is seen.
+      if (!state.done && !state.retreating && way) {
+        const atWall = wreckers.some((w) => BattleSim.range(w, tileOf(way.wall)) <= 1);
+        const now = battle.ramparts[way.wall].hits;
+        if (state.sampleAt === 0 && atWall) {
+          state.sampleAt = state.tick;
+          state.sampleHits = now;
+        } else if (state.sampleAt > 0 && state.tick - state.sampleAt >= Tuning.SIEGE_RESCORE_TICKS) {
+          const span = state.tick - state.sampleAt;
+          const rate = (state.sampleHits - now) / span;
+          state.stuck = rate <= 0 ? state.stuck + span : 0;
+          const power = wreckers.slice(0, 3).reduce((sum, w) => sum + BattleSim.parts(w, "work") * 50, 0);
+          const here = rate > 0 ? now / rate : Infinity;
+          let pick = -1;
+          let pickTicks = Infinity;
+          const from = tileOf(way.wall);
+          plan.ways.forEach((other, i) => {
+            const r = battle.ramparts[other.wall];
+            if (i === state.way || !r || power <= 0) return;
+            const ticks = r.hits / power + BattleSim.range(tileOf(other.wall), from);
+            if (ticks < pickTicks) {
+              pick = i;
+              pickTicks = ticks;
+            }
+          });
+          if (pick >= 0 && (pickTicks < here * Tuning.SIEGE_SWITCH_SHARE || state.stuck >= Tuning.SIEGE_STUCK_TICKS)) {
+            SquadBrain.say(state, `changing the way in: ${Number.isFinite(here) ? Math.round(here) : "no end of"} ticks left here, about ${Math.round(pickTicks)} at the other`);
+            state.way = pick;
+            way = plan.ways[pick];
+            state.stuck = 0;
+            state.sampleAt = 0;
+          } else if (pick < 0 && state.stuck >= Tuning.SIEGE_STUCK_TICKS) {
+            state.retreating = "the wall is repaired as fast as it is broken and there is no other way in";
+            SquadBrain.say(state, `withdrawing: ${state.retreating}`);
+          } else {
+            state.sampleAt = state.tick;
+            state.sampleHits = now;
+          }
+        }
+      }
+
+      // The creep the defender will hit next: the one a defender who
+      // counts would choose, else the one hit last, else the most exposed.
+      const exposed = mine.filter((u) => SquadBrain.threat(battle, u) > 0);
+      const struck = exposed.find((u) => u.id === state.struck);
+      const target = Playbooks.focus(battle, side === 0 ? 1 : 0) ?? struck ?? exposed.sort((a, b) => SquadBrain.threat(battle, b) - SquadBrain.threat(battle, a))[0];
+
+      // The stop rule.
+      if (!state.retreating && !state.done) {
+        if (target) {
+          const taken = BattleSim.taken(target, SquadBrain.threat(battle, target));
+          // Counted only while the defender really is hitting us.
+          state.behind = worst > 0 && SquadBrain.healingOn(mine, target) < taken ? state.behind + 1 : 0;
+          if (state.behind >= Tuning.SIEGE_BEHIND_TICKS) state.retreating = `healing has been below the ${Math.round(taken)} damage a tick for ${state.behind} ticks`;
+        } else state.behind = 0;
+        if (!state.retreating && healers.length < (plan.minHealers ?? 0)) state.retreating = `only ${healers.length} healer(s) left`;
+        if (!state.retreating && wreckers.length === 0) state.retreating = "no wrecker left";
+        if (state.retreating) SquadBrain.say(state, `withdrawing: ${state.retreating}`);
+      }
+
+      const claimed = new Set<number>();
+      const slot = (u: Unit, tiles: Tile[]): Tile | undefined => {
+        let best: Tile | undefined;
+        for (const t of tiles) {
+          if (claimed.has(t.x * 50 + t.y)) continue;
+          if (!best || BattleSim.range(u, t) < BattleSim.range(u, best)) best = t;
+        }
+        if (best) claimed.add(best.x * 50 + best.y);
+        return best;
+      };
+      const go = (u: Unit, order: Order, to: Tile | undefined): void => {
+        if (to && (to.x !== u.x || to.y !== u.y)) order.move = to;
+      };
+
+      const leaving = state.retreating !== undefined;
+      const wall = way && battle.ramparts[way.wall] ? way.wall : undefined;
+      const wallTile = wall !== undefined ? tileOf(wall) : undefined;
+
+      // Healers first, so the wreckers know how far behind they are.
+      const healerSlot: Record<string, Tile | undefined> = {};
+      let healersLag = 0;
+      // The support tiles that touch most front tiles are used first, so
+      // every front creep has healers next to it.
+      const touching = (t: Tile, others: Tile[]): number => others.filter((o) => BattleSim.range(t, o) === 1).length;
+      const healTiles = way ? [...way.support].sort((a, b) => touching(b, way.stand) - touching(a, way.stand)).slice(0, Math.max(healers.length, 1)) : [];
+      for (const h of healers) {
+        healerSlot[h.id] = leaving || !way ? plan.retreat : slot(h, healTiles);
+        const to = healerSlot[h.id];
+        if (to) healersLag = Math.max(healersLag, BattleSim.range(h, to));
+      }
+
+      for (const w of wreckers) {
+        const order: Order = {};
+        const full = w.body.length * 100;
+        if (w.hits < full * Tuning.SIEGE_SWAP_BELOW) state.resting[w.id] = true;
+        else if (w.hits >= full * Tuning.SIEGE_SWAP_BACK) delete state.resting[w.id];
+        if (leaving || state.resting[w.id]) go(w, order, plan.retreat);
+        else if (way && !state.done) {
+          const to = slot(w, way.stand);
+          // Arrive as one block: never further ahead than the healers.
+          if (to && BattleSim.range(w, to) + 1 >= healersLag) go(w, order, to);
+        }
+        if (wall !== undefined && wallTile && BattleSim.range(w, wallTile) <= 1 && !leaving) order.wreck = wall;
+        orders.units[w.id] = order;
+      }
+
+      // Healing: what each creep is short of, the coming hit included.
+      const need: Record<string, number> = {};
+      for (const u of mine) need[u.id] = u.body.length * 100 - u.hits;
+      if (target) need[target.id] += BattleSim.taken(target, SquadBrain.threat(battle, target));
+      const give = (h: Unit, order: Order): void => {
+        let best: Unit | undefined;
+        let bestGain = 0;
+        for (const u of mine) {
+          const r = BattleSim.range(h, u);
+          if (r > 3 || need[u.id] <= 0) continue;
+          const gain = Math.min(need[u.id], BattleSim.parts(h, "heal") * (r <= 1 ? 12 : 4));
+          if (gain > bestGain) {
+            bestGain = gain;
+            best = u;
+          }
+        }
+        if (best) {
+          order.heal = best.id;
+          need[best.id] -= bestGain;
+        }
+      };
+      // Healers keep their place. A hurt creep that runs is not followed.
+      for (const h of healers) {
+        const order: Order = {};
+        go(h, order, healerSlot[h.id]);
+        give(h, order);
+        orders.units[h.id] = order;
+      }
+
+      // Ranged fighters: whoever stands in the open in reach, weakest
+      // first; else the wall. They heal what is next to them.
+      for (const s of shooters) {
+        const order: Order = {};
+        // Behind the healers, on the free tile that touches most of them:
+        // the defender fires at whoever stands apart.
+        let place: Tile | undefined = leaving || !way ? plan.retreat : undefined;
+        if (!place && wallTile) {
+          const posts = Object.values(healerSlot).filter((t): t is Tile => t !== undefined);
+          const busy = new Set<number>([...way.stand, ...posts].map((t) => t.x * 50 + t.y));
+          let bestScore = -1;
+          for (const p of posts) {
+            for (let dx = -1; dx <= 1; dx++) {
+              for (let dy = -1; dy <= 1; dy++) {
+                const t = { x: p.x + dx, y: p.y + dy };
+                const k = t.x * 50 + t.y;
+                if (busy.has(k) || claimed.has(k) || battle.ramparts[k] || battle.blocked?.(t.x, t.y) || t.x < 1 || t.y < 1 || t.x > 48 || t.y > 48) continue;
+                if (BattleSim.range(t, wallTile) <= 1) continue; // not in front of the wreckers
+                const score = touching(t, posts) * 10 - BattleSim.range(t, wallTile);
+                if (score > bestScore) {
+                  bestScore = score;
+                  place = t;
+                }
+              }
+            }
+          }
+          if (place) claimed.add(place.x * 50 + place.y);
+          else place = slot(s, way.support);
+        }
+        if (place) go(s, order, place);
+        else if (wallTile && BattleSim.range(s, wallTile) > 3) go(s, order, wallTile);
+        const open = foes.filter((f) => BattleSim.range(s, f) <= 3 && battle.ramparts[f.x * 50 + f.y]?.side !== f.side).sort((a, b) => a.hits - b.hits)[0];
+        // A blocker or defender in the open near our wall, just out of
+        // reach, is walked up to. Nothing further off is chased.
+        const near = open ? undefined : foes.filter((f) => battle.ramparts[f.x * 50 + f.y]?.side !== f.side && wallTile !== undefined && BattleSim.range(f, wallTile) <= 5).sort((a, b) => BattleSim.range(s, a) - BattleSim.range(s, b))[0];
+        if (near && !leaving) order.move = near;
+        if (open) order.ranged = open.id;
+        else if (wall !== undefined && wallTile && BattleSim.range(s, wallTile) <= 3 && !leaving) order.wreck = wall;
+        const beside = mine.filter((u) => BattleSim.range(s, u) <= 1 && need[u.id] > 0).sort((a, b) => need[b.id] - need[a.id])[0];
+        if (beside && BattleSim.parts(s, "heal") > 0) {
+          order.heal = beside.id;
+          need[beside.id] -= BattleSim.parts(s, "heal") * 12;
+        }
+        orders.units[s.id] = order;
+      }
+      return orders;
+    };
+  }
+}

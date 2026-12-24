@@ -544,4 +544,17 @@ export const Tuning = {
   // power creep, and each spawn this many times.
   SIEGE_POWER_TOWER: 1.5,
   SIEGE_POWER_SPAWN: 5,
+  // The squad withdraws when healing in reach has been below the damage
+  // taken for this many ticks running.
+  SIEGE_BEHIND_TICKS: 3,
+  // How often the way in is judged again, and how much quicker the
+  // other must be to switch (ticks there under this share of ticks here).
+  SIEGE_RESCORE_TICKS: 25,
+  SIEGE_SWITCH_SHARE: 0.7,
+  // A wall that has not weakened for this long is given up.
+  SIEGE_STUCK_TICKS: 50,
+  // A front creep under this share of its health steps back, and comes
+  // forward again above the second.
+  SIEGE_SWAP_BELOW: 0.5,
+  SIEGE_SWAP_BACK: 0.9,
 } as const;
