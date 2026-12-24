@@ -66,7 +66,7 @@ export class BuildProcess extends ColonyChild {
     if (this.stage >= 2 && (sites.length > 0 || weakRamparts > 0 || worn > 0 || siege)) {
       // More builders only once safe mode is over: until then nothing
       // can be damaged, and the spawn is making defenders.
-      const want = siege && !((view.room.controller?.safeMode ?? 0) > 0)
+      const wanted = siege && !((view.room.controller?.safeMode ?? 0) > 0)
         ? view.storage && view.storage.store[RESOURCE_ENERGY] < Tuning.SIEGE_STORAGE_FLOOR
           ? Tuning.SIEGE_BUILDERS_LOW
           : Tuning.SIEGE_BUILDERS
@@ -75,6 +75,12 @@ export class BuildProcess extends ColonyChild {
           : war && weakRamparts > 0
             ? Tuning.WAR_BUILDERS
             : Tuning.BUILDERS;
+      // Never more builders than the stock can feed, whatever the
+      // threat: one, and one more for every BUILDER_PER_STORED in
+      // storage. A builder without energy mends nothing.
+      const fed = view.storage ? 1 + Math.floor(view.storage.store[RESOURCE_ENERGY] / Tuning.BUILDER_PER_STORED) : Infinity;
+      const want = Math.min(wanted, fed);
+      this.state.builderCap = fed < wanted ? fed : undefined;
       ColonyStore.request(room, {
         key: "builder",
         role: "builder",
@@ -99,7 +105,26 @@ export class BuildProcess extends ColonyChild {
     // does not spend it on the controller either.
     const kept = SiegePlan.holdUpgrading(this.colony, view.storage?.store[RESOURCE_ENERGY], view.room.controller?.ticksToDowngrade, Game.time);
     const duties = kept ? BuildProcess.DUTIES.filter((d) => d !== "upgrade") : BuildProcess.DUTIES;
+    // More builders than the stock can feed, and the storage nearly
+    // empty: the ones standing empty are taken apart at the spawn, the
+    // one with the least life left first, one at a time. That returns
+    // part of what they cost; standing about returns nothing, and they
+    // crowd the defenders.
+    const cap = this.state.builderCap as number | undefined;
+    const spawn = view.spawns[0];
+    let surplus: Creep | undefined;
+    if (cap !== undefined && spawn && builders.length > cap && (view.storage?.store[RESOURCE_ENERGY] ?? 0) < Tuning.RECYCLE_BUILDERS_BELOW) {
+      surplus = builders
+        .filter((c) => !c.spawning && c.store.getUsedCapacity() === 0)
+        .sort((a, b) => (a.ticksToLive ?? 1500) - (b.ticksToLive ?? 1500))[0];
+    }
     for (const creep of builders) {
+      if (creep === surplus && spawn) {
+        delete creep.memory.task;
+        if (creep.pos.getRangeTo(spawn) > 1) creep.moveTo(spawn, { reusePath: 5 });
+        else if (spawn.recycleCreep?.(creep) === OK) this.decide(`Took ${creep.name} apart at the spawn: ${builders.length} builders but energy for ${cap}`);
+        continue;
+      }
       WorkerDuties.assign(creep, view, duties, { by: this.label, allowHarvest });
     }
 

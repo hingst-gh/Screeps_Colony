@@ -386,3 +386,23 @@ found this way without a special rule.
 
 Not built yet: moving defenders to bring a mark into reach (kiting out
 to a healer), and counting an enemy's remaining life.
+
+## Follow-up: builders follow the energy, not the threat
+
+Drenin saw six builders and three settlers standing empty with storage
+at 0. The siege rule asked for builders by the threat alone, and the
+low-storage rule of 2 only stopped new ones.
+
+- The number of builders is now capped by the stock: one, plus one for
+  every 2,000 energy in storage (`BUILDER_PER_STORED`). This holds in
+  peace, at war and under siege.
+- When there are more builders than that and storage is under 500
+  (`RECYCLE_BUILDERS_BELOW`), an empty builder walks to the spawn and is
+  taken apart, the one with the least life left first, one at a time.
+  That returns part of its cost and clears the space behind the wall.
+- With no enemy in the room, defenders are only made at full size. The
+  one and two part ranged defenders made from the last energy were a
+  waste. With an enemy inside, whatever can be afforded is still made.
+
+Not done yet: sending surplus builders to a young colony instead of
+taking them apart, and sizing settlers by the parent's income.

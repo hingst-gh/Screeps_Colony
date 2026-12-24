@@ -664,20 +664,40 @@ towers cannot hold (or no tower). `explain("Defense W24S27")` shows it.
   ramparts are still below the war goal, 2 defenders stand ready; they
   are made just before safe mode runs out (the time to make them plus
   100 ticks), not earlier, so their lives are not spent under its
-  protection. Behind ramparts at the war goal nobody stands waiting:
-  defenders are ordered when a force is sighted, since such a wall
-  outlasts wreckers for longer than defenders take to make.
+  protection. While safe mode runs or cools down, a garrison of at
+  least 2 close-combat and 2 ranged defenders stands even behind
+  finished ramparts, sized against the strongest force seen this war.
+  With no enemy in the room and storage under 2,000, no further
+  defenders are made: the tower and the stock come first.
+- **A lookout stands next door at war.** A creep of one MOVE part waits
+  just inside each neighbouring room the enemy has reserved, works in or
+  kept fighting creeps in (never a room they own). It is ordered ahead
+  of defenders, notes what it sees every tick, steps back over the
+  border from armed creeps and is replaced when lost.
 - **Defenders come in two kinds** and never leave cover. Close-combat
   defenders stand on the rampart beside a wall-breaker and strike it.
-  Ranged defenders (2 RANGED_ATTACK per MOVE) stand on a rampart within
-  3 tiles and shoot what the tower and the others are already hurting,
-  so the damage lands on one creep and beats its healing. The mix is
+  Ranged defenders (one MOVE per RANGED_ATTACK, so they can step back
+  from a close fighter) stand on a rampart within 3 tiles, or behind the
+  line when nothing in the room can hurt them. Each tick one enemy is
+  the mark: the one that towers and all defenders in reach hurt by more
+  than its healing, and that dies soonest. Everyone in reach and the
+  towers fire on it. The mix is
   worked out from the force sighted: close combat against creeps that
   must come to the wall, one in three ranged when the force has healers
   or ranged creeps, all ranged when nothing has to come close. They walk
   only on tiles behind the rampart line. If everything together cannot
   beat the enemy's healing, they hold their ramparts and do not shoot
   for nothing.
+- **A fallen rampart is a gap, and gaps are held.** Against a force
+  that cannot hurt creeps, a fighter or a 50-energy plug of one MOVE
+  part stands in each gap. A creep never leaves a gap while an enemy
+  stands next to it; a fighter and a plug change over only by trading
+  tiles with each other in one tick. Enemies that get behind the line
+  are attacked by every fighter together, one target at a time. In a
+  lull the fallen ramparts are rebuilt before standing ones are raised,
+  loose energy is collected, and below 2,000 in storage builders leave
+  the stock to the tower. During the fight haulers and builders leave
+  energy near the enemy or the wall lying.
 - **The fight is played ahead before defenders are made.** A small
   battle model (`src/combat/BattleSim.ts`) plays both sides tick by tick
   by the game's rules: all orders given on the same state, damage and
