@@ -131,6 +131,13 @@ export class ExpansionProcess extends Process {
       }
       const key = `settle:${young.name}`;
       settling.set(`${from.parent}|${key}`, from.parent);
+      // A besieged parent with an empty storage keeps its energy: a
+      // young colony that has its own spawn can wait for settlers.
+      const strapped = (ColonyStore.of(from.parent).siege ?? 0) > Game.time && young.spawns > 0 && (store?.store[RESOURCE_ENERGY] ?? 0) < Tuning.SIEGE_STORAGE_FLOOR;
+      if (strapped) {
+        lines.push(`${from.parent} is under siege with little in storage, so it sends ${young.name} no settlers or miners for now.`);
+        continue;
+      }
       ColonyStore.request(from.parent, {
         key,
         role: "pioneer",
