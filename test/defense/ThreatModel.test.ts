@@ -170,7 +170,8 @@ describe("SiegePlan.shunLoose", () => {
   it("leaves loose energy alone near an enemy or the line, only under siege", () => {
     const foe = [{ pos: { x: 40, y: 25 } }];
     expect(SiegePlan.shunLoose({ siege: 200, wall }, { x: 37, y: 25 }, foe, 100)).toBe(true);
-    expect(SiegePlan.shunLoose({ siege: 200, wall }, { x: 31, y: 24 }, [], 100)).toBe(true);
+    expect(SiegePlan.shunLoose({ siege: 200, wall }, { x: 31, y: 24 }, foe, 100)).toBe(true);
+    expect(SiegePlan.shunLoose({ siege: 200, wall }, { x: 31, y: 24 }, [], 100)).toBe(false);
     expect(SiegePlan.shunLoose({ siege: 200, wall }, { x: 20, y: 25 }, foe, 100)).toBe(false);
     expect(SiegePlan.shunLoose({ siege: 50, wall }, { x: 37, y: 25 }, foe, 100)).toBe(false);
     expect(SiegePlan.shunLoose({ wall }, { x: 37, y: 25 }, foe, 100)).toBe(false);

@@ -297,3 +297,12 @@ all three died within about 90 ticks, cut off from the healers outside.
   taken back as a defender at the start of every Defense run.
 - A ranged defender standing off a rampart with an enemy close fighter
   within 2 tiles steps back toward the tower and keeps shooting.
+
+## Follow-up: the lull
+
+Drenin pointed at the energy the attackers left on the ground. With no
+enemy in the room, the siege rule about loose energy does not apply:
+everything is collected, the piles by the wall included. And rampart
+sites for fallen ramparts are placed again as soon as no enemy is in the
+room, even while a force waits next door (before, not until the threat
+had passed altogether).

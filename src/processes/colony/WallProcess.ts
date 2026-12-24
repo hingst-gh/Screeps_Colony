@@ -80,7 +80,9 @@ export class WallProcess extends ColonyChild {
     // No new sites while ramparts already standing are close to decaying away.
     const fragile = view.structures.some((s) => s.structureType === STRUCTURE_RAMPART && s.hits < Tuning.RAMPART_URGENT_HITS);
     for (const t of missing) {
-      if (open <= 0 || fragile || this.colony.threat >= 2) break;
+      // Not with an enemy in the room; in a lull with a force next door,
+      // fallen ramparts are put back at once.
+      if (open <= 0 || fragile || (this.colony.threat >= 2 && view.hostiles.length > 0)) break;
       if (room.createConstructionSite(Math.floor(t / 50), t % 50, STRUCTURE_RAMPART) === OK) {
         open--;
         placed++;
