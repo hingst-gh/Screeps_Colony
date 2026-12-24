@@ -10,6 +10,7 @@ export interface SiegeFacts {
   towerEnergy: number;
   stored: number; // energy in storage and terminal
   sources?: number;
+  fortified?: Array<{ x: number; y: number }>; // walls a power creep is holding untouchable right now
   safeMode: number; // ticks left of a running safe mode
   safeModes: number; // charges in hand
   safeModeCooldown: number;
@@ -60,6 +61,17 @@ export class SiegeScan {
       map.towerFactor = Tuning.SIEGE_POWER_TOWER;
       map.spawns *= Tuning.SIEGE_POWER_SPAWN;
     }
+    // What is seen beats what is feared: a tower shows the power on it
+    // (10% more damage a level), a wall shows that it is held untouchable.
+    const fortified: Array<{ x: number; y: number }> = [];
+    let seenTower = 0;
+    for (const s of room.find(FIND_STRUCTURES)) {
+      for (const e of s.effects ?? []) {
+        if (e.effect === PWR_OPERATE_TOWER && s.structureType === STRUCTURE_TOWER) seenTower = Math.max(seenTower, 1 + 0.1 * ((e as PowerEffect).level ?? 5));
+        if (e.effect === PWR_FORTIFY) fortified.push({ x: s.pos.x, y: s.pos.y });
+      }
+    }
+    if (seenTower > 0) map.towerFactor = seenTower;
     if (controller) map.solid.push({ x: controller.pos.x, y: controller.pos.y });
 
     let strongest = 0;
@@ -76,6 +88,7 @@ export class SiegeScan {
       towerEnergy,
       stored,
       sources: room.find(FIND_SOURCES).length,
+      fortified,
       safeMode: controller?.safeMode ?? 0,
       safeModes: controller?.safeModeAvailable ?? 0,
       safeModeCooldown: controller?.safeModeCooldown ?? 0,

@@ -2,6 +2,7 @@ import { Tuning } from "../config/Tuning";
 import { Arsenal, Tier } from "./Arsenal";
 import { Drain } from "./Drain";
 import { Entry, EntryScore } from "./EntryScore";
+import { NukeAdvice } from "./NukeAdvice";
 import { SiegeScan } from "./SiegeScan";
 import { SiegeTargets } from "./SiegeTargets";
 
@@ -68,6 +69,12 @@ export class SiegeReport {
       lines.push(`    Best way in: ${SiegeReport.entry(best, arsenal)}`);
       if (alternative) lines.push(`    Second way in: ${SiegeReport.entry(alternative, arsenal)}`);
       if (!best.sizing.ok && facts.map.towers.length > 0) lines.push(`    Draining the towers first: ${Drain.plan(facts, arsenal, working).why}.`);
+    }
+    // Nukes are a level 8 matter; shown where they could decide something.
+    if (facts.level >= 7 || own) {
+      const weighed = NukeAdvice.weigh(facts, energy ?? 12900, working, 3);
+      if (own) lines.push(`  ${weighed.lines[0].replace("Nuke:", "A nuke on us:").replace(/ Cost .*$/, "")} A rampart of more than 5 million over each of these (10 million on the one tile aimed at) keeps it standing.`);
+      else lines.push(...weighed.lines.map((l) => `  ${l}`));
     }
     if (own) lines.push("  The weakest way in above is the first place to strengthen: raise that wall, or bring tower fire to bear on the tiles in front of it.");
     return lines.join("\n");

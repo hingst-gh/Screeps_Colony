@@ -2,6 +2,7 @@ import { Pixels } from "./Pixels";
 import { SpawnReport } from "../colony/SpawnReport";
 import { Conduct } from "../conduct/Conduct";
 import { Stages } from "../config/Stages";
+import { NukeAdvice } from "../siege/NukeAdvice";
 import { SiegeReport } from "../siege/SiegeReport";
 import { SiegeTargets } from "../siege/SiegeTargets";
 import type { Kernel } from "./Kernel";
@@ -147,6 +148,7 @@ export class Explain {
     g.unsiege = (room: string) => show(SiegeTargets.remove(room));
     g.sieges = () => show(SiegeTargets.describe());
     g.siegeplan = (room: string, energy?: number, tier?: 0 | 1 | 2 | 3) => show(SiegeReport.forRoom(room, energy, tier));
+    g.nuke = (room: string, word?: string) => show(NukeAdvice.command(room, word));
     g.pixels = () => show(Pixels.describe());
     g.usage = (room?: string) => show((room ? SpawnReport.lines(room) : SpawnReport.all()).join("\n"));
     g.log = {

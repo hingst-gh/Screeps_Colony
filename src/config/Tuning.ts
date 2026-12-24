@@ -618,4 +618,10 @@ export const Tuning = {
   // A boosted siege starts only when the home room holds the compounds
   // for this many squads: the first and one relief.
   SIEGE_BOOST_WAVES: 2,
+  // Nukes. The squad for a room with a nuke of ours in flight is made
+  // this many ticks (plus the walk) before the landing, and waits next
+  // door until it has landed. From this much stored energy the defender
+  // can raise ramparts against the nuke during its flight.
+  SIEGE_NUKE_LEAD_TICKS: 700,
+  SIEGE_NUKE_RAISE_ENERGY: 200000,
 } as const;

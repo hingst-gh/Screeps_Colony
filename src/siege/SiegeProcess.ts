@@ -5,6 +5,7 @@ import { Intel } from "../world/Intel";
 import { Arsenal, Tier } from "./Arsenal";
 import { Drain } from "./Drain";
 import { Entry, EntryScore } from "./EntryScore";
+import { NukeChoice } from "./NukeChoice";
 import { SiegeAdapter } from "./SiegeAdapter";
 import { SiegeBoosts } from "./SiegeBoosts";
 import { SiegeFacts, SiegeScan } from "./SiegeScan";
@@ -229,6 +230,32 @@ export class SiegeProcess extends Process {
       this.set(room, op, "leave", friend);
     }
 
+    // A nuke of ours on its way there (the owner's command, NukeChoice).
+    // The squad is timed to walk in right after it lands, and nobody is
+    // in the room when it does: a nuke kills every creep.
+    const target = SiegeTargets.all()[room];
+    if (target?.nuke && Game.time > target.nuke.at + 1) delete target.nuke;
+    const nuke = target?.nuke;
+    if (nuke && op.state !== "leave") {
+      const left = nuke.at - Game.time;
+      const lead = Tuning.SIEGE_NUKE_LEAD_TICKS + this.travelTicks(home ?? room, room);
+      if (left > lead && (op.state === "scout" || op.state === "wait")) {
+        this.set(room, op, "wait", `our nuke lands there at tick ${nuke.at}; the squad is made in time to walk in after it`);
+        op.retry = nuke.at - lead;
+        return;
+      }
+      // Until it has landed the squad waits next door, whatever the state.
+      if (left >= 0 && (op.state === "fight" || op.state === "march")) {
+        const stage = op.stage ?? home ?? room;
+        for (const c of all) if (c.pos.roomName !== stage || c.pos.x < 2 || c.pos.x > 47 || c.pos.y < 2 || c.pos.y > 47) c.memory.task = { t: "travel", id: "", room: stage, x: 25, y: 25, by: this.label, why: `out of ${room} before our nuke lands` };
+        if (op.state === "march") this.set(room, op, "fight", "waiting next door for our nuke to land");
+        delete op.plan;
+        delete op.brain;
+        delete op.entry;
+        return;
+      }
+    }
+
     // Built so far: breaking a room's towers and spawns. That ends the
     // goals "threat" and "ally", and is the first part of "claim".
     if (SiegeTargets.all()[room]?.goal === "outposts" && op.state !== "leave") {
@@ -255,7 +282,9 @@ export class SiegeProcess extends Process {
         for (const c of all) this.send(c, room, `scouting ${room} for a siege`);
         return;
       }
-      const facts = SiegeScan.scan(seen);
+      let facts = SiegeScan.scan(seen);
+      // Planned for the room as our nuke will leave it.
+      if (nuke) facts = { ...facts, map: NukeChoice.hit(facts.map, nuke).after };
       const energy = Game.rooms[home]?.energyCapacityAvailable ?? 0;
       const spawns = Object.values(Game.spawns).filter((sp) => sp.pos.roomName === home).length;
       const working = Math.min(Tuning.SIEGE_WORKING_TICKS, Math.max(0, 1500 - this.travelTicks(home, room) - 50));

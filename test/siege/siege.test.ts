@@ -1,3 +1,4 @@
+import { SiegeAdapter } from "../../src/siege/SiegeAdapter";
 import { beforeEach, describe, expect, it } from "vitest";
 import { mockGame } from "../helpers/mockGame";
 import { Arsenal } from "../../src/siege/Arsenal";
@@ -199,6 +200,26 @@ describe("siege report", () => {
     expect(facts.weakest).toBe(2_000_000);
     expect(facts.map.walkable(0, 0)).toBe(false);
   });
+  it("reads a tower's power and a held wall from what is seen", () => {
+    Object.assign(globalThis, { PWR_OPERATE_TOWER: 3, PWR_FORTIFY: 17 });
+    const room = fakeRoom("W6N6", false, "Other");
+    const all = room.find(107 as FindConstant) as unknown as Array<{ structureType: string; effects?: unknown[] }>;
+    all.find((x) => x.structureType === "tower")!.effects = [{ effect: 3, level: 3, ticksRemaining: 50 }];
+    all.find((x) => x.structureType === "rampart")!.effects = [{ effect: 17, level: 1, ticksRemaining: 3 }];
+    const facts = SiegeScan.scan(room);
+    expect(facts.map.towerFactor).toBeCloseTo(1.3);
+    expect(facts.fortified).toHaveLength(1);
+  });
+  it("makes a defender's power creep a target, but never a league member's", () => {
+    Object.assign(globalThis, { FIND_HOSTILE_CREEPS: 103, FIND_HOSTILE_POWER_CREEPS: 9121 });
+    const room = fakeRoom("W6N6", false, "Other");
+    const power = (name: string) => ({ id: name, owner: { username: name }, pos: { x: 20, y: 20 }, hits: 3000, hitsMax: 3000 });
+    const find = room.find.bind(room);
+    (room as unknown as { find: (t: number) => unknown[] }).find = (t: number) => (t === 9121 ? [power("Other"), power("Friend")] : (find(t as FindConstant) as unknown[]));
+    const battle = SiegeAdapter.battle(room, [], [], SiegeScan.scan(room).map);
+    expect(battle.units.map((u) => u.id)).toEqual(["Other"]);
+    expect(battle.units[0].hits).toBe(3000);
+  });
   it("says what a foreign room would take, and that only the owner can list it", () => {
     const room = fakeRoom("W6N6", false, "Other");
     (Game.rooms as Record<string, unknown>) = { W6N6: room, W1N1: { name: "W1N1", controller: { my: true }, energyCapacityAvailable: 800 } };
@@ -214,6 +235,7 @@ describe("siege report", () => {
     expect(SiegeReport.forRoom("W5N5")).toMatch(/NOT ALLOWED/);
   });
   it("reads our own room as an attacker would", () => {
+    Object.assign(globalThis, { CREEP_SPAWN_TIME: 3, CREEP_LIFE_TIME: 1500 });
     (Game.rooms as Record<string, unknown>) = { W1N1: fakeRoom("W1N1", true, "me") };
     const text = SiegeReport.forRoom("W1N1");
     expect(text).toMatch(/\(ours\), seen as an attacker would see it/);

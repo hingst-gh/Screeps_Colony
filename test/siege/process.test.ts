@@ -65,7 +65,7 @@ const TARGET = "W22S27";
 function world(opts: { tower?: boolean; stored?: number; owner?: string; extensions?: number; spawns?: number } = {}): Sim {
   const sim = new Sim(HOME);
   const g = globalThis as unknown as Record<string, unknown>;
-  for (const [k, v] of Object.entries({ STRUCTURE_WALL: "constructedWall", STRUCTURE_TERMINAL: "terminal", FIND_POWER_CREEPS: 121, FIND_MINERALS: 116 })) g[k] ??= v;
+  for (const [k, v] of Object.entries({ STRUCTURE_WALL: "constructedWall", STRUCTURE_TERMINAL: "terminal", STRUCTURE_NUKER: "nuker", STRUCTURE_LAB: "lab", FIND_POWER_CREEPS: 121, FIND_HOSTILE_POWER_CREEPS: 9121, FIND_MY_STRUCTURES: 9108, FIND_MINERALS: 116, RESOURCE_GHODIUM: "G" })) g[k] ??= v;
   sim.controller.level = 4;
   sim.addStructure("spawn", 25, 25, 300);
   for (let i = 0; i < (opts.extensions ?? 20); i++) sim.addStructure("extension", 15 + (i % 10), 30 + Math.floor(i / 10), 50);
@@ -386,6 +386,37 @@ describe("SiegeProcess: boosted", () => {
     expect(log.boosted.length).toBeGreaterThanOrEqual(3);
     expect(log.unboosted.length).toBe(log.boosted.length);
     expect(sim.structures.some((x) => x.pos.roomName === TARGET && (x.structureType === "tower" || x.structureType === "spawn"))).toBe(false);
+  });
+});
+
+describe("SiegeProcess: a nuke of ours in flight", () => {
+  it("keeps every creep out of the room at landing, then walks in and finishes", () => {
+    const sim = world();
+    const kernel = boot(sim);
+    run(kernel, sim, 5);
+    const at = Game.time + 1750;
+    Memory.siege = { targets: { [TARGET]: { goal: "threat", at: Game.time, nuke: { at, x: 20, y: 20 } } } };
+    run(kernel, sim, 60);
+    expect(op()?.state).toBe("wait");
+    expect(op()?.why).toMatch(/our nuke lands/);
+    let inside = -1;
+    let who = "";
+    let early = false;
+    const took = run(kernel, sim, 4000, () => {
+      const there = sim.creeps.filter((c) => c.my && c.pos.roomName === TARGET);
+      if (Game.time <= at && there.some((c) => c.body.length > 1)) early = true;
+      if (Game.time === at) {
+        inside = there.length;
+        who = there.map((c) => `${c.name} ${c.body.length} ${JSON.stringify(c.memory)} ${c.pos.x},${c.pos.y} ${op()?.state} ${op()?.why}`).join("; ");
+        for (const c of there) c.hits = 0; // the landing kills every creep in the room
+      }
+      return Memory.siege === undefined;
+    });
+    expect(inside, who).toBe(0);
+    expect(took, Explain.explain(kernel, "Siege")).toBeLessThan(4000);
+    expect(sim.structures.some((x) => x.pos.roomName === TARGET && x.structureType === "spawn")).toBe(false);
+    expect(Game.time).toBeGreaterThan(at);
+    expect(early).toBe(false);
   });
 });
 
