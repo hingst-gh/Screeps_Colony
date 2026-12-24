@@ -1,3 +1,4 @@
+import { OutpostPlan } from "../../src/outposts/OutpostPlan";
 import { describe, expect, it } from "vitest";
 import { Bodies } from "../../src/creeps/Bodies";
 import { Roles } from "../../src/creeps/Roles";
@@ -198,5 +199,12 @@ describe("rooms near an enemy", () => {
     expect(ExpansionPlan.refusal(intel, base)).toBeUndefined();
     expect(ExpansionPlan.refusal(intel, { ...base, agreed: false })).toContain("agreed");
     expect(ExpansionPlan.refusal(intel, { ...base, agreed: true, foreignNeighbour: "Ally" })).toBeUndefined();
+  });
+  it("leaves a room an ally works to them unless it is agreed as ours, and backs off where an ally fought", () => {
+    const intel = { at: 0, sources: [{ id: "a", x: 1, y: 1, spots: 1, capacity: 3000, o: 5, p: "Ally" }], lairs: 0, core: false, others: ["Ally"] } as unknown as RoomIntelMemory;
+    expect(OutpostPlan.refusal(intel, "me", 0, true, [], { allies: ["Ally"], agreed: false })).toContain("our ally Ally works there");
+    expect(OutpostPlan.refusal(intel, "me", 0, false, [], { allies: ["Ally"], agreed: true })).toBeUndefined();
+    expect(OutpostPlan.refusal(intel, "me", 0, false, [])).toBeUndefined();
+    expect(OutpostPlan.refusal({ ...intel, back: 100 } as RoomIntelMemory, "me", 0, true, [], { allies: ["Ally"], agreed: true })).toContain("stay out");
   });
 });
