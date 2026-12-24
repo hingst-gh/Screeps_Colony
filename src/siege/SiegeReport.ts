@@ -1,5 +1,6 @@
 import { Tuning } from "../config/Tuning";
 import { Arsenal, Tier } from "./Arsenal";
+import { Drain } from "./Drain";
 import { Entry, EntryScore } from "./EntryScore";
 import { SiegeScan } from "./SiegeScan";
 import { SiegeTargets } from "./SiegeTargets";
@@ -66,6 +67,7 @@ export class SiegeReport {
       }
       lines.push(`    Best way in: ${SiegeReport.entry(best, arsenal)}`);
       if (alternative) lines.push(`    Second way in: ${SiegeReport.entry(alternative, arsenal)}`);
+      if (!best.sizing.ok && facts.map.towers.length > 0) lines.push(`    Draining the towers first: ${Drain.plan(facts, arsenal, working).why}.`);
     }
     if (own) lines.push("  The weakest way in above is the first place to strengthen: raise that wall, or bring tower fire to bear on the tiles in front of it.");
     return lines.join("\n");

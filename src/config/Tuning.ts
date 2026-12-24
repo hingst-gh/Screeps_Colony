@@ -611,4 +611,8 @@ export const Tuning = {
   SIEGE_GATHER_SLACK: 1.25,
   // How much of its working time a squad's first creep may lose waiting.
   SIEGE_GATHER_SPARE: 300,
+  // Draining towers: at most this many waves of healers, and how long
+  // the towers may stay silent, with energy left, before it is given up.
+  SIEGE_DRAIN_WAVES: 3,
+  SIEGE_DRAIN_QUIET_TICKS: 100,
 } as const;

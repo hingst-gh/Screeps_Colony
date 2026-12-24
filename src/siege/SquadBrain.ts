@@ -22,6 +22,7 @@ export interface WayIn {
 export interface SquadPlan {
   ways: WayIn[]; // first choice, then the alternatives
   retreat: Tile; // where the squad goes when it withdraws
+  drain?: Tile[]; // with no way in: where healers stand to draw the towers' fire
   minHealers?: number; // with fewer healers alive the squad withdraws
 }
 
@@ -173,7 +174,7 @@ export class SquadBrain {
           if (state.behind >= Tuning.SIEGE_BEHIND_TICKS) state.retreating = `healing has been below the ${Math.round(taken)} damage a tick for ${state.behind} ticks`;
         } else state.behind = 0;
         if (!state.retreating && healers.length < (plan.minHealers ?? 0)) state.retreating = `only ${healers.length} healer(s) left`;
-        if (!state.retreating && wreckers.length === 0) state.retreating = "no wrecker left";
+        if (!state.retreating && wreckers.length === 0 && !plan.drain) state.retreating = "no wrecker left";
         if (state.retreating) SquadBrain.say(state, `withdrawing: ${state.retreating}`);
       }
 
@@ -203,7 +204,7 @@ export class SquadBrain {
       const touching = (t: Tile, others: Tile[]): number => others.filter((o) => BattleSim.range(t, o) === 1).length;
       const healTiles = way ? [...way.support].sort((a, b) => touching(b, way.stand) - touching(a, way.stand)).slice(0, Math.max(healers.length, 1)) : [];
       for (const h of healers) {
-        healerSlot[h.id] = leaving || !way ? plan.retreat : slot(h, healTiles);
+        healerSlot[h.id] = leaving ? plan.retreat : way ? slot(h, healTiles) : plan.drain ? slot(h, plan.drain) : plan.retreat;
         const to = healerSlot[h.id];
         if (to) healersLag = Math.max(healersLag, BattleSim.range(h, to));
       }

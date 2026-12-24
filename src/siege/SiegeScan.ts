@@ -9,6 +9,7 @@ export interface SiegeFacts {
   map: SiegeMap;
   towerEnergy: number;
   stored: number; // energy in storage and terminal
+  sources?: number;
   safeMode: number; // ticks left of a running safe mode
   safeModes: number; // charges in hand
   safeModeCooldown: number;
@@ -74,6 +75,7 @@ export class SiegeScan {
       map,
       towerEnergy,
       stored,
+      sources: room.find(FIND_SOURCES).length,
       safeMode: controller?.safeMode ?? 0,
       safeModes: controller?.safeModeAvailable ?? 0,
       safeModeCooldown: controller?.safeModeCooldown ?? 0,
