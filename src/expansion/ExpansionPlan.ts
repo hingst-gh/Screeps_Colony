@@ -33,6 +33,13 @@ export class ExpansionPlan {
     return colony.spawns > 0 && colony.level >= Tuning.EXPAND_PARENT_LEVEL && colony.capacity >= Tuning.EXPAND_PARENT_CAPACITY && colony.threat < 2;
   }
 
+  // May this colony send settlers to a young one? Its own threat does
+  // not matter: a colony under siege is exactly the one that needs a
+  // second room to fall back on.
+  static canSend(colony: ColonyFacts): boolean {
+    return colony.spawns > 0 && colony.level >= Tuning.EXPAND_PARENT_LEVEL && colony.capacity >= Tuning.EXPAND_PARENT_CAPACITY;
+  }
+
   // A colony that still needs settlers from another: no spawn, or not
   // yet able to make its own miners and haulers.
   static young(colony: ColonyFacts): boolean {
