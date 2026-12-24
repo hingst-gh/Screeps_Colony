@@ -173,6 +173,50 @@ describe("block and outlast", () => {
     expect(plug.pos.x).toBe(31);
   });
 
+  it("trades a fighter into a gap a plug holds with an enemy beside it, and the plug back in before the fighter dies", () => {
+    const { sim, kernel } = room();
+    sim.structures = sim.structures.filter((s) => s.structureType !== "tower");
+    for (const y of [24, 26]) sim.addStructure("rampart", 32, y, 0).hits = 50000;
+    run(sim, kernel, 2);
+    for (let y = 0; y < 50; y++) if (y < 24 || y > 26) sim.addStructure("rampart", 32, y, 0).hits = 50000;
+    Memory.colonies!.W24S27.wall = { t: Array.from({ length: 50 }, (_, y) => 32 * 50 + y), at: Game.time, level: 4 };
+    const wrecker = sim.addCreep("wrecker", ["work", "work", "work", "work", "work", "move"], 33, 25, "Raider");
+    wrecker.hitsMax = wrecker.hits = 100000;
+    const plug = sim.addCreep("plug1", ["move"], 32, 25);
+    plug.memory = { role: "defender", colony: "W24S27", req: "plug" };
+    const fighter = sim.addCreep("fighter", ["attack", "move"], 27, 25);
+    fighter.memory = { role: "defender", colony: "W24S27" };
+    sim.collisions = true;
+    let open = false;
+    for (let i = 0; i < 12; i++) {
+      run(sim, kernel, 1);
+      if (![plug, fighter].some((c) => c.pos.x === 32 && c.pos.y === 25)) open = true;
+    }
+    expect(open).toBe(false);
+    expect([fighter.pos.x, fighter.pos.y]).toEqual([32, 25]);
+    expect(Math.max(Math.abs(plug.pos.x - 32), Math.abs(plug.pos.y - 25))).toBe(1);
+    expect(sim.attacks.some((a) => a === "fighter>wrecker")).toBe(true);
+    fighter.ticksToLive = 3;
+    run(sim, kernel, 2);
+    expect([plug.pos.x, plug.pos.y]).toEqual([32, 25]);
+  });
+
+  it("keeps a plug in its gap when something armed arrives", () => {
+    const { sim, kernel } = room();
+    for (const y of [24, 26]) sim.addStructure("rampart", 32, y, 0).hits = 50000;
+    run(sim, kernel, 2);
+    Memory.colonies!.W24S27.wall = { t: [32 * 50 + 24, 32 * 50 + 25, 32 * 50 + 26], at: Game.time, level: 4 };
+    const wrecker = sim.addCreep("wrecker", ["work", "work", "work", "work", "work", "move"], 33, 25, "Raider");
+    wrecker.hitsMax = wrecker.hits = 100000;
+    const plug = sim.addCreep("plug1", ["move"], 32, 25);
+    plug.memory = { role: "defender", colony: "W24S27", req: "plug" };
+    run(sim, kernel, 2);
+    const brute = sim.addCreep("brute", ["attack", "move"], 40, 25, "Raider");
+    brute.hitsMax = brute.hits = 100000;
+    run(sim, kernel, 4);
+    expect([plug.pos.x, plug.pos.y]).toEqual([32, 25]);
+  });
+
   it("sends every fighter at one enemy that got behind the line", () => {
     const { sim, kernel } = room();
     sim.structures = sim.structures.filter((s) => s.structureType !== "tower");

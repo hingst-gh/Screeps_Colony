@@ -145,6 +145,20 @@ export class SiegePlan {
     return best;
   }
 
+  // Is loose energy at this spot off limits? While an enemy force is
+  // here or next door, haulers and workers leave piles, tombstones and
+  // ruins alone when they lie near an enemy or near the rampart line:
+  // fetching them puts civilians on the defenders' posts and paths.
+  // Storage and containers behind the wall serve instead.
+  static shunLoose(colony: { siege?: number; wall?: { t: number[] } } | undefined, pos: Point, hostiles: Array<{ pos: Point }>, now: number): boolean {
+    if (!colony || colony.siege === undefined || colony.siege <= now) return false;
+    if (hostiles.some((h) => Matcher.range(h.pos, pos) <= Tuning.LOOSE_SHUN_ENEMY)) return true;
+    for (const key of colony.wall?.t ?? []) {
+      if (Math.max(Math.abs(Math.floor(key / 50) - pos.x), Math.abs((key % 50) - pos.y)) <= Tuning.LOOSE_SHUN_LINE) return true;
+    }
+    return false;
+  }
+
   // Should upgrading wait for defence? Returns the reason, or nothing.
   // Energy sent to the controller is gone; under attack it is needed
   // for towers, defenders and walls. Upgrading waits while an enemy

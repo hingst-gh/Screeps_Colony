@@ -218,6 +218,13 @@ export class SimCreep implements SimObject {
     if (!all.creeps) all.creeps = {};
     all.creeps[this.name] = value;
   }
+  move(direction: number): number {
+    const d = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]][direction - 1];
+    if (!d) return C.ERR_INVALID_ARGS;
+    this.pos = new SimPos(this.pos.x + d[0], this.pos.y + d[1], this.pos.roomName);
+    this.sim.moves++;
+    return C.OK;
+  }
   moveTo(target: SimPos | { pos: SimPos }, _opts?: unknown): number {
     let p = "pos" in target ? target.pos : target;
     if (p.roomName !== this.pos.roomName) {

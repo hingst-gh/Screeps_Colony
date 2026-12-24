@@ -249,6 +249,18 @@ export class DefenseProcess extends ColonyChild {
         creep.memory.task = { t: "flee", id: near.id, by: this.label, why: `stepping away from ${near.owner.username}'s ${near.name}` };
       }
     }
+    // Under siege, an errand for loose energy near the enemy or the
+    // rampart line is called off: it would put a hauler or builder on
+    // the defenders' posts and paths.
+    if (allowed.length > 0 && this.colony.siege !== undefined && this.colony.siege > Game.time) {
+      for (const creep of ColonyStore.creeps(this.roomName)) {
+        const task = creep.memory.task;
+        if (creep.memory.role === "defender" || !task || (task.t !== "pickup" && task.t !== "withdraw")) continue;
+        const target = Game.getObjectById(task.id as Id<Resource | Tombstone | Ruin | Structure>);
+        if (!target || "structureType" in target) continue;
+        if (target.pos.roomName === this.roomName && SiegePlan.shunLoose(this.colony, target.pos, allowed, Game.time)) delete creep.memory.task;
+      }
+    }
     this.state.fleeing = fleeing;
   }
 
@@ -406,6 +418,8 @@ export class DefenseProcess extends ColonyChild {
     for (const st of view.structures) {
       if (st.structureType !== STRUCTURE_ROAD && st.structureType !== STRUCTURE_CONTAINER && st.structureType !== STRUCTURE_RAMPART) blocked.add(st.pos.x * 50 + st.pos.y);
     }
+    const rampartAt = new Set<number>();
+    for (const st of view.structures) if (st.structureType === STRUCTURE_RAMPART) rampartAt.add(st.pos.x * 50 + st.pos.y);
     const isArcher = (c: Creep): boolean => DefenseProcess.count(c, "ranged_attack") > 0;
     // Close fighters choose their ramparts first: they must stand right
     // beside the enemy, while a ranged defender reaches 3 tiles.
@@ -420,7 +434,20 @@ export class DefenseProcess extends ColonyChild {
     const aimed = new Set<number>();
     const far = (c: { pos: { x: number; y: number } }, g: { x: number; y: number }): number => Math.max(Math.abs(c.pos.x - g.x), Math.abs(c.pos.y - g.y));
     const pressed = (g: { x: number; y: number }, reach: number): boolean => allowed.some((h) => far(h, g) <= reach);
+    const step = (from: { x: number; y: number }, to: { x: number; y: number }): DirectionConstant =>
+      ([8, 1, 2, 7, 0, 3, 6, 5, 4][(Math.sign(to.y - from.y) + 1) * 3 + Math.sign(to.x - from.x) + 1] || 1) as DirectionConstant;
+    // Two creeps of ours change tiles with each other in one tick. The
+    // game settles such an exchange before anyone else's move into
+    // either tile, and neither tile is vacated unless both moves happen,
+    // so a gap can be handed over this way with an enemy beside it.
+    const trade = (a: Creep, b: Creep): void => {
+      const there = step(a.pos, b.pos);
+      const back = step(b.pos, a.pos);
+      a.move(there);
+      b.move(back);
+    };
     const holderOf = (g: { x: number; y: number }): Creep | undefined => defenders.find((c) => !isPlug(c) && c.pos.x === g.x && c.pos.y === g.y);
+    const traded = new Set<string>();
     for (const creep of defenders) {
       if (!isPlug(creep) || creep.spawning) continue;
       let spot: { x: number; y: number } | undefined;
@@ -429,6 +456,12 @@ export class DefenseProcess extends ColonyChild {
         if (!spot || far(creep, g) < far(creep, spot)) spot = g;
       }
       delete creep.memory.task;
+      if (!spot && line.has(creep.pos.x * 50 + creep.pos.y) && !blocked.has(creep.pos.x * 50 + creep.pos.y) && !rampartAt.has(creep.pos.x * 50 + creep.pos.y)) {
+        // Something armed has come: a plug already in a gap stays in it
+        // for as long as it lives, until a fighter takes the tile over.
+        taken.add(creep.pos.x * 50 + creep.pos.y);
+        continue;
+      }
       if (!spot) {
         const home = view.spawns[0];
         if (home && creep.pos.getRangeTo(home) > 3) walk(creep, { x: home.pos.x, y: home.pos.y });
@@ -443,6 +476,13 @@ export class DefenseProcess extends ColonyChild {
       } else if (!holderOf(spot) || !pressed(spot, 1)) {
         taken.add(spot.x * 50 + spot.y);
         creep.moveTo(new RoomPosition(spot.x, spot.y, this.roomName), { reusePath: 0, ignoreCreeps: true });
+      } else {
+        // A holder about to die of age trades places with the plug.
+        const holder = holderOf(spot);
+        if (holder && (holder.ticksToLive ?? 1500) <= Tuning.TRADE_BEFORE_DEATH) {
+          trade(creep, holder);
+          traded.add(holder.name);
+        }
       }
     }
     // Enemies that got behind the line, when none of them can hurt a
@@ -452,8 +492,9 @@ export class DefenseProcess extends ColonyChild {
     // damage only counts when it all lands on one creep.
     const insiders = unarmed && cover && cover.size > 0 ? allowed.filter((h) => cover.has(h.pos.x * 50 + h.pos.y) && !line.has(h.pos.x * 50 + h.pos.y)) : [];
     const focus = [...insiders].sort((a, b) => DefenseProcess.count(b, "heal") - DefenseProcess.count(a, "heal") || a.hits - b.hits || (a.id < b.id ? -1 : 1))[0];
+    const relieved = new Set<number>();
     for (const creep of [...defenders].sort((a, b) => Number(isArcher(a)) - Number(isArcher(b)))) {
-      if (creep.spawning || isPlug(creep)) continue;
+      if (creep.spawning || isPlug(creep) || traded.has(creep.name)) continue;
       const here = { x: creep.pos.x, y: creep.pos.y };
       const onGap = gaps.some((g) => g.x === here.x && g.y === here.y);
       if (onGap && pressed(here, 2)) {
@@ -467,6 +508,25 @@ export class DefenseProcess extends ColonyChild {
           } else if (creep.attack(beside) === OK) support[beside.id] = (support[beside.id] ?? 0) + DefenseProcess.count(creep, "attack") * 30;
         }
         continue;
+      }
+      // No one inside: a close fighter takes over a gap that a plug
+      // holds with an enemy right beside it, by trading tiles with the
+      // plug. From the gap it can strike; the plug stays behind it.
+      if (!focus && !isArcher(creep) && !onGap && (creep.ticksToLive ?? 1500) > Tuning.RELIEF_MIN_LIFE) {
+        let relief: { gap: { x: number; y: number }; plug: Creep } | undefined;
+        for (const g of soft) {
+          if (relieved.has(g.x * 50 + g.y) || !pressed(g, 1)) continue;
+          const plug = defenders.find((c) => isPlug(c) && c.pos.x === g.x && c.pos.y === g.y);
+          if (!plug) continue;
+          if (!relief || far(creep, g) < far(creep, relief.gap)) relief = { gap: g, plug };
+        }
+        if (relief) {
+          delete creep.memory.task;
+          relieved.add(relief.gap.x * 50 + relief.gap.y);
+          if (far(creep, relief.gap) === 1) trade(creep, relief.plug);
+          else walk(creep, relief.gap, 1);
+          continue;
+        }
       }
       if (focus) {
         delete creep.memory.task;

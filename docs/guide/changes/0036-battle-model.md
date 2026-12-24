@@ -270,3 +270,22 @@ all three died within about 90 ticks, cut off from the healers outside.
   a free tile within reach, and stays behind the wall.
 - A wall plan that does not close has no "inside": the rule above and
   the walking limit are then switched off instead of misfiring.
+
+## Follow-up: the exact trade, plugs that stay, and loose energy under siege
+
+- **Exact trade.** Two of our creeps that move into each other's tile in
+  the same tick always succeed together or not at all, and the game
+  settles such an exchange ahead of an outsider's move. So a gap can be
+  handed over with an enemy beside it. A close fighter takes over a gap
+  that a plug holds with an enemy next to it (so it can strike from
+  there), and the plug waits behind. When that fighter has 3 ticks left
+  to live, the plug trades back in. A fighter with under 50 ticks left
+  does not take a gap over.
+- **Plugs stay.** A plug standing in a gap stays there when something
+  armed arrives. Before, it walked to the spawn and opened the gap.
+- **Loose energy.** Drenin saw haulers and builders in the defenders' way
+  and named the cause: they went for energy on the ground without looking
+  at the siege. While an enemy force is here or next door, piles,
+  tombstones and ruins within 5 tiles of an enemy or 2 tiles of the
+  rampart line are left alone by haulers and workers, and errands for
+  them already under way are called off. Storage and containers serve.
