@@ -134,10 +134,36 @@ export class BuildProcess extends ColonyChild {
     );
   }
 
+  // What an earlier owner left in a room that is now ours: their walls
+  // and their buildings. The bot's own plan has no built walls (its
+  // line is ramparts), and another player's buildings do not work for
+  // us and sit on tiles the plan needs. They are removed, a few a tick.
+  // A building that still holds something is kept until it is emptied.
+  private static readonly LEFTOVER_TYPES = ["spawn", "extension", "rampart", "tower", "storage", "link", "lab", "terminal", "extractor", "factory", "observer", "powerSpawn", "nuker"];
+  private clearLeftovers(view: RoomView): void {
+    if (!view.room.controller?.my) return;
+    let removed = 0;
+    for (const structure of view.structures) {
+      if (removed >= Tuning.LEFTOVERS_PER_TICK) break;
+      const type = structure.structureType as string;
+      const foreign = (structure as OwnedStructure).owner !== undefined && (structure as OwnedStructure).my === false;
+      // Only ordinary player buildings, by name: never the room's own
+      // fixtures (controller, terminal node, lairs, cores, portals).
+      if (type !== "constructedWall" && !(foreign && BuildProcess.LEFTOVER_TYPES.includes(type))) continue;
+      const store = (structure as unknown as { store?: StoreDefinition }).store;
+      if (store && store.getUsedCapacity() > 0) continue;
+      if ((structure as unknown as { destroy?: () => number }).destroy?.() === OK) {
+        removed++;
+        this.decide(`Removed a leftover ${type} at ${structure.pos.x},${structure.pos.y}: it was not built by us`);
+      }
+    }
+  }
+
   // Place new construction sites, a few at a time.
   private plan(view: RoomView): void {
     const room = view.room;
     const level = room.controller!.level;
+    this.clearLeftovers(view);
     const anchor = view.spawns[0];
     if (!anchor) {
       // A room just claimed: its first spawn, on the most open ground

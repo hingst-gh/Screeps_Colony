@@ -90,13 +90,16 @@ export class Conduct {
     // A league member is not dropped for a stray shot. Only a
     // sustained attack ends the alliance: ALLY_BREAK_ACTS hostile acts
     // within ALLY_BREAK_TICKS. Until then nothing is held against them.
-    if (record.league) {
+    // An attack on our controller is never stray: one ends it. (The game
+    // allows one such attack per 1,000 ticks, so patience would never
+    // run out.) A hit on a building of ours counts for three.
+    if (record.league && kind !== "controller") {
       if (record.slipAt === undefined || Game.time - record.slipAt > Tuning.ALLY_BREAK_TICKS) {
         record.slipAt = Game.time;
         record.slips = 0;
         Logger.notify(`League member ${player}: ${what} in ${room} at tick ${Game.time}. Not held against them unless it goes on (${Tuning.ALLY_BREAK_ACTS} acts in ${Tuning.ALLY_BREAK_TICKS} ticks ends the alliance).`);
       }
-      record.slips = (record.slips ?? 0) + 1;
+      record.slips = (record.slips ?? 0) + (kind === "structure" && Game.rooms[room]?.controller?.my ? 3 : 1);
       // Their answer to our being there: we leave that room alone for
       // a while (not our own rooms, which we do not leave).
       if (!Game.rooms[room]?.controller?.my && Memory.intel?.[room]) Memory.intel[room].back = Game.time + Tuning.ALLY_BACKOFF_TICKS;
