@@ -43,9 +43,12 @@ export class ExpansionProcess extends Process {
     const limit = Game.gcl?.level ?? 1;
     const lines: string[] = [];
     const reaches = new Map(ready.map((c) => [c.name, ExpansionPlan.reach(c.name, Tuning.EXPAND_RANGE, ExpansionProcess.exits, (room) => SafeRoute.passable(c.name, room))]));
+    // Settlers may also come from a colony that is itself under threat.
+    const senders = facts.filter((c) => ExpansionPlan.canSend(c));
+    const sendReaches = new Map(senders.map((c) => [c.name, reaches.get(c.name) ?? ExpansionPlan.reach(c.name, Tuning.EXPAND_RANGE, ExpansionProcess.exits, (room) => SafeRoute.passable(c.name, room))]));
     const nearest = (room: string): { parent: string; distance: number } | undefined => {
       let best: { parent: string; distance: number } | undefined;
-      for (const [parent, reach] of reaches) {
+      for (const [parent, reach] of sendReaches) {
         const distance = reach.get(room);
         if (distance !== undefined && (!best || distance < best.distance)) best = { parent, distance };
       }
@@ -71,7 +74,10 @@ export class ExpansionProcess extends Process {
         lines.push(`${young.name} is under attack and cannot defend itself. No settlers or miners are sent until tick ${hold[young.name]} at the earliest (${Tuning.SETTLE_QUIET_TICKS} quiet ticks).`);
         // Without a spawn there is nothing there to save: its creeps
         // fall back to the nearest colony and work for it instead.
-        const refuge = young.spawns === 0 ? (nearest(young.name)?.parent ?? ready[0]?.name) : undefined;
+        // Only to a colony that is quiet itself: falling back into a
+        // siege saves nobody.
+        const back = nearest(young.name)?.parent;
+        const refuge = young.spawns === 0 ? (back && ready.some((c) => c.name === back) ? back : ready[0]?.name) : undefined;
         if (refuge) {
           let moved = 0;
           for (const creep of Object.values(Game.creeps)) {

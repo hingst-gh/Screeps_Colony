@@ -109,3 +109,12 @@ One WORK part mends 100 hits a tick; one of the enemy's takes down 50.
 While an enemy force is here or next door, builders mend the most
 damaged rampart first, whatever its goal, and once safe mode is over
 6 builders are wanted (after defenders in the spawn's order).
+
+## Added the same day: a colony under threat may still settle a refuge
+
+Only a quiet colony could send settlers. Under siege that is backwards:
+a second room is what the colony needs. Now any colony with a spawn of
+the needed level sends settlers to a young colony, after its own
+defenders and builders in the spawn's order. Choosing new rooms to
+claim still needs a quiet parent. And creeps of a young colony under
+attack fall back only to a colony that is quiet itself.
