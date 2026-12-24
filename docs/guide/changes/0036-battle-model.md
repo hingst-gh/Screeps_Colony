@@ -196,3 +196,28 @@ close-combat defender on the next rampart, and a creep in a breach
 closes it. So while wall-breakers are counted, at least one
 close-combat defender per wall-breaker seen plus one (up to 4) is
 wanted, with replacements in time.
+
+## Follow-up: block and outlast (cheap plugs for breaches)
+
+**Why.** Drenin pointed out during the siege of 2026-12-24 that a force
+without ATTACK parts cannot hurt a creep, so a breach can be closed by
+anything that stands in it, even a creep of one MOVE part, until the
+attackers die of age. Since the earlier follow-up full defenders already
+stood in breaches, but each of those costs up to 1,300 energy and is then
+missing from the rampart beside the wall-breakers.
+
+**What.** This is the first playbook that is not about damage:
+
+- **When.** Enemy creeps in the room have no ATTACK and no RANGED_ATTACK
+  parts at all, and a tile of the rampart line has no rampart.
+- **What is made.** One creep of a single MOVE part per open tile (50
+  energy, 3 ticks to make), at most `PLUGS_MAX` (6), ordered ahead of
+  everything else.
+- **How it moves.** Each plug walks behind the wall to the nearest gap no
+  other plug is going to. A fighter keeps holding the gap until the plug
+  stands beside it; then the fighter leaves for a rampart and the plug
+  steps in during the same tick, so the tile is never empty.
+- **Limit.** One ranged part in the room and plugs are no longer sent
+  out: they wait by the spawn and fighters hold the gaps again (as long
+  as the enemy has at most `GAP_HOLD_MAX_RANGED` ranged parts). Tougher
+  plugs and a second row for that case are not built yet.
