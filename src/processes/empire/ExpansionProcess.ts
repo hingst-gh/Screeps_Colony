@@ -100,6 +100,16 @@ export class ExpansionProcess extends Process {
         lines.push(`${young.name} needs settlers, but no colony within ${Tuning.EXPAND_RANGE} rooms can send them.`);
         continue;
       }
+      // A settler fills up at the parent's storage before it leaves:
+      // energy carried in gets the new controller to level 2, and with
+      // it a safe mode, much sooner than digging there would.
+      const store = Game.rooms[from.parent]?.storage;
+      for (const creep of Object.values(Game.creeps)) {
+        if (creep.memory.colony !== young.name || creep.memory.loaded || creep.spawning || creep.pos.roomName !== from.parent) continue;
+        creep.memory.loaded = true;
+        if (!store || store.store[RESOURCE_ENERGY] < Tuning.SETTLER_LOAD_ABOVE || creep.store.getFreeCapacity(RESOURCE_ENERGY) === 0 || !creep.body.some((p) => p.type === CARRY)) continue;
+        creep.memory.task = { t: "withdraw", id: store.id, by: this.label, why: `filling up at storage before leaving for ${young.name}` };
+      }
       const key = `settle:${young.name}`;
       settling.set(`${from.parent}|${key}`, from.parent);
       ColonyStore.request(from.parent, {
@@ -108,7 +118,10 @@ export class ExpansionProcess extends Process {
         kind: "worker",
         want: Tuning.SETTLERS,
         for: young.name,
-        priority: Tuning.SPAWN_PRIORITY_SETTLER,
+        // A parent with an enemy force at its door settles its refuge
+        // before it makes more defenders or builders: the new room
+        // matters more than a wall that force may take down anyway.
+        priority: (ColonyStore.of(from.parent).siege ?? 0) > Game.time ? Tuning.SPAWN_PRIORITY_DEFENDER + 1 : Tuning.SPAWN_PRIORITY_SETTLER,
         by: this.label,
         reason: `${young.name} is a new colony ${young.spawns === 0 ? "without a spawn" : "that cannot make its own miners yet"}; settlers build it up`,
       });
