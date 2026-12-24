@@ -165,3 +165,24 @@ RANGED_ATTACK parts, a tile of the rampart line whose rampart is gone
 is still a post: a defender stands on it and closes the gap, and the
 tower heals it. Against close fighters or many ranged parts an
 unshielded tile is not held.
+
+## Added the same day: the model no longer eats the fight's CPU
+
+Seen live: processes skipped up to 5 ticks during the assault. The
+model's result was cached by the attackers' health and the wall's
+strength, which change every tick of a fight, so it was replayed again
+and again. It is now played at most once in 50 ticks per room, and the
+list of tiles defenders may not walk on is made once per wall plan
+instead of on every path search.
+
+## Added the same day: feeding the refuge, and watching all of the enemy
+
+- A young colony without a spawn is fed from the parent's storage: a
+  settler that stands empty and without work for 3 ticks walks back,
+  fills up and returns. The refuge had three settlers idle beside a
+  source one creep was digging.
+- The miner sent to a young colony now comes before builders in the
+  parent's spawn (and first of all while the parent is besieged).
+- Habits now also watches healers and wall-breakers, not only creeps
+  with ATTACK or RANGED_ATTACK: in the first siege the creeps that
+  mattered had neither.

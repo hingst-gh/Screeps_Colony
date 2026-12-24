@@ -3,7 +3,8 @@ import { Conduct } from "../../conduct/Conduct";
 import { Rules } from "../../conduct/Rules";
 import { Process } from "../../kernel/Process";
 
-// Watches the fighting creeps of players who have attacked us, wherever
+// Watches the fighting creeps, healers and wall-breakers of players who
+// have attacked us, wherever
 // our creeps can see them, and keeps a tally of how they behave. The
 // battle model plays those players by it.
 export class HabitsProcess extends Process {
@@ -23,8 +24,11 @@ export class HabitsProcess extends Process {
           const owner = creep.owner.username;
           if (Rules.isProtectedNpc(owner) || Rules.isNpcEnemy(owner) || !Conduct.wasHostile(owner)) continue;
           const parts = creep.body.map((p) => p.type);
-          if (Rules.offensiveParts(parts) === 0) continue;
-          theirs[creep.id] = { id: creep.id, owner, x: creep.pos.x, y: creep.pos.y, hits: creep.hits / creep.hitsMax, reach: parts.includes(RANGED_ATTACK) ? 3 : 1 };
+          // Fighters, healers and wall-breakers (WORK with nothing to
+          // carry): how the last two move told most in the first siege.
+          const wrecker = parts.filter((p) => p === "work").length >= 5 && !parts.includes("carry");
+          if (Rules.offensiveParts(parts) === 0 && !parts.includes("heal") && !wrecker) continue;
+          theirs[creep.id] = { id: creep.id, owner, x: creep.pos.x, y: creep.pos.y, hits: creep.hits / creep.hitsMax, reach: parts.includes("ranged_attack") ? 3 : 1 };
         }
       }
       const before = HabitsProcess.last[room.name];
