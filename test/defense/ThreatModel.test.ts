@@ -47,10 +47,14 @@ describe("TowerPlan with healers", () => {
     expect(TowerPlan.choose(towers, hostiles, [], [])).toEqual([]);
     expect(TowerPlan.choose([{ ...towers[0], energy: 400 }], hostiles, [], [])).toEqual([]);
   });
-  it("fires through healing when our defenders add enough damage, or under safe mode where enemies cannot heal", () => {
+  it("fires through healing when our defenders add enough damage, or under safe mode when the creep cannot get out in time", () => {
     const hostiles = [{ id: "tank", pos: { x: 45, y: 45 }, attack: 5, heal: 30 }];
     expect(TowerPlan.choose(towers, hostiles, [], [], { support: { tank: 300 } })[0]).toEqual({ tower: "t1", action: "attack", target: "tank" });
-    expect(TowerPlan.choose(towers, hostiles, [], [], { shielded: true })).toHaveLength(1);
+    // Under safe mode it cannot heal here, but it can walk out: the
+    // tower fires only when it dies before reaching the edge.
+    expect(TowerPlan.choose(towers, hostiles, [], [], { shielded: true })).toHaveLength(0);
+    const deep = [{ id: "tank", pos: { x: 25, y: 25 }, attack: 5, heal: 30, hits: 3500 }];
+    expect(TowerPlan.choose(towers, deep, [], [], { shielded: true })).toHaveLength(1);
   });
   it("leaves a creep at the room's edge alone unless the shot kills it", () => {
     const hopper = { id: "hop", pos: { x: 48, y: 25 }, ranged: 6, hits: 2000 };

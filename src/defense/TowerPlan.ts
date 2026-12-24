@@ -77,7 +77,15 @@ export class TowerPlan {
       // shot that kills it is worth firing.
       const { x, y } = candidate.pos;
       const atEdge = x < margin || y < margin || x > 49 - margin || y > 49 - margin;
-      if (atEdge && !options.shielded && net < (candidate.hits ?? Infinity)) continue;
+      if (atEdge && net < (candidate.hits ?? Infinity)) continue;
+      // Under safe mode they cannot heal here, but they can walk out,
+      // heal outside and come back, and nothing they do in the meantime
+      // hurts. So a shot is only worth its energy when the creep dies
+      // before it can reach the edge.
+      if (options.shielded) {
+        const toEdge = Math.min(x, y, 49 - x, 49 - y);
+        if (net <= 0 || (candidate.hits ?? Infinity) / net > toEdge) continue;
+      }
       if (net > bestNet) {
         enemy = candidate;
         bestNet = net;

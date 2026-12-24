@@ -1,3 +1,4 @@
+import { Boosts } from "../../combat/Boosts";
 import { Habits } from "../../combat/Habits";
 import { DefenceChoice, DefencePlan } from "../../combat/DefencePlan";
 import { ColonyStore } from "../../colony/ColonyStore";
@@ -92,7 +93,7 @@ export class DefenseProcess extends ColonyChild {
   }
 
   private static count(creep: Creep, type: BodyPartConstant): number {
-    return creep.body.filter((p) => p.type === type && p.hits > 0).length;
+    return Boosts.parts(creep.body, type);
   }
 
   private static attacker(h: Creep): Attacker {

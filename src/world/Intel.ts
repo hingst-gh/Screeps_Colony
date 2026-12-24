@@ -1,3 +1,4 @@
+import { Boosts } from "../combat/Boosts";
 import { Conduct } from "../conduct/Conduct";
 import { EventReader } from "../conduct/EventReader";
 import { Rules } from "../conduct/Rules";
@@ -41,7 +42,7 @@ export class Intel {
       if (Rules.isNpcEnemy(owner)) {
         if (armed) danger = true;
         // What a guard would face: armed ones and their healers.
-        const live = (type: BodyPartConstant): number => creep.body.filter((p) => p.type === type && p.hits > 0).length;
+        const live = (type: BodyPartConstant): number => Boosts.parts(creep.body, type);
         if (armed || live(HEAL) > 0) {
           npc.n++;
           npc.attack += live(ATTACK);
@@ -62,7 +63,7 @@ export class Intel {
       // What a hostile player keeps here, for the rooms next door: a
       // force waiting over the border is part of an attack on them.
       if (Conduct.isHostile(owner)) {
-        const live = (type: BodyPartConstant): number => creep.body.filter((p) => p.type === type && p.hits > 0).length;
+        const live = (type: BodyPartConstant): number => Boosts.parts(creep.body, type);
         const parts = { a: live(ATTACK), r: live(RANGED_ATTACK), w: live(WORK), h: live(HEAL) };
         if (parts.a + parts.r + parts.h > 0 || (parts.w >= 5 && live(CARRY) === 0)) {
           arm.n++;

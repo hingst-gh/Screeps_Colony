@@ -24,6 +24,7 @@ export interface Unit {
   y: number;
   body: Part[]; // front first
   hits: number;
+  power?: number; // each fighting part counts this many times (boosted creeps)
 }
 
 export interface SimTower {
@@ -75,7 +76,7 @@ export class BattleSim {
     const alive = Math.min(unit.body.length, Math.ceil(unit.hits / 100));
     let n = 0;
     for (let i = unit.body.length - alive; i < unit.body.length; i++) if (unit.body[i] === kind) n++;
-    return n;
+    return kind === "move" ? n : n * (unit.power ?? 1);
   }
 
   static cost(unit: Unit): number {

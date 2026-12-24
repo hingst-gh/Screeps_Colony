@@ -123,3 +123,16 @@ first in its spawn, before further defenders and builders. A settler
 fills up at the parent's storage (when it holds 2,000 or more) before
 it leaves, so the new controller reaches level 2, and its own safe
 mode, sooner.
+
+## Added the same day: boosts counted, and no wasted tower shots under safe mode
+
+- The siege force was boosted (wall-breakers at 3 times, healers at 4
+  times an ordinary part). `src/combat/Boosts.ts` counts every enemy
+  part at its boosted worth, for the threat rating, the tower rule and
+  the battle model. Before, the tower would have taken a 4-times healer
+  for an ordinary one and fired at creeps that were healed in full.
+  TOUGH boosts are not counted yet.
+- Seen live: under safe mode the tower went from 970 to 360 energy
+  firing at creeps that stepped in at the edge and healed outside.
+  Now, under safe mode, it fires only when the creep would die before
+  it can walk to the nearest edge.
