@@ -368,6 +368,17 @@ export class DefenseProcess extends ColonyChild {
     // replaced early enough for all of them to be remade one after
     // another before the first dies.
     const lead = makeAll + Tuning.REPLACE_DEFAULT_DISTANCE;
+    // With no enemy in the room and storage below the floor, no more
+    // defenders are made or replaced: those alive stay, and what comes
+    // in goes to the tower and the stock. A defender costs most of a
+    // full spawn, and a one-source room earns that slowly.
+    const stored = view.room.storage?.store[RESOURCE_ENERGY];
+    if (allowed.length === 0 && stored !== undefined && stored < Tuning.SIEGE_STORAGE_FLOOR && defenders.some((c) => c.memory.req !== "plug")) {
+      melee = 0;
+      ranged = 0;
+      reason = "";
+      this.state.saving = true;
+    } else delete this.state.saving;
     if (melee > 0) {
       ColonyStore.request(this.roomName, { key: "defender", role: "defender", kind: "defender", want: melee, priority: Tuning.SPAWN_PRIORITY_DEFENDER, lead, fullOnly, by: this.label, reason });
     }
