@@ -306,3 +306,14 @@ everything is collected, the piles by the wall included. And rampart
 sites for fallen ramparts are placed again as soon as no enemy is in the
 room, even while a force waits next door (before, not until the threat
 had passed altogether).
+
+## Follow-up: broken ramparts before standing ones
+
+Drenin: rebuilding a rampart that is gone comes before bolstering those
+that stand. Before, under siege a builder always found some rampart to
+mend and never reached the sites. Now, with no enemy in the room, a
+builder's first wall job is the nearest rampart site; after that the
+weakest rampart, which is the new one. And under siege the wall planner
+places the site for every hole at once instead of waiting for the first
+new rampart to pass 2,000 hits. With an enemy in the room the most
+damaged rampart still comes first.

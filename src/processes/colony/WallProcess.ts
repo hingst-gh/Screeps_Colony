@@ -78,7 +78,9 @@ export class WallProcess extends ColonyChild {
     let open = Tuning.WALL_SITES_MAX - sites.length;
     let placed = 0;
     // No new sites while ramparts already standing are close to decaying away.
-    const fragile = view.structures.some((s) => s.structureType === STRUCTURE_RAMPART && s.hits < Tuning.RAMPART_URGENT_HITS);
+    // (Under siege every hole gets its site at once.)
+    const siege = this.colony.siege !== undefined && this.colony.siege > Game.time;
+    const fragile = !siege && view.structures.some((s) => s.structureType === STRUCTURE_RAMPART && s.hits < Tuning.RAMPART_URGENT_HITS);
     for (const t of missing) {
       // Not with an enemy in the room; in a lull with a force next door,
       // fallen ramparts are put back at once.
