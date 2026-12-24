@@ -584,6 +584,9 @@ Built so far (see `changes/`):
   spawn time and spare energy, with relief and a budget. Not seen live
   yet. Still missing: the goals "outposts" and the controller part of
   "claim", moving as a tight block on the walk in.
+- The boosted version: change 48. Tier chosen from what works and what
+  is in stock, boosting before the march, relief boosted too, boosts
+  taken off on return. Waits for the labs' side; not seen live.
 - Drain, then break: change 47. Healers empty the towers from the edge
   when the towers spend more than the room earns and little is stored;
   the wreckers follow. Not seen live yet.

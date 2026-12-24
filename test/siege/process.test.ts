@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Conduct } from "../../src/conduct/Conduct";
 import { Tuning } from "../../src/config/Tuning";
 import { CreepRunner } from "../../src/creeps/CreepRunner";
@@ -6,6 +6,7 @@ import { Explain } from "../../src/kernel/Explain";
 import { Kernel } from "../../src/kernel/Kernel";
 import { ProcessRegistry } from "../../src/kernel/ProcessRegistry";
 import { registerAll } from "../../src/processes/registerAll";
+import { SiegeBoosts } from "../../src/siege/SiegeBoosts";
 import { SiegeProcess } from "../../src/siege/SiegeProcess";
 import { SiegeScan } from "../../src/siege/SiegeScan";
 import { SiegeTargets } from "../../src/siege/SiegeTargets";
@@ -14,7 +15,23 @@ import { Sim, SimCreep, SimStructure } from "../helpers/sim";
 // The test world has no dismantling, healing or recycling: added here,
 // with the game's numbers.
 const creepProto = SimCreep.prototype as unknown as Record<string, unknown>;
-const count = (c: SimCreep, part: string): number => c.body.filter((p) => p.type === part).length;
+// A part counts 2, 3 or 4 times when boosted, as in the game.
+const WORTH: Record<string, number> = { LO: 2, LHO2: 3, XLHO2: 4, ZH: 2, ZH2O: 3, XZH2O: 4, KO: 2, KHO2: 3, XKHO2: 4 };
+const SHARE: Record<string, number> = { GO: 0.7, GHO2: 0.5, XGHO2: 0.3 };
+type Part = { type: string; hits: number; boost?: string };
+const count = (c: SimCreep, part: string): number => (c.body as Part[]).filter((p) => p.type === part).reduce((sum, p) => sum + (p.boost ? (WORTH[p.boost] ?? 1) : 1), 0);
+// Tower fire on a creep: boosted TOUGH parts in front take less from each hit.
+function hurt(c: SimCreep, raw: number): void {
+  const tough = (c.body as Part[]).filter((p) => p.type === "tough" && p.boost && SHARE[p.boost]);
+  if (tough.length === 0) {
+    c.hits -= raw;
+    return;
+  }
+  const share = SHARE[tough[0].boost!];
+  const left = Math.max(0, tough.length * 100 - (c.hitsMax - c.hits));
+  const absorbed = Math.min(raw, left / share);
+  c.hits -= Math.round(absorbed * share + (raw - absorbed));
+}
 creepProto.dismantle = function (this: SimCreep, target: SimStructure): number {
   if (!this.pos.isNearTo(target)) return -9;
   target.hits -= count(this, "work") * 50;
@@ -82,7 +99,7 @@ function tick(kernel: Kernel, sim: Sim): void {
     if (!ours) continue;
     tower.store!.energy -= 10;
     const range = tower.pos.getRangeTo(ours);
-    ours.hits -= range <= 5 ? 600 : range >= 20 ? 150 : Math.round(600 - (450 * (range - 5)) / 15);
+    hurt(ours, range <= 5 ? 600 : range >= 20 ? 150 : Math.round(600 - (450 * (range - 5)) / 15));
   }
   for (const [creep, amount] of healed) creep.hits = Math.min(creep.hitsMax, creep.hits + amount);
   healed.clear();
@@ -282,6 +299,93 @@ describe("SiegeProcess: a defender who holds fire", () => {
     expect(op()?.why, Explain.explain(kernel, "Siege")).toMatch(/hold their fire/);
     expect(sim.notifications.join("\n")).toMatch(/cannot be drained/);
     expect(sim.structures.filter((x) => x.pos.roomName === TARGET && x.structureType === "tower")).toHaveLength(3);
+  });
+});
+
+describe("SiegeProcess: boosted", () => {
+  const none = SiegeBoosts.service;
+  afterEach(() => {
+    SiegeBoosts.service = none;
+    vi.restoreAllMocks();
+  });
+  // Labs that boost a creep on the third tick it asks, and take boosts off at once.
+  function labs(): { boosted: string[]; unboosted: string[]; asked: Record<string, Record<string, number>> } {
+    const log = { boosted: [] as string[], unboosted: [] as string[], asked: {} as Record<string, Record<string, number>> };
+    const calls: Record<string, number> = {};
+    const kindOf: Record<string, string> = { GO: "tough", GHO2: "tough", XGHO2: "tough", ZH: "work", ZH2O: "work", XZH2O: "work", LO: "heal", LHO2: "heal", XLHO2: "heal", KO: "ranged_attack", KHO2: "ranged_attack", XKHO2: "ranged_attack", ZO: "move", ZHO2: "move", XZHO2: "move" };
+    SiegeBoosts.service = {
+      ready: () => true,
+      boost: (creep, compounds) => {
+        calls[creep.name] = (calls[creep.name] ?? 0) + 1;
+        if (calls[creep.name] < 3) return "working";
+        for (const [compound] of Object.entries(compounds)) for (const p of creep.body as unknown as Part[]) if (p.type === kindOf[compound]) p.boost = compound;
+        log.boosted.push(creep.name);
+        log.asked[creep.name] = compounds;
+        return "done";
+      },
+      unboost: (creep) => {
+        for (const p of creep.body as unknown as Part[]) delete p.boost;
+        log.unboosted.push(creep.name);
+        return "done";
+      },
+    };
+    return log;
+  }
+
+  it("stays unboosted while the labs are not ready", () => {
+    const sim = world({ tower: true, extensions: 40 }); // 2,300 energy, as at level 6 where labs begin
+    sim.addSource(45, 44, TARGET); // two sources: one tower cannot be drained
+    sim.addSource(44, 6, TARGET);
+    const kernel = boot(sim);
+    run(kernel, sim, 5);
+    Memory.siege = { targets: { [TARGET]: { goal: "threat", at: Game.time } } };
+    run(kernel, sim, 1500, () => op()?.state === "wait");
+    expect(op()?.state).toBe("wait");
+    expect(op()?.tier).toBeUndefined();
+  });
+
+  it("says which compounds are missing when boosts would do it", () => {
+    const sim = world({ tower: true, extensions: 40 }); // 2,300 energy, as at level 6 where labs begin
+    sim.addSource(45, 44, TARGET); // two sources: one tower cannot be drained
+    sim.addSource(44, 6, TARGET);
+    labs();
+    vi.spyOn(SiegeBoosts, "stock").mockReturnValue({ XGHO2: 30 });
+    const kernel = boot(sim);
+    run(kernel, sim, 5);
+    Memory.siege = { targets: { [TARGET]: { goal: "threat", at: Game.time } } };
+    run(kernel, sim, 1500, () => op()?.state === "wait");
+    expect(op()?.state).toBe("wait");
+    expect(op()?.why, op()?.why).toMatch(/short of/);
+  });
+
+  it("boosts the squad at home, wins where bare bodies cannot, and takes the boosts off afterwards", () => {
+    const sim = world({ tower: true, extensions: 40 }); // 2,300 energy, as at level 6 where labs begin
+    sim.addSource(45, 44, TARGET); // two sources: one tower cannot be drained
+    sim.addSource(44, 6, TARGET);
+    const log = labs();
+    vi.spyOn(SiegeBoosts, "stock").mockReturnValue(new Proxy({}, { get: () => 100_000, ownKeys: () => [], getOwnPropertyDescriptor: () => undefined }) as Record<string, number>);
+    const kernel = boot(sim);
+    run(kernel, sim, 5);
+    Memory.siege = { targets: { [TARGET]: { goal: "threat", at: Game.time } } };
+    let tier = 0;
+    let unboostedIn = 0;
+    let lost = 0;
+    let before: string[] = [];
+    const took = run(kernel, sim, 5000, () => {
+      tier = Math.max(tier, op()?.tier ?? 0);
+      const inside = siegeCreeps(sim).filter((c) => c.body.length > 1 && c.pos.roomName === TARGET);
+      unboostedIn += inside.filter((c) => !(c.body as unknown as Part[]).some((p) => p.boost)).length;
+      if (op()?.state === "fight") lost += before.filter((n) => sim.creeps.every((c) => c.name !== n)).length;
+      before = inside.map((c) => c.name);
+      return Memory.siege === undefined;
+    });
+    expect(tier).toBeGreaterThanOrEqual(1);
+    expect(took).toBeLessThan(5000);
+    expect(unboostedIn).toBe(0);
+    expect(lost).toBe(0);
+    expect(log.boosted.length).toBeGreaterThanOrEqual(3);
+    expect(log.unboosted.length).toBe(log.boosted.length);
+    expect(sim.structures.some((x) => x.pos.roomName === TARGET && (x.structureType === "tower" || x.structureType === "spawn"))).toBe(false);
   });
 });
 
