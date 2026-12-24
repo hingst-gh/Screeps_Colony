@@ -31,8 +31,19 @@ export class OutpostPlan {
   // Why a room may not be harvested, or nothing when it may.
   //   inUse: the colony already harvests there
   //   enemies: players at war with us or hostile now
-  static refusal(intel: RoomIntelMemory | undefined, me: string, now: number, inUse: boolean, enemies: string[] = []): string | undefined {
+  //   league: the owner's allies, and whether this room is one agreed as ours
+  static refusal(intel: RoomIntelMemory | undefined, me: string, now: number, inUse: boolean, enemies: string[] = [], league?: { allies: string[]; agreed: boolean }): string | undefined {
     if (!intel) return "nobody has looked at it yet";
+    // RULE: if an ally fights back, hold off for a while. No answer in
+    // kind, and they stay an ally.
+    if (intel.back !== undefined && intel.back > now) return `an ally attacked our creeps there; we stay out until tick ${intel.back}`;
+    // RULE: outside the rooms agreed as ours, a room an ally works in
+    // is left to them, also when we were there first. Inside the agreed
+    // rooms we work around them: the source is shared.
+    if (league && !league.agreed) {
+      const working = [...new Set(intel.sources.map((s) => s.p).filter((p): p is string => p !== undefined && league.allies.includes(p)))];
+      if (working.length > 0) return `our ally ${working.join(" and ")} works there, and it is not one of the rooms agreed as ours`;
+    }
     // RULE: never work a room another player owns or has reserved.
     if (intel.owner && intel.owner !== me) return `${intel.owner} owns it`;
     if (intel.owner === me) return "it is one of our own colonies";

@@ -166,6 +166,7 @@ interface RoomIntelMemory {
   npc?: { n: number; attack: number; ranged: number; heal: number; hits: number }; // armed Invader creeps at that look
   dnpc?: boolean; // the danger below came from Invader creeps only
   others: string[]; // other players whose creeps were there
+  back?: number; // an ally attacked our creeps here: we stay out until this tick
   seen?: { [player: string]: number }; // tick each other player last had working creeps (WORK or CLAIM) there
   danger?: number; // avoid the room until this tick: armed enemies were seen
   arm?: { at: number; n: number; d: number; a: number; r: number; w: number; h: number }; // hostile players' fighting creeps seen there: tick, count, dangerous, ATTACK, RANGED, WORK, HEAL parts

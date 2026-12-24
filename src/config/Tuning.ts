@@ -359,6 +359,8 @@ export const Tuning = {
   // this many within this many ticks ends the alliance.
   ALLY_BREAK_ACTS: 10,
   ALLY_BREAK_TICKS: 100,
+  // A room where an ally attacked our creeps is left alone this long.
+  ALLY_BACKOFF_TICKS: 5000,
   // Ticks added to the time it takes to make the defenders, when
   // working out how long before the end of safe mode to order them.
   WAR_PREPARE_MARGIN: 100,

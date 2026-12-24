@@ -97,6 +97,9 @@ export class Conduct {
         Logger.notify(`Ally ${player}: ${what} in ${room} at tick ${Game.time}. Not held against them unless it goes on (${Tuning.ALLY_BREAK_ACTS} acts in ${Tuning.ALLY_BREAK_TICKS} ticks ends the alliance).`);
       }
       record.slips = (record.slips ?? 0) + 1;
+      // Their answer to our being there: we leave that room alone for
+      // a while (not our own rooms, which we do not leave).
+      if (!Game.rooms[room]?.controller?.my && Memory.intel?.[room]) Memory.intel[room].back = Game.time + Tuning.ALLY_BACKOFF_TICKS;
       if (record.slips < Tuning.ALLY_BREAK_ACTS) return 0;
       delete record.slips;
       delete record.slipAt;

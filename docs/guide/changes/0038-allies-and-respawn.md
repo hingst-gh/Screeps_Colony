@@ -43,3 +43,20 @@ controller at 13,10.
 
 Not done yet: harvesting in rooms outside the list only where no ally
 works, and a note when such a room suits us better than the ally.
+
+## Follow-up: harvesting beside allies
+
+Drenin's rule: the agreed rooms are ours; elsewhere defer to allies;
+where allies already work inside our rooms, work around them; if they
+fight back, hold off for a while.
+
+- A room outside the agreed list in which an ally digs is left to
+  them, also when we were there first.
+- Inside the agreed rooms an ally's diggers are worked around: the
+  source counts as shared, as with any peaceful neighbour.
+- If an ally attacks our creeps in a room that is not our own colony,
+  that room is left alone for 5,000 ticks (`ALLY_BACKOFF_TICKS`). The
+  ally stays an ally.
+
+Not done yet: the note that says when a room outside the list would
+suit us better than the ally who uses it.

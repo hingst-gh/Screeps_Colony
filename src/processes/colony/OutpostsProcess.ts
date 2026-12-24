@@ -90,10 +90,11 @@ export class OutpostsProcess extends ColonyChild {
     if (wanted > 0 && spawn && dropOff) {
       const me = spawn.owner.username;
       const enemies = [...new Set([...Conduct.atWar(), ...Object.keys(Memory.players ?? {}).filter((p) => Conduct.isHostile(p))])];
+      const allies = Conduct.allies();
       for (const room of ScoutProcess.neighbours(home)) {
         const intel = Intel.of(room);
         const inUse = current.some((s) => s.room === room);
-        const refusal = OutpostPlan.refusal(intel, me, Game.time, inUse, enemies);
+        const refusal = OutpostPlan.refusal(intel, me, Game.time, inUse, enemies, allies.length > 0 ? { allies, agreed: (Memory.agreed ?? []).includes(room) } : undefined);
         if (refusal || !intel) {
           verdicts.push(`${room}: not used, ${refusal}`);
           continue;
