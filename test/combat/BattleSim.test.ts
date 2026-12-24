@@ -94,3 +94,25 @@ describe("the record of how a player's fighters behave", () => {
     expect((record.h ?? 0) + (record.c ?? 0) + (record.k ?? 0)).toBe(1);
   });
 });
+
+import { Boosts } from "../../src/combat/Boosts";
+
+describe("boosted parts", () => {
+  it("counts a boosted part at its worth", () => {
+    const body = [
+      { type: "heal", hits: 100, boost: "XLHO2" },
+      { type: "heal", hits: 100 },
+      { type: "heal", hits: 0, boost: "XLHO2" },
+      { type: "work", hits: 100, boost: "ZH2O" },
+      { type: "work", hits: 100, boost: "XGH2O" },
+    ];
+    expect(Boosts.parts(body, "heal")).toBe(5);
+    expect(Boosts.parts(body, "work")).toBe(4);
+    expect(Boosts.any(body)).toBe(true);
+  });
+  it("models a creep worth more parts than a body holds", () => {
+    const u = DefencePlan.raider({ work: 75, attack: 0, ranged: 0, heal: 0, hits: 5000 }, "w", 10, 10);
+    expect(BattleSim.parts(u, "work")).toBe(75);
+    expect(u.body.length).toBe(50);
+  });
+});

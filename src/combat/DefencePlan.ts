@@ -38,9 +38,15 @@ export class DefencePlan {
   // An enemy creep as seen: weapons in front, MOVE for every other part
   // (the worst case for us: it loses no speed), HEAL last.
   static raider(r: Raider, id: string, x: number, y: number): Unit {
-    const front: Part[] = [...Array(r.work).fill("work"), ...Array(r.attack).fill("attack"), ...Array(r.ranged).fill("ranged")];
-    const body: Part[] = [...front, ...Array(Math.max(1, front.length + r.heal)).fill("move"), ...Array(r.heal).fill("heal")].slice(-50) as Part[];
-    return { id, side: 1, x, y, body, hits: Math.min(r.hits ?? Infinity, body.length * 100) };
+    // Counts come in at boosted worth, so they can be more than a body
+    // holds: such a creep is modelled with fewer parts that each count
+    // several times.
+    const total = r.work + r.attack + r.ranged + r.heal;
+    const power = Math.max(1, Math.ceil(total / 25));
+    const n = (count: number): number => (count > 0 ? Math.max(1, Math.round(count / power)) : 0);
+    const front: Part[] = [...Array(n(r.work)).fill("work"), ...Array(n(r.attack)).fill("attack"), ...Array(n(r.ranged)).fill("ranged")];
+    const body: Part[] = [...front, ...Array(Math.max(1, front.length + n(r.heal))).fill("move"), ...Array(n(r.heal)).fill("heal")].slice(-50) as Part[];
+    return { id, side: 1, x, y, body, hits: Math.min(r.hits ?? Infinity, body.length * 100), power: power > 1 ? power : undefined };
   }
 
   // The modelled ground: a straight rampart line with the tower behind
