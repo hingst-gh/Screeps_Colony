@@ -90,11 +90,18 @@ export class OutpostsProcess extends ColonyChild {
     if (wanted > 0 && spawn && dropOff) {
       const me = spawn.owner.username;
       const enemies = [...new Set([...Conduct.atWar(), ...Object.keys(Memory.players ?? {}).filter((p) => Conduct.isHostile(p))])];
-      const allies = Conduct.allies();
+      const allies = Conduct.leaguers();
       for (const room of ScoutProcess.neighbours(home)) {
         const intel = Intel.of(room);
         const inUse = current.some((s) => s.room === room);
-        const refusal = OutpostPlan.refusal(intel, me, Game.time, inUse, enemies, allies.length > 0 ? { allies, agreed: (Memory.agreed ?? []).includes(room) } : undefined);
+        const refusal = (Memory.nogo ?? []).includes(room)
+          ? "it is on the league's no-go list"
+          : OutpostPlan.refusal(intel, me, Game.time, inUse, enemies, allies.length > 0 ? { allies, agreed: (Memory.agreed ?? []).includes(room) } : undefined);
+        // A room next door that we leave to a league member: kept as a
+        // wish, so the owner can ask them for it.
+        if (refusal?.startsWith("our ally") && intel) {
+          (Memory.wanted ??= {})[room] = { at: Game.time, why: `to harvest from ${home}: next door, ${intel.sources.length} source${intel.sources.length === 1 ? "" : "s"}; ${refusal}` };
+        }
         if (refusal || !intel) {
           verdicts.push(`${room}: not used, ${refusal}`);
           continue;

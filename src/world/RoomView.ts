@@ -64,7 +64,7 @@ export class RoomView {
   get ruins(): Ruin[] {
     return this.find<Ruin>(FIND_RUINS);
   }
-  // Creeps of other players, without those of allies the owner named.
+  // Creeps of other players, without those of league members.
   // An ally's army passing through, or waiting here, is not a threat:
   // no defenders, no tower fire, no siege footing, nobody flees. An ally
   // who really attacks loses the mark (conduct/Conduct.ts) and is then
@@ -73,13 +73,13 @@ export class RoomView {
     const players = Memory.players;
     const all = this.find<Creep>(FIND_HOSTILE_CREEPS);
     if (!players) return all;
-    return all.filter((creep) => players[creep.owner.username]?.ally !== true);
+    return all.filter((creep) => players[creep.owner.username]?.league !== true);
   }
-  // Allies' creeps in the room.
+  // League members' creeps in the room.
   get allied(): Creep[] {
     const players = Memory.players;
     if (!players) return [];
-    return this.find<Creep>(FIND_HOSTILE_CREEPS).filter((creep) => players[creep.owner.username]?.ally === true);
+    return this.find<Creep>(FIND_HOSTILE_CREEPS).filter((creep) => players[creep.owner.username]?.league === true);
   }
   get myCreeps(): Creep[] {
     return this.find<Creep>(FIND_MY_CREEPS);

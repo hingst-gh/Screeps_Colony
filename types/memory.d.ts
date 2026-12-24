@@ -194,6 +194,8 @@ interface PlayerMemory {
   at?: number;
   acts: HostileActRecord[]; // the latest few, for players()
   ally?: boolean; // cooperative by the owner's command
+  league?: boolean; // a league member, by the owner's command: an ally with passage, room agreements and patience for stray shots
+  parked?: number; // last tick the owner was told about their armed group parked in a room of ours
   slips?: number; // hostile acts by an owner-named ally in the current window
   slipAt?: number; // tick that window began
   earned?: boolean; // cooperative through long peaceful contact
@@ -214,6 +216,8 @@ interface Memory {
   players?: { [name: string]: PlayerMemory };
   intel?: { [room: string]: RoomIntelMemory };
   expansion?: ExpansionMemory;
+  nogo?: string[]; // rooms the league keeps for itself: never claimed or harvested (console: nogo, unnogo)
+  wanted?: { [room: string]: { at: number; why: string } }; // rooms outside the agreed list the bot would like, for the owner to ask the league about
   agreed?: string[]; // rooms the owner has agreed with allies that we may claim (console: agree, disagree)
   pixels?: { made: number; last?: number; why?: string }; // pixels the bot made from spare CPU
 }
