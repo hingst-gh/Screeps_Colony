@@ -66,7 +66,11 @@ export class WorkerDuties {
     for (const tomb of view.tombstones) if (!shun(tomb.pos)) consider(tomb.id, tomb.pos, tomb.store[RESOURCE_ENERGY], "withdraw", "energy in a tombstone");
     for (const ruin of view.ruins) if (!shun(ruin.pos)) consider(ruin.id, ruin.pos, ruin.store[RESOURCE_ENERGY], "withdraw", "energy in a ruin");
     for (const box of view.containers) consider(box.id, box.pos, box.store[RESOURCE_ENERGY], "withdraw", "energy in a container");
-    if (view.storage) consider(view.storage.id, view.storage.pos, view.storage.store[RESOURCE_ENERGY], "withdraw", "energy in storage");
+    // Under siege the last of the storage is for the tower and the
+    // defenders' extensions: below the floor workers leave it alone.
+    const siegeUntil = Memory.colonies?.[view.room.name]?.siege;
+    const kept = siegeUntil !== undefined && siegeUntil > Game.time && (view.storage?.store[RESOURCE_ENERGY] ?? 0) < Tuning.SIEGE_STORAGE_FLOOR;
+    if (view.storage && !kept) consider(view.storage.id, view.storage.pos, view.storage.store[RESOURCE_ENERGY], "withdraw", "energy in storage");
     // A link is only for those told to draw from that spot (upgraders).
     if (limits.only) for (const link of view.links) consider(link.id, link.pos, link.store[RESOURCE_ENERGY], "withdraw", "energy in the link");
 
@@ -174,7 +178,14 @@ export class WorkerDuties {
         if (siege !== undefined && siege > Game.time) {
           const hit = view.structures
             .filter((s) => s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my && s.hits < s.hitsMax)
-            .sort((a, b) => a.hits - b.hits || creep.pos.getRangeTo(a) - creep.pos.getRangeTo(b))[0];
+            // With an enemy in the room, the one being taken down. In
+            // a lull the line rises evenly: ramparts within one step
+            // of each other count as equal and the nearest is taken,
+            // so builders spread out instead of all raising the same.
+            .sort((a, b) => {
+              const lull = view.hostiles.length === 0 ? Tuning.RAMPART_RAISE_STEP : 1;
+              return Math.floor(a.hits / lull) - Math.floor(b.hits / lull) || creep.pos.getRangeTo(a) - creep.pos.getRangeTo(b);
+            })[0];
           if (hit) return { t: "repair", id: hit.id, why: "under siege: mending the weakest rampart" };
         }
         if (Memory.colonies?.[view.room.name]?.war === undefined) return undefined;
