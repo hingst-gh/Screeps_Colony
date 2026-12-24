@@ -135,6 +135,26 @@ describe("block and outlast", () => {
     expect([plug.pos.x, plug.pos.y]).toEqual([32, 25]);
   });
 
+  it("brings a ranged defender behind the line when its rampart is out of reach of the fight", () => {
+    const { sim, kernel } = room();
+    sim.structures = sim.structures.filter((s) => s.structureType !== "tower");
+    for (const y of [24, 26, 40]) sim.addStructure("rampart", 32, y, 0).hits = 50000;
+    run(sim, kernel, 2);
+    Memory.colonies!.W24S27.wall = { t: [32 * 50 + 24, 32 * 50 + 25, 32 * 50 + 26, 32 * 50 + 40], at: Game.time, level: 4 };
+    const wrecker = sim.addCreep("wrecker", ["work", "work", "work", "work", "work", "move"], 33, 25, "Raider");
+    wrecker.hitsMax = wrecker.hits = 100000;
+    for (const [i, y] of [24, 25, 26].entries()) {
+      const d = sim.addCreep(`d${i}`, ["attack", "move"], 32, y);
+      d.memory = { role: "defender", colony: "W24S27" };
+    }
+    const archer = sim.addCreep("archer1", ["ranged_attack", "ranged_attack", "move"], 31, 40);
+    archer.memory = { role: "defender", colony: "W24S27", req: "archer" };
+    run(sim, kernel, 25);
+    expect(Math.max(Math.abs(archer.pos.x - 33), Math.abs(archer.pos.y - 25))).toBeLessThanOrEqual(3);
+    expect(archer.pos.x).toBeLessThan(32);
+    expect(sim.attacks.some((a) => a === "archer1>wrecker")).toBe(true);
+  });
+
   it("makes no plugs when the enemy has anything that shoots", () => {
     const { sim, kernel } = room();
     for (const y of [24, 26]) sim.addStructure("rampart", 32, y, 0).hits = 50000;

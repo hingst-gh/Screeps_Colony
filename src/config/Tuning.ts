@@ -54,6 +54,9 @@ export const Tuning = {
   SPAWN_URGENT_PRIORITY: 90,
   // ...but not forever: after this many ticks a smaller body is accepted.
   SPAWN_PATIENCE: 150,
+  // A wish that is only worth making at full size lets the next wish
+  // go first after waiting this long without the energy arriving.
+  FULL_SIZE_PATIENCE: 30,
   // A replacement is ordered early enough to be built and walk to work
   // before the old creep dies (see creeps/Lifecycle.ts). This is the spare
   // time added on top, and the walk assumed for creeps that roam the room.

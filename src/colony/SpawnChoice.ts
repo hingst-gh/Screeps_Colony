@@ -38,6 +38,14 @@ export class SpawnChoice {
     const urgent = top.priority >= Tuning.SPAWN_URGENT_PRIORITY;
     const tired = waited >= Tuning.SPAWN_PATIENCE;
     if (top.fullOnly) {
+      // Energy is not arriving: a hauler that waits behind may be the
+      // very one that would fill the extensions, so it goes first. Other
+      // wishes stay behind, or they would spend what is being saved.
+      const hauler = short.slice(1).filter((r) => r.kind === "hauler" || r.kind === "roadHauler");
+      if (waited >= Tuning.FULL_SIZE_PATIENCE && hauler.length > 0) {
+        const next = SpawnChoice.pick(hauler, alive, energy, capacity, Math.max(waited, Tuning.SPAWN_PATIENCE));
+        if (next.action === "spawn") return { ...next, reason: `${next.reason}; ahead of ${top.key}, which has waited ${waited} ticks for full size` };
+      }
       return { action: "wait", request: top, reason: `only worth making at full size: ${energy} of ${fullCost} energy` };
     }
     if (now.length > 0 && (urgent || tired)) {

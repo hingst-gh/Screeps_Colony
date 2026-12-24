@@ -399,6 +399,12 @@ export class DefenseProcess extends ColonyChild {
         },
       });
     };
+    const unarmed = allowed.every((h) => DefenseProcess.count(h, "attack") + DefenseProcess.count(h, "ranged_attack") === 0);
+    const line = new Set<number>(this.colony.wall?.t ?? []);
+    const blocked = new Set<number>();
+    for (const st of view.structures) {
+      if (st.structureType !== STRUCTURE_ROAD && st.structureType !== STRUCTURE_CONTAINER && st.structureType !== STRUCTURE_RAMPART) blocked.add(st.pos.x * 50 + st.pos.y);
+    }
     const isArcher = (c: Creep): boolean => DefenseProcess.count(c, "ranged_attack") > 0;
     // Close fighters choose their ramparts first: they must stand right
     // beside the enemy, while a ranged defender reaches 3 tiles.
@@ -438,7 +444,30 @@ export class DefenseProcess extends ColonyChild {
       }
       if (nearest && (ramparts.length > 0 || archer)) {
         delete creep.memory.task;
-        const post = SiegePlan.post(creep.pos, nearest.pos, ramparts, taken);
+        let post = SiegePlan.post(creep.pos, nearest.pos, ramparts, taken);
+        // A ranged defender whose rampart is out of reach of the fight
+        // stands behind the line instead, within reach of the
+        // wall-breaker the close fighters are on, when nothing in the
+        // room can hurt it.
+        if (archer && unarmed && cover && (!post || Math.max(Math.abs(post.x - nearest.pos.x), Math.abs(post.y - nearest.pos.y)) > 3)) {
+          const mark = allowed
+            .filter((h) => DefenseProcess.count(h, "work") > 0)
+            .sort((a, b) => (support[b.id] ?? 0) - (support[a.id] ?? 0) || creep.pos.getRangeTo(a) - creep.pos.getRangeTo(b))[0] ?? nearest;
+          let best: { x: number; y: number } | undefined;
+          let bestSteps = Infinity;
+          for (const key of cover) {
+            const x = Math.floor(key / 50);
+            const y = key % 50;
+            if (taken.has(key) || Math.max(Math.abs(x - mark.pos.x), Math.abs(y - mark.pos.y)) > 3) continue;
+            if (blocked.has(key) || line.has(key)) continue;
+            const steps = Math.max(Math.abs(x - creep.pos.x), Math.abs(y - creep.pos.y));
+            if (steps < bestSteps) {
+              best = { x, y };
+              bestSteps = steps;
+            }
+          }
+          if (best) post = best;
+        }
         if (post) {
           taken.add(post.x * 50 + post.y);
           if (creep.pos.x !== post.x || creep.pos.y !== post.y) walk(creep, post);

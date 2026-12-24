@@ -43,6 +43,15 @@ describe("SpawnChoice.pick", () => {
     if (d.action === "spawn") expect(d.request.key).toBe("miner:a");
   });
 
+  it("lets the next wish go ahead of a full-size-only wish that has stalled", () => {
+    const big = { ...req("defender", "defender", 1, 95), fullOnly: true };
+    const wishes = [big, req("hauler", "hauler", 1, 70)];
+    expect(SpawnChoice.pick(wishes, {}, 700, 1300, 5).action).toBe("wait");
+    const d = SpawnChoice.pick(wishes, {}, 700, 1300, 30);
+    expect(d.action).toBe("spawn");
+    if (d.action === "spawn") expect(d.request.key).toBe("hauler");
+  });
+
   it("waits for a full-size body when the wish is not urgent", () => {
     const d = SpawnChoice.pick([req("hauler", "hauler", 1, 70)], {}, 300, 550, 0);
     expect(d.action).toBe("wait");
