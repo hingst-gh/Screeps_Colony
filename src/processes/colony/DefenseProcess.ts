@@ -293,6 +293,18 @@ export class DefenseProcess extends ColonyChild {
         reason = `${dangerous} dangerous attackers and the towers cannot hold alone`;
       }
     }
+    // Against wall-breakers bodies count even when nothing can be
+    // killed: a close-combat defender on the rampart beside one makes it
+    // back off, and one standing in a breach closes it. So at least one
+    // for each wall-breaker seen and one more, whatever the model says.
+    if (!resting && level >= 3 && dangerous > 0) {
+      const breakers = Object.values((this.state.seen as Record<string, { a: Attacker }> | undefined) ?? {}).filter((e) => e.a.work > 0).length;
+      const floor = breakers > 0 ? Math.min(Tuning.DEFENDERS_MAX, breakers + 1) : force.work > 0 ? Math.min(Tuning.DEFENDERS_MAX, 2) : 0;
+      if (melee < floor) {
+        melee = floor;
+        reason = `${reason}; at least ${floor} close-combat defenders to stand beside wall-breakers and in a breach`;
+      }
+    }
     // At war a few stand ready, where the room has already needed safe
     // mode or been overrun: the towers alone did not hold then.
     if (level >= 3 && war) this.state.overrun = Game.time;

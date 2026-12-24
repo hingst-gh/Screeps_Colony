@@ -186,3 +186,13 @@ instead of on every path search.
 - Habits now also watches healers and wall-breakers, not only creeps
   with ATTACK or RANGED_ATTACK: in the first siege the creeps that
   mattered had neither.
+
+## Added the same day: defenders against wall-breakers even without a kill
+
+With boosts counted, the model found no mix that kills the force, and
+so the bot asked for no defenders at all. But the siege showed that
+bodies matter without a kill: wall-breakers back away from a
+close-combat defender on the next rampart, and a creep in a breach
+closes it. So while wall-breakers are counted, at least one
+close-combat defender per wall-breaker seen plus one (up to 4) is
+wanted, with replacements in time.
