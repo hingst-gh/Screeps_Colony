@@ -55,6 +55,14 @@ idle and storage grew: labour was the limit, not energy. At war with
 weak ramparts there are now 4 builders, and haulers top towers up to
 950 of 1,000 instead of letting them sink to 800.
 
+## Added after the war order was seen to leak
+
+When storage passed 15,000 the bot ordered three upgraders, which took
+the energy meant for the higher walls, and the line flipped each time a
+builder took a load. Now upgrading waits at war until every rampart is
+within a tenth of the war goal, and raising starts at 15,000 and only
+pauses when storage has sunk to 12,000.
+
 ## Why
 
 - A siege is won on energy. Every wasted tower shot and every unit sent

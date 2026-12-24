@@ -281,6 +281,9 @@ export const Tuning = {
   // ...storage keeps this much energy for defenders, towers and repairs
   // before any goes to upgrading...
   WAR_STOCK_ENERGY: 15000,
+  // Raising walls past the usual goal starts at the stock and stops
+  // when storage has sunk to this.
+  WAR_STOCK_FLOOR: 12000,
   // ...and this many defenders stand ready, except while safe mode still
   // has more than WAR_PREPARE_TICKS left.
   // ...this many builders raise the walls (labour, not energy, was the

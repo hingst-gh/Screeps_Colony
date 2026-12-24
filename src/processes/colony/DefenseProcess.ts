@@ -61,7 +61,7 @@ export class DefenseProcess extends ColonyChild {
     if (enemies.length > 0) this.colony.war = Game.time;
     else delete this.colony.war;
     this.state.war = enemies;
-    this.state.force = force.n > 0 ? `${force.n} creeps with ${force.attack} ATTACK, ${force.ranged} RANGED_ATTACK, ${force.work} WORK and ${force.heal} HEAL parts` : "";
+    this.state.force = SiegePlan.weight(force) > 0 ? `${force.n} creeps with ${force.attack} ATTACK, ${force.ranged} RANGED_ATTACK, ${force.work} WORK and ${force.heal} HEAL parts` : "";
 
     this.alertOwner(room, watched);
     const support = this.runDefenders(view, allowed, level, Math.max(threat.dangerous, force.dangerous), enemies.length > 0);

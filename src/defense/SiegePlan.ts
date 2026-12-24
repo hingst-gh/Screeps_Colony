@@ -106,15 +106,17 @@ export class SiegePlan {
   // Should upgrading wait for defence? Returns the reason, or nothing.
   // Energy sent to the controller is gone; under attack it is needed
   // for towers, defenders and walls. Upgrading waits while an enemy
-  // force is about, and at war until storage holds the defence stock.
+  // force is about, and at war until storage holds the defence stock
+  // and the ramparts stand at their war goal.
   // Never when the controller is close to losing a level.
   //   stored: energy in storage, or nothing when there is no storage
-  static holdUpgrading(colony: { siege?: number; war?: number }, stored: number | undefined, downgrade: number | undefined, now: number): string | undefined {
+  static holdUpgrading(colony: { siege?: number; war?: number; wallLow?: boolean }, stored: number | undefined, downgrade: number | undefined, now: number): string | undefined {
     if (downgrade !== undefined && downgrade < Tuning.CONTROLLER_GUARD_TICKS) return undefined;
     if (colony.siege !== undefined && colony.siege > now) return "an enemy force is here or next door";
     if (colony.war !== undefined && stored !== undefined && stored < Tuning.WAR_STOCK_ENERGY) {
       return `at war, and storage holds ${stored} of the ${Tuning.WAR_STOCK_ENERGY} kept for defence`;
     }
+    if (colony.war !== undefined && colony.wallLow) return "at war, and the ramparts are not yet at their war goal";
     return undefined;
   }
 
@@ -122,13 +124,19 @@ export class SiegePlan {
   // has to outlast wreckers long enough for towers and defenders to work.
   // The order at war is: walls to the usual goal, then the defence stock
   // in storage, then walls to the higher goal from what storage holds
-  // above the stock. So the higher goal applies only while the stock is
-  // there (or the room has no storage to keep one in).
-  //   stored: energy in storage, or nothing when there is no storage
-  static rampartGoal(level: number, war: boolean, stored?: number): number {
+  // above the stock. So the higher goal applies only while `raise` is
+  // on (see raising).
+  static rampartGoal(level: number, war: boolean, raise = true): number {
     const base = Tuning.RAMPART_HITS[level] ?? 0;
-    if (!war) return base;
-    if (stored !== undefined && stored < Tuning.WAR_STOCK_ENERGY) return base;
-    return base * Tuning.WAR_RAMPART_FACTOR;
+    return war && raise ? base * Tuning.WAR_RAMPART_FACTOR : base;
+  }
+
+  // May the walls be raised past the usual goal now? Yes once storage
+  // holds the stock, and then until it has sunk to the floor below it:
+  // the gap keeps builders from stopping each time one takes a load.
+  // Always when the room has no storage to keep a stock in.
+  static raising(before: boolean, stored: number | undefined): boolean {
+    if (stored === undefined) return true;
+    return stored >= Tuning.WAR_STOCK_ENERGY || (before && stored >= Tuning.WAR_STOCK_FLOOR);
   }
 }
