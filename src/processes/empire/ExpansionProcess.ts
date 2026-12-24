@@ -17,6 +17,14 @@ import { RoomView } from "../../world/RoomView";
 // its Build process places the first spawn, and its Pioneer process
 // directs the settlers.
 export class ExpansionProcess extends Process {
+  // How many rooms away a colony founds another. With a league the
+  // rooms we may take are few and fixed, and the good ones can lie
+  // further off than a free choice would go: a claim is not spent on a
+  // poor room just because it is near.
+  static range(): number {
+    return Conduct.leaguers().length > 0 && (Memory.agreed ?? []).length > 0 ? Tuning.EXPAND_RANGE_AGREED : Tuning.EXPAND_RANGE;
+  }
+
   private rescue?: unknown;
   static readonly TYPE = "expansion";
 
@@ -27,7 +35,10 @@ export class ExpansionProcess extends Process {
   // Rooms a colony's scouts should look at while a new room is wanted.
   static scoutRooms(home: string): string[] {
     if (!Memory.expansion?.looking) return [];
-    return [...ExpansionPlan.reach(home, Tuning.EXPAND_RANGE, ExpansionProcess.exits, (room) => SafeRoute.passable(home, room)).keys()].sort();
+    const all = [...ExpansionPlan.reach(home, ExpansionProcess.range(), ExpansionProcess.exits, (room) => SafeRoute.passable(home, room)).keys()].sort();
+    // With a league only the agreed rooms can be claimed, so scouts
+    // look at those and not at everything four rooms out.
+    return ExpansionProcess.range() === Tuning.EXPAND_RANGE_AGREED ? all.filter((room) => (Memory.agreed ?? []).includes(room)) : all;
   }
 
   run(): void {
@@ -44,10 +55,10 @@ export class ExpansionProcess extends Process {
     const ready = facts.filter((c) => ExpansionPlan.ready(c));
     const limit = Game.gcl?.level ?? 1;
     const lines: string[] = [];
-    const reaches = new Map(ready.map((c) => [c.name, ExpansionPlan.reach(c.name, Tuning.EXPAND_RANGE, ExpansionProcess.exits, (room) => SafeRoute.passable(c.name, room))]));
+    const reaches = new Map(ready.map((c) => [c.name, ExpansionPlan.reach(c.name, ExpansionProcess.range(), ExpansionProcess.exits, (room) => SafeRoute.passable(c.name, room))]));
     // Settlers may also come from a colony that is itself under threat.
     const senders = facts.filter((c) => ExpansionPlan.canSend(c));
-    const sendReaches = new Map(senders.map((c) => [c.name, reaches.get(c.name) ?? ExpansionPlan.reach(c.name, Tuning.EXPAND_RANGE, ExpansionProcess.exits, (room) => SafeRoute.passable(c.name, room))]));
+    const sendReaches = new Map(senders.map((c) => [c.name, reaches.get(c.name) ?? ExpansionPlan.reach(c.name, ExpansionProcess.range(), ExpansionProcess.exits, (room) => SafeRoute.passable(c.name, room))]));
     const nearest = (room: string): { parent: string; distance: number } | undefined => {
       let best: { parent: string; distance: number } | undefined;
       for (const [parent, reach] of sendReaches) {
@@ -62,7 +73,7 @@ export class ExpansionProcess extends Process {
     // small workers rebuild a spawn, nobody rebuilds it from nothing.
     const rescuers = (): Map<string, Map<string, number>> =>
       ((this.rescue as Map<string, Map<string, number>> | undefined) ??= new Map(
-        facts.filter((c) => c.spawns > 0 && !sendReaches.has(c.name)).map((c) => [c.name, ExpansionPlan.reach(c.name, Tuning.EXPAND_RANGE, ExpansionProcess.exits, (room) => SafeRoute.passable(c.name, room))]),
+        facts.filter((c) => c.spawns > 0 && !sendReaches.has(c.name)).map((c) => [c.name, ExpansionPlan.reach(c.name, ExpansionProcess.range(), ExpansionProcess.exits, (room) => SafeRoute.passable(c.name, room))]),
       ));
     this.rescue = undefined;
     const rescuer = (room: string): { parent: string; distance: number } | undefined => {
@@ -116,7 +127,7 @@ export class ExpansionProcess extends Process {
       if (!from) {
         // A first room with its own spawn grows by itself.
         if (young.spawns > 0) continue;
-        lines.push(`${young.name} needs settlers, but no colony within ${Tuning.EXPAND_RANGE} rooms can send them.`);
+        lines.push(`${young.name} needs settlers, but no colony within ${ExpansionProcess.range()} rooms can send them.`);
         continue;
       }
       // A settler fills up at the parent's storage before it leaves:

@@ -471,6 +471,8 @@ export const Tuning = {
   // How many rooms away from a colony a new room may be, and how far
   // scouts look while the empire has room for another colony.
   EXPAND_RANGE: 2,
+  // ...and how far when the rooms to take are agreed with a league.
+  EXPAND_RANGE_AGREED: 4,
   // How long the choice waits for scouts to see every room in reach.
   EXPAND_SCOUT_WAIT: 3000,
   // A room where another player's working creeps (WORK or CLAIM parts)
