@@ -3,6 +3,7 @@ import { Tuning } from "../config/Tuning";
 import { Process } from "../kernel/Process";
 import { Intel } from "../world/Intel";
 import { Arsenal, Tier } from "./Arsenal";
+import { Attrition } from "./Attrition";
 import { Drain } from "./Drain";
 import { Entry, EntryScore } from "./EntryScore";
 import { NukeChoice } from "./NukeChoice";
@@ -218,8 +219,10 @@ export class SiegeProcess extends Process {
   private runOp(room: string, op: Op): void {
     const home = (op.home ??= this.homeFor(room));
     const all = this.squadOf(room);
-    const fighters = all.filter((c) => c.body.length > 1);
-    this.count(op, fighters);
+    // Bouncers and probes of a war of attrition are not part of a squad.
+    const bouncers = all.filter((c) => /:(bounce|probe)$/.test(c.memory.req ?? ""));
+    const fighters = all.filter((c) => c.body.length > 1 && !bouncers.includes(c));
+    this.count(op, [...fighters, ...bouncers]);
     const seen = Game.rooms[room];
     if (seen && !seen.controller?.my) Intel.observe(seen);
     // Who owns the room is only certain once it is seen: an ally's or
@@ -269,6 +272,13 @@ export class SiegeProcess extends Process {
       return;
     }
 
+    if (op.state === "attrit") return this.attrit(room, op, home, bouncers);
+    if (op.attr) {
+      ColonyStore.withdraw(home, `siege:${room}:probe`);
+      ColonyStore.withdraw(home, `siege:${room}:bounce`);
+      if (bouncers.length > 0 && op.state !== "leave") this.goHome(room, op, bouncers);
+    }
+
     if (op.state === "wait") {
       this.wishes(room, op, false);
       if (Game.time >= (op.retry ?? 0)) this.set(room, op, "scout", "looking again");
@@ -279,62 +289,13 @@ export class SiegeProcess extends Process {
     if (op.state === "scout") {
       if (!seen) {
         ColonyStore.request(home, { key: `siege:${room}:scout`, role: "siege", kind: "scout", want: 1, priority: Tuning.SIEGE_SPAWN_PRIORITY, memory: { siege: room }, by: this.label, reason: `a look at ${room} before a siege` });
-        for (const c of all) this.send(c, room, `scouting ${room} for a siege`);
+        for (const c of all) if (!bouncers.includes(c)) this.send(c, room, `scouting ${room} for a siege`);
         return;
       }
       let facts = SiegeScan.scan(seen);
       // Planned for the room as our nuke will leave it.
       if (nuke) facts = { ...facts, map: NukeChoice.hit(facts.map, nuke).after };
-      const energy = Game.rooms[home]?.energyCapacityAvailable ?? 0;
-      const spawns = Object.values(Game.spawns).filter((sp) => sp.pos.roomName === home).length;
-      const working = Math.min(Tuning.SIEGE_WORKING_TICKS, Math.max(0, 1500 - this.travelTicks(home, room) - 50));
-      // Without boosts if that works; else the lowest tier that does and
-      // that the room holds the compounds for, twice over: the squad and
-      // one relief.
-      let d = SiegeProcess.decide(facts, energy, working, spawns);
-      let tier: Tier = 0;
-      const homeRoom = Game.rooms[home];
-      if (!d.go && facts.safeMode === 0 && homeRoom && SiegeBoosts.service.ready(home)) {
-        const have = SiegeBoosts.stock(homeRoom);
-        for (const t of [1, 2, 3] as Tier[]) {
-          const boosted = SiegeProcess.decide(facts, energy, working, spawns, t);
-          if (!boosted.go) continue;
-          const short = SiegeBoosts.missing(have, SiegeBoosts.forSquad(Arsenal.of(energy, t), boosted.squad!).compounds, Tuning.SIEGE_BOOST_WAVES);
-          if (short.length > 0) {
-            d.why = `${d.why}. With tier ${t} boosts it would work, but ${home} is short of ${short.join(", ")}`;
-            continue;
-          }
-          d = boosted;
-          tier = t;
-          break;
-        }
-      }
-      if (tier > 0) op.tier = tier;
-      else delete op.tier;
-      delete op.mode;
-      delete op.quiet;
-      // Straight in is not possible: can the towers be emptied first?
-      const drain = !d.go && facts.safeMode === 0 && facts.map.towers.length > 0 ? Drain.plan(facts, Arsenal.of(energy, 0), working) : undefined;
-      if (drain?.ok) {
-        op.mode = "drain";
-        op.squad = { w: 0, h: drain.healers!, r: 0 };
-        op.cost = drain.healers! * Arsenal.cost(Arsenal.of(energy, 0).healer);
-        op.budget = Math.ceil(drain.energy! * Tuning.SIEGE_HEAL_MARGIN);
-        this.set(room, op, "gather", `${drain.why}. Straight in: ${d.why}`);
-        return;
-      }
-      if (!d.go && drain) d.why = `${d.why}. Draining: ${drain.why}`;
-      if (!d.go) {
-        this.set(room, op, "wait", d.why);
-        op.retry = Game.time + (facts.safeMode > 0 ? facts.safeMode : Tuning.SIEGE_RETRY_TICKS);
-        this.tell(room, op, `not started. ${d.why}. Looking again in ${op.retry - Game.time} ticks.`);
-        return;
-      }
-      op.squad = d.squad;
-      op.cost = d.cost;
-      op.budget = (d.cost ?? 0) * Tuning.SIEGE_BUDGET_SQUADS;
-      this.set(room, op, "gather", tier > 0 ? `${d.why}; boosted, tier ${tier}` : d.why);
-      return;
+      return this.choose(room, op, home, facts);
     }
 
     if (op.state === "gather") {
@@ -385,6 +346,193 @@ export class SiegeProcess extends Process {
       op.retry = Game.time + Tuning.SIEGE_RETRY_TICKS;
       this.set(room, op, "wait", `${op.why}; looking again later`);
     }
+  }
+
+  // From what is seen of the room: go straight in, with or without
+  // boosts; else drain the towers standing; else wear them down from
+  // the border; else wait.
+  private choose(room: string, op: Op, home: string, facts: SiegeFacts): void {
+    const energy = Game.rooms[home]?.energyCapacityAvailable ?? 0;
+    const spawns = Object.values(Game.spawns).filter((sp) => sp.pos.roomName === home).length;
+    const working = Math.min(Tuning.SIEGE_WORKING_TICKS, Math.max(0, 1500 - this.travelTicks(home, room) - 50));
+    // Without boosts if that works; else the lowest tier that does and
+    // that the room holds the compounds for, twice over: the squad and
+    // one relief.
+    let d = SiegeProcess.decide(facts, energy, working, spawns);
+    let tier: Tier = 0;
+    const homeRoom = Game.rooms[home];
+    if (!d.go && facts.safeMode === 0 && homeRoom && SiegeBoosts.service.ready(home)) {
+      const have = SiegeBoosts.stock(homeRoom);
+      for (const t of [1, 2, 3] as Tier[]) {
+        const boosted = SiegeProcess.decide(facts, energy, working, spawns, t);
+        if (!boosted.go) continue;
+        const short = SiegeBoosts.missing(have, SiegeBoosts.forSquad(Arsenal.of(energy, t), boosted.squad!).compounds, Tuning.SIEGE_BOOST_WAVES);
+        if (short.length > 0) {
+          d.why = `${d.why}. With tier ${t} boosts it would work, but ${home} is short of ${short.join(", ")}`;
+          continue;
+        }
+        d = boosted;
+        tier = t;
+        break;
+      }
+    }
+    if (tier > 0) op.tier = tier;
+    else delete op.tier;
+    delete op.mode;
+    delete op.quiet;
+    // Straight in is not possible: can the towers be emptied first?
+    const drain = !d.go && facts.safeMode === 0 && facts.map.towers.length > 0 ? Drain.plan(facts, Arsenal.of(energy, 0), working) : undefined;
+    if (drain?.ok) {
+      op.mode = "drain";
+      op.squad = { w: 0, h: drain.healers!, r: 0 };
+      op.cost = drain.healers! * Arsenal.cost(Arsenal.of(energy, 0).healer);
+      op.budget = Math.ceil(drain.energy! * Tuning.SIEGE_HEAL_MARGIN);
+      this.set(room, op, "gather", `${drain.why}. Straight in: ${d.why}`);
+      return;
+    }
+    if (!d.go && drain) d.why = `${d.why}. Draining: ${drain.why}`;
+    // Neither works: can the towers be worn down from the border? A
+    // creep on an exit tile is under fire only every other tick.
+    const next = this.stagingRoom(home, room);
+    const side = Attrition.side(room, next);
+    const worn = !d.go && facts.safeMode === 0 && side ? Attrition.plan(facts, energy, this.travelTicks(home, room), side) : undefined;
+    if (worn?.ok) {
+      op.mode = "attrition";
+      op.stage = next;
+      op.squad = { w: 0, h: 0, r: 0 };
+      const tile = worn.tile!;
+      if (op.attr?.phase === "run" && op.attr.x === tile.x && op.attr.y === tile.y && op.attr.next === next) {
+        // Already bouncing there: carry on.
+        this.set(room, op, "attrit", `bouncing at ${tile.x},${tile.y}: the towers have spent about ${op.attr.theirs} energy on it, we ${op.spent}. Straight in: ${d.why}`);
+        return;
+      }
+      op.attr = { phase: "probe", x: tile.x, y: tile.y, next, damage: worn.damage!, towers: worn.towers!, body: [worn.body!.tough, worn.body!.heal, worn.body!.move], probe: worn.probe!.tough, passes: 0, theirs: op.attr?.theirs ?? 0, mark: Game.time, markTheirs: op.attr?.theirs ?? 0, onStation: 0, last: {} };
+      this.set(room, op, "attrit", `probing the border at ${tile.x},${tile.y}. If the towers fire: ${worn.why}. Straight in: ${d.why}`);
+      return;
+    }
+    if (!d.go && worn) d.why = `${d.why}. Wearing down: ${worn.why}`;
+    if (!d.go) {
+      this.set(room, op, "wait", d.why);
+      op.retry = Game.time + (facts.safeMode > 0 ? facts.safeMode : Tuning.SIEGE_RETRY_TICKS);
+      this.tell(room, op, `not started. ${d.why}. Looking again in ${op.retry - Game.time} ticks.`);
+      return;
+    }
+    op.squad = d.squad;
+    op.cost = d.cost;
+    op.budget = (d.cost ?? 0) * Tuning.SIEGE_BUDGET_SQUADS;
+    this.set(room, op, "gather", tier > 0 ? `${d.why}; boosted, tier ${tier}` : d.why);
+    return;
+  }
+
+  // War of attrition. A probe of TOUGH shows whether the towers fire at
+  // the border and how many; then bouncers stand on the exit tile for as
+  // long as the defender keeps paying for it.
+  private attrit(room: string, op: Op, home: string, bouncers: Creep[]): void {
+    const a = op.attr;
+    if (!a) return this.set(room, op, "scout", "looking again");
+    const probeKey = `siege:${room}:probe`;
+    const bounceKey = `siege:${room}:bounce`;
+    ColonyStore.withdraw(home, `siege:${room}:scout`);
+    if (ColonyStore.of(home).threat >= 2) return this.set(room, op, "leave", `${home} is under attack and comes first`);
+    const tile = { x: a.x, y: a.y };
+    const mirror = Attrition.mirror(tile);
+    const target = Game.rooms[room];
+    let onTile = 0;
+    for (const c of bouncers) {
+      const heals = c.body.some((p) => p.type === HEAL && p.hits > 0);
+      if (heals && c.hits < c.hitsMax) c.heal(c);
+      // A volley shows as hits lost since the last tick: each one cost
+      // the defender 10 energy a tower. Counted low when healing hides it.
+      const before = a.last[c.name];
+      if (a.phase === "run" && before !== undefined && c.hits < before) a.theirs += a.towers * 10;
+      a.last[c.name] = c.hits;
+      const here = c.pos.roomName === room && c.pos.x === tile.x && c.pos.y === tile.y;
+      const there = c.pos.roomName === a.next && c.pos.x === mirror.x && c.pos.y === mirror.y;
+      if (here || there) {
+        // Standing still is the whole trick: the border moves it.
+        delete c.memory.task;
+        if (here) onTile++;
+        // Hurt more than it heals: step off next door and mend first.
+        if (there && heals && c.hits < c.hitsMax * 0.5) c.moveTo(new RoomPosition(25, 25, a.next), { range: 15, maxRooms: 1 });
+      } else if (c.pos.roomName === a.next) {
+        delete c.memory.task;
+        const edge = c.pos.x === 0 || c.pos.x === 49 || c.pos.y === 0 || c.pos.y === 49;
+        if (!heals || c.hits >= c.hitsMax * 0.9) c.moveTo(new RoomPosition(mirror.x, mirror.y, a.next), { range: 0, maxRooms: 1 });
+        else if (edge) c.moveTo(new RoomPosition(25, 25, a.next), { range: 15, maxRooms: 1 });
+      } else if (c.pos.roomName === room) {
+        delete c.memory.task;
+        c.moveTo(new RoomPosition(tile.x, tile.y, room), { range: 0, maxRooms: 1 });
+      } else this.send(c, a.next, `to the border of ${room}`);
+    }
+    for (const name of Object.keys(a.last)) if (!Game.creeps[name]) delete a.last[name];
+    if (onTile > 0) {
+      a.arrived = true;
+      a.onStation++;
+    }
+
+    const no = this.spare(home);
+    const energy = Game.rooms[home]?.energyCapacityAvailable ?? 0;
+    const walk = this.travelTicks(home, room);
+    const giveUp = (why: string): void => {
+      ColonyStore.withdraw(home, probeKey);
+      ColonyStore.withdraw(home, bounceKey);
+      a.phase = "probe";
+      delete a.arrived;
+      this.set(room, op, "leave", why);
+      this.tell(room, op, `wearing down ended. ${why}. The towers spent about ${a.theirs} energy on it, we ${op.spent}.`);
+    };
+
+    if (a.phase === "probe") {
+      const wish = { role: "siege" as const, want: 1, priority: Tuning.SIEGE_SPAWN_PRIORITY, memory: { siege: room }, by: this.label };
+      if (no) ColonyStore.withdraw(home, probeKey);
+      else ColonyStore.request(home, { ...wish, key: probeKey, kind: `siegeBounce_${a.probe}_0_1`, reason: `a probe of TOUGH for the border of ${room}` });
+      const probe = bouncers[0];
+      if (onTile > 0) a.passes++;
+      let fired: number | undefined;
+      if (probe && probe.hits < probe.hitsMax) fired = probe.hitsMax - probe.hits;
+      else if (!probe && a.arrived) fired = a.damage; // it died there: a full volley at least
+      if (fired === undefined) {
+        if (a.passes >= Tuning.SIEGE_ATTRITION_PROBE_PASSES) giveUp("the defender does not fire at a creep on its border, so there is nothing to wear down");
+        else if (!a.arrived && Game.time - op.since > Tuning.SIEGE_GATHER_TICKS) giveUp(no ?? "no probe could be made from spare spawn time");
+        return;
+      }
+      // What it lost shows how many towers fire. Size the bouncer for that.
+      const per = a.damage / Math.max(1, a.towers);
+      const damage = Math.max(fired, per);
+      const firing = Math.max(1, Math.min(a.towers, Math.round(damage / per)));
+      const body = Attrition.body(damage, firing, energy, walk);
+      ColonyStore.withdraw(home, probeKey);
+      if (!body || body.ratio < Tuning.SIEGE_ATTRITION_RATIO) return giveUp(`the towers fire, but no body of ${energy} energy makes them spend ${Tuning.SIEGE_ATTRITION_RATIO} for each 1 of ours`);
+      Object.assign(a, { phase: "run", damage, towers: firing, body: [body.tough, body.heal, body.move], mark: Game.time, markTheirs: a.theirs, onStation: 0 });
+      this.set(room, op, "attrit", `${firing} tower${firing === 1 ? "" : "s"} fire${firing === 1 ? "s" : ""} at the border. Bouncing ${Attrition.text(body)} at ${tile.x},${tile.y}: about ${body.ratio.toFixed(1)} of their energy for each 1 of ours`);
+      this.tell(room, op, `wearing down started. ${op.why}.`);
+      return;
+    }
+
+    if (no) ColonyStore.withdraw(home, bounceKey);
+    else
+      ColonyStore.request(home, {
+        key: bounceKey,
+        role: "siege",
+        kind: `siegeBounce_${a.body[0]}_${a.body[1]}_${a.body[2]}`,
+        want: Tuning.SIEGE_ATTRITION_CREEPS,
+        priority: Tuning.SIEGE_SPAWN_PRIORITY,
+        fullOnly: true,
+        lead: walk + 150,
+        memory: { siege: room },
+        by: this.label,
+        reason: `wearing down the towers of ${room}, named by the owner`,
+      });
+    if (Game.time - a.mark < Tuning.SIEGE_ATTRITION_WINDOW || !(target || bouncers.length === 0)) return;
+    // Once a window: does the defender still pay, and can we go in now?
+    const spent = a.theirs - a.markTheirs;
+    const stood = a.onStation;
+    Object.assign(a, { mark: Game.time, markTheirs: a.theirs, onStation: 0 });
+    if (stood >= Tuning.SIEGE_ATTRITION_WINDOW / 5 && spent < Tuning.SIEGE_ATTRITION_MIN_SPEND) return giveUp(`the defender stopped paying: its towers spent ${spent} energy in the last ${Tuning.SIEGE_ATTRITION_WINDOW} ticks`);
+    if (stood === 0 && bouncers.length === 0 && Game.time - op.since > Tuning.SIEGE_GATHER_TICKS) return giveUp(no ?? "no bouncer could be made from spare spawn time");
+    // Can we go in now, or drain standing? The same choice as at first.
+    if (target) return this.choose(room, op, home, SiegeScan.scan(target));
+    this.set(room, op, "attrit", `bouncing at ${tile.x},${tile.y}: the towers have spent about ${a.theirs} energy on it, we ${op.spent}`);
   }
 
   // Whether one creep can walk from the room's edge to the squad on

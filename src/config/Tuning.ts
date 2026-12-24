@@ -625,6 +625,17 @@ export const Tuning = {
   // A boosted siege starts only when the home room holds the compounds
   // for this many squads: the first and one relief.
   SIEGE_BOOST_WAVES: 2,
+  // War of attrition (siege/Attrition.ts). A bouncer's healing must be
+  // this many times the fire it takes; the defender must spend this many
+  // times what we do; this many bouncers at once; a probe that draws no
+  // fire in this many passes ends it; and so does a stretch of this many
+  // ticks in which the towers spend less than the minimum.
+  SIEGE_ATTRITION_HEAL_MARGIN: 1.1,
+  SIEGE_ATTRITION_RATIO: 1.5,
+  SIEGE_ATTRITION_CREEPS: 2,
+  SIEGE_ATTRITION_PROBE_PASSES: 8,
+  SIEGE_ATTRITION_WINDOW: 500,
+  SIEGE_ATTRITION_MIN_SPEND: 300,
   // Nukes. The squad for a room with a nuke of ours in flight is made
   // this many ticks (plus the walk) before the landing, and waits next
   // door until it has landed. From this much stored energy the defender
