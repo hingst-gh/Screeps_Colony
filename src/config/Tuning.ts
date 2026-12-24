@@ -320,6 +320,11 @@ export const Tuning = {
   // for the tower and the defenders.
   SIEGE_STORAGE_FLOOR: 2000,
   SIEGE_BUILDERS_LOW: 2,
+  // Builders follow the stock: one, plus one for each this much energy
+  // in storage. Below the second number, surplus builders standing
+  // empty are recycled at the spawn.
+  BUILDER_PER_STORED: 2000,
+  RECYCLE_BUILDERS_BELOW: 500,
   // Defenders stand in a breach (a line tile with no rampart) only while
   // the enemy in the room has no ATTACK parts and at most this many
   // RANGED_ATTACK parts.

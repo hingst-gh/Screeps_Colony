@@ -365,7 +365,9 @@ export class DefenseProcess extends ColonyChild {
     if (ranged > 0) ranged = Math.min(Tuning.DEFENDERS_MAX, ranged + small("archer"));
     // With energy in storage the spawn waits for the full body; without
     // it a small defender now beats a full one too late.
-    const fullOnly = (view.room.storage?.store[RESOURCE_ENERGY] ?? 0) >= 2 * capacity;
+    // And with no enemy in the room there is time: a defender of one
+    // or two parts is energy thrown away.
+    const fullOnly = (view.room.storage?.store[RESOURCE_ENERGY] ?? 0) >= 2 * capacity || allowed.length === 0;
     const want = melee + ranged;
     // Defenders are made together and so grow old together: each is
     // replaced early enough for all of them to be remade one after
