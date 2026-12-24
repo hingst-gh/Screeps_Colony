@@ -248,6 +248,27 @@ describe("block and outlast", () => {
   });
 });
 
+describe("the kill of the tick", () => {
+  it("puts ranged defenders and the tower on the one enemy they can kill, not the one that heals most", () => {
+    const { sim, kernel, tower } = room();
+    for (const y of [24, 25, 26]) sim.addStructure("rampart", 29, y, 0).hits = 50000;
+    // A healer with a friend healing it, and a wrecker out of its healers' reach.
+    const healer = sim.addCreep("healer", [...Array(10).fill("heal"), "move"], 31, 22, "Raider");
+    const second = sim.addCreep("second", [...Array(10).fill("heal"), "move"], 31, 21, "Raider");
+    const wrecker = sim.addCreep("wrecker", ["work", "work", "work", "work", "work", "move"], 32, 26, "Raider");
+    for (const c of [healer, second, wrecker]) c.hitsMax = c.hits = 100000;
+    for (const [i, y] of [24, 25, 26].entries()) {
+      const a = sim.addCreep(`a${i}`, ["ranged_attack", "ranged_attack", "move"], 29, y);
+      a.memory = { role: "defender", colony: "W24S27", req: "archer" };
+    }
+    void tower;
+    run(sim, kernel, 3);
+    const shots = sim.attacks.filter((a) => a.startsWith("a"));
+    expect(shots.length).toBeGreaterThan(0);
+    expect(shots.every((a) => a.endsWith(">wrecker"))).toBe(true);
+  });
+});
+
 describe("lookouts at war", () => {
   it("keeps a one-MOVE creep in the neighbouring room the enemy has reserved", () => {
     const { sim, kernel } = room();

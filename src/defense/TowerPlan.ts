@@ -25,6 +25,9 @@ export interface TowerOptions {
   shielded?: boolean;
   // Damage our own fighters add to a target this tick, by its id.
   support?: Record<string, number>;
+  // The enemy the defenders have picked to kill together: the towers
+  // join in on it when their shot counts, ahead of any other target.
+  prefer?: string;
 }
 export interface TowerOrder {
   tower: string;
@@ -86,7 +89,10 @@ export class TowerPlan {
         const toEdge = Math.min(x, y, 49 - x, 49 - y);
         if (net <= 0 || (candidate.hits ?? Infinity) / net > toEdge) continue;
       }
-      if (net > bestNet) {
+      if (candidate.id === options.prefer) {
+        enemy = candidate;
+        bestNet = Infinity;
+      } else if (net > bestNet) {
         enemy = candidate;
         bestNet = net;
       }

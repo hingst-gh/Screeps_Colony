@@ -104,6 +104,8 @@ export class DefenseProcess extends ColonyChild {
     this.state.watched = watched.map((h) => `${h.owner.username}'s ${h.name}`);
   }
 
+  private markId?: string;
+
   private static count(creep: Creep, type: BodyPartConstant): number {
     return Boosts.parts(creep.body, type);
   }
@@ -233,7 +235,7 @@ export class DefenseProcess extends ColonyChild {
       attackers,
       wounded,
       repairs,
-      { shielded, support },
+      { shielded, support, prefer: this.markId },
     );
     for (const order of orders) {
       const tower = Game.getObjectById(order.tower as Id<StructureTower>);
@@ -284,6 +286,7 @@ export class DefenseProcess extends ColonyChild {
   // enemy. Returns the damage they add this tick, by target, so the
   // towers can join in on the same creep.
   private runDefenders(view: RoomView, allowed: Creep[], level: ThreatLevel, dangerous: number, war: boolean, force: Force): Record<string, number> {
+    this.markId = undefined;
     const support: Record<string, number> = {};
     const defenders = ColonyStore.byRole(this.roomName, "defender");
     const controller = view.room.controller!;
@@ -444,6 +447,38 @@ export class DefenseProcess extends ColonyChild {
     const rampartAt = new Set<number>();
     for (const st of view.structures) if (st.structureType === STRUCTURE_RAMPART) rampartAt.add(st.pos.x * 50 + st.pos.y);
     const isArcher = (c: Creep): boolean => DefenseProcess.count(c, "ranged_attack") > 0;
+    // The kill worth going for this tick: an enemy that everything
+    // within reach of it (towers, ranged defenders within 3, close
+    // fighters beside it) hurts by more than all the healing that can
+    // reach it, boosts counted. Of those, the one that dies soonest.
+    // Everyone who can reach it fires on it, ahead of any other choice:
+    // damage only counts when it lands on one creep.
+    const everyone = allowed.map((h) => DefenseProcess.attacker(h));
+    let mark: Creep | undefined;
+    let markTicks = Infinity;
+    for (const h of allowed) {
+      let damage = 0;
+      for (const st of view.structures) {
+        if (st.structureType === STRUCTURE_TOWER && (st as StructureTower).store[RESOURCE_ENERGY] >= 10) damage += ThreatModel.towerDamage(st.pos.getRangeTo(h));
+      }
+      for (const c of defenders) {
+        if (c.spawning) continue;
+        const range = c.pos.getRangeTo(h);
+        if (range <= 3) damage += DefenseProcess.count(c, "ranged_attack") * 10;
+        if (range <= 1) damage += DefenseProcess.count(c, "attack") * 30;
+      }
+      const net = damage - ThreatModel.healingOn(DefenseProcess.attacker(h), everyone);
+      if (net <= 0) continue;
+      const ticks = h.hits / net;
+      if (ticks < markTicks) {
+        mark = h;
+        markTicks = ticks;
+      }
+    }
+    this.markId = mark?.id;
+    if (mark) this.state.mark = `${mark.owner.username}'s ${mark.name}, about ${Math.ceil(markTicks)} ticks`;
+    else delete this.state.mark;
+    const marked = (list: Creep[]): Creep | undefined => (mark && list.includes(mark) ? mark : undefined);
     // Close fighters choose their ramparts first: they must stand right
     // beside the enemy, while a ranged defender reaches 3 tiles.
     // Plugs go to the gaps, each to the nearest no other plug is going
@@ -524,7 +559,8 @@ export class DefenseProcess extends ColonyChild {
         // Holding a pressed gap: stay, and strike what stands beside it.
         delete creep.memory.task;
         taken.add(here.x * 50 + here.y);
-        const beside = allowed.filter((h) => far(h, here) <= (isArcher(creep) ? 3 : 1)).sort((a, b) => DefenseProcess.count(b, "work") - DefenseProcess.count(a, "work") || a.hits - b.hits)[0];
+        const reachable = allowed.filter((h) => far(h, here) <= (isArcher(creep) ? 3 : 1));
+        const beside = marked(reachable) ?? reachable.sort((a, b) => DefenseProcess.count(b, "work") - DefenseProcess.count(a, "work") || a.hits - b.hits)[0];
         if (beside) {
           if (isArcher(creep)) {
             if (creep.rangedAttack(beside) === OK) support[beside.id] = (support[beside.id] ?? 0) + DefenseProcess.count(creep, "ranged_attack") * 10;
@@ -614,15 +650,14 @@ export class DefenseProcess extends ColonyChild {
         if (archer) {
           // Shoot what the others already hurt; else the one that heals
           // most; else the nearest.
-          const target = allowed
-            .filter((h) => creep.pos.getRangeTo(h) <= 3)
+          const within = allowed.filter((h) => creep.pos.getRangeTo(h) <= 3);
+          const target = marked(within) ?? within
             .sort((a, b) => (support[b.id] ?? 0) - (support[a.id] ?? 0) || DefenseProcess.count(b, "heal") - DefenseProcess.count(a, "heal") || creep.pos.getRangeTo(a) - creep.pos.getRangeTo(b))[0];
           if (target && creep.rangedAttack(target) === OK) support[target.id] = (support[target.id] ?? 0) + DefenseProcess.count(creep, "ranged_attack") * 10;
         } else {
           // Strike the neighbour that breaks walls first, then any other.
-          const beside = allowed
-            .filter((h) => creep.pos.getRangeTo(h) <= 1)
-            .sort((a, b) => DefenseProcess.count(b, "work") - DefenseProcess.count(a, "work") || a.hits - b.hits)[0];
+          const next = allowed.filter((h) => creep.pos.getRangeTo(h) <= 1);
+          const beside = marked(next) ?? next.sort((a, b) => DefenseProcess.count(b, "work") - DefenseProcess.count(a, "work") || a.hits - b.hits)[0];
           if (beside && creep.attack(beside) === OK) support[beside.id] = (support[beside.id] ?? 0) + DefenseProcess.count(creep, "attack") * 30;
         }
       } else if (nearest) {
@@ -768,6 +803,7 @@ export class DefenseProcess extends ColonyChild {
       `${this.state.towers ?? 0} towers, ${this.state.defenders ?? 0} defenders. Right now: ${this.state.summary ?? "no visitors"}.`,
       `Threat level ${this.state.threat ?? 0} of 3 (${this.state.threatText ?? "no attackers"}). 1 is harmless visitors, 2 the towers can hold, 3 they cannot.`,
     ];
+    if (this.state.mark) lines.push(`Everyone in reach is firing on ${this.state.mark} to kill: together they do more than its healing.`);
     if (this.state.force && this.state.model) lines.push(`Fight played ahead: ${this.state.model}.`);
     if (this.state.force) lines.push(`Enemy force counted (seen here or next door in the last ${Tuning.SIEGE_MEMORY_TICKS} ticks): ${this.state.force}.`);
     const war = (this.state.war as string[] | undefined) ?? [];

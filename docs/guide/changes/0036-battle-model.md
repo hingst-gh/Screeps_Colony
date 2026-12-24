@@ -365,3 +365,24 @@ before they all raised the same one.
   stood in an empty room while storage sat at 271 and the tower had
   dealt with lone attackers by itself. Orders resume when an enemy
   enters or the stock recovers.
+
+## Follow-up: the kill of the tick
+
+Drenin: opportunistic killing of healers would have paid off; range lets
+us pick them off. Until now each defender chose its own target (ranged:
+whatever the others hurt, else the biggest healer; close: the
+wall-breaker beside it) and the tower chose its own, so damage was often
+spread and healed away.
+
+Each tick Defense now works out, for every enemy in the room, what
+everything within reach of it does together (towers with energy by their
+range, ranged defenders within 3 tiles, close fighters beside it) against
+all the healing that can reach it, boosts counted. If that is positive
+for any, the one that dies soonest is the mark. Every defender that can
+reach the mark fires on it and the towers join in, ahead of every other
+choice. `explain("Defense <room>")` names the mark. A healer that has
+strayed from the other healers, or a creep the healers have left, is
+found this way without a special rule.
+
+Not built yet: moving defenders to bring a mark into reach (kiting out
+to a healer), and counting an enemy's remaining life.
