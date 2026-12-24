@@ -121,3 +121,15 @@ Drenin: "We should classify these as more than allies. Maybe Leagues."
   until it is empty. The room's own fixtures (controller, terminal
   node) are never touched. This covers the old walls in W29S22 and
   whatever stands in a room we claim after someone else lost it.
+
+## Follow-up: reaching the good agreed rooms
+
+Of the ten agreed rooms only three have two sources, and two of those
+lie three rooms from W29S22. The account may own four rooms, so a claim
+spent on a near one-source room as a stepping stone is a claim lost.
+With a league and an agreed list, a colony now founds another up to 4
+rooms away (`EXPAND_RANGE_AGREED`) instead of 2, and scouts sent to
+look for a room to claim visit only the agreed rooms. A source is worth
+20 points and each extra room of distance costs 4, so a two-source room
+three rooms off beats a one-source room next door. One-source rooms
+nearby stay useful as outposts.
