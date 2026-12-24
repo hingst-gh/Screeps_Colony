@@ -61,9 +61,10 @@ export class WorkerDuties {
         bestScore = score;
       }
     };
-    for (const pile of view.dropped) consider(pile.id, pile.pos, pile.amount, "pickup", "energy lying on the ground");
-    for (const tomb of view.tombstones) consider(tomb.id, tomb.pos, tomb.store[RESOURCE_ENERGY], "withdraw", "energy in a tombstone");
-    for (const ruin of view.ruins) consider(ruin.id, ruin.pos, ruin.store[RESOURCE_ENERGY], "withdraw", "energy in a ruin");
+    const shun = (pos: RoomPosition): boolean => SiegePlan.shunLoose(Memory.colonies?.[view.room.name], pos, view.hostiles, Game.time);
+    for (const pile of view.dropped) if (!shun(pile.pos)) consider(pile.id, pile.pos, pile.amount, "pickup", "energy lying on the ground");
+    for (const tomb of view.tombstones) if (!shun(tomb.pos)) consider(tomb.id, tomb.pos, tomb.store[RESOURCE_ENERGY], "withdraw", "energy in a tombstone");
+    for (const ruin of view.ruins) if (!shun(ruin.pos)) consider(ruin.id, ruin.pos, ruin.store[RESOURCE_ENERGY], "withdraw", "energy in a ruin");
     for (const box of view.containers) consider(box.id, box.pos, box.store[RESOURCE_ENERGY], "withdraw", "energy in a container");
     if (view.storage) consider(view.storage.id, view.storage.pos, view.storage.store[RESOURCE_ENERGY], "withdraw", "energy in storage");
     // A link is only for those told to draw from that spot (upgraders).
@@ -93,7 +94,7 @@ export class WorkerDuties {
   private static topUp(creep: Creep, view: RoomView): TaskMemory | undefined {
     const free = creep.store.getFreeCapacity();
     if (free < Tuning.TOP_UP_MIN) return undefined;
-    const near = (pos: RoomPosition): boolean => Matcher.range(creep.pos, pos) <= Tuning.TOP_UP_RANGE;
+    const near = (pos: RoomPosition): boolean => Matcher.range(creep.pos, pos) <= Tuning.TOP_UP_RANGE && !SiegePlan.shunLoose(Memory.colonies?.[view.room.name], pos, view.hostiles, Game.time);
     const pile = view.dropped.find((p) => near(p.pos) && p.amount - view.reserved(p.id) >= Tuning.TOP_UP_MIN);
     if (pile) {
       view.claim(pile.id, free);

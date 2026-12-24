@@ -134,13 +134,17 @@ export class HaulingProcess extends ColonyChild {
     if (held && hubNeed > 0) unmetElsewhere -= Math.max(0, demands.find((d) => d.id === upgradeBox?.id)?.need ?? 0);
 
     const supplies: Supply[] = [];
+    const shun = (pos: RoomPosition): boolean => SiegePlan.shunLoose(this.colony, pos, view.hostiles, Game.time);
     for (const pile of view.dropped) {
+      if (shun(pile.pos)) continue;
       supplies.push({ id: pile.id, pos: pile.pos, available: pile.amount - view.reserved(pile.id), decays: true });
     }
     for (const tomb of view.tombstones) {
+      if (shun(tomb.pos)) continue;
       supplies.push({ id: tomb.id, pos: tomb.pos, available: tomb.store[RESOURCE_ENERGY] - view.reserved(tomb.id), decays: true });
     }
     for (const ruin of view.ruins) {
+      if (shun(ruin.pos)) continue;
       supplies.push({ id: ruin.id, pos: ruin.pos, available: ruin.store[RESOURCE_ENERGY] - view.reserved(ruin.id), decays: true });
     }
     for (const box of view.sourceContainers) {

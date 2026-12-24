@@ -319,6 +319,15 @@ export const Tuning = {
   // the enemy in the room has no ATTACK parts and at most this many
   // RANGED_ATTACK parts.
   GAP_HOLD_MAX_RANGED: 10,
+  // Under siege, loose energy this close to an enemy or to the rampart
+  // line is left lying.
+  LOOSE_SHUN_ENEMY: 5,
+  LOOSE_SHUN_LINE: 2,
+  // A fighter holding a gap trades places with the plug behind it when
+  // it has this few ticks left to live.
+  TRADE_BEFORE_DEATH: 3,
+  // A fighter with less life than this does not take a gap over from a plug.
+  RELIEF_MIN_LIFE: 50,
   // The most one-MOVE creeps made to stand in breaches at one time.
   PLUGS_MAX: 6,
   // The battle model is played at most once in this many ticks for a
