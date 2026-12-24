@@ -153,3 +153,6 @@ could not have killed them. Their bot seems to keep wall-breakers off
 tiles next to ATTACK parts. Posting close-combat defenders on the
 ramparts nearest the wall-breakers, which the bot does, was enough to
 stop the breach without a kill.
+
+While an enemy force is here or next door, one hauler more than the
+sources need is kept, so the tower and the extensions stay full.

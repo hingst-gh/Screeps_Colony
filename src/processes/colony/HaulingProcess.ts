@@ -23,7 +23,11 @@ export class HaulingProcess extends ColonyChild {
     const haulers = ColonyStore.byRole(room, "hauler");
 
     if (this.stage >= 2) {
-      const want = this.haulersNeeded(view);
+      // With an enemy force here or next door one more is kept: the
+      // tower and the extensions for defenders must stay full, and a
+      // single hauler is a single point of failure.
+      const siege = this.colony.siege !== undefined && this.colony.siege > Game.time;
+      const want = this.haulersNeeded(view) + (siege ? 1 : 0);
       ColonyStore.request(room, {
         key: "hauler",
         role: "hauler",
@@ -33,7 +37,7 @@ export class HaulingProcess extends ColonyChild {
         // containers that nobody empties.
         priority: haulers.length === 0 ? Tuning.SPAWN_PRIORITY_FIRST_HAULER : Tuning.SPAWN_PRIORITY_HAULER,
         by: this.label,
-        reason: haulers.length === 0 ? "no hauler alive" : `${want} haulers can carry what the sources produce`,
+        reason: haulers.length === 0 ? "no hauler alive" : `${want} haulers can carry what the sources produce${siege ? ", one of them extra while an enemy force is near" : ""}`,
       });
     }
 
