@@ -2,10 +2,11 @@ import { ColonyStore } from "../colony/ColonyStore";
 import { Tuning } from "../config/Tuning";
 import { Process } from "../kernel/Process";
 import { Intel } from "../world/Intel";
-import { Arsenal } from "./Arsenal";
+import { Arsenal, Tier } from "./Arsenal";
 import { Drain } from "./Drain";
 import { Entry, EntryScore } from "./EntryScore";
 import { SiegeAdapter } from "./SiegeAdapter";
+import { SiegeBoosts } from "./SiegeBoosts";
 import { SiegeFacts, SiegeScan } from "./SiegeScan";
 import { SiegeSim } from "./SiegeSim";
 import { SiegeTargets } from "./SiegeTargets";
@@ -37,12 +38,12 @@ export class SiegeProcess extends Process {
 
   // Decides, from what the scout saw, whether to go and with what.
   // Pure: used by the process and by tests.
-  static decide(facts: SiegeFacts, energyCapacity: number, workingTicks: number, spawns = 1): { go: boolean; why: string; squad?: Op["squad"]; cost?: number; best?: Entry; alternative?: Entry } {
+  static decide(facts: SiegeFacts, energyCapacity: number, workingTicks: number, spawns = 1, tier: Tier = 0): { go: boolean; why: string; squad?: Op["squad"]; cost?: number; best?: Entry; alternative?: Entry } {
     if (facts.safeMode > 0) return { go: false, why: `safe mode runs there for ${facts.safeMode} more ticks` };
-    const arsenal = Arsenal.of(energyCapacity, 0);
+    const arsenal = Arsenal.of(energyCapacity, tier);
     const { best, alternative } = EntryScore.choose(EntryScore.entries(facts.map, arsenal, workingTicks));
     if (!best) return { go: false, why: "no wall or vital building can be reached from the room's edge" };
-    if (!best.sizing.ok) return { go: false, why: `not possible with bodies of ${energyCapacity} energy: ${best.sizing.reasons.join("; ")}` };
+    if (!best.sizing.ok) return { go: false, why: `not possible with bodies of ${energyCapacity} energy${tier > 0 ? ` and boosts of tier ${tier}` : ""}: ${best.sizing.reasons.join("; ")}` };
     const s = best.sizing;
     if (s.waves > Tuning.SIEGE_BUDGET_SQUADS) return { go: false, why: `the wall would take ${s.waves} waves, more than the ${Tuning.SIEGE_BUDGET_SQUADS} a siege may cost` };
     // One spare healer goes with the squad.
@@ -139,6 +140,31 @@ export class SiegeProcess extends Process {
     return stored >= need ? undefined : `${home} stores ${stored} energy; a siege is fed only above ${need}`;
   }
 
+  // Ready to leave: an unboosted squad's creep always is; a boosted
+  // squad's creep once the labs are done with it.
+  private fit(op: Op, creep: Creep): boolean {
+    return !op.tier || creep.memory.boosted === true;
+  }
+
+  // Sends each creep of a boosted squad that stands at home through the
+  // labs. Returns the reason when one cannot be boosted: such a creep
+  // was sized to live on boosts and must not go.
+  private boostAll(op: Op, home: string, creeps: Creep[]): string | undefined {
+    if (!op.tier) return undefined;
+    const arsenal = Arsenal.of(Game.rooms[home]?.energyCapacityAvailable ?? 0, op.tier as Tier);
+    for (const c of creeps) {
+      if (c.memory.boosted || c.pos.roomName !== home) continue;
+      const body = c.body.some((p) => p.type === WORK) ? arsenal.wrecker : c.body.some((p) => p.type === RANGED_ATTACK) ? arsenal.ranged : arsenal.healer;
+      const answer = SiegeBoosts.service.boost(c, SiegeBoosts.forBody(body, op.tier as Tier));
+      if (answer === "done") {
+        c.memory.boosted = true;
+        delete c.memory.task;
+      } else if (answer === "failed") return `the labs of ${home} could not boost ${c.name}`;
+      else delete c.memory.task; // the labs steer it
+    }
+    return undefined;
+  }
+
   private spawnIn(room: string): StructureSpawn | undefined {
     return Object.values(Game.spawns).find((s) => s.pos.roomName === room);
   }
@@ -160,7 +186,7 @@ export class SiegeProcess extends Process {
       ColonyStore.request(home, {
         key,
         role: "siege",
-        kind,
+        kind: `${kind}${op.tier ? op.tier : ""}` as SiegeBodyKind,
         want,
         priority: Tuning.SIEGE_SPAWN_PRIORITY,
         fullOnly: true,
@@ -233,7 +259,29 @@ export class SiegeProcess extends Process {
       const energy = Game.rooms[home]?.energyCapacityAvailable ?? 0;
       const spawns = Object.values(Game.spawns).filter((sp) => sp.pos.roomName === home).length;
       const working = Math.min(Tuning.SIEGE_WORKING_TICKS, Math.max(0, 1500 - this.travelTicks(home, room) - 50));
-      const d = SiegeProcess.decide(facts, energy, working, spawns);
+      // Without boosts if that works; else the lowest tier that does and
+      // that the room holds the compounds for, twice over: the squad and
+      // one relief.
+      let d = SiegeProcess.decide(facts, energy, working, spawns);
+      let tier: Tier = 0;
+      const homeRoom = Game.rooms[home];
+      if (!d.go && facts.safeMode === 0 && homeRoom && SiegeBoosts.service.ready(home)) {
+        const have = SiegeBoosts.stock(homeRoom);
+        for (const t of [1, 2, 3] as Tier[]) {
+          const boosted = SiegeProcess.decide(facts, energy, working, spawns, t);
+          if (!boosted.go) continue;
+          const short = SiegeBoosts.missing(have, SiegeBoosts.forSquad(Arsenal.of(energy, t), boosted.squad!).compounds, Tuning.SIEGE_BOOST_WAVES);
+          if (short.length > 0) {
+            d.why = `${d.why}. With tier ${t} boosts it would work, but ${home} is short of ${short.join(", ")}`;
+            continue;
+          }
+          d = boosted;
+          tier = t;
+          break;
+        }
+      }
+      if (tier > 0) op.tier = tier;
+      else delete op.tier;
       delete op.mode;
       delete op.quiet;
       // Straight in is not possible: can the towers be emptied first?
@@ -256,7 +304,7 @@ export class SiegeProcess extends Process {
       op.squad = d.squad;
       op.cost = d.cost;
       op.budget = (d.cost ?? 0) * Tuning.SIEGE_BUDGET_SQUADS;
-      this.set(room, op, "gather", d.why);
+      this.set(room, op, "gather", tier > 0 ? `${d.why}; boosted, tier ${tier}` : d.why);
       return;
     }
 
@@ -270,7 +318,11 @@ export class SiegeProcess extends Process {
       }
       const want = (op.squad?.w ?? 0) + (op.squad?.h ?? 0) + (op.squad?.r ?? 0);
       const need = this.travelTicks(home, room) + Tuning.SIEGE_MIN_LIFE;
-      if (fighters.length >= want && fighters.every((c) => (c.ticksToLive ?? 0) >= need)) {
+      const failed = this.boostAll(op, home, fighters);
+      if (failed) {
+        this.set(room, op, "leave", failed);
+        this.tell(room, op, `given up for now. ${failed}.`);
+      } else if (fighters.length >= want && fighters.every((c) => (c.ticksToLive ?? 0) >= need && this.fit(op, c))) {
         op.stage = this.stagingRoom(home, room);
         this.set(room, op, "march", `the squad of ${fighters.length} is complete`);
       } else if (Game.time - op.since > Tuning.SIEGE_GATHER_TICKS) {
@@ -354,6 +406,9 @@ export class SiegeProcess extends Process {
       const spawn = this.spawnIn(home);
       if (!spawn) continue;
       delete c.memory.task;
+      // Half the compounds come back if the labs take the boosts off first.
+      if (c.memory.boosted && SiegeBoosts.service.ready(home) && SiegeBoosts.service.unboost(c) === "working") continue;
+      delete c.memory.boosted;
       if (spawn.recycleCreep(c) === ERR_NOT_IN_RANGE) c.moveTo(spawn, { reusePath: 10, range: 1 });
     }
   }
@@ -378,7 +433,9 @@ export class SiegeProcess extends Process {
     const waiting = outside.filter((c) => (c.ticksToLive ?? 1500) >= need);
     const heals = (c: Creep): boolean => c.body.some((p) => p.type === HEAL);
     const pair = waiting.filter((c) => c.pos.roomName === stage).length >= 2 && waiting.some((c) => c.pos.roomName === stage && heals(c));
+    this.boostAll(op, home, waiting);
     for (const c of waiting) {
+      if (!this.fit(op, c)) continue; // still at the labs
       if (c.pos.roomName !== stage && c.memory.task?.room !== room) this.send(c, stage, `joining the squad for ${room}`);
       else if (c.pos.roomName === stage && (pair || inside.length === 0 || Game.time - op.since < 5 || this.safeAlone(c, target, inside))) this.send(c, room, `going into ${room} to join the squad`);
     }
@@ -404,7 +461,7 @@ export class SiegeProcess extends Process {
       delete Memory.siege!.targets[room];
       return this.set(room, op, "leave", "the goal is met: no tower or spawn is left");
     }
-    const arsenal = Arsenal.of(Game.rooms[home]?.energyCapacityAvailable ?? 0, 0);
+    const arsenal = Arsenal.of(Game.rooms[home]?.energyCapacityAvailable ?? 0, (op.tier ?? 0) as Tier);
     const wreckersIn = active.some((c) => c.body.some((p) => p.type === WORK));
     const draining = op.mode !== undefined && !wreckersIn;
     if (op.mode === "drain") {
