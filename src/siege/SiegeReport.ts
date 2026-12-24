@@ -70,6 +70,7 @@ export class SiegeReport {
       if (alternative) lines.push(`    Second way in: ${SiegeReport.entry(alternative, arsenal)}`);
       if (!best.sizing.ok && facts.map.towers.length > 0) lines.push(`    Draining the towers first: ${Drain.plan(facts, arsenal, working).why}.`);
     }
+    if (facts.fortified?.length) lines.push(`  A power creep is holding ${facts.fortified.length} wall tile(s) untouchable right now (${facts.fortified.slice(0, 3).map((f) => `${f.x},${f.y}`).join(" ")}). The squad answers by changing to the other way in.`);
     // Nukes are a level 8 matter; shown where they could decide something.
     if (facts.level >= 7 || own) {
       const weighed = NukeAdvice.weigh(facts, energy ?? 12900, working, 3);

@@ -587,6 +587,11 @@ Built so far (see `changes/`):
 - The boosted version: change 48. Tier chosen from what works and what
   is in stock, boosting before the march, relief boosted too, boosts
   taken off on return. Waits for the labs' side; not seen live.
+- Nukes and power creeps: change 50. `siegeplan` weighs a nuke against
+  creeps; `nuke("ROOM", "launch")` is the only thing that launches one;
+  the squad waits next door until a nuke of ours has landed. Tower
+  power and held walls are read from what is seen, and a defender's
+  power creep is a target. Not seen live; needs level 8.
 - Drain, then break: change 47. Healers empty the towers from the edge
   when the towers spend more than the room earns and little is stored;
   the wreckers follow. Not seen live yet.
