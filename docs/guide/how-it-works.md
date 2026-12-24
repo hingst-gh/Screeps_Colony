@@ -54,7 +54,7 @@ All are in `src/processes/colony/`. Each name in the tree ends with the room.
 | Pioneers | Directs do-everything creeps that dig, carry, build and upgrade. Between jobs a partly full one tops up from loose energy within 2 tiles. Orders them only in stage 1 and in an emergency. One extra is ordered per 250 energy lying unused in the room. While the controller is level 1 they only fill the spawn and upgrade, because nothing useful can be built before level 2. | Pioneers need nothing else to exist, so they are how a colony starts and restarts. |
 | Mining (one per source) | Keeps a miner on each source from the first minutes, as big as the room can build up to 6 WORK. While one miner cannot dig what the source refills (a young room builds 2 WORK), a second stands beside it where there is a tile. Orders a successor when a bigger one becomes possible or the old one nears death, and has the weakest step aside once the others dig it all. In stage 1 what they dig lies on the ground for pioneers to carry. | 5 WORK parts dig exactly what a source refills; the sixth is the margin (`MINING_OVERSHOOT`) so lost ticks leave nothing in the ground. A pioneer digs with one WORK part and walks most of the time, so sources left to pioneers stayed half full. |
 | Hauling | Sizes the hauler fleet and gives each hauler a contract: take energy from here to there. Energy is collected only when a recipient needs it; haulers with nothing to move wait in the room's waiting area. | Miners never walk, so something must carry. Reservations stop two haulers chasing the same pile. |
-| Build | Places construction sites (source containers, a controller container, extensions, towers) and directs builders. | Placement is separate from doing, so layouts can improve later without touching creeps. |
+| Build | Places construction sites (source containers, a controller container, extensions, towers) and directs builders. Covers the spawn, towers and storage with ramparts, and from level 3 the tiles beside the controller, so no enemy can stand there to block safe mode. Keeps the walls and buildings an earlier owner left, and removes one only when walking round it would cost more than 20 tiles. | Placement is separate from doing, so layouts can improve later without touching creeps. |
 | Upgrade | Keeps the controller upgrading: standard upgraders that stand still by the controller, as many as the budget and the standing room allow, and roaming excess upgraders for what is left. | Surplus becomes progress instead of sitting in containers. |
 | Scout | While the colony is looking for sources next door, keeps one 50-energy creep visiting neighbouring rooms whose notes are missing or over 3,000 ticks old. | A room nobody has looked at is never used. Rooms another player owns are visited ten times less often. |
 | Outposts | Decides how many remote sources the colony should have, picks them from the scout's notes, keeps a miner and haulers on each, and pulls them home when armed enemies appear. See "Harvesting other rooms" below. | A room with one source cannot grow on that alone. |
@@ -885,3 +885,21 @@ Kernel:
   once an hour.
 - Aging uses a fixed 50 ticks for every process. Some slow jobs could
   tolerate far longer waits.
+
+## Built ahead, not yet seen live
+
+Code that waits for a level, a room or an event the live colony has not
+reached. Each line says what to look for the first time it runs. A line
+is removed once a live check has seen it work.
+
+| What | Runs when | Look for | Change note |
+|---|---|---|---|
+| Ramparts beside the controller | Level 3, after the tower and its rampart | One rampart site at a time on the free tiles beside the controller; upgraders still reach their container | 0044 |
+| Leftovers of an earlier owner | A room we own holds built walls or another player's buildings | "Removed a leftover" in the log only for a wall that shuts off a source, the controller, the mineral or an exit; all others still standing | 0044 |
+| Fall back to the core | Armed enemies deal twice what our fighters do and nothing can be killed | "Falling back to the core" in Defense; fighters within 2 tiles of the tower | 0039 |
+| Defence reserve | Storage at level 4 | Builders stop drawing below half the reserve; extra upgraders only above it | 0039 |
+| Claiming at 3 to 4 rooms' distance | Level 3 and a free agreed room | A claimer and settlers leaving for an agreed room; nothing sent to a room off the list | 0038 |
+| Wanted rooms | The bot would use a room outside the agreed list | An entry in `Memory.wanted` with the reason | 0038 |
+| Deference and back-off toward the league | A league member digs where we would, or attacks our creeps away from home | "our ally works there" as a refusal; the room left alone for 5,000 ticks after an attack | 0038 |
+| Any room rebuilds a lost spawn | One of several rooms loses its spawn | Settlers from the nearest room with a spawn | 0037 |
+| Battle model: boosts, tower energy, repair, age | Nothing sets these yet | - | 0042 |
