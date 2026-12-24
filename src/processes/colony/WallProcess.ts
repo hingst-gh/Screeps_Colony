@@ -28,8 +28,16 @@ export class WallProcess extends ColonyChild {
     const room = view.room;
     const level = room.controller!.level;
     const anchor = view.spawns[0];
-    if (!anchor || !view.storage || level < Tuning.WALL_FROM_LEVEL) {
-      this.state.note = `The rampart line is planned once storage stands and the controller is level ${Tuning.WALL_FROM_LEVEL}.`;
+    // From the level of the first tower, once it stands: a line nothing
+    // covers with fire only delays, and before the tower every bit of
+    // energy is better spent on getting it.
+    if (!anchor || level < Tuning.WALL_FROM_LEVEL || (view.towers.length === 0 && !view.storage)) {
+      this.state.note = `The rampart line is planned once the controller is level ${Tuning.WALL_FROM_LEVEL} and the first tower stands.`;
+      this.sleep(50);
+      return;
+    }
+    if (level < 4 && !this.colony.wall && (room.controller!.safeMode ?? 0) > Tuning.WALL_SAFE_MODE_LEAD) {
+      this.state.note = `The rampart line waits until safe mode has ${Tuning.WALL_SAFE_MODE_LEAD} ticks left: until then the energy raises the controller.`;
       this.sleep(50);
       return;
     }
@@ -40,6 +48,10 @@ export class WallProcess extends ColonyChild {
       const terrain = room.getTerrain();
       const walkable = (x: number, y: number): boolean => terrain.get(x, y) !== TERRAIN_MASK_WALL;
       const base: Point[] = view.structures.filter((s) => WallProcess.BASE.includes(s.structureType)).map((s) => ({ x: s.pos.x, y: s.pos.y }));
+      // Where the storage will stand, before it does, so the line does
+      // not have to move when it is built.
+      const hub = this.colony.hub;
+      if (hub) base.push({ x: hub.x, y: hub.y }, { x: hub.sx, y: hub.sy });
       const core = this.colony.core;
       if (core) {
         base.push({ x: core.lx, y: core.ly });
@@ -53,7 +65,8 @@ export class WallProcess extends ColonyChild {
       const built = view.structures.filter((s) => s.structureType === STRUCTURE_EXTENSION || s.structureType === STRUCTURE_TOWER).length;
       base.push(...Placement.extensionSpots(anchor.pos, free, Math.max(0, Tuning.WALL_BASE_STRUCTURES - built)));
 
-      let line = WallPlan.cut(walkable, WallPlan.grow(base, Tuning.WALL_MARGIN), Tuning.WALL_MAX_TILES);
+      const most = level < 4 ? Tuning.WALL_EARLY_MAX_TILES : Tuning.WALL_MAX_TILES;
+      let line = WallPlan.cut(walkable, WallPlan.grow(base, Tuning.WALL_MARGIN), most);
       // Nobody else can cross our ramparts. With a league that travels
       // through our rooms, a line that shuts the way between two sides
       // of the room is drawn tighter, if that opens it again.
@@ -61,7 +74,7 @@ export class WallProcess extends ColonyChild {
       let shut = line ? WallPlan.shuts(walkable, line) : [];
       if (line && shut.length > 0 && Conduct.leaguers().length > 0) {
         for (let less = Tuning.WALL_MARGIN - 1; less >= Tuning.WALL_MARGIN_LEAST && shut.length > 0; less--) {
-          const tighter = WallPlan.cut(walkable, WallPlan.grow(base, less), Tuning.WALL_MAX_TILES);
+          const tighter = WallPlan.cut(walkable, WallPlan.grow(base, less), most);
           if (!tighter) continue;
           const still = WallPlan.shuts(walkable, tighter);
           if (still.length < shut.length) {
@@ -84,7 +97,7 @@ export class WallProcess extends ColonyChild {
         // Keep an old line if there is one; try again later.
         if (wall) wall.at = Game.time;
         else this.colony.wall = wall = { t: [], at: Game.time, level };
-        this.state.failed = `No line could be planned: the base reaches the room's exits, or the line would need more than ${Tuning.WALL_MAX_TILES} ramparts.`;
+        this.state.failed = `No line could be planned: the base reaches the room's exits, or the line would need more than ${most} ramparts${level < 4 ? " (the most worth keeping up before level 4)" : ""}.`;
       }
     }
     if (!wall) return;
