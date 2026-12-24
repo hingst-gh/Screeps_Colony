@@ -162,6 +162,20 @@ export class SiegePlan {
     return false;
   }
 
+  // The defence reserve for a room of this level (see DEFENCE_RESERVE).
+  static reserve(level: number): number {
+    return Tuning.DEFENCE_RESERVE[Math.max(0, Math.min(level, Tuning.DEFENCE_RESERVE.length - 1))] ?? 0;
+  }
+
+  // Below how much stored energy workers leave the storage alone: half
+  // the reserve in peace, a quarter (never under the siege floor) while
+  // an enemy force is about. What is under that line is for the tower
+  // and for the spawn, which haulers fill whatever the level.
+  static workerFloor(level: number, underSiege: boolean): number {
+    const reserve = SiegePlan.reserve(level);
+    return underSiege ? Math.max(Tuning.SIEGE_STORAGE_FLOOR, reserve / 4) : reserve / 2;
+  }
+
   // Should upgrading wait for defence? Returns the reason, or nothing.
   // Energy sent to the controller is gone; under attack it is needed
   // for towers, defenders and walls. Upgrading waits while an enemy

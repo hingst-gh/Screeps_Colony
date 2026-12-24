@@ -66,10 +66,12 @@ export class WorkerDuties {
     for (const tomb of view.tombstones) if (!shun(tomb.pos)) consider(tomb.id, tomb.pos, tomb.store[RESOURCE_ENERGY], "withdraw", "energy in a tombstone");
     for (const ruin of view.ruins) if (!shun(ruin.pos)) consider(ruin.id, ruin.pos, ruin.store[RESOURCE_ENERGY], "withdraw", "energy in a ruin");
     for (const box of view.containers) consider(box.id, box.pos, box.store[RESOURCE_ENERGY], "withdraw", "energy in a container");
-    // Under siege the last of the storage is for the tower and the
-    // defenders' extensions: below the floor workers leave it alone.
+    // The defence reserve: below its floor workers leave the storage
+    // alone, in peace too. What is left is for the tower and for
+    // spawning defenders. The floor is lower while a force is about,
+    // when mending the wall is part of the defence.
     const siegeUntil = Memory.colonies?.[view.room.name]?.siege;
-    const kept = siegeUntil !== undefined && siegeUntil > Game.time && (view.storage?.store[RESOURCE_ENERGY] ?? 0) < Tuning.SIEGE_STORAGE_FLOOR;
+    const kept = (view.storage?.store[RESOURCE_ENERGY] ?? 0) < SiegePlan.workerFloor(view.room.controller?.level ?? 0, siegeUntil !== undefined && siegeUntil > Game.time);
     if (view.storage && !kept) consider(view.storage.id, view.storage.pos, view.storage.store[RESOURCE_ENERGY], "withdraw", "energy in storage");
     // A link is only for those told to draw from that spot (upgraders).
     if (limits.only) for (const link of view.links) consider(link.id, link.pos, link.store[RESOURCE_ENERGY], "withdraw", "energy in the link");

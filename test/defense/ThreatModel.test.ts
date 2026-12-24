@@ -207,4 +207,12 @@ describe("rooms near an enemy", () => {
     expect(OutpostPlan.refusal(intel, "me", 0, false, [])).toBeUndefined();
     expect(OutpostPlan.refusal({ ...intel, back: 100 } as RoomIntelMemory, "me", 0, true, [], { allies: ["Ally"], agreed: true })).toContain("stay out");
   });
+  it("keeps a defence reserve that grows with the room", () => {
+    expect(SiegePlan.reserve(3)).toBe(0);
+    expect(SiegePlan.reserve(4)).toBe(10000);
+    expect(SiegePlan.workerFloor(4, false)).toBe(5000);
+    expect(SiegePlan.workerFloor(4, true)).toBe(2500);
+    expect(SiegePlan.workerFloor(2, true)).toBe(Tuning.SIEGE_STORAGE_FLOOR);
+    expect(SiegePlan.reserve(8)).toBe(60000);
+  });
 });

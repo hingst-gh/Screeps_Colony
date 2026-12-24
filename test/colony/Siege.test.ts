@@ -269,6 +269,36 @@ describe("the kill of the tick", () => {
   });
 });
 
+describe("falling back to the core", () => {
+  it("gives up the line when the armed enemy outmatches our fighters and nothing can be killed", () => {
+    const { sim, kernel, tower } = room();
+    for (const y of [24, 25, 26]) sim.addStructure("rampart", 32, y, 0).hits = 50000;
+    run(sim, kernel, 2);
+    const brute = sim.addCreep("brute", [...Array(25).fill("attack"), "move"], 34, 25, "Raider");
+    brute.hitsMax = brute.hits = 100000;
+    for (const [i, y] of [24, 25, 26].entries()) {
+      const h = sim.addCreep(`heal${i}`, [...Array(20).fill("heal"), "move"], 35, y, "Raider");
+      h.hitsMax = h.hits = 100000;
+    }
+    const d = sim.addCreep("d0", ["attack", "attack", "move", "move"], 32, 25);
+    d.memory = { role: "defender", colony: "W24S27" };
+    run(sim, kernel, 15);
+    expect(Math.max(Math.abs(d.pos.x - tower.pos.x), Math.abs(d.pos.y - tower.pos.y))).toBeLessThanOrEqual(2);
+  });
+
+  it("stays on the line against a force our fighters can match", () => {
+    const { sim, kernel } = room();
+    for (const y of [24, 25, 26]) sim.addStructure("rampart", 32, y, 0).hits = 50000;
+    run(sim, kernel, 2);
+    const brute = sim.addCreep("brute", ["attack", "attack", "move"], 33, 25, "Raider");
+    brute.hitsMax = brute.hits = 100000;
+    const d = sim.addCreep("d0", ["attack", "attack", "move", "move"], 32, 25);
+    d.memory = { role: "defender", colony: "W24S27" };
+    run(sim, kernel, 10);
+    expect([d.pos.x, d.pos.y]).toEqual([32, 25]);
+  });
+});
+
 describe("lookouts at war", () => {
   it("keeps a one-MOVE creep in the neighbouring room the enemy has reserved", () => {
     const { sim, kernel } = room();

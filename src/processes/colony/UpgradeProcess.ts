@@ -54,7 +54,7 @@ export class UpgradeProcess extends ColonyChild {
     }
     // With storage the colony keeps a reserve in it; only what is above
     // that is spent on extra upgrading.
-    const reserve = Tuning.EXCESS_RESERVE_ENERGY + (view.storage ? Tuning.STORAGE_RESERVE_ENERGY : 0);
+    const reserve = Tuning.EXCESS_RESERVE_ENERGY + (view.storage ? Math.max(Tuning.STORAGE_RESERVE_ENERGY, SiegePlan.reserve(controller.level)) : 0);
     this.state.reserve = reserve;
     const crew = UpgradePlan.crew(spare, capacity, works, box ? spots.length : 1, reserve);
     // While building holds upgrading back, the upgraders' container gets

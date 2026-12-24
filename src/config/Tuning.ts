@@ -146,6 +146,12 @@ export const Tuning = {
   // reserve before extra upgrading spends anything: enough to rebuild
   // the creeps and refill the tower after a bad raid.
   STORAGE_RESERVE_ENERGY: 10000,
+  // The defence reserve, by controller level: energy in storage that
+  // ordinary work does not spend. Extra upgrading starts only above it;
+  // builders and other workers stop drawing from storage at half of it
+  // in peace and at a quarter of it under attack, so the rest is there
+  // for the tower and for spawning defenders. It grows with the room.
+  DEFENCE_RESERVE: [0, 0, 0, 0, 10000, 20000, 40000, 60000, 60000],
   // ...is to be spent within this many ticks. That gives energy per
   // tick, and so WORK parts. Standard upgraders take them first; excess
   // upgraders, which roam for their energy, take what is left over.
@@ -338,6 +344,11 @@ export const Tuning = {
   TRADE_BEFORE_DEATH: 3,
   // A fighter with less life than this does not take a gap over from a plug.
   RELIEF_MIN_LIFE: 50,
+  // Fighters give up the line for the core when the armed enemy in the
+  // room deals this many times what they do and nothing can be killed;
+  // they return when that has not held for this many ticks.
+  FALLBACK_RATIO: 2,
+  FALLBACK_HOLD: 25,
   // Lookouts at war: how many rooms, how long a sighting of fighting
   // creeps keeps a room watched, the pause before a lost one is replaced,
   // and how near an armed creep may come before it steps back.
