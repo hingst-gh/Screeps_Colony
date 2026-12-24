@@ -63,6 +63,13 @@ builder took a load. Now upgrading waits at war until every rampart is
 within a tenth of the war goal, and raising starts at 15,000 and only
 pauses when storage has sunk to 12,000.
 
+## Scouts stay out of an enemy's rooms
+
+A scout walked into the enemy-held room next door every 3,000 ticks and
+was shot each time. A room where a player's armed creeps were met, or
+that a player at war with us owns or reserves, is now looked at ten
+times less often, and never while its danger mark is fresh.
+
 ## Why
 
 - A siege is won on energy. Every wasted tower shot and every unit sent

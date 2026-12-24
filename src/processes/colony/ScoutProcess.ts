@@ -1,3 +1,4 @@
+import { Conduct } from "../../conduct/Conduct";
 import { ColonyStore } from "../../colony/ColonyStore";
 import { Tuning } from "../../config/Tuning";
 import { Intel } from "../../world/Intel";
@@ -31,13 +32,19 @@ export class ScoutProcess extends ColonyChild {
     const wider = [...ExpansionProcess.scoutRooms(home), ...DepositProcess.scoutRooms(home)];
     const looking = (this.colony.outposts?.wanted ?? 0) > 0 || wider.length > 0;
     const rooms = [...new Set([...ScoutProcess.neighbours(home), ...wider])].sort();
+    const enemies = Conduct.atWar();
     const stale = rooms.filter((name) => {
       if (Game.rooms[name]) return false; // being watched right now
       const intel = Intel.of(name);
       if (!intel) return true;
       // A room another player owns is looked at far less often: walking
       // into someone's home again and again is neither polite nor safe.
-      const patience = intel.owner ? Tuning.SCOUT_REFRESH_TICKS * Tuning.SCOUT_OWNED_ROOM_FACTOR : Tuning.SCOUT_REFRESH_TICKS;
+      // The same goes for a room where a player's armed creeps were met,
+      // or that a player at war with us holds: a scout sent there dies.
+      if (Intel.unsafe(name)) return false;
+      const holder = intel.owner ?? intel.reserver;
+      const risky = intel.owner !== undefined || (intel.danger !== undefined && !intel.dnpc) || (holder !== undefined && enemies.includes(holder));
+      const patience = risky ? Tuning.SCOUT_REFRESH_TICKS * Tuning.SCOUT_OWNED_ROOM_FACTOR : Tuning.SCOUT_REFRESH_TICKS;
       return Game.time - intel.at > patience;
     });
     this.state.looking = looking;
