@@ -68,7 +68,7 @@ export class DefencePlan {
     return { units, towers, ramparts, towerShare: DefencePlan.TOWER_SHARE };
   }
 
-  static choose(raiders: Raider[], most: number, capacity: number, towerRanges: number[], rampartHits: number, habit: Habit = "siege"): DefenceChoice {
+  static choose(raiders: Raider[], most: number, capacity: number, towerRanges: number[], rampartHits: number, habit: Habit = "siege", retreatAt = 0): DefenceChoice {
     const armed = raiders.filter((r) => r.attack + r.ranged + r.work > 0);
     if (armed.length === 0) return { melee: 0, ranged: 0, wins: true, ticks: 0, text: "nothing that can do damage" };
     let best: DefenceChoice | undefined;
@@ -78,7 +78,7 @@ export class DefencePlan {
         const melee = total - ranged;
         if (capacity < 200 && ranged > 0) continue;
         const start = DefencePlan.battle(raiders, melee, ranged, capacity, towerRanges, rampartHits);
-        const out = BattleSim.run(start, [Playbooks.garrison, Playbooks.enemy(habit)], DefencePlan.TICKS, true);
+        const out = BattleSim.run(start, [Playbooks.garrison, Playbooks.enemy(habit, retreatAt)], DefencePlan.TICKS, true);
         const wins = out.winner === 0 || (out.left[1] === 0 && !out.breached);
         // Among winners the quickest; among the rest, the one that costs
         // the enemy most.

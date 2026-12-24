@@ -1,3 +1,4 @@
+import { Habits } from "../../combat/Habits";
 import { DefenceChoice, DefencePlan } from "../../combat/DefencePlan";
 import { ColonyStore } from "../../colony/ColonyStore";
 import { Conduct } from "../../conduct/Conduct";
@@ -393,10 +394,14 @@ export class DefenseProcess extends ColonyChild {
     const ranges = towers.map((t) => t.pos.getRangeTo(weakest.pos) + 1);
     const capacity = view.room.energyCapacityAvailable;
     const wall = Math.ceil(weakest.hits / 25000) * 25000;
-    const sign = `${seen.map((a) => `${a.work}.${a.attack}.${a.ranged}.${a.heal}.${Math.ceil((a.hits ?? 0) / 500)}`).sort().join("|")}/${ranges.join(",")}/${capacity}/${wall}`;
+    // Players at war with us are played with the retreat seen of them:
+    // the most cautious of them, which is the hardest to kill.
+    let retreatAt = 0;
+    for (const name of (this.state.war as string[] | undefined) ?? []) retreatAt = Math.max(retreatAt, Habits.read(Memory.players?.[name]?.habit).retreatAt);
+    const sign = `${seen.map((a) => `${a.work}.${a.attack}.${a.ranged}.${a.heal}.${Math.ceil((a.hits ?? 0) / 500)}`).sort().join("|")}/${ranges.join(",")}/${capacity}/${wall}/${retreatAt}`;
     const cached = DefenseProcess.choices[this.roomName];
     if (cached && cached.sign === sign) return cached.choice;
-    const choice = DefencePlan.choose(seen, Tuning.DEFENDERS_MAX, capacity, ranges, Math.max(1, weakest.hits));
+    const choice = DefencePlan.choose(seen, Tuning.DEFENDERS_MAX, capacity, ranges, Math.max(1, weakest.hits), "siege", retreatAt);
     DefenseProcess.choices[this.roomName] = { sign, choice };
     return choice;
   }

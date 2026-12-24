@@ -70,3 +70,27 @@ describe("choosing defenders by playing the fight", () => {
     expect(c.text).toContain("no mix");
   });
 });
+
+import { Habits } from "../../src/combat/Habits";
+
+describe("the record of how a player's fighters behave", () => {
+  const at = (x: number, hits = 1) => ({ id: "e", x, y: 10, hits, reach: 3 });
+  it("believes nothing before enough is seen, then names the habit", () => {
+    const record: HabitMemory = {};
+    for (let i = 0; i < 10; i++) Habits.tally(record, at(20), at(20), [{ x: 15, y: 10 }]);
+    expect(Habits.read(record).habit).toBeUndefined();
+    for (let i = 0; i < 15; i++) Habits.tally(record, at(20), at(20), [{ x: 15, y: 10 }]);
+    expect(Habits.read(record).habit).toBe("hold");
+    for (let i = 0; i < 40; i++) Habits.tally(record, at(20), at(19), [{ x: 15, y: 10 }]);
+    expect(Habits.read(record).habit).toBe("chase");
+  });
+  it("tells backing off in reach from running when hurt, and ignores far creeps", () => {
+    const record: HabitMemory = {};
+    Habits.tally(record, at(18), at(19), [{ x: 15, y: 10 }]);
+    expect(record.k).toBe(1);
+    for (let i = 0; i < 3; i++) Habits.tally(record, at(18, 0.4), at(19, 0.4), [{ x: 15, y: 10 }]);
+    expect(Habits.read(record).retreatAt).toBe(0.4);
+    Habits.tally(record, at(40), at(41), [{ x: 15, y: 10 }]);
+    expect((record.h ?? 0) + (record.c ?? 0) + (record.k ?? 0)).toBe(1);
+  });
+});

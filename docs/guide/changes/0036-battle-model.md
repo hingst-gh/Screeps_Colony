@@ -64,3 +64,20 @@ harder than this; the 75% tower margin is there for that.
   way, and one planner that gives a squad's orders for the tick.
 - Playbooks that never win in the model or in the field are to be
   removed, not kept.
+
+## Added the same day: the record of enemy habits
+
+- `src/combat/Habits.ts` and the empire process **Habits**: every tick,
+  for each fighting creep of a player who has attacked us that stands
+  within 8 tiles of one of ours, it tallies what the creep did since the
+  tick before: stood still, came closer, backed off while in reach, or
+  ran while hurt (and at what health). Kept per player in
+  `Memory.players[name].habit`; the tally is halved past 400 ticks so
+  old habits fade.
+- `explain("Habits")` reads the record back in words. Under 20 ticks
+  seen, nothing is believed and the worst case is played.
+- First use: the defence model plays the attackers with the retreat
+  seen of them (they pull back at that health, heal and return), which
+  makes them harder to kill than an enemy that stands and dies.
+- Not yet used: hold, chase and kite. They are for fights outside the
+  wall, which is the next piece.
