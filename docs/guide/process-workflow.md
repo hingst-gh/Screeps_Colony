@@ -50,7 +50,8 @@ flowchart TD
 | Links ROOM | Colony | high | every tick | Send energy from the link beside storage to the controller's link. |
 | Walls ROOM | Colony | low | every 20 ticks | Plan the rampart line around the base and place its sites, a few at a time. |
 | Minerals ROOM | Colony | low | every tick | Decide whether the mineral is dug, order its one miner and direct it. |
-| Trade ROOM | Colony | low | every tick | Choose what the factory makes, direct the keeper between storage, terminal and factory, sell goods. |
+| Labs ROOM | Colony | low | every tick (sleeps 50 without labs) | Choose which compound the labs make, run the reaction, keep labs ready for creeps waiting for a boost. |
+| Trade ROOM | Colony | low | every tick | Choose what the factory makes, direct the keeper between storage, terminal, labs and factory, sell goods. |
 | Deposits ROOM | Colony | low | every tick | Choose a deposit in the highway rooms nearby, order one harvester and direct it. |
 | Defense ROOM | Colony | critical | every tick | Record hostile acts and staging, rate the threat (a force waiting over the border included), mark siege and war for the other processes, direct towers, move workers away, order close-combat and ranged defenders by the force sighted and post them on the ramparts (they walk only behind the wall), safe mode. |
 | Spawn ROOM | Colony | critical | every tick | Make the most important missing creep. |

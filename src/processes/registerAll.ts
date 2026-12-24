@@ -8,6 +8,7 @@ import { OutpostsProcess } from "./colony/OutpostsProcess";
 import { ExpansionProcess } from "./empire/ExpansionProcess";
 import { GuardProcess } from "./colony/GuardProcess";
 import { DepositProcess } from "./colony/DepositProcess";
+import { LabProcess } from "./colony/LabProcess";
 import { MineralProcess } from "./colony/MineralProcess";
 import { TradeProcess } from "./colony/TradeProcess";
 import { LinkProcess } from "./colony/LinkProcess";
@@ -23,6 +24,12 @@ import { EmpireProcess } from "./empire/EmpireProcess";
 import { HabitsProcess } from "./empire/HabitsProcess";
 import { IntelProcess } from "./empire/IntelProcess";
 import { SiegeProcess } from "../siege/SiegeProcess";
+import { SiegeBoosts } from "../siege/SiegeBoosts";
+import { LabBoosts } from "../labs/LabBoosts";
+
+// The labs boost creeps for whoever asks; the siege code asks through
+// this door. Set once, when the code loads.
+SiegeBoosts.service = { ready: LabBoosts.ready, boost: LabBoosts.boost, unboost: LabBoosts.unboost };
 
 // Every kind of process the bot can run. A new process class must be added
 // here, or the kernel will not know how to build it.
@@ -48,6 +55,7 @@ export function registerAll(registry: ProcessRegistry): ProcessRegistry {
   registry.register(GuardProcess.TYPE, GuardProcess);
   registry.register(MineralProcess.TYPE, MineralProcess);
   registry.register(DepositProcess.TYPE, DepositProcess);
+  registry.register(LabProcess.TYPE, LabProcess);
   registry.register(TradeProcess.TYPE, TradeProcess);
   registry.register(ExpansionProcess.TYPE, ExpansionProcess);
   registry.register(SiegeProcess.TYPE, SiegeProcess);
