@@ -396,7 +396,8 @@ describe("energy piling up in stage 1", () => {
     const normal = wish().want;
     sim.drop(new SimPos(20, 20, "W24S27"), 600);
     run(sim, kernel, 2);
-    expect(wish().want).toBe(normal + 2);
+    // 600 dropped, a little of it gone already.
+    expect(wish().want).toBe(normal + Math.floor(590 / Tuning.PIONEER_PER_SPARE_ENERGY));
     expect(wish().reason).toContain("lying unused");
     expect(Explain.explain(kernel, "Pioneers W24S27")).toContain("are extra");
     run(sim, kernel, 300);

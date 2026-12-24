@@ -46,4 +46,36 @@ describe("a new room with distant sources", () => {
     expect(sim.structures.filter((s) => s.structureType === "extension").length).toBe(5);
     expect(Memory.colonies!.W1N1.stage).toBe(2);
   }, 60000);
+
+  // Loaded pioneers walk at half speed, slower still through swamp. With
+  // too few of them the energy lies beside the miners while the spawn
+  // stands idle, which is what the live room showed.
+  it("carries off what the miners dig when creeps tire as in the game", () => {
+    const sim = new Sim("W1N1");
+    sim.fatigue = true;
+    sim.controller.pos = new SimPos(13, 10, "W1N1");
+    sim.addStructure("spawn", 15, 20, 300);
+    sim.addSource(20, 5);
+    sim.addSource(30, 27);
+    for (const [x, y] of [[19, 4], [20, 4], [21, 4], [19, 5]]) sim.walls.add(`${x},${y}`);
+    for (const [x, y] of [[29, 26], [30, 26], [31, 26], [29, 27], [31, 27], [29, 28]]) sim.walls.add(`${x},${y}`);
+    // A band of swamp between the spawn and the second source.
+    for (let y = 15; y <= 30; y++) for (let x = 21; x <= 23; x++) sim.swamps.add(`${x},${y}`);
+    const kernel = new Kernel(registerAll(new ProcessRegistry()), "empire", "Empire");
+    kernel.onAct(() => CreepRunner.runAll());
+    let lying = 0;
+    let samples = 0;
+    for (let i = 0; i < 2200; i++) {
+      kernel.tick();
+      expect(kernel.lastTick.crashed).toBe(0);
+      sim.step();
+      if (sim.time >= 1200 && sim.time % 100 === 0) {
+        lying += sim.piles.reduce((sum, pile) => sum + pile.amount, 0);
+        samples++;
+      }
+    }
+    // Eight pioneers left over 2,500 lying there on average.
+    expect(lying / samples).toBeLessThan(900);
+    expect(sim.structures.filter((s) => s.structureType === "extension").length).toBe(5);
+  }, 60000);
 });
