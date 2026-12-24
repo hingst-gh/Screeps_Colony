@@ -327,3 +327,19 @@ fighter. It is now one MOVE per RANGED_ATTACK (6 and 6 at 1,300 capacity,
 1,200 energy). Also fixed: the cost table used to price RANGED_ATTACK,
 HEAL and TOUGH at nothing, so the spawn could think a ranged body was
 affordable when it was not.
+
+## Follow-up: lookouts at war
+
+Drenin: "We should be scouting more as there are more melee siege on the
+way." A room is only seen while one of our creeps is in it, and scouts
+were kept out of rooms an enemy holds, so each wave was seen only once it
+crossed the border. At war the Scout process now keeps a lookout of one
+MOVE part (50 energy) just inside each neighbouring room that the enemy
+has reserved, works in, or was seen keeping fighting creeps in (at most
+2 rooms, never a room they own, which has towers). It notes what it sees
+every tick, which is what the Defense process reads as "next door". It
+steps back over the border when an armed creep comes within 5 tiles, and
+one that is lost is replaced after 100 ticks.
+
+Not built yet: more than one lookout per room, rooms further out than
+next door, and an estimate of when a sighted force arrives.

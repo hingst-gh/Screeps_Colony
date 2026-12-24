@@ -62,8 +62,59 @@ export class ScoutProcess extends ColonyChild {
       });
     }
 
-    for (const scout of ColonyStore.byRole(home, "scout")) {
+    // At war, a lookout stands just inside each neighbouring room the
+    // enemy holds without owning it, or keeps fighting creeps in: a
+    // room is only seen while a creep of ours is there, and a force
+    // that gathers next door unseen arrives without warning. One MOVE
+    // part, 50 energy. It steps back over the border when something
+    // armed comes near, and one that is shot is replaced after a pause.
+    const lost = (this.state.lost as Record<string, number> | undefined) ?? {};
+    const had = (this.state.had as string[] | undefined) ?? [];
+    const watch =
+      enemies.length === 0
+        ? []
+        : ScoutProcess.neighbours(home)
+            .filter((name) => {
+              const intel = Intel.of(name);
+              if (!intel || intel.owner !== undefined) return false;
+              const armed = intel.arm !== undefined && Game.time - intel.arm.at < Tuning.LOOKOUT_ARM_MEMORY;
+              return (intel.reserver !== undefined && enemies.includes(intel.reserver)) || armed || intel.others.some((o) => enemies.includes(o));
+            })
+            .slice(0, Tuning.LOOKOUTS_MAX);
+    const lookouts = ColonyStore.byRole(home, "scout").filter((c) => c.memory.req?.startsWith("lookout:"));
+    const posted = lookouts.map((c) => c.memory.req!.slice(8));
+    for (const name of had) if (!posted.includes(name)) lost[name] = Game.time;
+    this.state.had = posted;
+    this.state.lost = lost;
+    this.state.watch = watch;
+    for (const name of watch) {
+      if (lost[name] !== undefined && Game.time - lost[name] < Tuning.LOOKOUT_RETRY_TICKS) continue;
+      ColonyStore.request(home, {
+        key: `lookout:${name}`,
+        role: "scout",
+        kind: "scout",
+        want: 1,
+        priority: Tuning.SPAWN_PRIORITY_DEFENDER - 2,
+        by: this.label,
+        reason: `at war: keeping watch on ${name}, where the enemy gathers`,
+      });
+    }
+    for (const scout of lookouts) {
       if (scout.spawning) continue;
+      const post = scout.memory.req!.slice(8);
+      if (!scout.room.controller?.my) Intel.observe(scout.room);
+      if (scout.pos.roomName === post) {
+        const near = scout.room
+          .find(FIND_HOSTILE_CREEPS)
+          .some((h) => h.body.some((b) => b.type === "attack" || b.type === "ranged_attack") && scout.pos.getRangeTo(h) <= Tuning.LOOKOUT_FLEE_RANGE);
+        if (near) scout.memory.task = { t: "travel", id: "", room: home, by: this.label, why: `stepping back from armed creeps in ${post}` };
+      } else if (!scout.memory.task) {
+        scout.memory.task = { t: "travel", id: "", room: post, by: this.label, why: `keeping watch on ${post}` };
+      }
+    }
+
+    for (const scout of ColonyStore.byRole(home, "scout")) {
+      if (scout.spawning || scout.memory.req?.startsWith("lookout:")) continue;
       if (!scout.room.controller?.my) Intel.observe(scout.room);
       if (scout.memory.task) continue;
       // The room not seen for longest, never the one it is standing in.
@@ -83,6 +134,8 @@ export class ScoutProcess extends ColonyChild {
 
   explain(): string[] {
     const stale = (this.state.stale as string[] | undefined) ?? [];
+    const watch = (this.state.watch as string[] | undefined) ?? [];
+    if (watch.length > 0 && !this.state.looking) return [`At war: a lookout of one MOVE part is kept in ${watch.join(", ")}, so a force gathering there is seen before it arrives.`];
     if (!this.state.looking) return ["The colony is not looking for sources in other rooms, so no scout is kept."];
     return [
       `Looks into neighbouring rooms whose notes are missing or older than ${Tuning.SCOUT_REFRESH_TICKS} ticks, with one creep of a single MOVE part.`,
