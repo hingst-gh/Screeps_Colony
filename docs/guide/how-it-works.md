@@ -781,7 +781,7 @@ explain("Links W24S27")        the link plan and what was sent
 explain("Walls W24S27")        the rampart line and how far it is built
 explain(2)                     the same, by process number
 siegeplan("W24S27")            what breaking a room in sight would take; on our own room, where it is weakest
-besiege("W1N1", "threat")      name a room for a siege (kept as a list only, for now); unsiege, sieges
+besiege("W1N1", "threat")      name a room for a siege: the bot scouts it and sends a squad if it can; unsiege calls it off, sieges lists
 log.level("debug")             show more detail from everything
 log.level("debug", "Colony")   more detail from names starting with "Colony"
 log.level("info")              back to normal
@@ -903,3 +903,4 @@ is removed once a live check has seen it work.
 | Deference and back-off toward the league | A league member digs where we would, or attacks our creeps away from home | "our ally works there" as a refusal; the room left alone for 5,000 ticks after an attack | 0038 |
 | Any room rebuilds a lost spawn | One of several rooms loses its spawn | Settlers from the nearest room with a spawn | 0037 |
 | Battle model: boosts, tower energy, repair, age | Nothing sets these yet | - | 0042 |
+| Siege of a named room | You type `besiege("ROOM")`; nothing else starts it | A Siege process in `ps()`; one scout; a notification "not started" with the reason, or siege creeps made only when no other wish is open and storage is above the reserve plus 20,000; `explain("Siege")` shows the step | 0045 |

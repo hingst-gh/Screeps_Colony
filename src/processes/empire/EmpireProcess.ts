@@ -20,6 +20,10 @@ export class EmpireProcess extends Process {
     this.ensureChild("intel", "Intel", "low");
     this.ensureChild("habits", "Habits", "low");
     this.ensureChild("expansion", "Expansion", "low");
+    // Only while the owner has a room on the siege list (siege/SiegeProcess.ts).
+    const siege = this.kernel.table.findChild(this.pid, "siege", "Siege");
+    if (Memory.siege) this.ensureChild("siege", "Siege", "normal");
+    else if (siege) this.removeChild(siege.pid);
 
     for (const name of owned) {
       const label = `Colony ${name}`;

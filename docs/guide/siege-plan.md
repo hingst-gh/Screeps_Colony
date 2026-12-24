@@ -578,7 +578,13 @@ Built so far (see `changes/`):
 - Step 2, battle model additions: change 42.
 - Step 1 as a model: change 43 has the squad's mind (formation,
   healing ahead, changing the way in, stop rule) and plays whole sieges
-  in the battle model. It does not steer real creeps yet.
+  in the battle model.
+- The unboosted siege with real creeps: change 45. A room named with
+  `besiege` is scouted, judged, and besieged by a squad made from spare
+  spawn time and spare energy, with relief and a budget. Not seen live
+  yet. Still missing: draining towers from the edge, the goals
+  "outposts" and the controller part of "claim", moving as a tight block
+  on the walk in.
 - Steps 3 and 4 in part: change 41 scans a room that is in sight and
   reports the ways in and the squad needed (`siegeplan`), and keeps the
   owner's target list (`besiege`). Still missing there: a scout and a

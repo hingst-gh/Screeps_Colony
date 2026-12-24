@@ -28,7 +28,7 @@ export class SiegeTargets {
     return notes?.owner ?? notes?.reserver;
   }
 
-  private static friend(player: string | undefined): boolean {
+  static friend(player: string | undefined): boolean {
     if (!player) return false;
     const record = Memory.players?.[player];
     return record?.ally === true || record?.league === true;
@@ -55,7 +55,7 @@ export class SiegeTargets {
     return [
       `${room} is on the siege list. Goal: ${SiegeTargets.GOALS[goal]}.`,
       owner ? `Owner as known: ${owner}.` : "Its owner has not been seen yet; it is checked again before anything is sent.",
-      `Nothing is sent yet: this version only plans. siegeplan("${room}") shows what it would take. unsiege("${room}") removes it.`,
+      `The bot now scouts it, and sends a squad only if the numbers work and the home room has energy to spare. explain("Siege") shows where it stands, siegeplan("${room}") what it would take. unsiege("${room}") calls it off.`,
     ].join("\n");
   }
 
