@@ -66,6 +66,7 @@ export class WorkerDuties {
     for (const tomb of view.tombstones) if (!shun(tomb.pos)) consider(tomb.id, tomb.pos, tomb.store[RESOURCE_ENERGY], "withdraw", "energy in a tombstone");
     for (const ruin of view.ruins) if (!shun(ruin.pos)) consider(ruin.id, ruin.pos, ruin.store[RESOURCE_ENERGY], "withdraw", "energy in a ruin");
     for (const box of view.containers) consider(box.id, box.pos, box.store[RESOURCE_ENERGY], "withdraw", "energy in a container");
+    for (const left of view.loot) consider(left.id, left.pos, left.store[RESOURCE_ENERGY], "withdraw", `energy an earlier owner left in a ${left.structureType}`);
     // The defence reserve: below its floor workers leave the storage
     // alone, in peace too. What is left is for the tower and for
     // spawning defenders. The floor is lower while a force is about,
