@@ -1,0 +1,66 @@
+# Change 36: fights are played ahead in a battle model
+
+## Why
+
+Drenin's direction for combat (2026-12-24): treat it like chess. Plan
+our move and predict theirs, simulate the moves, use everything a creep
+can do in one tick and creeps acting together, keep strategies as
+playbooks and use the one that works, and search the size of the force,
+since one pair may fail where two win.
+
+Change 35 chose defenders by a rule of thumb. This change replaces the
+rule with a played-out fight wherever the attackers' bodies are known.
+
+## What changed
+
+- `src/combat/BattleSim.ts`: a pure model of a fight. Units with real
+  bodies (parts lost from the front, 100 hits each), ramparts, towers.
+  One tick: both sides give all orders on the same state; damage and
+  healing land together; a unit may move, shoot and heal in the same
+  tick, but ATTACK gives way to healing and RANGED_ATTACK to ranged
+  healing (the game's rule for actions in one tick); who stands on an
+  own rampart is not hurt, the rampart is.
+- `src/combat/Playbooks.ts`: ways to play a side.
+  - `focus`: the one target a whole side should hit, the creep that
+    dies soonest under everything in reach after its healing; nothing
+    when no target would lose health.
+  - `garrison` (ours): defenders go along the wall to the rampart
+    nearest the attackers, close fighters first, and all fire with the
+    towers at the focus target.
+  - `enemy("siege" | "chase" | "kite" | "hold", retreatAt)`: the enemy
+    by habit. Only "siege" is used so far, as the worst case.
+- `src/combat/DefencePlan.ts`: tries every size of defence from none up
+  to 4 and every mix of close-combat and ranged, plays each for up to
+  150 ticks, and takes the smallest that kills the force before a
+  rampart falls. Towers count at 75%.
+- The Defense process uses it when it has seen the attackers themselves
+  and the room has ramparts; the result is cached until the force, the
+  wall or the towers change, and it is not run on a low CPU bucket.
+
+## What the model said about the siege of 2026-12-23
+
+Three 12-WORK wall-breakers, healers with 17, 6 and 6 HEAL, two ranged
+creeps, against 300,000-hit ramparts at 1,300 energy:
+
+| Tower distance to the attacked rampart | Smallest winning defence |
+|---|---|
+| 6 tiles | the tower alone |
+| 12 tiles | 1 ranged defender |
+| 20 tiles | 4 ranged defenders |
+
+So where the tower stands matters more than the defenders, and ranged
+defenders beat close-combat ones here because they reach the healers.
+The model's enemy does not retreat to heal, so real fights will be
+harder than this; the 75% tower margin is there for that.
+
+## Limits and next steps
+
+- The ground is a straight wall, not the room's real terrain.
+- The enemy's habit is assumed, not yet learned. Next: record per
+  player what their creeps do (hold, chase, kite, when they retreat)
+  and play them by that record.
+- Only one playbook of ours exists. Next: squads outside the wall
+  (hybrid shoot-and-heal creeps against healer pairs), scored the same
+  way, and one planner that gives a squad's orders for the tick.
+- Playbooks that never win in the model or in the field are to be
+  removed, not kept.

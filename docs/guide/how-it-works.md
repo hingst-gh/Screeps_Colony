@@ -678,6 +678,21 @@ towers cannot hold (or no tower). `explain("Defense W24S27")` shows it.
   only on tiles behind the rampart line. If everything together cannot
   beat the enemy's healing, they hold their ramparts and do not shoot
   for nothing.
+- **The fight is played ahead before defenders are made.** A small
+  battle model (`src/combat/BattleSim.ts`) plays both sides tick by tick
+  by the game's rules: all orders given on the same state, damage and
+  healing landing together, a creep moving, shooting and healing in one
+  tick, ramparts shielding who stands on them, towers weaker with
+  distance. Each side is played by a playbook (`src/combat/Playbooks.ts`):
+  ours picks one target for towers and creeps together; the enemy's
+  walks up in formation, breaks the weakest rampart and heals its most
+  hurt creep. `DefencePlan` tries 0, 1, 2 ... defenders in every mix of
+  close-combat and ranged and takes the smallest force that kills the
+  attackers before a rampart falls, with towers counted at three
+  quarters as a margin. If nothing wins it takes the mix that costs the
+  enemy most, and if nothing would even kill one creep it makes none and
+  leaves the energy for the walls. `explain("Defense ROOM")` shows the
+  result as "Fight played ahead".
 - **Safe mode** goes on in three cases, always with attackers that can
   do damage: a spawn, tower or storage is under half health; the towers
   cannot hold and an attacker is within 4 tiles of one of those; or an
