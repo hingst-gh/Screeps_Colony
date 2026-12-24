@@ -118,3 +118,8 @@ the needed level sends settlers to a young colony, after its own
 defenders and builders in the spawn's order. Choosing new rooms to
 claim still needs a quiet parent. And creeps of a young colony under
 attack fall back only to a colony that is quiet itself.
+While the parent has an enemy force at its door, those settlers come
+first in its spawn, before further defenders and builders. A settler
+fills up at the parent's storage (when it holds 2,000 or more) before
+it leaves, so the new controller reaches level 2, and its own safe
+mode, sooner.

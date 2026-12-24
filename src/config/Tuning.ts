@@ -110,6 +110,8 @@ export const Tuning = {
   // A new colony is worth more than any one remote source.
   SPAWN_PRIORITY_CLAIMER: 48,
   SPAWN_PRIORITY_SETTLER: 47,
+  // Settlers fill up at the parent's storage when it holds at least this.
+  SETTLER_LOAD_ABOVE: 2000,
 
   // --- Creep counts -------------------------------------------------------
   PIONEERS_PER_SOURCE_MAX: 3,

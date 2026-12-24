@@ -34,6 +34,7 @@ interface CreepMemory {
   src?: string; // miners, remote miners and remote haulers: the source they work
   out?: string; // remote miners and haulers: the outpost room that source is in; reservers and claimers: their room
   from?: string; // creeps made for another colony: the colony whose spawn made them
+  loaded?: boolean; // a settler that has been sent to fill up at its parent's storage before leaving
   gone?: string; // set when the bot itself removes the creep, e.g. "made way"
   rest?: number; // remote miners: tick before which it does not put another load into building its container
   at?: { x: number; y: number }; // standard upgraders: the tile it stands on
