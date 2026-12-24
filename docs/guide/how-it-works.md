@@ -667,6 +667,17 @@ towers cannot hold (or no tower). `explain("Defense W24S27")` shows it.
   protection. Behind ramparts at the war goal nobody stands waiting:
   defenders are ordered when a force is sighted, since such a wall
   outlasts wreckers for longer than defenders take to make.
+- **Defenders come in two kinds** and never leave cover. Close-combat
+  defenders stand on the rampart beside a wall-breaker and strike it.
+  Ranged defenders (2 RANGED_ATTACK per MOVE) stand on a rampart within
+  3 tiles and shoot what the tower and the others are already hurting,
+  so the damage lands on one creep and beats its healing. The mix is
+  worked out from the force sighted: close combat against creeps that
+  must come to the wall, one in three ranged when the force has healers
+  or ranged creeps, all ranged when nothing has to come close. They walk
+  only on tiles behind the rampart line. If everything together cannot
+  beat the enemy's healing, they hold their ramparts and do not shoot
+  for nothing.
 - **Safe mode** goes on in three cases, always with attackers that can
   do damage: a spawn, tower or storage is under half health; the towers
   cannot hold and an attacker is within 4 tiles of one of those; or an

@@ -70,7 +70,7 @@ export class DefenseProcess extends ColonyChild {
     this.state.force = SiegePlan.weight(force) > 0 ? `${force.n} creeps with ${force.attack} ATTACK, ${force.ranged} RANGED_ATTACK, ${force.work} WORK and ${force.heal} HEAL parts` : "";
 
     this.alertOwner(room, watched);
-    const support = this.runDefenders(view, allowed, level, Math.max(threat.dangerous, force.dangerous), enemies.length > 0);
+    const support = this.runDefenders(view, allowed, level, Math.max(threat.dangerous, force.dangerous), enemies.length > 0, force);
     this.runTowers(view, attackers, visitors.length, shielded, support);
     if (!shielded) this.runCivilians(view, allowed);
     else this.state.fleeing = 0;
@@ -249,7 +249,7 @@ export class DefenseProcess extends ColonyChild {
   // picked off from a distance. Without ramparts they go for the nearest
   // enemy. Returns the damage they add this tick, by target, so the
   // towers can join in on the same creep.
-  private runDefenders(view: RoomView, allowed: Creep[], level: ThreatLevel, dangerous: number, war: boolean): Record<string, number> {
+  private runDefenders(view: RoomView, allowed: Creep[], level: ThreatLevel, dangerous: number, war: boolean, force: Force): Record<string, number> {
     const support: Record<string, number> = {};
     const defenders = ColonyStore.byRole(this.roomName, "defender");
     const controller = view.room.controller!;
@@ -263,10 +263,11 @@ export class DefenseProcess extends ColonyChild {
     // none stand waiting.
     const mine = view.structures.filter((s) => s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my);
     const walled = mine.length > 0 && Math.min(...mine.map((s) => s.hits)) >= 0.9 * SiegePlan.rampartGoal(controller.level, true);
-    let want = 0;
+    let melee = 0;
+    let ranged = 0;
     let reason = "";
     if (!resting && level >= 3 && dangerous > 0) {
-      want = Math.min(Tuning.DEFENDERS_MAX, Math.ceil(dangerous * Tuning.DEFENDERS_PER_ATTACKER));
+      ({ melee, ranged } = SiegePlan.mix(force.dangerous > 0 ? force : { ...SiegePlan.NONE, dangerous, attack: 1 }, Tuning.DEFENDERS_MAX));
       reason = `${dangerous} dangerous attackers and the towers cannot hold alone`;
     }
     // At war a few stand ready, where the room has already needed safe
@@ -276,26 +277,26 @@ export class DefenseProcess extends ColonyChild {
       (controller.safeMode ?? 0) > 0 ||
       (controller.safeModeCooldown ?? 0) > 0 ||
       (this.state.overrun !== undefined && Game.time - (this.state.overrun as number) <= Tuning.WAR_MEMORY_TICKS);
-    if (!resting && war && overrun && !walled && want < Tuning.WAR_GARRISON) {
-      want = Tuning.WAR_GARRISON;
+    if (!resting && war && overrun && !walled && melee + ranged < Tuning.WAR_GARRISON) {
+      melee = Tuning.WAR_GARRISON - 1;
+      ranged = 1;
       reason = "at war: a player who attacked this colony may come back";
     }
+    const want = melee + ranged;
+    // Defenders are made together and so grow old together: each is
+    // replaced early enough for all of them to be remade one after
+    // another before the first dies.
+    const lead = makeAll + Tuning.REPLACE_DEFAULT_DISTANCE;
+    if (melee > 0) {
+      ColonyStore.request(this.roomName, { key: "defender", role: "defender", kind: "defender", want: melee, priority: Tuning.SPAWN_PRIORITY_DEFENDER, lead, by: this.label, reason });
+    }
+    if (ranged > 0) {
+      ColonyStore.request(this.roomName, { key: "archer", role: "defender", kind: "archer", want: ranged, priority: Tuning.SPAWN_PRIORITY_DEFENDER - 1, lead, by: this.label, reason: `${reason}; ranged, for what stands back from the wall` });
+    }
     if (want > 0) {
-      ColonyStore.request(this.roomName, {
-        key: "defender",
-        role: "defender",
-        kind: "defender",
-        want,
-        priority: Tuning.SPAWN_PRIORITY_DEFENDER,
-        // Defenders are made together and so grow old together: each is
-        // replaced early enough for all of them to be remade one after
-        // another before the first dies.
-        lead: want * Bodies.build("defender", view.room.energyCapacityAvailable).length * CREEP_SPAWN_TIME + Tuning.REPLACE_DEFAULT_DISTANCE,
-        by: this.label,
-        reason,
-      });
-      if (this.state.wanted !== want) this.decide(`Ordered ${want} defenders: ${reason}`);
-      this.state.wanted = want;
+      const text = `${melee} close-combat and ${ranged} ranged`;
+      if (this.state.wanted !== text) this.decide(`Ordered ${text} defenders: ${reason}`);
+      this.state.wanted = text;
     } else {
       delete this.state.wanted;
     }
@@ -303,29 +304,54 @@ export class DefenseProcess extends ColonyChild {
 
     const ramparts = view.structures
       .filter((s) => s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my)
-      .filter((r) => !view.structures.some((s) => s.pos.isEqualTo(r.pos) && s.structureType !== STRUCTURE_RAMPART && s.structureType !== STRUCTURE_ROAD && s.structureType !== STRUCTURE_CONTAINER))
+      .filter((r) => !view.structures.some((s) => s.pos.x === r.pos.x && s.pos.y === r.pos.y && s.structureType !== STRUCTURE_RAMPART && s.structureType !== STRUCTURE_ROAD && s.structureType !== STRUCTURE_CONTAINER))
       .map((r) => ({ x: r.pos.x, y: r.pos.y }));
     const fighters = allowed.filter((h) => DefenseProcess.count(h, "attack") + DefenseProcess.count(h, "ranged_attack") + DefenseProcess.count(h, "work") > 0);
     const park = allowed.length === 0 ? this.parkingSpot(view) : undefined;
     const taken = new Set<number>();
-    for (const creep of defenders) {
+    const cover = this.cover(view);
+    const walk = (creep: Creep, post: { x: number; y: number }): void => {
+      creep.moveTo(new RoomPosition(post.x, post.y, this.roomName), {
+        reusePath: 3,
+        // Only tiles behind the wall: a defender never steps outside.
+        costCallback: (roomName: string, matrix: CostMatrix) => {
+          if (roomName !== this.roomName || !cover) return matrix;
+          for (let x = 0; x < 50; x++) for (let y = 0; y < 50; y++) if (!cover.has(x * 50 + y)) matrix.set(x, y, 255);
+          return matrix;
+        },
+      });
+    };
+    const isArcher = (c: Creep): boolean => DefenseProcess.count(c, "ranged_attack") > 0;
+    // Close fighters choose their ramparts first: they must stand right
+    // beside the enemy, while a ranged defender reaches 3 tiles.
+    for (const creep of [...defenders].sort((a, b) => Number(isArcher(a)) - Number(isArcher(b)))) {
       if (creep.spawning) continue;
+      const archer = isArcher(creep);
       let nearest: Creep | undefined;
       for (const h of fighters.length > 0 ? fighters : allowed) {
         if (!nearest || creep.pos.getRangeTo(h) < creep.pos.getRangeTo(nearest)) nearest = h;
       }
-      if (nearest && ramparts.length > 0) {
+      if (nearest && (ramparts.length > 0 || archer)) {
         delete creep.memory.task;
         const post = SiegePlan.post(creep.pos, nearest.pos, ramparts, taken);
         if (post) {
           taken.add(post.x * 50 + post.y);
-          if (creep.pos.x !== post.x || creep.pos.y !== post.y) creep.moveTo(new RoomPosition(post.x, post.y, this.roomName), { reusePath: 3 });
+          if (creep.pos.x !== post.x || creep.pos.y !== post.y) walk(creep, post);
         }
-        // Strike the neighbour that breaks walls first, then any other.
-        const beside = allowed
-          .filter((h) => creep.pos.getRangeTo(h) <= 1)
-          .sort((a, b) => DefenseProcess.count(b, "work") - DefenseProcess.count(a, "work") || a.hits - b.hits)[0];
-        if (beside && creep.attack(beside) === OK) support[beside.id] = (support[beside.id] ?? 0) + DefenseProcess.count(creep, "attack") * 30;
+        if (archer) {
+          // Shoot what the others already hurt; else the one that heals
+          // most; else the nearest.
+          const target = allowed
+            .filter((h) => creep.pos.getRangeTo(h) <= 3)
+            .sort((a, b) => (support[b.id] ?? 0) - (support[a.id] ?? 0) || DefenseProcess.count(b, "heal") - DefenseProcess.count(a, "heal") || creep.pos.getRangeTo(a) - creep.pos.getRangeTo(b))[0];
+          if (target && creep.rangedAttack(target) === OK) support[target.id] = (support[target.id] ?? 0) + DefenseProcess.count(creep, "ranged_attack") * 10;
+        } else {
+          // Strike the neighbour that breaks walls first, then any other.
+          const beside = allowed
+            .filter((h) => creep.pos.getRangeTo(h) <= 1)
+            .sort((a, b) => DefenseProcess.count(b, "work") - DefenseProcess.count(a, "work") || a.hits - b.hits)[0];
+          if (beside && creep.attack(beside) === OK) support[beside.id] = (support[beside.id] ?? 0) + DefenseProcess.count(creep, "attack") * 30;
+        }
       } else if (nearest) {
         if (creep.memory.task?.t !== "attack" || creep.memory.task.id !== nearest.id) {
           creep.memory.task = { t: "attack", id: nearest.id, by: this.label, why: `attacking ${nearest.owner.username}'s ${nearest.name}` };
@@ -335,6 +361,21 @@ export class DefenseProcess extends ColonyChild {
       }
     }
     return support;
+  }
+
+  // The tiles behind the rampart line, worked out again when the line
+  // changes. Nothing when the room has no line: then any tile will do.
+  private static covers: Record<string, { at: number; tiles: Set<number> }> = {};
+  private cover(view: RoomView): Set<number> | undefined {
+    const wall = this.colony.wall;
+    const spawn = view.spawns[0];
+    if (!wall || wall.t.length === 0 || !spawn) return undefined;
+    const cached = DefenseProcess.covers[this.roomName];
+    if (cached && cached.at === wall.at) return cached.tiles;
+    const terrain = view.room.getTerrain();
+    const tiles = SiegePlan.inside(spawn.pos, new Set(wall.t), (x, y) => terrain.get(x, y) !== TERRAIN_MASK_WALL);
+    DefenseProcess.covers[this.roomName] = { at: wall.at, tiles };
+    return tiles;
   }
 
   private parkingSpot(view: RoomView): { x: number; y: number } | undefined {

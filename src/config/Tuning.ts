@@ -356,7 +356,7 @@ export const Tuning = {
   FLEE_RANGE: 5,
   FLEE_SAFE_RANGE: 8,
   // Defenders are made when towers cannot hold the room alone.
-  DEFENDERS_MAX: 3,
+  DEFENDERS_MAX: 4,
   DEFENDERS_PER_ATTACKER: 1.5,
   SPAWN_PRIORITY_DEFENDER: 95,
   // Guards clear Invader creeps and weak Invader cores out of the rooms
