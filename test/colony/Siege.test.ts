@@ -248,6 +248,21 @@ describe("block and outlast", () => {
   });
 });
 
+describe("lookouts at war", () => {
+  it("keeps a one-MOVE creep in the neighbouring room the enemy has reserved", () => {
+    const { sim, kernel } = room();
+    sim.addRoom("W23S27", { reserver: "Raider" });
+    Memory.intel = { W23S27: { at: Game.time, sources: [], lairs: 0, core: false, others: [], reserver: "Raider" } };
+    run(sim, kernel, 3);
+    expect(Memory.colonies!.W24S27.spawn["lookout:W23S27"]?.want).toBe(1);
+    const lookout = sim.addCreep("lookout1", ["move"], 40, 25);
+    lookout.memory = { role: "scout", colony: "W24S27", req: "lookout:W23S27" };
+    run(sim, kernel, 40);
+    expect(lookout.pos.roomName).toBe("W23S27");
+    expect(Memory.intel!.W23S27.at).toBeGreaterThan(Game.time - 3);
+  });
+});
+
 describe("war footing", () => {
   it("lasts after hostility has faded, and holds energy back for the defence stock", () => {
     const { sim, kernel } = room();

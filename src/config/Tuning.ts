@@ -328,6 +328,13 @@ export const Tuning = {
   TRADE_BEFORE_DEATH: 3,
   // A fighter with less life than this does not take a gap over from a plug.
   RELIEF_MIN_LIFE: 50,
+  // Lookouts at war: how many rooms, how long a sighting of fighting
+  // creeps keeps a room watched, the pause before a lost one is replaced,
+  // and how near an armed creep may come before it steps back.
+  LOOKOUTS_MAX: 2,
+  LOOKOUT_ARM_MEMORY: 20000,
+  LOOKOUT_RETRY_TICKS: 100,
+  LOOKOUT_FLEE_RANGE: 5,
   // The most one-MOVE creeps made to stand in breaches at one time.
   PLUGS_MAX: 6,
   // The battle model is played at most once in this many ticks for a
