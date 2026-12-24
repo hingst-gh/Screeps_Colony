@@ -453,9 +453,10 @@ describe("a cooperative player who was hostile before", () => {
     const kernel = newKernel();
     run(sim, kernel, 3);
     Conduct.record("Neighbor", "W24S27", "attacked a creep", "creep");
-    // Long afterwards the hostility has faded and you have named them an ally.
+    // Long afterwards the hostility has faded and they have earned
+    // cooperation by peaceful contact.
     Memory.players!.Neighbor.weight = 0;
-    Conduct.ally("Neighbor");
+    Memory.players!.Neighbor.earned = true;
     expect(Conduct.stanceOf("Neighbor")).toBe("cooperative");
     const body = [...Array(parts).fill("attack"), "move"];
     const big = sim.addCreep("brute", body, 30, 30, "Neighbor");
@@ -473,6 +474,44 @@ describe("a cooperative player who was hostile before", () => {
     const { sim, kernel, tower } = room(Tuning.STAGING_PARTS_ONCE_HOSTILE + 1);
     run(sim, kernel, 40);
     expect(tower.shots.length).toBeGreaterThan(0);
+    expect(Conduct.stanceOf("Neighbor")).toBe("hostile");
+  });
+});
+
+describe("an ally the owner named", () => {
+  it("may bring an army into our room: no shots, no defenders, no siege footing", () => {
+    const sim = bareRoom();
+    sim.controller.level = 3;
+    const tower = sim.addStructure("tower", 27, 25, 1000);
+    const kernel = newKernel();
+    run(sim, kernel, 3);
+    Conduct.record("Neighbor", "W24S27", "attacked a creep", "creep");
+    Conduct.ally("Neighbor");
+    for (let i = 0; i < 4; i++) {
+      const big = sim.addCreep(`brute${i}`, [...Array(25).fill("attack"), ...Array(25).fill("move")], 30 + i, 30, "Neighbor");
+      big.hitsMax = big.hits = 5000;
+    }
+    run(sim, kernel, 80);
+    expect(tower.shots).toEqual([]);
+    expect(Conduct.stanceOf("Neighbor")).toBe("cooperative");
+    expect(Memory.colonies!.W24S27.siege).toBeUndefined();
+    expect(Memory.colonies!.W24S27.threat).toBe(0);
+    expect(Object.values(Game.creeps).filter((c) => c.memory.role === "defender")).toEqual([]);
+  });
+  it("is read as attacking when a large armed group parks in our room for long", () => {
+    const sim = bareRoom();
+    sim.controller.level = 3;
+    sim.addStructure("tower", 27, 25, 1000);
+    const kernel = newKernel();
+    run(sim, kernel, 3);
+    Conduct.ally("Neighbor");
+    for (let i = 0; i < 4; i++) {
+      const big = sim.addCreep(`brute${i}`, [...Array(25).fill("attack"), ...Array(25).fill("move")], 30 + i, 30, "Neighbor");
+      big.hitsMax = big.hits = 500000;
+    }
+    run(sim, kernel, Tuning.ALLY_PARK_TICKS - 20);
+    expect(Conduct.stanceOf("Neighbor")).toBe("cooperative");
+    run(sim, kernel, 40);
     expect(Conduct.stanceOf("Neighbor")).toBe("hostile");
   });
 });
