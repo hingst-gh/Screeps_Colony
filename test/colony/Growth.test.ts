@@ -219,6 +219,35 @@ describe("links at controller level 5", () => {
 
 
 describe("the rampart line", () => {
+  it("starts at level 3 behind the first tower when the terrain keeps it short, but not while safe mode has long to run", () => {
+    const build = (safeMode?: number): Sim => {
+      const sim = new Sim("W24S27");
+      // Rock on three sides of the base; one opening of 9 tiles to the east.
+      for (let i = 12; i <= 38; i++) {
+        sim.walls.add(`${i},12`);
+        sim.walls.add(`${i},38`);
+        sim.walls.add(`12,${i}`);
+        if (i < 21 || i > 29) sim.walls.add(`38,${i}`);
+      }
+      sim.addStructure("spawn", 25, 25, 300);
+      sim.addStructure("tower", 27, 25, 1000);
+      sim.addSource(16, 20);
+      sim.addSource(30, 34);
+      sim.controller.pos = new SimPos(20, 30, "W24S27");
+      sim.controller.level = 3;
+      sim.controller.safeMode = safeMode;
+      return sim;
+    };
+    const waiting = build(20000);
+    run(waiting, newKernel(), 300);
+    expect(Memory.colonies!.W24S27.wall).toBeUndefined();
+
+    const sim = build();
+    run(sim, newKernel(), 300);
+    const wall = Memory.colonies!.W24S27.wall!;
+    expect(wall.t.length).toBeGreaterThan(0);
+    expect(wall.t.length).toBeLessThanOrEqual(Tuning.WALL_EARLY_MAX_TILES);
+  }, 60000);
   it("is planned around the base once storage stands, sited a few at a time, and raised by builders", () => {
     const sim = new Sim("W24S27");
     sim.addStructure("spawn", 25, 25, 300);
