@@ -112,6 +112,9 @@ export const Tuning = {
   SPAWN_PRIORITY_SETTLER: 47,
   // Settlers fill up at the parent's storage when it holds at least this.
   SETTLER_LOAD_ABOVE: 2000,
+  // A settler empty and without work for this many ticks in a room with
+  // no spawn goes to the parent's storage for a load.
+  SETTLER_IDLE_TICKS: 3,
 
   // --- Creep counts -------------------------------------------------------
   PIONEERS_PER_SOURCE_MAX: 3,
@@ -313,6 +316,9 @@ export const Tuning = {
   // the enemy in the room has no ATTACK parts and at most this many
   // RANGED_ATTACK parts.
   GAP_HOLD_MAX_RANGED: 10,
+  // The battle model is played at most once in this many ticks for a
+  // room: a fight needs its CPU.
+  MODEL_REPLAY_TICKS: 50,
   TOWER_WAR_FULL: 950,
   WAR_GARRISON: 4,
   // War footing lasts this long after a player's last attack on a room

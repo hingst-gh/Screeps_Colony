@@ -107,8 +107,27 @@ export class ExpansionProcess extends Process {
       for (const creep of Object.values(Game.creeps)) {
         if (creep.memory.colony !== young.name || creep.memory.loaded || creep.spawning || creep.pos.roomName !== from.parent) continue;
         creep.memory.loaded = true;
-        if (!store || store.store[RESOURCE_ENERGY] < Tuning.SETTLER_LOAD_ABOVE || creep.store.getFreeCapacity(RESOURCE_ENERGY) === 0 || !creep.body.some((p) => p.type === CARRY)) continue;
+        if (!store || store.store[RESOURCE_ENERGY] < Tuning.SETTLER_LOAD_ABOVE || creep.store.getFreeCapacity(RESOURCE_ENERGY) === 0 || !creep.body.some((p) => p.type === "carry")) continue;
         creep.memory.task = { t: "withdraw", id: store.id, by: this.label, why: `filling up at storage before leaving for ${young.name}` };
+      }
+      // A young colony without a spawn is fed from the parent's storage:
+      // a settler that has stood empty and without work for a few ticks
+      // (its one source is taken) walks back, fills up and returns.
+      if (young.spawns === 0 && store && store.store[RESOURCE_ENERGY] >= Tuning.SETTLER_LOAD_ABOVE) {
+        const idle = ((this.state.idle as Record<string, number> | undefined) ??= {});
+        this.state.idle = idle;
+        for (const creep of Object.values(Game.creeps)) {
+          if (creep.memory.colony !== young.name || creep.memory.role !== "pioneer" || creep.spawning) continue;
+          if (creep.memory.task || creep.store[RESOURCE_ENERGY] > 0 || creep.pos.roomName !== young.name) {
+            delete idle[creep.name];
+            continue;
+          }
+          idle[creep.name] = (idle[creep.name] ?? 0) + 1;
+          if (idle[creep.name] < Tuning.SETTLER_IDLE_TICKS) continue;
+          delete idle[creep.name];
+          creep.memory.task = { t: "withdraw", id: store.id, by: this.label, why: `nothing to carry in ${young.name}: fetching energy from ${from.parent}'s storage` };
+        }
+        for (const name of Object.keys(idle)) if (!Game.creeps[name]) delete idle[name];
       }
       const key = `settle:${young.name}`;
       settling.set(`${from.parent}|${key}`, from.parent);
@@ -139,7 +158,7 @@ export class ExpansionProcess extends Process {
           want: 1,
           for: young.name,
           memory: { src: source.id },
-          priority: Tuning.SPAWN_PRIORITY_SETTLER,
+          priority: (ColonyStore.of(from.parent).siege ?? 0) > Game.time ? Tuning.SPAWN_PRIORITY_DEFENDER + 1 : Tuning.SPAWN_PRIORITY_BUILDER + 1,
           by: this.label,
           reason: `${young.name} cannot make a full miner yet; one on each source lets the settlers carry instead of taking turns digging`,
         });

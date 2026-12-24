@@ -377,7 +377,7 @@ export class DefenseProcess extends ColonyChild {
         // Only tiles behind the wall: a defender never steps outside.
         costCallback: (roomName: string, matrix: CostMatrix) => {
           if (roomName !== this.roomName || !cover) return matrix;
-          for (let x = 0; x < 50; x++) for (let y = 0; y < 50; y++) if (!cover.has(x * 50 + y)) matrix.set(x, y, 255);
+          for (const key of this.outside(cover)) matrix.set(Math.floor(key / 50), key % 50, 255);
           return matrix;
         },
       });
@@ -424,10 +424,21 @@ export class DefenseProcess extends ColonyChild {
     return support;
   }
 
+  // The tiles outside the cover, listed once per wall plan.
+  private static outsides: Record<string, { cover: Set<number>; tiles: number[] }> = {};
+  private outside(cover: Set<number>): number[] {
+    const cached = DefenseProcess.outsides[this.roomName];
+    if (cached && cached.cover === cover) return cached.tiles;
+    const tiles: number[] = [];
+    for (let key = 0; key < 2500; key++) if (!cover.has(key)) tiles.push(key);
+    DefenseProcess.outsides[this.roomName] = { cover, tiles };
+    return tiles;
+  }
+
   // Plays the fight in the battle model for each size of defence and
   // takes the smallest that wins. Worked out again only when the force,
   // the towers or the wall change much.
-  private static choices: Record<string, { sign: string; choice: DefenceChoice }> = {};
+  private static choices: Record<string, { sign: string; at: number; choice: DefenceChoice }> = {};
   private chooseDefenders(view: RoomView, ramparts: Structure[], force?: Attacker[]): DefenceChoice | undefined {
     const seen = force ?? Object.values((this.state.seen as Record<string, { a: Attacker }> | undefined) ?? {}).map((e) => e.a);
     // The model is of a fight at a rampart line; without one, or with
@@ -439,16 +450,18 @@ export class DefenseProcess extends ColonyChild {
     const towers = view.structures.filter((s) => s.structureType === STRUCTURE_TOWER && (s as StructureTower).store[RESOURCE_ENERGY] >= 10);
     const ranges = towers.map((t) => t.pos.getRangeTo(weakest.pos) + 1);
     const capacity = view.room.energyCapacityAvailable;
-    const wall = Math.ceil(weakest.hits / 25000) * 25000;
     // Players at war with us are played with the retreat seen of them:
     // the most cautious of them, which is the hardest to kill.
     let retreatAt = 0;
     for (const name of (this.state.war as string[] | undefined) ?? []) retreatAt = Math.max(retreatAt, Habits.read(Memory.players?.[name]?.habit).retreatAt);
-    const sign = `${seen.map((a) => `${a.work}.${a.attack}.${a.ranged}.${a.heal}.${Math.ceil((a.hits ?? 0) / 500)}`).sort().join("|")}/${ranges.join(",")}/${capacity}/${wall}/${retreatAt}`;
+    const sign = `${seen.map((a) => `${a.work}.${a.attack}.${a.ranged}.${a.heal}`).sort().join("|")}/${capacity}/${retreatAt}`;
+    // Played again only for a different force, or after a while: health
+    // and wall strength change every tick of a fight, and a replay each
+    // time would eat the CPU the fight itself needs.
     const cached = DefenseProcess.choices[this.roomName];
-    if (cached && cached.sign === sign) return cached.choice;
+    if (cached && (cached.sign === sign || Game.time - cached.at < Tuning.MODEL_REPLAY_TICKS)) return cached.choice;
     const choice = DefencePlan.choose(seen, Tuning.DEFENDERS_MAX, capacity, ranges, Math.max(1, weakest.hits), "siege", retreatAt);
-    DefenseProcess.choices[this.roomName] = { sign, choice };
+    DefenseProcess.choices[this.roomName] = { sign, at: Game.time, choice };
     return choice;
   }
 
