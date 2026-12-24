@@ -19,11 +19,16 @@ export interface MiningPlanResult {
 // aim is a little more than that (Tuning.MINING_OVERSHOOT), so a tick lost
 // to walking, a late replacement or a skipped run does not leave energy in
 // the ground. How it gets there depends on the room:
-//   - one miner per source (Tuning.MINERS_PER_SOURCE_MAX), as big as the
-//     room can build, up to the aim;
-//   - when the room can now build a bigger miner than the one digging, a
-//     second is ordered to take over from it, so the two overlap briefly;
-//   - in stage 1, sources with room for many creeps are left to pioneers.
+//   - one miner per source, as big as the room can build, up to the aim;
+//   - while one miner cannot dig what the source refills (a young room
+//     builds 2 WORK), a second stands beside it where there is a tile,
+//     up to Tuning.MINERS_PER_SOURCE_MAX;
+//   - when the room can now build a bigger miner than the weakest one
+//     digging, another is ordered to take over from it, so they overlap
+//     briefly;
+//   - this holds from the first tick: a pioneer digs with one WORK part
+//     and walks most of the time, so sources left to pioneers stay half
+//     full (measured: five extensions a third sooner with miners).
 export class MiningPlan {
   static readonly BREAK_EVEN_WORK = 5;
 
@@ -35,11 +40,6 @@ export class MiningPlan {
     const have = input.works.length;
     const total = input.works.reduce((sum, w) => sum + w, 0);
     const places = Math.min(input.spots, Tuning.MINERS_PER_SOURCE_MAX);
-    const cramped = input.spots <= Tuning.CRAMPED_SOURCE_SPOTS;
-
-    if (input.stage < 2 && !cramped) {
-      return { want: 0, reason: "stage 1 and plenty of digging spots, so pioneers dig here" };
-    }
     if (input.bestWork <= 0) return { want: have, reason: "the room cannot afford a miner" };
 
     if (total < MiningPlan.BREAK_EVEN_WORK && have < places) {

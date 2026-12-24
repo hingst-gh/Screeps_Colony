@@ -52,7 +52,7 @@ All are in `src/processes/colony/`. Each name in the tree ends with the room.
 | Stage | Works out the colony's stage from what it has built. | Other processes read the stage to decide what to order. A damaged colony drops back and recovers by the same rules. |
 | Spawn | Reads the standing wishes of the other processes ("keep 2 haulers alive") and makes whatever is most important and missing. | Processes never fight over the spawn. One place decides, and it can tell you the queue and the reasons. |
 | Pioneers | Directs do-everything creeps that dig, carry, build and upgrade. Between jobs a partly full one tops up from loose energy within 2 tiles. Orders them only in stage 1 and in an emergency. One extra is ordered per 250 energy lying unused in the room. While the controller is level 1 they only fill the spawn and upgrade, because nothing useful can be built before level 2. | Pioneers need nothing else to exist, so they are how a colony starts and restarts. |
-| Mining (one per source) | Keeps one miner on each source, as big as the room can build up to 6 WORK. Orders a successor when a bigger one becomes possible or the old one nears death, and has the old one step aside when the new one arrives. In stage 1 only sources with one or two digging tiles get a miner. | 5 WORK parts dig exactly what a source refills; the sixth is the margin (`MINING_OVERSHOOT`) so lost ticks leave nothing in the ground. |
+| Mining (one per source) | Keeps a miner on each source from the first minutes, as big as the room can build up to 6 WORK. While one miner cannot dig what the source refills (a young room builds 2 WORK), a second stands beside it where there is a tile. Orders a successor when a bigger one becomes possible or the old one nears death, and has the weakest step aside once the others dig it all. In stage 1 what they dig lies on the ground for pioneers to carry. | 5 WORK parts dig exactly what a source refills; the sixth is the margin (`MINING_OVERSHOOT`) so lost ticks leave nothing in the ground. A pioneer digs with one WORK part and walks most of the time, so sources left to pioneers stayed half full. |
 | Hauling | Sizes the hauler fleet and gives each hauler a contract: take energy from here to there. Energy is collected only when a recipient needs it; haulers with nothing to move wait in the room's waiting area. | Miners never walk, so something must carry. Reservations stop two haulers chasing the same pile. |
 | Build | Places construction sites (source containers, a controller container, extensions, towers) and directs builders. | Placement is separate from doing, so layouts can improve later without touching creeps. |
 | Upgrade | Keeps the controller upgrading: standard upgraders that stand still by the controller, as many as the budget and the standing room allow, and roaming excess upgraders for what is left. | Surplus becomes progress instead of sitting in containers. |
@@ -85,7 +85,7 @@ All are in `src/processes/colony/`. Each name in the tree ends with the room.
 | Stage | Entered when | What happens |
 |---|---|---|
 | 1 Bootstrap | a spawn and little else | Pioneers do everything: fill the spawn, build 5 extensions, upgrade to level 2. |
-| 2 Foundation | level 2 and 550 spawn capacity (5 extensions) | One miner per source on a container, haulers, builders while there is building, upgraders fed from a container by the controller, towers at level 3. |
+| 2 Foundation | level 2 and 550 spawn capacity (5 extensions) | One full miner per source on a container, haulers, builders while there is building, upgraders fed from a container by the controller, towers at level 3. |
 | 3 to 5 | storage, terminal, level 8 | Recognised, but they behave as stage 2 until their features are built. |
 
 Type `stages()` to see each colony's stage.
@@ -111,6 +111,7 @@ most important unfilled wish:
 | 90 | first hauler | Stage 2 and no hauler alive |
 | 80 | miner, one per source | Stage 2 |
 | 70 | more haulers | Stage 2, sized to carry what the sources produce |
+| 65 | miners, up to two small ones per source | Stage 1, once two pioneers are alive (55 before that) |
 | 60 | pioneers | Stage 1 |
 | 50 | builders | Stage 2, only while there are construction sites |
 | 57 | 1 scout | The colony wants remote sources and a neighbouring room has not been seen recently |
@@ -852,10 +853,10 @@ Core colony:
 - **Extension placement is a simple checkerboard around the first spawn.**
   It avoids sources, the controller and the mineral but knows nothing
   about exits or future roads.
-- **A source with one or two digging spots is slow in stage 1.** It gets
-  a miner straight away, but the spawn can only afford a 2-WORK miner
-  (4 energy a tick) at first. A bigger one takes over each time the room
-  can build one.
+- **Miners in stage 1 drop what they dig on the ground.** A pile loses
+  about 1 energy a tick, so four small miners cost about 4 a tick until
+  the containers are built in stage 2. That is far less than the energy
+  left in the sources without them.
 - **Idle haulers walk to a waiting area** 7 to 10 tiles from the spawn,
   chosen once per room to be clear of the sources and controller
   (`src/layout/Parking.ts`). Other idle creeps still stand where they

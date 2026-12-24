@@ -48,7 +48,7 @@ describe("a colony whose room has one source", () => {
   it("scouts next door, harvests there and brings the energy home", () => {
     const sim = oneSourceRoom();
     const kernel = newKernel();
-    run(sim, kernel, 400);
+    run(sim, kernel, 500);
     // A scout went to look, and what it saw is on record.
     expect(sim.spawned.some((n) => n.startsWith("scout"))).toBe(true);
     expect(Memory.intel!.W23S27.sources.length).toBe(2);

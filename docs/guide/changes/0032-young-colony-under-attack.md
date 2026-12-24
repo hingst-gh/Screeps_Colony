@@ -2,7 +2,7 @@
 
 ## What was seen live
 
-Another player (Casualkilla420, who owns a room two rooms east) sent
+Another player (who owned a room two rooms east) sent
 two ranged hunters with healing into our new colony W23S26, wiped its
 spawn site and took over the room next door that we harvested. The bot
 kept sending settlers and a miner into the hunters. That player had been

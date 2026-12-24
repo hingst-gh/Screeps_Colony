@@ -114,13 +114,14 @@ Drenin: "We should classify these as more than allies. Maybe Leagues."
   own counts for three of the ten.
 - A league member's CLAIM creep within 3 tiles of our controller is
   reported to the owner, not shot.
-- In a room we own, built walls and the buildings of another player
-  are removed, five a tick (`LEFTOVERS_PER_TICK`). The bot's plan has
-  no built walls and cannot use foreign buildings, and they sit on
-  tiles the plan needs. A building that still holds something is kept
-  until it is empty. The room's own fixtures (controller, terminal
-  node) are never touched. This covers the old walls in W29S22 and
-  whatever stands in a room we claim after someone else lost it.
+- (Taken out again in PR 85.) For one deploy the bot removed built
+  walls and other players' buildings in a room it owns. It took down
+  the 24 old walls in W29S22 before the owner's objection arrived:
+  such walls can help the defence. The rule now is to keep leftovers,
+  plan our own line as though they were not there, spend nothing on
+  raising them, and remove a single one only when it stands on a tile
+  the plan needs or shuts off a source, the controller or a needed
+  path. That narrow removal is not built yet.
 
 ## Follow-up: reaching the good agreed rooms
 

@@ -6,9 +6,10 @@ import { Matcher } from "../../hauling/Matcher";
 import { MiningPlan } from "../../mining/MiningPlan";
 import { ColonyChild } from "./ColonyChild";
 
-// One per energy source. It keeps enough miners on the source to dig a
-// little more than the source refills, as far as there are tiles to stand
-// on, and hands the tile over when a bigger or younger miner arrives.
+// One per energy source, from the first tick. It keeps enough miners on
+// the source to dig a little more than the source refills, as far as
+// there are tiles to stand on, and hands the tile over when a bigger or
+// younger miner arrives.
 // Miners never carry anything: what they dig drops into the container, or
 // onto the ground, for haulers and pioneers to collect.
 export class MiningProcess extends ColonyChild {
@@ -59,8 +60,16 @@ export class MiningProcess extends ColonyChild {
         role: "miner",
         kind: "miner",
         want: plan.want,
-        // In stage 1 the pioneers come first: a miner alone carries nothing.
-        priority: this.stage >= 2 ? Tuning.SPAWN_PRIORITY_MINER : Tuning.SPAWN_PRIORITY_EARLY_MINER,
+        // In stage 1 the first pioneers come first: a miner alone carries
+        // nothing. Once enough of them carry, a miner is worth more than
+        // one more pioneer, which digs with a single WORK part and walks
+        // most of the time.
+        priority:
+          this.stage >= 2
+            ? Tuning.SPAWN_PRIORITY_MINER
+            : ColonyStore.byRole(this.roomName, "pioneer").length >= Tuning.EARLY_MINER_AFTER_PIONEERS
+              ? Tuning.SPAWN_PRIORITY_EARLY_MINER
+              : Tuning.SPAWN_PRIORITY_EARLY_MINER_WAITING,
         memory: { src: this.sourceId },
         lead,
         // A successor is only worth building at full size; a first miner
@@ -75,14 +84,17 @@ export class MiningProcess extends ColonyChild {
     this.state.want = plan.want;
     this.state.work = mine.reduce((sum, c) => sum + works(c), 0);
 
-    // Handover. When more miners have arrived than the source should have,
-    // the weakest, then oldest, of those on a digging spot steps aside for
-    // good. On a source with a single tile that is what lets the successor in.
+    // Handover. The weakest, then oldest, miner on a digging spot steps
+    // aside for good when more have arrived than the source may have, or
+    // when the others dig all the source refills without it. On a source
+    // with a single tile that is what lets the successor in.
     const places = Math.min(spots, Tuning.MINERS_PER_SOURCE_MAX);
     const arrived = mine.filter((c) => !c.spawning && c.pos.getRangeTo(source) <= 2);
     const digging = arrived.filter((c) => c.pos.isNearTo(source));
-    if (arrived.length > places && digging.length > 0 && (digging.length > places || arrived.length > digging.length)) {
-      const out = [...digging].sort((x, y) => works(x) - works(y) || (x.ticksToLive ?? 0) - (y.ticksToLive ?? 0))[0];
+    const out = [...digging].sort((x, y) => works(x) - works(y) || (x.ticksToLive ?? 0) - (y.ticksToLive ?? 0))[0];
+    const crowded = arrived.length > places && (digging.length > places || arrived.length > digging.length);
+    const spare = out !== undefined && arrived.length > 1 && arrived.reduce((sum, c) => sum + (c === out ? 0 : works(c)), 0) >= MiningPlan.BREAK_EVEN_WORK;
+    if (out && (crowded || spare)) {
       const successor = arrived.find((c) => c !== out)!;
       this.decide(`${out.name} (${works(out)} WORK, ${out.ticksToLive} ticks left) made way for ${successor.name} (${works(successor)} WORK)`);
       out.memory.gone = "made way";
@@ -123,7 +135,7 @@ export class MiningProcess extends ColonyChild {
   override status(): string {
     const miners = (this.state.miners as string[] | undefined) ?? [];
     if (miners.length > 0) return `ok, miner ${miners[0]}, container ${this.state.container}`;
-    return ((this.state.want as number) ?? 0) > 0 ? "WAITING no miner alive" : "dug by pioneers (stage 1)";
+    return ((this.state.want as number) ?? 0) > 0 ? "WAITING no miner alive" : "no miner wanted";
   }
 
   explain(): string[] {

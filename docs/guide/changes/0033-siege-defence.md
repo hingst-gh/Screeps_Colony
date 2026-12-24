@@ -2,7 +2,7 @@
 
 ## What was seen live
 
-Casualkilla420 besieged the home room. Two healers and a ranged creep
+Another player besieged the home room. Two healers and a ranged creep
 stepped in and out over the east border, drawing tower fire that their
 healing undid, until the tower was nearly empty. Three wreckers with 12
 WORK parts each, another ranged creep and a CLAIM creep waited one room

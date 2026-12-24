@@ -54,7 +54,7 @@ flowchart TD
 | Deposits ROOM | Colony | low | every tick | Choose a deposit in the highway rooms nearby, order one harvester and direct it. |
 | Defense ROOM | Colony | critical | every tick | Record hostile acts and staging, rate the threat (a force waiting over the border included), mark siege and war for the other processes, direct towers, move workers away, order close-combat and ranged defenders by the force sighted and post them on the ramparts (they walk only behind the wall), safe mode. |
 | Spawn ROOM | Colony | critical | every tick | Make the most important missing creep. |
-| Pioneers ROOM | Colony | critical | every tick | Direct pioneers; order them in stage 1. |
+| Pioneers ROOM | Colony | critical | every tick | Direct pioneers; order them in stage 1, fewer where miners hold the digging tiles and more while energy lies unused. |
 | Mining ROOM A, B | Colony | high | every tick | Keep one miner on the source (stage 2). |
 | Hauling ROOM | Colony | high | every tick | Size the hauler fleet; hand out contracts. |
 | Build ROOM | Colony | normal | every tick, plans every 25 | Place sites, roads last; direct builders. |
@@ -142,9 +142,10 @@ flowchart TD
 ```mermaid
 flowchart LR
   subgraph S1[Stage 1 Bootstrap]
-    A1[Source] -- pioneer digs and carries --> B1[Spawn and extensions]
-    A1 -- pioneer --> C1[Construction sites]
-    A1 -- pioneer --> D1[Controller]
+    A1[Source] -- small miners dig, pioneers dig beside them --> P1[Piles by the source]
+    P1 -- pioneer carries --> B1[Spawn and extensions]
+    P1 -- pioneer --> C1[Construction sites]
+    P1 -- pioneer --> D1[Controller]
   end
   subgraph S2[Stage 2 Foundation]
     A2[Source] -- miner digs --> B2[Source container]
@@ -164,7 +165,7 @@ towers, the controller container, storage.
 ```mermaid
 flowchart TD
   A[Bare spawn] --> B[Emergency wish: 1 pioneer]
-  B --> C[Stage 1: pioneers fill spawn,<br/>upgrade to level 2, build 5 extensions]
+  B --> C[Stage 1: two pioneers, then small miners.<br/>Pioneers fill spawn, upgrade to level 2,<br/>build 5 extensions]
   C --> D{Level 2 and<br/>550 capacity?}
   D -- yes --> E[Stage 2: miners, haulers ordered.<br/>Containers placed at sources]
   E --> F[Controller container placed.<br/>Upgraders switch to heavy bodies]
