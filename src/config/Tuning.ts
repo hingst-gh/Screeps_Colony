@@ -462,7 +462,14 @@ export const Tuning = {
   // removed only when walking round it costs more than this many tiles.
   LEFTOVER_CHECK_TICKS: 500,
   LEFTOVER_DETOUR: 20,
-  WALL_FROM_LEVEL: 4,
+  WALL_FROM_LEVEL: 3,
+  // Below level 4 the line waits while safe mode still runs longer than
+  // this: nothing can attack, and the energy raises the controller
+  // instead. The line takes about 1,500 ticks to stand at level 3.
+  WALL_SAFE_MODE_LEAD: 5000,
+  // ...and is only built if it is no longer than this: every rampart
+  // costs 300 energy to raise there and 3 more each 100 ticks to keep.
+  WALL_EARLY_MAX_TILES: 40,
   // The line is drawn this many tiles out from the base, so ranged
   // attacks from outside it (range 3) reach nothing.
   WALL_MARGIN: 3,
