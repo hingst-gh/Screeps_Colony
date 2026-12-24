@@ -902,4 +902,6 @@ is removed once a live check has seen it work.
 | Wanted rooms | The bot would use a room outside the agreed list | An entry in `Memory.wanted` with the reason | 0038 |
 | Deference and back-off toward the league | A league member digs where we would, or attacks our creeps away from home | "our ally works there" as a refusal; the room left alone for 5,000 ticks after an attack | 0038 |
 | Any room rebuilds a lost spawn | One of several rooms loses its spawn | Settlers from the nearest room with a spawn | 0037 |
+| Rampart line that leaves the road open | Level 4 with storage, when the line is planned | `explain("Walls ROOM")` names no shut sides; if it does, tell the owner | 0045 |
+| Claiming an agreed room once its owner is gone | An agreed room owned by a player outside the league | A scout looks in every 6,000 ticks; the claim follows within 1,500 ticks of the room being empty; a partner's workers produce a `Memory.wanted` entry, not a claim | 0045 |
 | Battle model: boosts, tower energy, repair, age | Nothing sets these yet | - | 0042 |

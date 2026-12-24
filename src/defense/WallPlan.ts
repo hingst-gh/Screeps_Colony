@@ -167,4 +167,54 @@ export class WallPlan {
     }
     return grown;
   }
+
+  // Which sides of the room a traveller can no longer walk between once
+  // the line stands. Only pairs that were joined before count: sides the
+  // terrain already keeps apart are nobody's loss. Sides are named
+  // "top", "right", "bottom" and "left"; a pair is returned as
+  // "top-right". Other players cannot cross our ramparts, so a line that
+  // returns anything here has shut a road through the room.
+  static shuts(walkable: (x: number, y: number) => boolean, line: Point[]): string[] {
+    const size = WallPlan.SIZE;
+    const names = ["top", "right", "bottom", "left"];
+    const side = (x: number, y: number): number => (y === 0 ? 0 : x === size - 1 ? 1 : y === size - 1 ? 2 : x === 0 ? 3 : -1);
+    const reach = (blocked: Set<number>): boolean[][] => {
+      const joined = names.map(() => names.map(() => false));
+      const seen = new Int8Array(size * size).fill(-1);
+      for (let x = 0; x < size; x++) {
+        for (let y = 0; y < size; y++) {
+          const from = side(x, y);
+          if (from < 0 || !walkable(x, y) || seen[x * size + y] >= 0) continue;
+          // One flood for each stretch of exit not reached yet.
+          const found = new Set<number>([from]);
+          const queue = [x * size + y];
+          seen[x * size + y] = from;
+          for (let head = 0; head < queue.length; head++) {
+            const cx = Math.floor(queue[head] / size);
+            const cy = queue[head] % size;
+            for (let dx = -1; dx <= 1; dx++) {
+              for (let dy = -1; dy <= 1; dy++) {
+                const nx = cx + dx;
+                const ny = cy + dy;
+                if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
+                const n = nx * size + ny;
+                if (seen[n] >= 0 || blocked.has(n) || !walkable(nx, ny)) continue;
+                seen[n] = from;
+                const s = side(nx, ny);
+                if (s >= 0) found.add(s);
+                queue.push(n);
+              }
+            }
+          }
+          for (const a of found) for (const b of found) joined[a][b] = true;
+        }
+      }
+      return joined;
+    };
+    const before = reach(new Set());
+    const after = reach(new Set(line.map((p) => p.x * size + p.y)));
+    const shut: string[] = [];
+    for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++) if (before[a][b] && !after[a][b]) shut.push(`${names[a]}-${names[b]}`);
+    return shut;
+  }
 }

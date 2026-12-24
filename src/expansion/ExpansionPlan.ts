@@ -17,6 +17,7 @@ export interface ClaimContext {
   avoidUntil?: number; // a failed attempt: not before this tick
   agreed?: boolean; // only set while the owner has named allies: is this room on the agreed list?
   enemy?: number; // rooms to the nearest room owned by a player at war with us
+  league?: string[]; // players in our league
 }
 
 export interface ClaimChoice {
@@ -81,7 +82,14 @@ export class ExpansionPlan {
     // A room someone works in is theirs to keep: creeps that can dig,
     // build or claim, seen there now or lately. A scout looking in, or
     // a creep passing through, takes nothing off the table.
-    const lately = Object.entries(intel.seen ?? {}).filter(([player, tick]) => player !== context.me && context.now - tick <= Tuning.EXPAND_OTHERS_MEMORY);
+    // In a room the league agreed is ours, that holds for a league
+    // partner (we work around them, and the owner asks for the room
+    // when we need it), but a player outside the league counts only
+    // while their creeps can still be alive.
+    const partner = (player: string): boolean => (context.league ?? []).includes(player);
+    const memory = (player: string): number => (context.agreed === true && !partner(player) ? Tuning.EXPAND_AGREED_OTHERS_MEMORY : Tuning.EXPAND_OTHERS_MEMORY);
+    const lately = Object.entries(intel.seen ?? {}).filter(([player, tick]) => player !== context.me && context.now - tick <= memory(player));
+    if (context.agreed === true && lately.length > 0 && lately.every(([player]) => partner(player))) return `our league partner ${lately.map(([player]) => player).join(" and ")} works there`;
     if (lately.length > 0) return `${lately.map(([player]) => player).join(" and ")} ${lately.length === 1 ? "has" : "have"} worked there in the last ${Tuning.EXPAND_OTHERS_MEMORY} ticks`;
     // RULE: do not settle on another player's doorstep.
     if (context.foreignNeighbour && context.agreed !== true) return `it touches a room ${context.foreignNeighbour} owns`;

@@ -1,6 +1,7 @@
 import { SiegePlan } from "../../defense/SiegePlan";
 import { Tuning } from "../../config/Tuning";
 import { WallPlan } from "../../defense/WallPlan";
+import { Conduct } from "../../conduct/Conduct";
 import { Point } from "../../hauling/Matcher";
 import { Placement } from "../../layout/Placement";
 import { ColonyChild } from "./ColonyChild";
@@ -52,13 +53,33 @@ export class WallProcess extends ColonyChild {
       const built = view.structures.filter((s) => s.structureType === STRUCTURE_EXTENSION || s.structureType === STRUCTURE_TOWER).length;
       base.push(...Placement.extensionSpots(anchor.pos, free, Math.max(0, Tuning.WALL_BASE_STRUCTURES - built)));
 
-      const line = WallPlan.cut(walkable, WallPlan.grow(base, Tuning.WALL_MARGIN), Tuning.WALL_MAX_TILES);
+      let line = WallPlan.cut(walkable, WallPlan.grow(base, Tuning.WALL_MARGIN), Tuning.WALL_MAX_TILES);
+      // Nobody else can cross our ramparts. With a league that travels
+      // through our rooms, a line that shuts the way between two sides
+      // of the room is drawn tighter, if that opens it again.
+      let margin: number = Tuning.WALL_MARGIN;
+      let shut = line ? WallPlan.shuts(walkable, line) : [];
+      if (line && shut.length > 0 && Conduct.leaguers().length > 0) {
+        for (let less = Tuning.WALL_MARGIN - 1; less >= Tuning.WALL_MARGIN_LEAST && shut.length > 0; less--) {
+          const tighter = WallPlan.cut(walkable, WallPlan.grow(base, less), Tuning.WALL_MAX_TILES);
+          if (!tighter) continue;
+          const still = WallPlan.shuts(walkable, tighter);
+          if (still.length < shut.length) {
+            line = tighter;
+            shut = still;
+            margin = less;
+          }
+        }
+      }
+      if (shut.length > 0) this.state.shut = shut;
+      else delete this.state.shut;
+      this.state.margin = margin;
       if (line) {
         const changed = !wall || wall.t.length !== line.length || line.some((p) => !wall!.t.includes(p.x * 50 + p.y));
         wall = { t: line.map((p) => p.x * 50 + p.y), at: Game.time, level };
         this.colony.wall = wall;
         delete this.state.failed;
-        if (changed) this.decide(`Planned a rampart line of ${line.length} tiles around the base (${base.length} tiles of base, ${Tuning.WALL_MARGIN} tiles of margin)`);
+        if (changed) this.decide(`Planned a rampart line of ${line.length} tiles around the base (${base.length} tiles of base, ${margin} tiles of margin)` + (shut.length > 0 ? `; it shuts the way between ${shut.join(", ")} for other players` : ""));
       } else {
         // Keep an old line if there is one; try again later.
         if (wall) wall.at = Game.time;
@@ -113,9 +134,10 @@ export class WallProcess extends ColonyChild {
     return [
       head,
       ...(this.state.failed ? [this.state.failed as string] : []),
+      ...((this.state.shut as string[] | undefined)?.length ? [`The line shuts the way through the room between ${(this.state.shut as string[]).join(", ")}: other players, the league included, cannot cross our ramparts and must go round by another room.`] : []),
       `The line is ${this.state.length ?? 0} tiles; ${this.state.built ?? 0} ramparts stand on it.` +
         (weakest !== null && weakest !== undefined && Number.isFinite(weakest) ? ` The weakest has ${weakest} hits; the goal at this level is ${this.state.goal}.` : ""),
-      `It is drawn ${Tuning.WALL_MARGIN} tiles out from the base and the ground its extensions will use, and planned again when the controller level changes.`,
+      `It is drawn ${(this.state.margin as number | undefined) ?? Tuning.WALL_MARGIN} tiles out from the base and the ground its extensions will use, and planned again when the controller level changes.`,
       `At most ${Tuning.WALL_SITES_MAX} rampart sites at a time. Builders raise the weakest rampart first.`,
     ];
   }
