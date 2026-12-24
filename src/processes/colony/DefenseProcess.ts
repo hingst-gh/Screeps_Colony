@@ -37,9 +37,11 @@ export class DefenseProcess extends ColonyChild {
     const visitors = view.hostiles;
 
     // The event log is only worth reading when someone else is here.
-    if (visitors.length > 0) this.readEvents(room);
+    if (visitors.length > 0 || view.allied.length > 0) this.readEvents(room);
 
-    this.watchForStaging(room, visitors);
+    // Allies are no threat here, but a large armed group of theirs that
+    // parks in a room we own is still watched.
+    this.watchForStaging(room, room.controller?.my ? [...visitors, ...view.allied] : visitors);
 
     // Creeps of this colony that can fight or were made as plugs, but
     // carry a role no process directs (left by a console action, say),
@@ -174,7 +176,8 @@ export class DefenseProcess extends ColonyChild {
     for (const creep of visitors) {
       const player = creep.owner.username;
       if (Rules.isNpcEnemy(player) || Rules.isProtectedNpc(player) || Conduct.isHostile(player)) continue;
-      if (!Rules.stagingApplies(Conduct.stanceOf(player)) && !Conduct.wasHostile(player)) continue;
+      const named = Memory.players?.[player]?.ally === true;
+      if (!named && !Rules.stagingApplies(Conduct.stanceOf(player)) && !Conduct.wasHostile(player)) continue;
       const types = creep.body.map((p) => p.type);
       const roles = Rules.combatRoles(types);
       if (roles.length === 0) continue;
@@ -188,6 +191,17 @@ export class DefenseProcess extends ColonyChild {
     }
     this.state.loiter = now;
     for (const [player, group] of byPlayer) {
+      // RULE: an ally the owner named may march through and may wait a
+      // while. Only a large armed group that parks for a long time in a
+      // room we own is read as an attack. Trust, but be prepared.
+      if (Memory.players?.[player]?.ally === true) {
+        const parked = group.filter((v) => v.stayed >= Tuning.ALLY_PARK_TICKS).reduce((sum, v) => sum + v.parts, 0);
+        if (parked <= Tuning.ALLY_PARK_PARTS) continue;
+        const what = `parked ${parked} offensive parts in our room for ${Tuning.ALLY_PARK_TICKS} ticks; the limit for an ally is ${Tuning.ALLY_PARK_PARTS}`;
+        const ticks = Conduct.record(player, room.name, what, "staging");
+        this.decide(`Ally ${player} ${what}. The alliance is ended and they are hostile for about ${ticks} ticks from now.`);
+        continue;
+      }
       const ordinary = Rules.stagingApplies(Conduct.stanceOf(player)) && Rules.isStaging(group);
       const overLimit = Conduct.wasHostile(player) && Rules.overStagingLimit(group);
       if (!ordinary && !overLimit) continue;

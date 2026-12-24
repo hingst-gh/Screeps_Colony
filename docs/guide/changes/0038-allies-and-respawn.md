@@ -60,3 +60,23 @@ fight back, hold off for a while.
 
 Not done yet: the note that says when a room outside the list would
 suit us better than the ally who uses it.
+
+## Follow-up: free passage for allies, with one limit
+
+The league's terms: they travel through our rooms; we do not block or
+harm them. Drenin's stance: trust, but be prepared.
+
+- Creeps of an ally the owner named are no longer in a room's list of
+  threatening creeps. So an allied army marching through, or waiting
+  next door, orders no defenders, draws no tower fire, starts no siege
+  or war footing, triggers no safe mode and makes no worker flee.
+- One limit stays, in rooms we own: an armed group of more than 50
+  offensive parts (`ALLY_PARK_PARTS`) that stays within 3 tiles of one
+  spot for 150 ticks (`ALLY_PARK_TICKS`) is read as an attack and ends
+  the alliance at once. Walking through never counts, however large.
+- Hostile acts by an ally are still read from the room's events, so a
+  sustained real attack (10 acts in 100 ticks) ends the alliance too.
+
+Not done yet: a walkable corridor past our ramparts for allies, a
+"league" standing of its own, and the lists of no-go and ask-first
+rooms.

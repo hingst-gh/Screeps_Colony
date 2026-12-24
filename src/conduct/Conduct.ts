@@ -90,7 +90,8 @@ export class Conduct {
     // An ally the owner named is not dropped for a stray shot. Only a
     // sustained attack ends the alliance: ALLY_BREAK_ACTS hostile acts
     // within ALLY_BREAK_TICKS. Until then nothing is held against them.
-    if (record.ally) {
+    // (A large group parked in our room is not a stray act: it ends it.)
+    if (record.ally && kind !== "staging") {
       if (record.slipAt === undefined || Game.time - record.slipAt > Tuning.ALLY_BREAK_TICKS) {
         record.slipAt = Game.time;
         record.slips = 0;
