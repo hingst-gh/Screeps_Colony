@@ -15,8 +15,56 @@ into a plan for the day the colony has to break a wall itself.
   owner has approved by name (an empty list by default).
 - Allies and league members can never be on that list. The code that
   reads the list must check the ally list first.
-- The same knowledge is used for defence at once (section 9). That part
-  does not wait for the siege to be built.
+- A siege never gets in the way of the rooms' normal work (see "A siege
+  runs on what is spare" below).
+- The same knowledge is used for defence at once (section 12). That
+  part does not wait for the siege to be built.
+
+### A siege runs on what is spare
+
+The owner's rule: a siege must not interfere with normal room work or
+with the best economic output. In practice:
+
+- **Energy income is never touched.** Miners, haulers, upgraders,
+  builders and defenders are made first, always. Siege creeps use only
+  spawn time that would otherwise stand idle, and only energy above
+  what the economy and the defence reserve need.
+- **Other production may be delayed a little.** Labs, the factory and
+  mineral work may wait for a siege (boosting a squad, making its
+  compounds), but only by a small, fixed number of ticks: **at most 50
+  ticks in any 1,500** per room (starting value, to be tuned as we
+  learn). Past that, the siege waits, not the production.
+- **A siege that cannot be fed from spare capacity does not start.**
+  If the squad cannot be gathered in time from idle spawn ticks
+  (section 4, step 5), the answer is more rooms or a smaller target,
+  not taking spawn time from the economy.
+- **A relief wave that cannot be made from spare capacity ends the
+  siege** at the end of the current wave.
+
+### What a siege is for
+
+Each approved target carries a goal, and the goal says where the siege
+stops (section 5, state 7).
+
+| Goal | Stops when | Notes |
+|---|---|---|
+| Remove a threat | The room can no longer make or send fighters: towers and spawns gone | Nothing more is destroyed than that. |
+| Clear a room we mean to claim | The room is empty of the other player's working structures and its controller is free | Roads, containers and anything else we can use are left standing. See below. |
+| Break outposts | The player's creeps and containers in the outpost room are gone | Usually no walls or towers: a small squad, no boosts. |
+| Help an ally on a target they named | The ally's stated aim is met, or the ally calls it off | Section 10. |
+
+Clearing a room to claim it has an extra step. Breaking the buildings
+does not free the controller. It falls only when its timer runs out,
+which takes tens of thousands of ticks at higher levels. CLAIM creeps
+shorten it by 300 ticks a CLAIM part per use, once every 1,000 ticks.
+So the plan is: break towers and spawns, keep a small guard in the room
+so nothing is rebuilt, attack the controller every 1,000 ticks, and
+claim when it is free.
+
+The first target of this kind is likely to come up before the colony
+can carry out this plan alone. Until the colony reaches the levels in
+section 3, such a target is reported to the owner as "not ready, and
+this is what is missing", not attempted.
 
 Game numbers were checked on 2026-12-24 against the public game source
 (`screeps/common` `lib/constants.js`, and `screeps/engine`
@@ -236,14 +284,16 @@ the last is ready. Rules:
   its boosts taken back at a lab (half the compound returns), and is
   recycled at a spawn.
 
-**Step 7: the budget.** Before leaving, the plan states what the siege
-may cost in energy and compounds, and what must stay at home: the
-defence reserve is never touched. When the budget is spent, the siege
-ends, whatever state the wall is in.
+**Step 7: the budget.** The budget is what is spare, as set out under
+"A siege runs on what is spare": idle spawn time, energy above what the
+economy and the defence reserve need, and compounds above the stock
+kept for boosted defenders. Before leaving, the plan states that
+amount. When it is spent, the siege ends, whatever state the wall is
+in.
 
 The check the bot runs before it commits is the battle model
 (`src/combat/BattleSim.ts`) played with the scouted room, at the
-defender's best play. Section 8 says what the model still lacks for
+defender's best play. Section 11 says what the model still lacks for
 that.
 
 ---
@@ -382,7 +432,140 @@ alone, do not split.
 
 ---
 
-## 8. What to build, in order
+## 8. Nukes weighed against creeps
+
+A nuker exists only at level 8. What one launch does and costs:
+
+| | |
+|---|---|
+| Cost | 300,000 energy and 5,000 ghodium |
+| Reach | 10 rooms |
+| Delay | Lands 50,000 ticks after launch. The defender sees it coming the whole time. |
+| Reload | The nuker can fire again after 100,000 ticks |
+| Damage | 10 million on the tile it hits, 5 million on each of the 24 tiles around it. A rampart takes the damage first; what is left over hits the building under it. |
+| On landing | Every creep in the room dies, ours included. Building sites and dropped energy vanish. Spawns lose the creep they are making. |
+| Safe mode | A running safe mode ends, and none can be started for 200 ticks. But the waiting time after a safe mode is wiped too, so after those 200 ticks the defender can start a new one if a charge is left. |
+| Not allowed | Into a room still inside a novice or respawn area |
+
+**The comparison.** One boosted wave (section 3b) costs about 50,000
+energy plus compounds and removes 10 to 18 million from one wall tile.
+One nuke costs six times the energy, plus ghodium, and removes 10
+million from one tile. **For opening one wall tile, creeps are much
+cheaper**, and they do it today instead of in 50,000 ticks.
+
+A nuke is worth it for what creeps cannot do:
+
+| Use a nuke when | Why |
+|---|---|
+| Towers, spawns or labs stand under ramparts weaker than 5 million (10 million at the centre) | The nuke destroys them outright, with no creep ever standing in tower fire. One nuke on a tight cluster can remove several towers. |
+| The tower damage at every entry is more than even a boosted squad's margins allow | Removing two or three towers first makes the siege possible at all. |
+| Safe mode is the defender's answer and the controller is walled in | The landing ends safe mode and blocks it for 200 ticks. A squad waiting in the next room has that long to reach the controller with a CLAIM creep and keep it blocked. |
+| The defender's fighters and power creep are the problem, not the walls | Everything alive in the room dies at landing. A power creep killed this way cannot return for 8 hours. |
+| Several nukes can land on one tile in the same tick | Each adds 10 million. Two rooms, or a league member's nuker, double it. |
+
+And it is not worth it when:
+
+- the defender has spare energy. Raising one rampart by 10 million
+  costs the defender 100,000 energy, a third of what the nuke cost us,
+  and they have 50,000 ticks to do it;
+- the room is level 6 or lower: creeps do the job for less;
+- the energy and ghodium are not spare by the rule at the top.
+
+**The rule for the bot:** work out the cost of the creeps-only plan and
+of the plan with a nuke, each as energy plus the market value of the
+compounds and ghodium, and each with its chance of ending in a breach
+from the battle model. Take the cheaper per expected success. A plan
+that only works with a nuke is reported to the owner with both numbers,
+because the launch cannot be taken back.
+
+**Timing with a squad.** The squad waits in the next room and steps in
+on the tick after landing: towers that survived are still there, but
+every defender is dead, no spawn has a creep half made, and safe mode
+is blocked for 200 ticks. The first wave must never be inside the room
+at landing. Nor may allied creeps: a launch at a room where league
+members fight is agreed with them first.
+
+---
+
+## 9. Power creeps
+
+No public best-practice list was used here. What follows is worked out
+from the game's rules, and should be corrected by what is seen in real
+fights.
+
+Two rules decide everything:
+
+- **Powers work only in a room where power is switched on**, and any
+  player's power creep can switch it on by standing next to the
+  controller (not during the owner's safe mode). The controller shows
+  whether it is on.
+- **A hostile power creep can use no power in a room under safe mode.**
+
+### What a defender's power creep can do, and the answer
+
+| Power | Effect | How to tell | Answer |
+|---|---|---|---|
+| Stronger towers | Tower damage up 10% to 50% by the creep's level, for 100 ticks a use | The tower shows the effect | Size for it: multiply tower damage by 1.5 whenever the target has a power creep and power is on. |
+| Untouchable wall | One wall or rampart tile within 3 tiles of the power creep takes no damage for 1 to 5 ticks; usable every 5 ticks. At the top level one tile can be covered without a break. | Our wall damage on the tile drops to zero while the wall shows the effect | Break **two tiles at once**, more than 6 tiles apart, so one creep cannot cover both. It costs the defender about 1 "ops" a tick: count the ops in their storage from scouting and it says how long they can keep it up. A nuke ignores this power. |
+| Faster spawns | Spawning time cut to as little as a fifth, for 1,000 ticks | Blockers and defenders appear much faster than the spawn count allows | In sizing, count each spawn of such a room five times. |
+| Shield | A short-lived rampart of 5,000 to 25,000 hits on the power creep's own tile | A rampart appears under it | Small. It only protects the power creep for a few ticks. |
+
+The power creep itself is a target worth planning for: it has 1,000
+hits a level, lives 5,000 ticks, and once killed cannot come back for 8
+hours. It usually stands on a rampart near the towers. If it steps off,
+all fire goes to it.
+
+### What our own power creep could do in a siege, later
+
+We have none; they need a level 8 room and processed power. For the
+record:
+
+| Power | Effect | Limit |
+|---|---|---|
+| Weaker towers | An enemy tower's damage down 10% to 50%, from anywhere in the room, 5 ticks a use | 10 ops per tower per use: six towers cost 12 ops a tick. Needs power switched on in the target room, so our power creep must first reach the controller unless the defender switched it on. |
+| Stopped spawn | An enemy spawn within 20 tiles stops for 1 to 5 ticks, usable every 5 ticks | Same condition. Stops blockers and defenders at the source. |
+| Untouchable tile, shield, faster own spawns | The defender's tools, used for our side | Same costs. |
+
+### What this means for our own rooms
+
+- **Leave power switched off** in our rooms until we have a power creep
+  of our own that gains more from it than an attacker's would.
+- **Wall in the controller.** It stops both the CLAIM creep that blocks
+  safe mode and the hostile power creep that switches power on.
+- Safe mode shuts out every hostile power.
+
+---
+
+## 10. Joint sieges and helping allies
+
+The owner tells the bot ahead of time. The bot never joins a fight it
+finds by itself, even an ally's. A joint target is entered on the
+approved list with: the room, the ally, the goal, and the agreed time
+if there is one.
+
+- **Same sizing, our own healing only.** There is no link between the
+  bots, so our margins (section 4) are worked out as if the ally's
+  healers did not exist. Their towers-soaking and damage are a bonus.
+- **Do not take their tiles.** Only three creeps fit at a wall tile.
+  Our squad takes a different entry from the one the ally is at. That
+  is "two entries at once" (section 7) for free, and it is the most
+  useful thing a second force can do.
+- **Never fire where an ally stands.** Mass attack hits only hostile
+  things, but blocking an ally's retreat path is as bad as shooting.
+  Our block never stands in a corridor an ally uses.
+- **Fill the gap.** Before sizing, the scout looks at what the ally
+  brought. If they lack ranged fighters against blockers, bring those;
+  if they lack healing, bring healers and stay out of the breach.
+- **Their stop is our stop.** If the ally withdraws, we withdraw,
+  unless the owner said the target is also ours.
+- **The economy rule holds.** Help for an ally comes out of spare
+  capacity like any other siege. If we have none, the bot reports that
+  to the owner instead of sending a token force.
+- **Nukes** at a joint target are agreed with the ally by landing tick.
+
+---
+
+## 11. What to build, in order
 
 Nothing below is built yet. The order puts first what also helps
 defence and league support, so no piece lies unused while the colony is
@@ -397,6 +580,8 @@ small.
 | 5 | **Non-boosted siege** with the state table of section 5 and the reactions of section 6, behind the approved-target list | - | Level 6 to 7, steps 1 to 4 |
 | 6 | **Boost supply:** labs making or the terminal buying compounds, a stock rule, boosting before departure, taking boosts back | Boosted defenders, which matter much sooner | Level 6, labs and terminal |
 | 7 | **Boosted siege:** the same plan with boosted bodies, relief waves and the CLAIM creep against safe mode | - | Level 7 to 8, step 6 |
+| 8 | **Nuke watch and nuke choice:** see incoming nukes and react (section 12); later the cost comparison of section 8 and the launch, which always asks the owner | Defence against nukes, needed long before we own a nuker | The watch: nothing. The launch: level 8. |
+| 9 | **Power creep awareness:** note in the scouting record whether power is on and what a room's power creep does; count it in sizing | Defence sizing against a player who has one | Step 3 |
 
 Until step 5, all of this is reading and reporting. It adds no code
 that sits idle: steps 1 to 4 each have a use on the day they are
@@ -407,7 +592,7 @@ same pull request.
 
 ---
 
-## 9. The same list, read as the defender
+## 12. The same list, read as the defender
 
 Every row above is also a test of our own rooms. What it says we should
 have, roughly in order of value:
@@ -431,13 +616,20 @@ have, roughly in order of value:
 7. **Watch the room before ours.** A force that gathers one room away
    for more than a few ticks is in state 3 of section 5. That is the
    moment to spawn defenders, not when it steps in.
-8. **Kill the healer that strays, cut off whoever enters alone, never
+8. **Watch for nukes.** A nuke shows 50,000 ticks before it lands.
+   Raise the ramparts over towers, spawns, storage and terminal on the
+   25 tiles it covers above 5 million (10 million at the centre), or
+   accept the loss and move what can be moved. Walk every creep out of
+   the room just before landing and back in after, and expect a squad
+   on the next tick.
+9. **Keep power switched off and the controller walled in** (section 9).
+10. **Kill the healer that strays, cut off whoever enters alone, never
    chase.** These won the fight, and a careful attacker (this plan)
    removes them. So they are a bonus, not the defence.
 
 ---
 
-## 10. Starting values, in one place
+## 13. Starting values, in one place
 
 | Value | Starts at | Section |
 |---|---|---|
@@ -452,18 +644,18 @@ have, roughly in order of value:
 | Ticks of healing behind damage before withdrawing | 3 | 6 |
 | How often the entry is scored again | every 25 ticks | 7 |
 | Other entry must be quicker by | 30% | 7 |
+| Delay a siege may cause to labs, factory and mineral work | 50 ticks in any 1,500, per room | top |
+| Delay a siege may cause to energy income | none | top |
+| Tower damage counted when the target has a power creep | 1.5 times | 9 |
+| Spawns counted when the target can speed them up | 5 times | 9 |
 
-## 11. Open questions
+## 14. Open questions
 
-- How much the owner wants a siege to be able to cost. The budget rule
-  is here; the number is not.
-- What a siege is for, case by case: remove a threat, clear a room to
-  claim it, or only break a hostile neighbour's outposts. The goal sets
-  where state 7 stops.
-- Nukes (level 8) lower walls by 10 million at the centre and 5 million
-  around it, and land after 50,000 ticks. Not planned here.
-- Power creeps can strengthen or weaken towers and make ramparts
-  untouchable for a time. Not planned here; the scouting record should
-  at least note when a room has one.
-- Whether league members would take part. A joint siege changes the
-  sizing and needs an agreement first.
+- Whether 50 ticks in 1,500 is the right size for "a marginal delay".
+  It is a first guess.
+- How to put a market value on compounds and ghodium for the cost
+  comparison of section 8 when nothing has been traded yet.
+- The power creep answers in section 9 are reasoned from the rules, not
+  seen in a fight. The first real sighting should be written up here.
+- How a joint siege is told to the bot in practice: a console command,
+  a flag in the room, or a setting. Any of them works; none exists yet.
