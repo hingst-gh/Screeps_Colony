@@ -50,7 +50,7 @@ interface CreepMemory {
 // A standing wish for creeps of one kind, renewed by the process that needs them.
 // Siege bodies: wrecker, healer or ranged fighter, and the boost tier (1 to
 // 3) they are shaped for; none for an unboosted body (siege/Arsenal.ts).
-type SiegeBodyKind = `siege${"Wrecker" | "Healer" | "Ranged"}${"" | "1" | "2" | "3"}` | `siegeBounce_${number}_${number}_${number}`; // bounce: TOUGH, HEAL and MOVE counts, chosen by siege/Attrition.ts
+type SiegeBodyKind = `siege${"Wrecker" | "Healer" | "Ranged"}${"" | "1" | "2" | "3"}` | "siegeRaid" | `siegeBounce_${number}_${number}_${number}`; // bounce: TOUGH, HEAL and MOVE counts, chosen by siege/Attrition.ts
 
 interface SpawnRequest {
   key: string; // "hauler", or "miner:<sourceId>"
@@ -254,7 +254,7 @@ interface SiegeMemory {
 // One siege in progress. `plan` and `brain` are the squad's way in and
 // what it remembers between ticks (siege/SquadBrain.ts).
 interface SiegeOpMemory {
-  state: "scout" | "wait" | "gather" | "march" | "fight" | "attrit" | "leave";
+  state: "scout" | "wait" | "gather" | "march" | "fight" | "attrit" | "raid" | "leave";
   since: number; // tick this state began
   why: string; // the reason for it, for explain()
   home?: string; // the colony that makes the squad
@@ -267,6 +267,7 @@ interface SiegeOpMemory {
   told?: string; // the last thing the owner was told, so it is said once
   tier?: number; // boost tier the squad is made for: 0 or absent for none
   attr?: { phase: "probe" | "run"; x: number; y: number; next: string; damage: number; towers: number; body: [number, number, number]; probe: number; passes: number; theirs: number; last: { [creep: string]: number }; mark: number; markTheirs: number; onStation: number; arrived?: boolean }; // war of attrition: the exit tile bounced on, the room next door, the body in use, and what the towers have spent on it
+  raid?: { owner: string; rooms: string[]; at?: string; quiet: { [room: string]: number }; avoid: { [room: string]: number }; theirs: number; last: { [creep: string]: { id: string; cost: number; room: string } }; hits: { [creep: string]: number }; counted: string[]; found: number; until?: number }; // outposts: the rooms looked at, where the raiders are, and what the owner has lost
   mode?: "drain" | "break" | "attrition"; // "drain": healers empty the towers first; "break": the towers are empty, the wreckers follow
   budget?: number; // energy this siege may cost in all
   entry?: { x: number; y: number }; // where the squad came into the room: its way out

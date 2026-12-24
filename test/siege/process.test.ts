@@ -509,6 +509,74 @@ describe("SiegeProcess: war of attrition", () => {
   });
 });
 
+describe("SiegeProcess: raiding a named player's outposts", () => {
+  const OUTPOST = "W23S26";
+  const setup = (guard = false): { sim: Sim; kernel: Kernel } => {
+    const sim = world({ tower: true, extensions: 20 });
+    sim.addRoom(OUTPOST);
+    sim.addCreep("foeMiner", ["work", "work", "work", "work", "work", "move"], 30, 30, "Foe", OUTPOST);
+    sim.addCreep("foeHauler", ["carry", "carry", "move", "move"], 32, 30, "Foe", OUTPOST);
+    sim.addCreep("friendMiner", ["work", "work", "move"], 31, 31, "Friend", OUTPOST);
+    sim.addCreep("strangerHauler", ["carry", "move"], 31, 29, "Stranger", OUTPOST);
+    if (guard) sim.addCreep("foeGuard", [...Array<string>(10).fill("attack"), ...Array<string>(10).fill("move")], 29, 30, "Foe", OUTPOST);
+    const kernel = boot(sim);
+    run(kernel, sim, 5);
+    Conduct.league("Friend");
+    SiegeTargets.add(TARGET, "outposts");
+    return { sim, kernel };
+  };
+  const alive = (sim: Sim, name: string): boolean => sim.creeps.some((c) => c.name === name && c.hits > 0);
+
+  it("kills the named player's miner and hauler, and touches nobody else", () => {
+    const { sim, kernel } = setup();
+    let inTarget = 0;
+    run(kernel, sim, 4000, () => {
+      inTarget += siegeCreeps(sim).filter((c) => c.body.length > 1 && c.pos.roomName === TARGET).length;
+      return !alive(sim, "foeMiner") && !alive(sim, "foeHauler") && (op()?.raid?.theirs ?? 0) >= 750;
+    });
+    expect(alive(sim, "foeMiner"), `${op()?.state} ${op()?.why}`).toBe(false);
+    expect(alive(sim, "foeHauler")).toBe(false);
+    // Killed by the raiders, not by old age; and the others outlive them.
+    expect(Game.time).toBeLessThan(1400);
+    expect(sim.attacks.filter((a) => />foeMiner/.test(a)).length).toBeGreaterThan(0);
+    expect(alive(sim, "friendMiner")).toBe(true);
+    expect(alive(sim, "strangerHauler")).toBe(true);
+    expect(sim.attacks.filter((a) => /friendMiner|strangerHauler/.test(a))).toHaveLength(0);
+    expect(op()!.raid!.theirs).toBe(750); // 550 for the miner, 200 for the hauler, each counted once
+    // Never more than the pair, and never into the towered room itself.
+    expect(siegeCreeps(sim).filter((c) => c.body.length > 1).length).toBeLessThanOrEqual(2);
+    expect(inTarget).toBe(0);
+    // With nothing left to hit, they go home and the raid rests.
+    run(kernel, sim, 1500, () => op()?.state === "wait");
+    expect(op()?.state, op()?.why).toBe("wait");
+    expect(sim.notifications.join("\n")).toMatch(/raid on the outposts ended/);
+    expect(kernel.lastTick.crashed).toBe(0);
+  });
+
+  it("leaves a room where another player's creep hits them, and hits nobody back", () => {
+    const { sim, kernel } = setup();
+    sim.addCreep("strangerGuard", ["attack", "attack", "move", "move"], 29, 34, "Stranger", OUTPOST);
+    run(kernel, sim, 4000, () => {
+      // The stranger's guard strikes any raider that comes within 3.
+      const guard = sim.creeps.find((c) => c.name === "strangerGuard");
+      for (const c of siegeCreeps(sim)) if (guard && c.pos.roomName === OUTPOST && c.pos.getRangeTo(guard) <= 3) c.hits -= 60;
+      return op()?.raid?.avoid[OUTPOST] !== undefined;
+    });
+    expect(op()?.raid?.avoid[OUTPOST], `${op()?.state} ${op()?.why}`).toBeGreaterThan(Game.time + 4000);
+    expect(sim.attacks.filter((a) => /stranger|friend/.test(a))).toHaveLength(0);
+    expect(sim.notifications.join("\n")).toMatch(/a creep that is not Foe's hit them/);
+  });
+
+  it("leaves a room whose guard is stronger than the pair, without a shot", () => {
+    const { sim, kernel } = setup(true);
+    run(kernel, sim, 4000, () => op()?.state === "wait");
+    expect(op()?.state, op()?.why).toBe("wait");
+    expect(alive(sim, "foeMiner")).toBe(true);
+    expect(sim.attacks.filter((a) => />foe/.test(a))).toHaveLength(0);
+    expect(op()!.raid!.theirs).toBe(1300); // the guard the defender had to pay for
+  });
+});
+
 describe("SiegeProcess.decide", () => {
   it("says no during safe mode and names the ticks left", () => {
     const sim = world();

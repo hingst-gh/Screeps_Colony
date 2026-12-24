@@ -636,6 +636,19 @@ export const Tuning = {
   SIEGE_ATTRITION_PROBE_PASSES: 8,
   SIEGE_ATTRITION_WINDOW: 500,
   SIEGE_ATTRITION_MIN_SPEND: 300,
+  // Raids on a named player's outposts (siege/Raid.ts). This many
+  // raiders, never more: the same rooms may be worked by others. Rooms
+  // within this many of the target are looked at; a room found empty is
+  // visited again after REVISIT ticks, one with stronger guards after
+  // AVOID ticks, one where another player's creep hit ours after
+  // ALLY_AVOID. The raiders leave a room when its guards have this share
+  // of their strength.
+  SIEGE_RAID_CREEPS: 2,
+  SIEGE_RAID_RANGE: 2,
+  SIEGE_RAID_REVISIT: 300,
+  SIEGE_RAID_AVOID: 300,
+  SIEGE_RAID_ALLY_AVOID: 5000,
+  SIEGE_RAID_GUARD_SHARE: 0.8,
   // Nukes. The squad for a room with a nuke of ours in flight is made
   // this many ticks (plus the walk) before the landing, and waits next
   // door until it has landed. From this much stored energy the defender

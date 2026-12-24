@@ -7,6 +7,7 @@ import { Attrition } from "./Attrition";
 import { Drain } from "./Drain";
 import { Entry, EntryScore } from "./EntryScore";
 import { NukeChoice } from "./NukeChoice";
+import { Raid } from "./Raid";
 import { SiegeAdapter } from "./SiegeAdapter";
 import { SiegeBoosts } from "./SiegeBoosts";
 import { SiegeFacts, SiegeScan } from "./SiegeScan";
@@ -221,8 +222,8 @@ export class SiegeProcess extends Process {
     const all = this.squadOf(room);
     // Bouncers and probes of a war of attrition are not part of a squad.
     const bouncers = all.filter((c) => /:(bounce|probe)$/.test(c.memory.req ?? ""));
-    const fighters = all.filter((c) => c.body.length > 1 && !bouncers.includes(c));
-    this.count(op, [...fighters, ...bouncers]);
+    const fighters = all.filter((c) => c.body.length > 1 && !bouncers.includes(c) && !/:raid$/.test(c.memory.req ?? ""));
+    this.count(op, [...fighters, ...bouncers, ...all.filter((c) => /:raid$/.test(c.memory.req ?? ""))]);
     const seen = Game.rooms[room];
     if (seen && !seen.controller?.my) Intel.observe(seen);
     // Who owns the room is only certain once it is seen: an ally's or
@@ -259,19 +260,16 @@ export class SiegeProcess extends Process {
       }
     }
 
-    // Built so far: breaking a room's towers and spawns. That ends the
-    // goals "threat" and "ally", and is the first part of "claim".
-    if (SiegeTargets.all()[room]?.goal === "outposts" && op.state !== "leave") {
-      this.set(room, op, "wait", 'the goal "outposts" is not built yet; "threat" breaks a room\'s towers and spawns');
-      op.retry = Game.time + Tuning.SIEGE_RETRY_TICKS;
-      return;
-    }
+    // Breaking a room's towers and spawns ends the goals "threat" and
+    // "ally", and is the first part of "claim". "outposts" is a raid.
     if (!home) {
       this.set(room, op, "wait", `no room of ours within ${Tuning.SIEGE_MAX_ROOMS} rooms`);
       op.retry = Game.time + Tuning.SIEGE_RETRY_TICKS;
       return;
     }
 
+    const raiders = all.filter((c) => /:raid$/.test(c.memory.req ?? ""));
+    if (SiegeTargets.all()[room]?.goal === "outposts" && op.state !== "leave" && op.state !== "wait") return this.raid(room, op, home, raiders, all);
     if (op.state === "attrit") return this.attrit(room, op, home, bouncers);
     if (op.attr) {
       ColonyStore.withdraw(home, `siege:${room}:probe`);
@@ -281,6 +279,9 @@ export class SiegeProcess extends Process {
 
     if (op.state === "wait") {
       this.wishes(room, op, false);
+      ColonyStore.withdraw(home, `siege:${room}:raid`);
+      const idle = all.filter((c) => /:raid$/.test(c.memory.req ?? ""));
+      if (idle.length > 0) this.goHome(room, op, idle);
       if (Game.time >= (op.retry ?? 0)) this.set(room, op, "scout", "looking again");
       if (fighters.length > 0) this.goHome(room, op, fighters);
       return;
@@ -337,6 +338,7 @@ export class SiegeProcess extends Process {
 
     // leave
     this.wishes(room, op, false);
+    ColonyStore.withdraw(home, `siege:${room}:raid`);
     ColonyStore.withdraw(home, `siege:${room}:scout`);
     this.goHome(room, op, this.cover(room, op, all));
     if (all.length === 0 && SiegeTargets.has(room) && !SiegeTargets.refusal(room)) {
@@ -422,6 +424,150 @@ export class SiegeProcess extends Process {
     op.budget = (d.cost ?? 0) * Tuning.SIEGE_BUDGET_SQUADS;
     this.set(room, op, "gather", tier > 0 ? `${d.why}; boosted, tier ${tier}` : d.why);
     return;
+  }
+
+  // The goal "outposts": a pair of raiders goes from one of the named
+  // player's outposts to the next and hits that player's creeps there,
+  // nobody else's. They leave a room whose guards are too strong, and a
+  // room where another player's creep hits them.
+  private raid(room: string, op: Op, home: string, raiders: Creep[], all: Creep[]): void {
+    const key = `siege:${room}:raid`;
+    const owner = Game.rooms[room]?.controller?.owner?.username ?? op.raid?.owner ?? Intel.of(room)?.owner;
+    if (!owner) {
+      // Who owns it is not known yet: one look first.
+      if (op.state !== "scout") this.set(room, op, "scout", "finding out who owns the room");
+      ColonyStore.request(home, { key: `siege:${room}:scout`, role: "siege", kind: "scout", want: 1, priority: Tuning.SIEGE_SPAWN_PRIORITY, memory: { siege: room }, by: this.label, reason: `a look at ${room} before a raid on its outposts` });
+      for (const c of all) if (c.body.length === 1) this.send(c, room, `scouting ${room}`);
+      return;
+    }
+    ColonyStore.withdraw(home, `siege:${room}:scout`);
+    const r = (op.raid ??= { owner, rooms: [], quiet: {}, avoid: {}, theirs: 0, last: {}, hits: {}, counted: [], found: 0 });
+    r.owner = owner;
+    // Nothing was found last time: no new raiders until much later.
+    if (r.until && Game.time < r.until) {
+      ColonyStore.withdraw(home, key);
+      op.retry = r.until;
+      return this.set(room, op, "wait", `${op.why.replace(/; looking again.*$/, "")}; looking again at tick ${r.until}`);
+    }
+    const stop = (why: string): void => {
+      ColonyStore.withdraw(home, key);
+      delete r.at;
+      r.until = Game.time + Tuning.SIEGE_RETRY_TICKS * (r.found > 0 ? 2 : 10);
+      r.found = 0;
+      this.set(room, op, "leave", why);
+      this.tell(room, op, `raid on the outposts ended. ${why}. ${owner} lost about ${r.theirs} energy in creeps, we spent ${op.spent}.`);
+    };
+    if (ColonyStore.of(home).threat >= 2) return stop(`${home} is under attack and comes first`);
+
+    // Rooms within reach that are nobody's home and not ours to work.
+    if (op.state !== "raid" || r.rooms.length === 0) {
+      r.rooms = Raid.candidates(
+        room,
+        (name) => Game.map.describeExits(name),
+        (name) => {
+          const seen = Game.rooms[name];
+          const intel = Intel.of(name);
+          return seen?.controller?.my === true || seen?.controller?.owner !== undefined || intel?.owner !== undefined || seen?.controller?.reservation?.username === this.spawnIn(home)?.owner.username;
+        },
+      );
+      r.quiet = {};
+      if (r.rooms.length === 0) return stop("no room near it could be an outpost");
+      this.set(room, op, "raid", `looking at ${r.rooms.length} rooms near ${room} for outposts of ${owner}`);
+    }
+
+    const no = this.spare(home);
+    if (no) ColonyStore.withdraw(home, key);
+    else ColonyStore.request(home, { key, role: "siege", kind: "siegeRaid", want: Tuning.SIEGE_RAID_CREEPS, priority: Tuning.SIEGE_SPAWN_PRIORITY, fullOnly: true, memory: { siege: room }, by: this.label, reason: `raid on the outposts of ${room}, named by the owner` });
+    if (raiders.length === 0) {
+      if (Game.time - op.since > Tuning.SIEGE_GATHER_TICKS) stop(no ?? "no raider could be made from spare spawn time");
+      return;
+    }
+    // They go as a pair: the first waits at home for the second.
+    if (!r.at && raiders.length < Tuning.SIEGE_RAID_CREEPS && !no && Game.time - op.since <= Tuning.SIEGE_GATHER_TICKS) return;
+    // The trade, once it can be judged: after three raiders' worth.
+    const each = raiders[0].body.reduce((sum, p) => sum + BODYPART_COST[p.type], 0);
+    if (op.spent >= each * (Tuning.SIEGE_RAID_CREEPS + 1) && r.theirs < op.spent * Tuning.SIEGE_ATTRITION_RATIO) return stop("the raids cost more than they take");
+
+    r.at ??= Raid.next(r.rooms, r.quiet, r.avoid, Game.time);
+    if (!r.at) return stop(r.found > 0 ? `${owner}'s outposts are empty or guarded for now` : `no creep of ${owner} was found working near ${room}`);
+    const at = r.at;
+    const there = Game.rooms[at];
+    const here = raiders.filter((c) => c.pos.roomName === at);
+    for (const c of raiders) {
+      if (c.hits < c.hitsMax) c.heal(c);
+      if (c.pos.roomName !== at) this.send(c, at, `to ${at}, a room ${owner} may be working`);
+    }
+    if (!there || here.length === 0) return;
+
+    const move = (to?: string): void => {
+      for (const c of raiders) {
+        delete r.last[c.name];
+        delete c.memory.task;
+      }
+      r.at = to ?? Raid.next(r.rooms, r.quiet, r.avoid, Game.time, at);
+    };
+    // Somebody's home after all: not a place for two raiders.
+    if (there.controller?.owner) {
+      r.rooms = r.rooms.filter((name) => name !== at);
+      return move();
+    }
+    const hostiles = there.find(FIND_HOSTILE_CREEPS);
+    const foes = hostiles.filter((c) => c.owner.username === owner);
+    const others = hostiles.filter((c) => c.owner.username !== owner);
+
+    // Count what was killed: the creep a raider last shot is gone.
+    for (const c of here) {
+      const last = r.last[c.name];
+      if (last && last.room === at && !foes.some((f) => f.id === last.id)) {
+        if (!r.counted.includes(last.id)) {
+          r.theirs += last.cost;
+          r.counted.push(last.id);
+          if (r.counted.length > 40) r.counted.shift();
+        }
+        delete r.last[c.name];
+      }
+    }
+    // Another player's creep hit ours: leave, as the league rule says.
+    const struck = here.some((c) => r.hits[c.name] !== undefined && c.hits < r.hits[c.name]);
+    for (const c of raiders) r.hits[c.name] = c.hits;
+    for (const name of Object.keys(r.hits)) if (!Game.creeps[name]) delete r.hits[name];
+    const guards = foes.filter((c) => Raid.armed(c));
+    if (struck && guards.length === 0 && others.some((c) => Raid.armed(c) && here.some((mine) => mine.pos.getRangeTo(c) <= 3))) {
+      r.avoid[at] = Game.time + Tuning.SIEGE_RAID_ALLY_AVOID;
+      this.tell(room, op, `the raiders left ${at}: a creep that is not ${owner}'s hit them there. They attacked nobody but ${owner}.`);
+      return move();
+    }
+    if (foes.length === 0) {
+      r.quiet[at] = Game.time;
+      return move();
+    }
+    r.found++;
+    // Guards too strong for the pair: their cost is the defender's
+    // spending, and the raiders go elsewhere.
+    const ours = here.reduce((sum, c) => sum + Raid.strength(c), 0);
+    const theirs = guards.reduce((sum, c) => sum + Raid.strength(c), 0);
+    if (theirs >= ours * Tuning.SIEGE_RAID_GUARD_SHARE) {
+      for (const g of guards) {
+        if (r.counted.includes(g.id)) continue;
+        r.theirs += Raid.cost(g);
+        r.counted.push(g.id);
+      }
+      r.avoid[at] = Game.time + Tuning.SIEGE_RAID_AVOID;
+      this.set(room, op, "raid", `${at} is guarded too strongly; going elsewhere. ${owner} has lost or spent about ${r.theirs} energy, we ${op.spent}`);
+      return move();
+    }
+    // One target at a time, never an area attack: other players' creeps
+    // may stand beside it.
+    for (const c of here) {
+      delete c.memory.task;
+      const target = Raid.pick(c, foes);
+      if (!target) continue;
+      const range = c.pos.getRangeTo(target);
+      if (range <= 3 && c.rangedAttack(target) === OK) r.last[c.name] = { id: target.id, cost: Raid.cost(target), room: at };
+      if (range > 3) c.moveTo(target, { range: 3, maxRooms: 1 });
+      else if (range < 3 && Raid.parts(target, "attack") > 0) c.move(target.pos.getDirectionTo(c.pos));
+    }
+    if (op.why.indexOf(at) < 0) this.set(room, op, "raid", `raiding ${at}: ${foes.length} of ${owner}'s creeps there. ${owner} has lost or spent about ${r.theirs} energy, we ${op.spent}`);
   }
 
   // War of attrition. A probe of TOUGH shows whether the towers fire at

@@ -593,7 +593,9 @@ Built so far (see `changes/`):
   power and held walls are read from what is seen, and a defender's
   power creep is a target. Not seen live; needs level 8.
 - War of attrition, bouncing on the border (section 15.1): change 52.
-  Not seen live. Cutting off outposts (15.2) is designed, not built.
+  Not seen live.
+- Cutting off outposts (section 15.2): change 53, the goal "outposts".
+  Not seen live.
 - Drain, then break: change 47. Healers empty the towers from the edge
   when the towers spend more than the room earns and little is stored;
   the wreckers follow. Not seen live yet.
@@ -747,7 +749,7 @@ border, which is the reason for 15.2.
 The same trick against us fails: our towers do not fire at a creep
 within a few tiles of the edge unless the shot kills.
 
-### 15.2 Cutting off the outposts (design, not built yet)
+### 15.2 Cutting off the outposts
 
 A room's outposts have no towers, so small fast bodies can do this
 long before we could stand at a wall.
@@ -771,4 +773,12 @@ long before we could stand at a wall.
   says.
 - **Stop** when the defender no longer works the outposts, or when the
   trade falls under the same 1.5 for 1.
+
+Built in change 53 as the goal "outposts": `besiege("ROOM", "outposts")`
+names the player by their room, and the raiders work the rooms around
+it. Not built yet: breaking containers, wearing down a reservation,
+running it by itself ahead of a "threat" siege, and dodging a guard
+instead of leaving the room. The room found empty everywhere is looked
+at again only after 15,000 ticks, so an owner without outposts costs
+one pair of raiders.
 
