@@ -43,14 +43,19 @@ interface CreepMemory {
   dep?: { id: string; room: string; x: number; y: number; n: number }; // deposit harvesters: the deposit they work, and its distance in rooms
   job?: { f: string; t: string; r: string; n: number }; // keepers: the move in hand (from, to, resource, amount)
   siege?: string; // siege creeps: the room they are sent against
+  boosted?: boolean; // siege creeps: the labs are done with it
   task?: TaskMemory;
 }
 
 // A standing wish for creeps of one kind, renewed by the process that needs them.
+// Siege bodies: wrecker, healer or ranged fighter, and the boost tier (1 to
+// 3) they are shaped for; none for an unboosted body (siege/Arsenal.ts).
+type SiegeBodyKind = `siege${"Wrecker" | "Healer" | "Ranged"}${"" | "1" | "2" | "3"}`;
+
 interface SpawnRequest {
   key: string; // "hauler", or "miner:<sourceId>"
   role: Role;
-  kind: "worker" | "miner" | "hauler" | "roadHauler" | "upgrader" | "defender" | "archer" | "remoteMiner" | "reservedMiner" | "reserver" | "claimer" | "guard" | "scout" | "mineralMiner" | "keeper" | "depositMiner" | "siegeWrecker" | "siegeHealer" | "siegeRanged"; // which body recipe
+  kind: "worker" | "miner" | "hauler" | "roadHauler" | "upgrader" | "defender" | "archer" | "remoteMiner" | "reservedMiner" | "reserver" | "claimer" | "guard" | "scout" | "mineralMiner" | "keeper" | "depositMiner" | SiegeBodyKind; // which body recipe
   want: number; // how many should be alive
   for?: string; // the colony the creep will belong to, when it is made for another room (settlers)
   priority: number;
@@ -257,6 +262,7 @@ interface SiegeOpMemory {
   seen: string[]; // names of creeps already counted in `spent`
   retry?: number; // "wait": tick to look again
   told?: string; // the last thing the owner was told, so it is said once
+  tier?: number; // boost tier the squad is made for: 0 or absent for none
   mode?: "drain" | "break"; // "drain": healers empty the towers first; "break": the towers are empty, the wreckers follow
   budget?: number; // energy this siege may cost in all
   entry?: { x: number; y: number }; // where the squad came into the room: its way out

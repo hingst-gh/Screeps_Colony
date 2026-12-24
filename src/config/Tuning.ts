@@ -615,4 +615,7 @@ export const Tuning = {
   // the towers may stay silent, with energy left, before it is given up.
   SIEGE_DRAIN_WAVES: 3,
   SIEGE_DRAIN_QUIET_TICKS: 100,
+  // A boosted siege starts only when the home room holds the compounds
+  // for this many squads: the first and one relief.
+  SIEGE_BOOST_WAVES: 2,
 } as const;
