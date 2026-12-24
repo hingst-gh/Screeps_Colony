@@ -70,6 +70,13 @@ was shot each time. A room where a player's armed creeps were met, or
 that a player at war with us owns or reserves, is now looked at ten
 times less often, and never while its danger mark is fresh.
 
+## A gap for upgrading too
+
+With the walls done, upgraders were ordered at 15,000 in storage and
+left idle as soon as it dipped under. At war upgrading now starts at
+30,000 and stops at 15,000, which also leaves a larger stock for the
+hours after safe mode ends.
+
 ## Why
 
 - A siege is won on energy. Every wasted tower shot and every unit sent

@@ -110,14 +110,22 @@ export class SiegePlan {
   // and the ramparts stand at their war goal.
   // Never when the controller is close to losing a level.
   //   stored: energy in storage, or nothing when there is no storage
-  static holdUpgrading(colony: { siege?: number; war?: number; wallLow?: boolean }, stored: number | undefined, downgrade: number | undefined, now: number): string | undefined {
+  static holdUpgrading(colony: { siege?: number; war?: number; wallLow?: boolean; spend?: boolean }, stored: number | undefined, downgrade: number | undefined, now: number): string | undefined {
     if (downgrade !== undefined && downgrade < Tuning.CONTROLLER_GUARD_TICKS) return undefined;
     if (colony.siege !== undefined && colony.siege > now) return "an enemy force is here or next door";
-    if (colony.war !== undefined && stored !== undefined && stored < Tuning.WAR_STOCK_ENERGY) {
-      return `at war, and storage holds ${stored} of the ${Tuning.WAR_STOCK_ENERGY} kept for defence`;
+    if (colony.war !== undefined && stored !== undefined && !colony.spend) {
+      return `at war: storage holds ${stored}, and upgrading starts at ${Tuning.WAR_UPGRADE_ABOVE} and stops under the ${Tuning.WAR_STOCK_ENERGY} kept for defence`;
     }
     if (colony.war !== undefined && colony.wallLow) return "at war, and the ramparts are not yet at their war goal";
     return undefined;
+  }
+
+  // At war, may storage energy go to upgrading? It starts well above
+  // the defence stock and stops at the stock, so that upgraders are not
+  // ordered and left idle each time storage crosses one line.
+  static spending(before: boolean, stored: number | undefined): boolean {
+    if (stored === undefined) return true;
+    return stored >= Tuning.WAR_UPGRADE_ABOVE || (before && stored >= Tuning.WAR_STOCK_ENERGY);
   }
 
   // How strong ramparts should be. At war the goal is higher: the wall

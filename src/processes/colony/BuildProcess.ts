@@ -38,11 +38,14 @@ export class BuildProcess extends ColonyChild {
     if (war) {
       if (SiegePlan.raising(this.colony.raise === true, view.storage?.store[RESOURCE_ENERGY])) this.colony.raise = true;
       else delete this.colony.raise;
+      if (SiegePlan.spending(this.colony.spend === true, view.storage?.store[RESOURCE_ENERGY])) this.colony.spend = true;
+      else delete this.colony.spend;
       const full = SiegePlan.rampartGoal(level, true);
       if (view.structures.some((s) => s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my && s.hits < 0.9 * full)) this.colony.wallLow = true;
       else delete this.colony.wallLow;
     } else {
       delete this.colony.raise;
+      delete this.colony.spend;
       delete this.colony.wallLow;
     }
     const rampartGoal = SiegePlan.rampartGoal(level, war, this.colony.raise === true);
