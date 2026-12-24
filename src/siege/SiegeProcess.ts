@@ -3,6 +3,7 @@ import { Tuning } from "../config/Tuning";
 import { Process } from "../kernel/Process";
 import { Intel } from "../world/Intel";
 import { Arsenal } from "./Arsenal";
+import { Drain } from "./Drain";
 import { Entry, EntryScore } from "./EntryScore";
 import { SiegeAdapter } from "./SiegeAdapter";
 import { SiegeFacts, SiegeScan } from "./SiegeScan";
@@ -231,7 +232,21 @@ export class SiegeProcess extends Process {
       const facts = SiegeScan.scan(seen);
       const energy = Game.rooms[home]?.energyCapacityAvailable ?? 0;
       const spawns = Object.values(Game.spawns).filter((sp) => sp.pos.roomName === home).length;
-      const d = SiegeProcess.decide(facts, energy, Math.min(Tuning.SIEGE_WORKING_TICKS, Math.max(0, 1500 - this.travelTicks(home, room) - 50)), spawns);
+      const working = Math.min(Tuning.SIEGE_WORKING_TICKS, Math.max(0, 1500 - this.travelTicks(home, room) - 50));
+      const d = SiegeProcess.decide(facts, energy, working, spawns);
+      delete op.mode;
+      delete op.quiet;
+      // Straight in is not possible: can the towers be emptied first?
+      const drain = !d.go && facts.safeMode === 0 && facts.map.towers.length > 0 ? Drain.plan(facts, Arsenal.of(energy, 0), working) : undefined;
+      if (drain?.ok) {
+        op.mode = "drain";
+        op.squad = { w: 0, h: drain.healers!, r: 0 };
+        op.cost = drain.healers! * Arsenal.cost(Arsenal.of(energy, 0).healer);
+        op.budget = Math.ceil(drain.energy! * Tuning.SIEGE_HEAL_MARGIN);
+        this.set(room, op, "gather", `${drain.why}. Straight in: ${d.why}`);
+        return;
+      }
+      if (!d.go && drain) d.why = `${d.why}. Draining: ${drain.why}`;
       if (!d.go) {
         this.set(room, op, "wait", d.why);
         op.retry = Game.time + (facts.safeMode > 0 ? facts.safeMode : Tuning.SIEGE_RETRY_TICKS);
@@ -240,6 +255,7 @@ export class SiegeProcess extends Process {
       }
       op.squad = d.squad;
       op.cost = d.cost;
+      op.budget = (d.cost ?? 0) * Tuning.SIEGE_BUDGET_SQUADS;
       this.set(room, op, "gather", d.why);
       return;
     }
@@ -284,6 +300,7 @@ export class SiegeProcess extends Process {
     if (all.length === 0 && SiegeTargets.has(room) && !SiegeTargets.refusal(room)) {
       delete op.plan;
       delete op.brain;
+      delete op.entry;
       op.retry = Game.time + Tuning.SIEGE_RETRY_TICKS;
       this.set(room, op, "wait", `${op.why}; looking again later`);
     }
@@ -305,18 +322,18 @@ export class SiegeProcess extends Process {
   // keeps healing. Returns the creeps that are free to walk home.
   private cover(room: string, op: Op, all: Creep[]): Creep[] {
     const target = Game.rooms[room];
-    const inside = all.filter((c) => c.body.length > 1 && c.pos.roomName === room);
-    if (!target || !op.plan || !op.brain || inside.length < 2) return all;
-    const at = op.plan.retreat;
-    const waiting = inside.filter((c) => Math.max(Math.abs(c.pos.x - at.x), Math.abs(c.pos.y - at.y)) > 2);
-    if (waiting.length === 0) return all;
+    const at = op.entry ?? op.plan?.retreat;
+    // A creep that has reached the way out walks home and is not called
+    // back: it carries its travel task from then on.
+    const held = all.filter((c) => c.body.length > 1 && c.pos.roomName === room && c.memory.task?.t !== "travel" && Math.max(Math.abs(c.pos.x - (at?.x ?? c.pos.x)), Math.abs(c.pos.y - (at?.y ?? c.pos.y))) > 2);
+    if (!target || !at || !op.brain || held.length < 2) return all;
+    const plan: SquadPlan = { ways: [], retreat: at };
     op.brain.retreating ??= op.why;
     const facts = SiegeScan.scan(target);
     const hostiles = target.find(FIND_HOSTILE_CREEPS).filter((c) => !SiegeTargets.friend(c.owner.username));
-    for (const c of inside) delete c.memory.task;
-    const orders = SquadBrain.policy(op.plan, op.brain)(SiegeAdapter.battle(target, inside, hostiles, facts.map), 1);
-    SiegeAdapter.applyAll(inside, orders);
-    return all.filter((c) => !inside.includes(c));
+    const orders = SquadBrain.policy(plan, op.brain)(SiegeAdapter.battle(target, held, hostiles, facts.map), 1);
+    SiegeAdapter.applyAll(held, orders);
+    return all.filter((c) => !held.includes(c));
   }
 
   // The room before the target on the way there.
@@ -342,7 +359,7 @@ export class SiegeProcess extends Process {
   }
 
   private fight(room: string, op: Op, home: string, fighters: Creep[]): void {
-    const budget = (op.cost ?? 0) * Tuning.SIEGE_BUDGET_SQUADS;
+    const budget = op.budget ?? (op.cost ?? 0) * Tuning.SIEGE_BUDGET_SQUADS;
     const no = this.spare(home);
     this.wishes(room, op, !no && op.spent < budget);
     if (ColonyStore.of(home).threat >= 2) return this.set(room, op, "leave", `${home} is under attack and comes first`);
@@ -374,6 +391,9 @@ export class SiegeProcess extends Process {
     }
     const active = inside.filter((c) => (c.ticksToLive ?? 1500) >= need);
     for (const c of active) delete c.memory.task;
+    if (active.length === 0) return;
+    // Where the squad came in is its way out, whatever it breaks later.
+    op.entry ??= { x: Math.max(1, Math.min(48, active[0].pos.x)), y: Math.max(1, Math.min(48, active[0].pos.y)) };
     const hostiles = target.find(FIND_HOSTILE_CREEPS).filter((c) => !SiegeTargets.friend(c.owner.username));
 
     // Where to break in next. Vital buildings that can be reached are
@@ -384,14 +404,55 @@ export class SiegeProcess extends Process {
       delete Memory.siege!.targets[room];
       return this.set(room, op, "leave", "the goal is met: no tower or spawn is left");
     }
+    const arsenal = Arsenal.of(Game.rooms[home]?.energyCapacityAvailable ?? 0, 0);
+    const wreckersIn = active.some((c) => c.body.some((p) => p.type === WORK));
+    const draining = op.mode !== undefined && !wreckersIn;
+    if (op.mode === "drain") {
+      const live = target.find(FIND_STRUCTURES).filter((s) => s.structureType === STRUCTURE_TOWER && (s as StructureTower).store.getUsedCapacity(RESOURCE_ENERGY) >= 10).length;
+      if (live === 0) {
+        // The towers are empty: is the way in open to wreckers now?
+        const spawns = Object.values(Game.spawns).filter((sp) => sp.pos.roomName === home).length;
+        const silent = { ...facts, map: { ...facts.map, towers: [] } };
+        const d = SiegeProcess.decide(silent, Game.rooms[home]?.energyCapacityAvailable ?? 0, Math.min(Tuning.SIEGE_WORKING_TICKS, Math.max(0, 1500 - this.travelTicks(home, room) - 50)), spawns);
+        if (!d.go) return this.set(room, op, "leave", `the towers are empty, but ${d.why}`);
+        op.mode = "break";
+        op.squad = { w: d.squad!.w, h: Math.max(d.squad!.h, op.squad?.h ?? 0), r: d.squad!.r };
+        op.cost = d.cost;
+        op.budget = (op.budget ?? 0) + (d.cost ?? 0) * Tuning.SIEGE_BUDGET_SQUADS;
+        this.tell(room, op, "its towers are empty. The wreckers are being made; the healers stay and keep the towers empty.");
+        this.decide(`${room}: the towers are empty; ${d.why}`);
+      }
+    }
+    if (draining) {
+      if (!op.plan?.drain) {
+        const dp = Drain.plan(facts, arsenal);
+        const at = { x: Math.min(47, op.entry.x), y: Math.min(47, op.entry.y) };
+        const tiles = dp.tiles ?? op.plan?.drain ?? [at, { x: at.x + 1, y: at.y }, { x: at.x, y: at.y + 1 }, { x: at.x + 1, y: at.y + 1 }];
+        op.plan = { ways: [], drain: tiles, retreat: op.entry, minHealers: 1 };
+        op.brain = SquadBrain.start();
+      }
+      const battle = SiegeAdapter.battle(target, active, hostiles, facts.map);
+      SiegeAdapter.applyAll(active, SquadBrain.policy(op.plan, op.brain!)(battle, 1));
+      // A defender who will not fire cannot be drained.
+      const armed = battle.towers.some((t) => (t.energy ?? 0) >= 10);
+      const posted = active.every((c) => op.plan!.drain!.some((t) => t.x === c.pos.x && t.y === c.pos.y));
+      op.quiet = armed && posted && (op.brain!.run ?? 0) === 0 && op.mode === "drain" ? (op.quiet ?? 0) + 1 : 0;
+      if (op.brain!.retreating) {
+        this.tell(room, op, `the healers withdrew: ${op.brain!.retreating}.`);
+        this.set(room, op, "leave", op.brain!.retreating);
+      } else if (op.quiet >= Tuning.SIEGE_DRAIN_QUIET_TICKS) {
+        this.tell(room, op, "its towers hold their fire, so they cannot be drained. The healers are coming home.");
+        this.set(room, op, "leave", "the towers hold their fire, so draining does nothing");
+      }
+      return;
+    }
+    if (op.plan?.drain) delete op.plan; // the wreckers are here: from the edge to the wall
     if (!op.plan || op.brain?.done) {
-      const arsenal = Arsenal.of(Game.rooms[home]?.energyCapacityAvailable ?? 0, 0);
       const entries = EntryScore.entries(facts.map, arsenal);
       const vital = entries.filter((e) => goalLeft.some((v) => v.x === e.x && v.y === e.y));
       const { best, alternative } = EntryScore.choose(vital.length > 0 ? vital : entries);
       if (!best) return this.set(room, op, "leave", "nothing more can be reached");
-      const first = active[0].pos;
-      op.plan = SiegeProcess.plan(best, alternative, op.plan?.retreat ?? { x: Math.max(1, Math.min(48, first.x)), y: Math.max(1, Math.min(48, first.y)) });
+      op.plan = SiegeProcess.plan(best, alternative, op.entry);
       const log = op.brain?.log ?? [];
       op.brain = SquadBrain.start();
       op.brain.log = log;

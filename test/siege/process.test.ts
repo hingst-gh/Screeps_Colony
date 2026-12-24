@@ -38,6 +38,7 @@ creepProto.rangedHeal = function (this: SimCreep, target: SimCreep): number {
   return 0;
 };
 
+let holdFire = false; // a defender who will not be drained
 const HOME = "W24S27";
 const TARGET = "W22S27";
 
@@ -76,7 +77,7 @@ function tick(kernel: Kernel, sim: Sim): void {
   // A tower's owner sees a creep one tick after it steps in.
   const present = new Set(sim.creeps.filter((c) => c.my && c.pos.roomName === TARGET).map((c) => c.name));
   kernel.tick();
-  for (const tower of sim.structures.filter((s) => s.structureType === "tower" && s.pos.roomName === TARGET && s.store!.energy >= 10)) {
+  for (const tower of sim.structures.filter((s) => !holdFire && s.structureType === "tower" && s.pos.roomName === TARGET && s.store!.energy >= 10)) {
     const ours = sim.creeps.filter((c) => c.my && c.pos.roomName === TARGET && present.has(c.name)).sort((a, b) => tower.pos.getRangeTo(a) - tower.pos.getRangeTo(b))[0];
     if (!ours) continue;
     tower.store!.energy -= 10;
@@ -232,6 +233,55 @@ describe("SiegeProcess: a siege from start to finish", () => {
     expect(op()?.state, Explain.explain(kernel, "Siege")).toBe("wait");
     expect(sim.notifications.join("\n")).toMatch(/not started/);
     expect(siegeCreeps(sim).filter((c) => c.body.length > 1)).toHaveLength(0);
+  });
+});
+
+describe("SiegeProcess: drain, then break", () => {
+  it("empties three towers from the edge, then brings the wreckers in", () => {
+    const sim = world({ tower: true, extensions: 100, spawns: 2 });
+    sim.addStructure("tower", 34, 32, 1000, TARGET);
+    sim.addStructure("tower", 36, 30, 1000, TARGET);
+    const kernel = boot(sim);
+    run(kernel, sim, 5);
+    Memory.siege = { targets: { [TARGET]: { goal: "threat", at: Game.time } } };
+    const modes: string[] = [];
+    let healersLost = 0;
+    let before: string[] = [];
+    const took = run(kernel, sim, 6000, () => {
+      const m = `${op()?.state}/${op()?.mode ?? "-"}`;
+      if (modes[modes.length - 1] !== m) modes.push(m);
+      const now = siegeCreeps(sim).filter((c) => c.body.length > 1);
+      if (op()?.state === "fight") healersLost += before.filter((n) => sim.creeps.every((c) => c.name !== n)).length;
+      before = now.filter((c) => c.pos.roomName === TARGET).map((c) => c.name);
+      return Memory.siege === undefined;
+    });
+    expect(took).toBeLessThan(2500);
+    expect(healersLost).toBe(0);
+    expect(modes).toContain("fight/drain");
+    expect(modes).toContain("fight/break");
+    expect(sim.notifications.join("\n")).toContain("its towers are empty");
+    expect(sim.structures.some((x) => x.pos.roomName === TARGET && (x.structureType === "tower" || x.structureType === "spawn"))).toBe(false);
+    expect(kernel.lastTick.crashed).toBe(0);
+  });
+});
+
+describe("SiegeProcess: a defender who holds fire", () => {
+  it("gives the drain up and says why", () => {
+    const sim = world({ tower: true, extensions: 100, spawns: 2 });
+    sim.addStructure("tower", 34, 32, 1000, TARGET);
+    sim.addStructure("tower", 36, 30, 1000, TARGET);
+    const kernel = boot(sim);
+    run(kernel, sim, 5);
+    Memory.siege = { targets: { [TARGET]: { goal: "threat", at: Game.time } } };
+    holdFire = true;
+    try {
+      run(kernel, sim, 3000, () => op()?.state === "leave" || op()?.state === "wait" && op()?.mode === "drain");
+    } finally {
+      holdFire = false;
+    }
+    expect(op()?.why, Explain.explain(kernel, "Siege")).toMatch(/hold their fire/);
+    expect(sim.notifications.join("\n")).toMatch(/cannot be drained/);
+    expect(sim.structures.filter((x) => x.pos.roomName === TARGET && x.structureType === "tower")).toHaveLength(3);
   });
 });
 

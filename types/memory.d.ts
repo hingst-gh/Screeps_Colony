@@ -257,6 +257,10 @@ interface SiegeOpMemory {
   seen: string[]; // names of creeps already counted in `spent`
   retry?: number; // "wait": tick to look again
   told?: string; // the last thing the owner was told, so it is said once
+  mode?: "drain" | "break"; // "drain": healers empty the towers first; "break": the towers are empty, the wreckers follow
+  budget?: number; // energy this siege may cost in all
+  entry?: { x: number; y: number }; // where the squad came into the room: its way out
+  quiet?: number; // "drain": ticks running without a hit on us
   plan?: import("../src/siege/SquadBrain").SquadPlan;
   brain?: import("../src/siege/SquadBrain").SquadState;
 }
