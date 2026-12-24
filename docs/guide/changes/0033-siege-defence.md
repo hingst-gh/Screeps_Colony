@@ -94,6 +94,17 @@ on a room owned at that time and by a fighting force of a hostile
 player standing in one, and it lasts 50,000 ticks whatever happens to
 the room or to the short list of acts.
 
+## Defenders just in time
+
+The first version ordered the two defenders 1,000 ticks before safe
+mode ended, which spent about 60% of their 1,500-tick lives under its
+protection (Drenin's catch). The order now comes the time it takes to
+make them plus 100 ticks before the end. Replacements are ordered early
+enough to remake all of them before the first dies. And once the
+ramparts are at the war goal no defenders stand waiting at all: 300,000
+hits take 36 WORK parts about 166 ticks, longer than the 120 it takes
+to make two defenders, so they are ordered on sighting a force.
+
 ## Why
 
 - A siege is won on energy. Every wasted tower shot and every unit sent

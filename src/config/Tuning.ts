@@ -299,8 +299,8 @@ export const Tuning = {
   // Raising walls past the usual goal starts at the stock and stops
   // when storage has sunk to this.
   WAR_STOCK_FLOOR: 12000,
-  // ...and this many defenders stand ready, except while safe mode still
-  // has more than WAR_PREPARE_TICKS left.
+  // ...and this many defenders stand ready while the walls are below
+  // the war goal, where the towers did not hold before.
   // ...this many builders raise the walls (labour, not energy, was the
   // limit with two), towers are refilled whenever under TOWER_WAR_FULL...
   WAR_BUILDERS: 4,
@@ -309,7 +309,9 @@ export const Tuning = {
   // War footing lasts this long after a player's last attack on a room
   // the bot owns.
   WAR_MEMORY_TICKS: 50000,
-  WAR_PREPARE_TICKS: 1000,
+  // Ticks added to the time it takes to make the defenders, when
+  // working out how long before the end of safe mode to order them.
+  WAR_PREPARE_MARGIN: 100,
   ACTS_KEPT: 5,
 
   // --- Conduct toward other players (rules in src/conduct/Rules.ts) ---------
