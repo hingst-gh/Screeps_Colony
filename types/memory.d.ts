@@ -84,6 +84,7 @@ interface ColonyMemory {
   core?: { lx: number; ly: number; tx?: number; ty?: number }; // tiles beside storage: its link, and the terminal to come
   clink?: { x: number; y: number; d: number; ok: boolean }; // the controller's link: tile, steps from storage, worth building
   ledger?: LedgerMemory;
+  share?: { r: string; n: number; to: string; at: number; why: string }; // a send to another of our rooms waiting at the terminal: resource, amount, room, since when
   labs?: { x: number; y: number; r?: [string, string, string] }; // the lab block's top-left tile, and what the labs make: reagent, reagent, product
   boosts?: { [creep: string]: { at: number; need: { [compound: string]: number }; done?: string[] } }; // creeps waiting for a boost: since when, compound amounts, which are applied
 }

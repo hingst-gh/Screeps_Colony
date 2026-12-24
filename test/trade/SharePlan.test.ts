@@ -1,0 +1,69 @@
+import { describe, expect, it } from "vitest";
+import { SharePlan, ShareRoom, ShareSettings } from "../../src/trade/SharePlan";
+
+const S: ShareSettings = { minerals: ["H", "O", "Z", "K", "U", "L", "X"], mineralWant: 3000, mineralKeep: 6000, mineralKeepNoLabs: 1000, mineralBatch: 3000, energyLow: 20000, energyHigh: 150000, energyBatch: 10000 };
+const room = (name: string, over: Partial<ShareRoom> = {}): ShareRoom => ({ room: name, stock: {}, energy: 60000, labs: 0, busy: false, attacked: false, ...over });
+const all = (): boolean => true;
+const full = { H: 9000, O: 9000, Z: 9000, K: 9000, U: 9000, L: 9000, X: 9000 };
+
+describe("sharing between our rooms", () => {
+  it("sends a base mineral to a room whose labs are short of it, from the room that can best spare it", () => {
+    const sends = SharePlan.sends(
+      [room("A", { labs: 3, stock: { ...full, H: 200 } }), room("B", { stock: { H: 20000 } }), room("C", { labs: 3, stock: { ...full, H: 7000 } })],
+      all,
+      S,
+    );
+    expect(sends).toEqual([{ from: "B", to: "A", resource: "H", amount: 3000, why: "A's labs hold 200 H; B can spare 19000" }]);
+  });
+  it("gives only what is above what the giver keeps, and nothing to rooms without labs", () => {
+    // C has labs and keeps 6,000: it can spare 1,000. B has no labs and wants nothing.
+    const sends = SharePlan.sends([room("A", { labs: 3, stock: { ...full, H: 0 } }), room("B", { stock: {} }), room("C", { labs: 6, stock: { ...full, H: 7000 } })], all, S);
+    expect(sends.map((x) => `${x.from}>${x.to} ${x.amount} ${x.resource}`)).toEqual(["C>A 1000 H"]);
+    expect(SharePlan.sends([room("A", { labs: 3, stock: { ...full, H: 0 } }), room("C", { labs: 3, stock: { ...full, H: 6050 } })], all, S)).toEqual([]);
+  });
+  it("uses each sending room once, skips a busy one, and needs a terminal connection", () => {
+    const rooms = [room("A", { labs: 3, stock: { ...full, H: 0, O: 0 } }), room("B", { stock: { H: 20000, O: 20000 } }), room("D", { stock: { O: 5000 } })];
+    expect(SharePlan.sends(rooms, all, S).map((x) => `${x.from}>${x.to} ${x.resource}`)).toEqual(["B>A H", "D>A O"]);
+    rooms[1].busy = true;
+    expect(SharePlan.sends(rooms, all, S).map((x) => `${x.from}>${x.to} ${x.resource}`)).toEqual(["D>A O"]);
+    expect(SharePlan.sends(rooms, () => false, S)).toEqual([]);
+  });
+  it("sends energy to a room that has run dry, sooner when it is under attack, before any mineral", () => {
+    const rooms = [room("A", { energy: 5000, labs: 3, stock: { ...full, H: 0 } }), room("B", { energy: 400000, stock: { H: 20000 } })];
+    const sends = SharePlan.sends(rooms, all, S);
+    expect(sends.map((x) => `${x.from}>${x.to} ${x.amount} ${x.resource}`)).toEqual(["B>A 10000 energy"]);
+    // 30,000 is enough in peace, not under attack.
+    expect(SharePlan.sends([room("A", { energy: 30000 }), room("B", { energy: 400000 })], all, S)).toEqual([]);
+    expect(SharePlan.sends([room("A", { energy: 30000, attacked: true }), room("B", { energy: 400000 })], all, S).length).toBe(1);
+    // A room under attack gives none, and neither does one that is not rich.
+    expect(SharePlan.sends([room("A", { energy: 0 }), room("B", { energy: 400000, attacked: true }), room("C", { energy: 100000 })], all, S)).toEqual([]);
+  });
+});
+
+describe("carrying out a send", () => {
+  const order = { resource: "H", amount: 3000 };
+  it("has the keeper bring the goods, then the energy, then sends", () => {
+    expect(SharePlan.step(order, { energy: 10000 }, { H: 20000, energy: 50000 }, 300, 0)).toEqual({ do: "stage", resource: "H", amount: 3000 });
+    expect(SharePlan.step(order, { H: 3000, energy: 100 }, { energy: 50000 }, 300, 0)).toEqual({ do: "stage", resource: "energy", amount: 200 });
+    expect(SharePlan.step(order, { H: 3000, energy: 300 }, {}, 300, 0)).toEqual({ do: "send" });
+    expect(SharePlan.step(order, { H: 3000, energy: 300 }, {}, 300, 4).do).toBe("wait");
+    expect(SharePlan.step(order, { H: 1000 }, {}, 300, 0).do).toBe("wait");
+  });
+  it("counts the energy sent and its cost together", () => {
+    expect(SharePlan.step({ resource: "energy", amount: 10000 }, { energy: 10000 }, { energy: 200000 }, 1000, 0)).toEqual({ do: "stage", resource: "energy", amount: 1000 });
+    expect(SharePlan.step({ resource: "energy", amount: 10000 }, { energy: 11000 }, {}, 1000, 0)).toEqual({ do: "send" });
+  });
+});
+
+import { StockPlan } from "../../src/trade/StockPlan";
+import { Tuning } from "../../src/config/Tuning";
+
+describe("energy that arrived by terminal", () => {
+  it("goes into storage beyond what the terminal needs, but not while a send is being prepared", () => {
+    const extra = 8000;
+    const jobs = StockPlan.jobs({ storage: { energy: 1000 }, terminal: { energy: Tuning.TERMINAL_ENERGY + extra } });
+    expect(jobs).toEqual([{ from: "terminal", to: "storage", resource: "energy", amount: extra, why: "energy beyond what the terminal needs goes into storage" }]);
+    expect(StockPlan.jobs({ storage: { energy: 1000 }, terminal: { energy: Tuning.TERMINAL_ENERGY + extra }, holdEnergy: Tuning.TERMINAL_ENERGY + extra })).toEqual([]);
+    expect(StockPlan.jobs({ storage: { energy: 500000 }, terminal: { energy: Tuning.TERMINAL_ENERGY + 500 } })).toEqual([]);
+  });
+});

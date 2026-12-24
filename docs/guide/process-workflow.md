@@ -43,6 +43,7 @@ flowchart TD
 | Intel | Empire | low | every 10 ticks | Note what is visible in rooms we do not own. |
 | Habits | Empire | low | every tick | Tallies how the fighting creeps of players who attacked us behave near ours (stand, close in, back off, run when hurt). Fights are played ahead with that record. |
 | Expansion | Empire | low | every tick | While the account may own another room: choose it, order and direct the claimer, order settlers for young colonies. |
+| Share | Empire | low | every 100 ticks | With two or more terminals: order sends of base minerals and energy between our rooms; each room's Trade carries its order out. |
 | Scout ROOM | Colony | low | every tick | Send one cheap creep to look at neighbouring rooms not seen recently; two rooms out while a new room is wanted. |
 | Outposts ROOM | Colony | normal | every tick | Choose remote sources, order and direct remote miners and haulers, call them home from danger. |
 | Reserve ROOM | Colony | normal | every tick | Order a reserver when a planned room's reservation runs low; direct reservers. |

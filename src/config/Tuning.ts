@@ -652,4 +652,16 @@ export const Tuning = {
   LAB_BOOST_HOLD_TICKS: 300,
   // A creep with fewer ticks left than this is not worth unboosting.
   LAB_UNBOOST_LAST_TICKS: 20,
+  // Sharing between our own rooms by terminal (ShareProcess).
+  SHARE_INTERVAL: 100,
+  SHARE_MINERALS: ["H", "O", "U", "L", "K", "Z", "X"] as string[],
+  SHARE_MINERAL_WANT: 3000,
+  SHARE_MINERAL_KEEP: 6000,
+  SHARE_MINERAL_KEEP_NO_LABS: 1000,
+  SHARE_MINERAL_BATCH: 3000,
+  SHARE_ENERGY_LOW: 20000,
+  SHARE_ENERGY_HIGH: 150000,
+  SHARE_ENERGY_BATCH: 10000,
+  // An order that could not be sent within this many ticks is dropped.
+  SHARE_ORDER_TICKS: 1000,
 } as const;

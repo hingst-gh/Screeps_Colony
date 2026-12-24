@@ -2,6 +2,7 @@ import { ColonyStore } from "../../colony/ColonyStore";
 import { Tuning } from "../../config/Tuning";
 import { FactoryPlan, Recipe, Stock } from "../../trade/FactoryPlan";
 import { MarketPlan } from "../../trade/MarketPlan";
+import { SharePlan } from "../../trade/SharePlan";
 import { Place, StockPlan } from "../../trade/StockPlan";
 import { LabDesk } from "../../labs/LabDesk";
 import { ColonyChild } from "./ColonyChild";
@@ -59,10 +60,14 @@ export class TradeProcess extends ColonyChild {
     this.state.making = making?.product ?? "";
 
     // The keeper and its work.
+    // A send to another of our rooms, ordered by the Share process.
+    const order = this.share(terminal, stores.terminal, stores.storage);
     // Labs first: a creep may be waiting for its boost.
-    const jobs: Move[] = [...(desk?.jobs ?? []), ...StockPlan.jobs({ ...stores, making })];
+    const jobs: Move[] = [...(desk?.jobs ?? []), ...(order.job ? [order.job] : []), ...StockPlan.jobs({ ...stores, making, holdEnergy: order.hold })];
+    // Energy sent to a room under attack must reach storage: the keeper works then too.
+    const relief = this.colony.threat >= 2 && jobs.some((j) => j.from === "terminal" && j.to === "storage" && j.resource === "energy");
     const keepers = ColonyStore.byRole(room, "keeper");
-    if (jobs.length > 0 && this.stage >= 2 && this.colony.threat < 2) {
+    if (jobs.length > 0 && this.stage >= 2 && (this.colony.threat < 2 || relief)) {
       ColonyStore.request(room, {
         key: "keeper",
         role: "keeper",
@@ -83,6 +88,44 @@ export class TradeProcess extends ColonyChild {
     this.state.jobs = jobs.map((j) => `${j.amount} ${j.resource} from ${j.from} to ${j.to}: ${j.why}`);
 
     if (terminal && terminal.cooldown === 0 && Game.time % Tuning.TRADE_SELL_INTERVAL === 0) this.sell(terminal);
+  }
+
+  // Carry out the order to send something to another of our rooms: have
+  // the keeper bring what is missing to the terminal, then send.
+  private share(terminal: StructureTerminal | undefined, inTerminal: Stock | undefined, inStorage: Stock | undefined): { job?: Move; hold?: number } {
+    const colony = this.colony;
+    const order = colony.share;
+    if (!order) {
+      delete this.state.share;
+      return {};
+    }
+    if (!terminal || Game.time - order.at > Tuning.SHARE_ORDER_TICKS) {
+      this.decide(`Gave up sending ${order.n} ${order.r} to ${order.to}: ${terminal ? `not sent within ${Tuning.SHARE_ORDER_TICKS} ticks` : "no terminal"}`);
+      delete colony.share;
+      return {};
+    }
+    const cost = Game.market.calcTransactionCost(order.n, this.roomName, order.to);
+    const hold = order.r === "energy" ? order.n + cost : cost;
+    const step = SharePlan.step({ resource: order.r, amount: order.n }, inTerminal ?? {}, inStorage ?? {}, cost, terminal.cooldown);
+    const what = `${order.n} ${order.r} to ${order.to} (${order.why}; costs ${cost} energy)`;
+    if (step.do === "stage") {
+      this.state.share = `Preparing to send ${what}: the keeper brings ${step.amount} ${step.resource} to the terminal.`;
+      return { hold, job: { from: "storage", to: "terminal", resource: step.resource, amount: step.amount, why: `to send ${order.n} ${order.r} to ${order.to}` } };
+    }
+    if (step.do === "wait") {
+      this.state.share = `Waiting to send ${what}: ${step.why}.`;
+      return { hold };
+    }
+    const result = terminal.send(order.r as ResourceConstant, order.n, order.to, "between our rooms");
+    if (result === OK) {
+      this.decide(`Sent ${what}`);
+      this.state.share = `Sent ${what} at tick ${Game.time}.`;
+      delete colony.share;
+      return {};
+    }
+    this.state.share = `Sending ${what} was refused (code ${result}) at tick ${Game.time}.`;
+    if (result === ERR_NO_PATH || result === ERR_INVALID_ARGS) delete colony.share;
+    return { hold };
   }
 
   // One keeper: finish the load in hand, then take the next move.
@@ -179,6 +222,7 @@ export class TradeProcess extends ColonyChild {
     ];
     lines.push(jobs.length > 0 ? `The keeper's moves, in order:` : "Nothing to move between storage, terminal, labs and factory, so no keeper is ordered.");
     for (const job of jobs) lines.push(`  ${job}`);
+    if (this.state.share) lines.push(this.state.share as string);
     lines.push(`Sold so far: ${this.state.sold ?? 0} goods for ${this.state.credits ?? 0} credits. ${this.state.sale ?? "No sale tried yet."}`);
     lines.push(`It only sells finished goods to buy orders it can reach, checked every ${Tuning.TRADE_SELL_INTERVAL} ticks. It never buys and places no orders.`);
     return lines;

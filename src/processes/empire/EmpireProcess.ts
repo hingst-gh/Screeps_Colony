@@ -20,6 +20,7 @@ export class EmpireProcess extends Process {
     this.ensureChild("intel", "Intel", "low");
     this.ensureChild("habits", "Habits", "low");
     this.ensureChild("expansion", "Expansion", "low");
+    this.ensureChild("share", "Share", "low");
     // Only while the owner has a room on the siege list (siege/SiegeProcess.ts).
     const siege = this.kernel.table.findChild(this.pid, "siege", "Siege");
     if (Memory.siege) this.ensureChild("siege", "Siege", "normal");
@@ -62,7 +63,7 @@ export class EmpireProcess extends Process {
     return [
       rooms.length > 0 ? `Owns: ${rooms.join(", ")}.` : "Owns no rooms yet.",
       `Checks for gained or lost rooms every ${Tuning.EMPIRE_ROOM_CHECK_INTERVAL} ticks.`,
-      "Keeps one Colony process per owned room, the Conduct process that keeps the record of other players, the Intel process that notes what is seen in other rooms, the Habits process that tallies how enemy fighters behave, and the Expansion process that founds new colonies.",
+      "Keeps one Colony process per owned room, the Conduct process that keeps the record of other players, the Intel process that notes what is seen in other rooms, the Habits process that tallies how enemy fighters behave, the Expansion process that founds new colonies, and the Share process that sends minerals and energy between our rooms.",
     ];
   }
 }

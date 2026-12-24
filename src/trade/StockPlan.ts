@@ -15,6 +15,8 @@ export interface StockState {
   factory?: Stock;
   // What the factory is making, with its recipe.
   making?: { product: string; recipe: Recipe };
+  // Energy the terminal must hold for a send that is being prepared.
+  holdEnergy?: number;
 }
 
 // What the keeper carries between storage, the terminal and the factory.
@@ -56,6 +58,13 @@ export class StockPlan {
       for (const good of FactoryPlan.GOODS) {
         if (has(storage, good) > 0) jobs.push({ from: "storage", to: "terminal", resource: good, amount: has(storage, good), why: "goods are sold from the terminal" });
       }
+    }
+    // 5. Energy that arrived from another of our rooms: what the
+    //    terminal holds beyond its own needs goes into storage.
+    if (terminal && storage) {
+      const keep = Math.max(Tuning.TERMINAL_ENERGY, state.holdEnergy ?? 0);
+      const extra = has(terminal, "energy") - keep;
+      if (extra >= Tuning.TERMINAL_ENERGY_STEP) jobs.push({ from: "terminal", to: "storage", resource: "energy", amount: extra, why: "energy beyond what the terminal needs goes into storage" });
     }
     return jobs;
   }
