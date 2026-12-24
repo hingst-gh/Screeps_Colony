@@ -51,7 +51,7 @@ flowchart TD
 | Minerals ROOM | Colony | low | every tick | Decide whether the mineral is dug, order its one miner and direct it. |
 | Trade ROOM | Colony | low | every tick | Choose what the factory makes, direct the keeper between storage, terminal and factory, sell goods. |
 | Deposits ROOM | Colony | low | every tick | Choose a deposit in the highway rooms nearby, order one harvester and direct it. |
-| Defense ROOM | Colony | critical | every tick | Record hostile acts and staging, rate the threat (a force waiting over the border included), mark siege and war for the other processes, direct towers, move workers away, order defenders and post them on the ramparts, safe mode. |
+| Defense ROOM | Colony | critical | every tick | Record hostile acts and staging, rate the threat (a force waiting over the border included), mark siege and war for the other processes, direct towers, move workers away, order close-combat and ranged defenders by the force sighted and post them on the ramparts (they walk only behind the wall), safe mode. |
 | Spawn ROOM | Colony | critical | every tick | Make the most important missing creep. |
 | Pioneers ROOM | Colony | critical | every tick | Direct pioneers; order them in stage 1. |
 | Mining ROOM A, B | Colony | high | every tick | Keep one miner on the source (stage 2). |

@@ -86,6 +86,48 @@ export class SiegePlan {
     return undefined;
   }
 
+  // Which defenders to make against a force: how many for close combat
+  // and how many ranged. Close combat does five times the damage for
+  // the energy, but only reaches what stands next to a rampart, which
+  // wall-breakers and close fighters must. Ranged creeps and healers
+  // stand off, where only towers and ranged defenders reach them.
+  // So: one ranged defender when the force has healers or ranged
+  // creeps and there is room for two or more, and all ranged when the
+  // force has nothing that must come close.
+  static mix(force: Force, most: number): { melee: number; ranged: number } {
+    if (force.dangerous === 0) return { melee: 0, ranged: 0 };
+    const total = Math.max(1, Math.min(most, Math.ceil(force.dangerous * Tuning.DEFENDERS_PER_ATTACKER)));
+    if (force.work + force.attack === 0) return { melee: 0, ranged: total };
+    const ranged = total >= 2 && force.heal + force.ranged > 0 ? Math.max(1, Math.floor(total / 3)) : 0;
+    return { melee: total - ranged, ranged };
+  }
+
+  // The tiles on the base's side of the rampart line: everything that
+  // can be walked to from `start` without crossing the room's walls or
+  // stepping off the far side of the line. Line tiles themselves count.
+  // Defenders move only on these, so they never leave cover.
+  static inside(start: Point, line: Set<number>, walkable: (x: number, y: number) => boolean): Set<number> {
+    const seen = new Set<number>([start.x * 50 + start.y]);
+    const queue: Point[] = [start];
+    while (queue.length > 0) {
+      const p = queue.pop()!;
+      // A line tile is inside, but the search does not go on through it.
+      if (line.has(p.x * 50 + p.y)) continue;
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          const x = p.x + dx;
+          const y = p.y + dy;
+          if (x < 1 || y < 1 || x > 48 || y > 48 || !walkable(x, y)) continue;
+          const key = x * 50 + y;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          queue.push({ x, y });
+        }
+      }
+    }
+    return seen;
+  }
+
   // Where a defender stands: on the free rampart nearest the enemy, so
   // it strikes whoever comes to break the wall and cannot be shot at
   // from a distance without the rampart taking the damage first.

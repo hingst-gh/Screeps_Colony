@@ -51,7 +51,8 @@ describe("a force that hops over the border", () => {
     run(sim, kernel, 20);
     expect(Memory.colonies!.W24S27.threat).toBe(3);
     expect(Memory.colonies!.W24S27.siege).toBeGreaterThan(sim.time);
-    expect(Memory.colonies!.W24S27.spawn.defender?.want).toBeGreaterThan(0);
+    const spawn = Memory.colonies!.W24S27.spawn;
+    expect((spawn.defender?.want ?? 0) + (spawn.archer?.want ?? 0)).toBeGreaterThan(0);
     expect(Explain.explain(kernel, "Defense W24S27")).toContain("counted as still present");
     expect(Explain.explain(kernel, "Upgrade W24S27")).toContain("enemy force");
     // Long after, with nobody back, the room stands down.
@@ -97,6 +98,24 @@ describe("safe mode before it is too late", () => {
     claimer.hitsMax = claimer.hits = 100000;
     run(sim, kernel, 2);
     expect(sim.controller.safeMode).toBeGreaterThan(0);
+  });
+});
+
+describe("defenders on the ramparts", () => {
+  it("makes a ranged defender against a force that stands back, and it shoots from a rampart", () => {
+    const { sim, kernel } = room();
+    sim.structures = sim.structures.filter((s) => s.structureType !== "tower");
+    for (const y of [24, 25, 26]) sim.addStructure("rampart", 32, y, 0).hits = 50000;
+    const hunter = sim.addCreep("hunter", ["ranged_attack", "ranged_attack", "heal", "move"], 35, 25, "Raider");
+    hunter.hitsMax = hunter.hits = 100000;
+    run(sim, kernel, 3);
+    expect(Memory.colonies!.W24S27.spawn.archer?.want).toBeGreaterThan(0);
+    expect(Memory.colonies!.W24S27.spawn.defender).toBeUndefined();
+    const archer = sim.addCreep("archer1", ["ranged_attack", "ranged_attack", "move"], 26, 25);
+    archer.memory = { role: "defender", colony: "W24S27", req: "archer" };
+    run(sim, kernel, 15);
+    expect(archer.pos.x).toBe(32);
+    expect(sim.attacks.some((a) => a === "archer1>hunter")).toBe(true);
   });
 });
 

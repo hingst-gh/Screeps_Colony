@@ -86,6 +86,24 @@ describe("SiegePlan", () => {
     expect(SiegePlan.safeMode({ level: 1, attackers: claimer, vital, controller })).toBeUndefined();
     expect(SiegePlan.safeMode({ level: 2, attackers: [at("c", 20, 30, { claim: 4 })], vital, controller })).toBeUndefined();
   });
+  it("mixes close-combat and ranged defenders by what the force is made of", () => {
+    expect(SiegePlan.mix(SiegePlan.NONE, 4)).toEqual({ melee: 0, ranged: 0 });
+    // Wreckers alone: all close combat.
+    expect(SiegePlan.mix(force([{ work: 12 }, { work: 12 }]), 4)).toEqual({ melee: 3, ranged: 0 });
+    // Wreckers with healers and ranged creeps: one ranged among them.
+    expect(SiegePlan.mix(force([{ work: 12 }, { work: 12 }, { ranged: 6, heal: 2 }, { heal: 6 }]), 4)).toEqual({ melee: 3, ranged: 1 });
+    // Only creeps that stand off: all ranged.
+    expect(SiegePlan.mix(force([{ ranged: 6, heal: 2 }]), 4)).toEqual({ melee: 0, ranged: 2 });
+  });
+  it("knows which tiles lie behind the rampart line", () => {
+    // A wall of rock at x=20 with one gap at y=25, closed by a rampart.
+    const walkable = (x: number, y: number): boolean => x !== 20 || y === 25;
+    const inside = SiegePlan.inside({ x: 10, y: 25 }, new Set([20 * 50 + 25]), walkable);
+    expect(inside.has(10 * 50 + 10)).toBe(true);
+    expect(inside.has(20 * 50 + 25)).toBe(true); // the rampart itself
+    expect(inside.has(21 * 50 + 25)).toBe(false); // the tile beyond it
+    expect(inside.has(30 * 50 + 25)).toBe(false);
+  });
   it("posts a defender on the free rampart nearest the enemy", () => {
     const ramparts = [{ x: 10, y: 10 }, { x: 30, y: 10 }, { x: 31, y: 10 }];
     expect(SiegePlan.post({ x: 20, y: 20 }, { x: 33, y: 10 }, ramparts, new Set())).toEqual({ x: 31, y: 10 });
@@ -128,6 +146,13 @@ describe("SiegePlan", () => {
 });
 
 describe("defender bodies", () => {
+  it("builds a ranged defender with two RANGED_ATTACK per MOVE", () => {
+    expect(Bodies.build("archer", 1300)).toEqual([...Array(7).fill("ranged_attack"), ...Array(4).fill("move")]);
+    expect(Bodies.build("archer", 350)).toEqual(["ranged_attack", "ranged_attack", "move"]);
+    expect(Bodies.build("archer", 200)).toEqual(["ranged_attack", "move"]);
+    expect(Bodies.build("archer", 150)).toEqual([]);
+    expect(Bodies.build("archer", 5000).filter((p) => p === "ranged_attack")).toHaveLength(10);
+  });
   it("pairs each ATTACK with a MOVE, sized to the energy", () => {
     expect(Bodies.build("defender", 129)).toEqual([]);
     expect(Bodies.build("defender", 300)).toEqual(["attack", "attack", "move", "move"]);

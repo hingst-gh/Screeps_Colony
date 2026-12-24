@@ -1,6 +1,6 @@
 import { Tuning } from "../config/Tuning";
 
-export type BodyKind = "worker" | "miner" | "hauler" | "roadHauler" | "upgrader" | "defender" | "remoteMiner" | "reservedMiner" | "reserver" | "claimer" | "guard" | "scout" | "mineralMiner" | "keeper" | "depositMiner";
+export type BodyKind = "worker" | "miner" | "hauler" | "roadHauler" | "upgrader" | "defender" | "archer" | "remoteMiner" | "reservedMiner" | "reserver" | "claimer" | "guard" | "scout" | "mineralMiner" | "keeper" | "depositMiner";
 
 const COST: Record<string, number> = { work: 100, carry: 50, move: 50, attack: 80, claim: 600 };
 
@@ -18,6 +18,7 @@ export class Bodies {
     if (kind === "roadHauler") return 300;
     if (kind === "scout") return 50;
     if (kind === "guard") return 130;
+    if (kind === "archer") return 200;
     if (kind === "mineralMiner") return 350;
     if (kind === "keeper") return 150;
     if (kind === "depositMiner") return 650;
@@ -30,6 +31,7 @@ export class Bodies {
     if (kind === "miner") return Bodies.miner(energy);
     if (kind === "upgrader") return Bodies.upgrader(energy);
     if (kind === "defender") return Bodies.defender(energy);
+    if (kind === "archer") return Bodies.archer(energy);
     if (kind === "guard") return Bodies.guard(energy);
     // Digs the mineral and carries the load home itself: sets of
     // 2 WORK, 1 CARRY and 2 MOVE (350 energy), up to 10 sets.
@@ -131,6 +133,17 @@ export class Bodies {
   private static defender(energy: number): BodyPartConstant[] {
     const sets = Math.min(10, Math.floor(energy / 130));
     return Bodies.repeat(["attack", "move"], sets);
+  }
+
+  // Ranged defender. It stands on a rampart and shoots, so it needs
+  // little speed: 2 RANGED_ATTACK per MOVE (350 energy a set), with one
+  // more RANGED_ATTACK and MOVE (200) when the energy is there, up to
+  // 10 RANGED_ATTACK. MOVE parts come last.
+  private static archer(energy: number): BodyPartConstant[] {
+    const sets = Math.min(5, Math.floor(energy / 350));
+    if (sets === 0) return ["ranged_attack", "move"];
+    const extra = sets < 5 && energy - sets * 350 >= 200 ? 1 : 0;
+    return [...Bodies.repeat(["ranged_attack"], sets * 2 + extra), ...Bodies.repeat(["move"], sets + extra)];
   }
 
   // Outpost guard: mostly close combat, which does the most damage for

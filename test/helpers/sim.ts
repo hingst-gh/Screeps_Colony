@@ -265,6 +265,7 @@ export class SimCreep implements SimObject {
     if (this.count("ranged_attack") === 0) return C.ERR_INVALID_ARGS;
     if (this.pos.getRangeTo(target) > 3) return C.ERR_NOT_IN_RANGE;
     target.hits -= this.count("ranged_attack") * 10;
+    this.sim.attacks.push(`${this.name}>${target.name ?? "structure"}`);
     return C.OK;
   }
   signController(controller: SimController, text: string): number {
