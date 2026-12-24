@@ -63,6 +63,11 @@ const C = {
   STRUCTURE_TERMINAL: "terminal",
   STRUCTURE_EXTRACTOR: "extractor",
   STRUCTURE_FACTORY: "factory",
+  STRUCTURE_LAB: "lab",
+  LAB_BOOST_MINERAL: 30,
+  LAB_BOOST_ENERGY: 20,
+  LAB_REACTION_AMOUNT: 5,
+  LAB_MINERAL_CAPACITY: 3000,
   LINK_LOSS_RATIO: 0.03,
   WORK: "work",
   CLAIM: "claim",
@@ -89,11 +94,12 @@ const C = {
     terminal: { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 1, 7: 1, 8: 1 },
     extractor: { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 1, 7: 1, 8: 1 },
     factory: { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 1, 8: 1 },
+    lab: { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 3, 7: 6, 8: 10 },
   },
 };
 const LEVEL_PROGRESS: Record<number, number> = { 1: 200, 2: 45000, 3: 135000, 4: 405000 };
-const SITE_COST: Record<string, number> = { extension: 3000, container: 5000, tower: 5000, spawn: 15000, road: 300, rampart: 1, storage: 30000, link: 5000, terminal: 100000, extractor: 5000, factory: 100000 };
-const STORE_CAPACITY: Record<string, number> = { spawn: 300, extension: 50, tower: 1000, container: 2000, storage: 1000000, link: 800 };
+const SITE_COST: Record<string, number> = { extension: 3000, container: 5000, tower: 5000, spawn: 15000, road: 300, rampart: 1, storage: 30000, link: 5000, terminal: 100000, extractor: 5000, factory: 100000, lab: 50000 };
+const STORE_CAPACITY: Record<string, number> = { spawn: 300, extension: 50, tower: 1000, container: 2000, storage: 1000000, link: 800, lab: 2000 };
 const HITS: Record<string, number> = { spawn: 5000, extension: 1000, tower: 3000, container: 250000, road: 5000, storage: 10000, invaderCore: 100000 };
 
 export class SimPos {

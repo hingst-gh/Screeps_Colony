@@ -1,4 +1,5 @@
 import { SiegePlan } from "../../defense/SiegePlan";
+import { LabPlan } from "../../labs/LabPlan";
 import { Tuning } from "../../config/Tuning";
 import { WallPlan } from "../../defense/WallPlan";
 import { Conduct } from "../../conduct/Conduct";
@@ -52,6 +53,8 @@ export class WallProcess extends ColonyChild {
       // not have to move when it is built.
       const hub = this.colony.hub;
       if (hub) base.push({ x: hub.x, y: hub.y }, { x: hub.sx, y: hub.sy });
+      const labs = this.colony.labs;
+      if (labs && labs.x >= 0) base.push(...LabPlan.tiles(labs));
       const core = this.colony.core;
       if (core) {
         base.push({ x: core.lx, y: core.ly });
