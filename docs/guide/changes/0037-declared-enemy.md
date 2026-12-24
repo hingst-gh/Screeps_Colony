@@ -2,7 +2,7 @@
 
 ## Why
 
-Drenin asked Casualkilla420 for a truce on 2026-12-24. The answer was
+Drenin asked the attacking player for a truce on 2026-12-24. The answer was
 that they mean to wipe the sector before the Respawn Area opens on
 2027-01-11. The war footing faded 50,000 ticks after the last attack,
 which a quiet spell between waves could outlast.

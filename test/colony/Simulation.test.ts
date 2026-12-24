@@ -44,7 +44,9 @@ describe("a colony grown from a bare spawn", () => {
     const kernel = newKernel();
 
     run(sim, kernel, 300);
-    expect(roles(sim).pioneer).toBeGreaterThanOrEqual(3);
+    // Two pioneers first, then a miner comes before further pioneers.
+    expect(roles(sim).pioneer).toBeGreaterThanOrEqual(2);
+    expect((roles(sim).pioneer ?? 0) + (roles(sim).miner ?? 0)).toBeGreaterThanOrEqual(3);
     expect(sim.harvested).toBeGreaterThan(0);
     expect(Memory.colonies!.W24S27.stage).toBe(1);
 
@@ -78,9 +80,12 @@ describe("a colony grown from a bare spawn", () => {
   it("keeps upgrading steadily once established", () => {
     const sim = bareRoom();
     const kernel = newKernel();
-    run(sim, kernel, 7000);
+    // Measured at level 2 with everything built: a new level brings new
+    // sites, and building comes before upgrading.
+    run(sim, kernel, 5500);
     const before = sim.upgraded;
     run(sim, kernel, 1500);
+    expect(sim.controller.level).toBe(2);
     // Two sources give 20 energy a tick; a healthy colony turns a good share into upgrades.
     expect((sim.upgraded - before) / 1500).toBeGreaterThan(8);
   }, 60000);

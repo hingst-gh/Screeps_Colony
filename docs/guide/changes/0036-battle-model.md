@@ -84,7 +84,7 @@ harder than this; the 75% tower margin is there for that.
 
 ## Added the same day: the garrison no longer waits for a sighting
 
-Seen live at the end of the first safe mode: Casualkilla420 gathered 3
+Seen live at the end of the first safe mode: the attacking player gathered 3
 wall-breakers and 7 healers just over the border, in a room where
 nothing of ours stood, so the bot saw nothing and, with its walls at
 the war goal, kept no defenders ready. Drenin spotted it by eye.

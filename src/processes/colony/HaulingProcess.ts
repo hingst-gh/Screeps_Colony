@@ -250,7 +250,7 @@ export class HaulingProcess extends ColonyChild {
     const lines = [
       `${this.state.haulers ?? 0} haulers. ${this.state.open ?? 0} recipients still need energy. ${this.state.waitingEnergy ?? 0} energy is waiting to be collected.`,
     ];
-    if (this.stage < 2) lines.push("Stage 1: no haulers are ordered. Pioneers carry their own energy.");
+    if (this.stage < 2) lines.push("Stage 1: no haulers are ordered. Pioneers carry what they and the miners dig.");
     lines.push("Delivery order: towers under threat, spawn and extensions, towers, the upgraders' container, then the drop-off container or storage.");
     if (this.state.kept) lines.push(`The upgraders get no energy for now: ${this.state.kept}.`);
     if ((this.state.held as number) > 0) {

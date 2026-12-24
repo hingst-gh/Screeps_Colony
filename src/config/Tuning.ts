@@ -191,16 +191,19 @@ export const Tuning = {
   ROAD_SITES_MAX: 3,
   // A creep that cannot get beside its source for this many ticks gives up digging.
   HARVEST_BLOCKED_TICKS: 5,
-  // A source with this few digging spots gets a dedicated miner even in
-  // stage 1: one creep with several WORK parts out-digs pioneers taking turns.
-  CRAMPED_SOURCE_SPOTS: 2,
   // Dig this much more than a source refills (1.2 = 20 % more), so lost
   // ticks and handovers do not leave energy in the ground.
   MINING_OVERSHOOT: 1.2,
-  // One miner per source (the owner's rule). A second is alive only for
-  // the moment a successor takes over.
-  MINERS_PER_SOURCE_MAX: 1,
-  SPAWN_PRIORITY_EARLY_MINER: 55,
+  // At most this many miners on one source. A second is ordered only
+  // while those alive dig less than the source refills, which is the
+  // case in a young room, or for the moment a successor takes over.
+  MINERS_PER_SOURCE_MAX: 2,
+  // Stage 1: the first pioneers are made before any miner, because a
+  // miner alone carries nothing. After that a miner comes before further
+  // pioneers.
+  SPAWN_PRIORITY_EARLY_MINER: 65,
+  SPAWN_PRIORITY_EARLY_MINER_WAITING: 55,
+  EARLY_MINER_AFTER_PIONEERS: 2,
   // Idle haulers wait within this many tiles of the colony's parking spot.
   PARKING_RANGE: 2,
   REPAIR_BELOW: 0.5, // containers and roads are repaired under 50 % health

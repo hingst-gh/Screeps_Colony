@@ -251,12 +251,15 @@ describe("storage at controller level 4", () => {
     let refilledOld = 0;
     let peak = 0;
     const oldBox = sim.structures.find((s) => s.structureType === "container" && s.pos.x === hub.x && s.pos.y === hub.y);
+    // A hauler already on its way to the old container when the storage
+    // appeared may finish that one trip.
+    const settled = sim.time + 60;
     run(sim, kernel, 2500, () => {
       for (const creep of sim.creeps.filter((c) => c.my)) {
         const task = creep.memory.task;
         peak = Math.max(peak, storage.store!.energy);
         if (task?.t === "withdraw" && task.id === storage.id) drawn++;
-        if (task?.t === "transfer" && oldBox && task.id === oldBox.id) refilledOld++;
+        if (sim.time > settled && task?.t === "transfer" && oldBox && task.id === oldBox.id) refilledOld++;
       }
     });
     // Energy passed through it (builders spend it again on the new level's sites).

@@ -13,8 +13,13 @@ describe("MiningPlan", () => {
     expect(MiningPlan.decide({ ...base, works: [5] }).want).toBe(1);
     expect(MiningPlan.decide({ ...base, works: [6], bestWork: 6 }).want).toBe(1);
   });
-  it("never keeps a second miner beside a small one, however many spots there are", () => {
-    expect(MiningPlan.decide({ ...base, spots: 8, works: [2], bestWork: 2 }).want).toBe(1);
+  it("puts a second small miner beside the first while one cannot dig what the source refills", () => {
+    expect(MiningPlan.decide({ ...base, spots: 8, works: [2], bestWork: 2 }).want).toBe(2);
+    // Never a third, and never more than there are tiles.
+    expect(MiningPlan.decide({ ...base, spots: 8, works: [2, 2], bestWork: 2 }).want).toBe(2);
+    expect(MiningPlan.decide({ ...base, spots: 1, works: [2], bestWork: 2 }).want).toBe(1);
+    // One miner that digs it all stays alone.
+    expect(MiningPlan.decide({ ...base, spots: 8, works: [6], bestWork: 6 }).want).toBe(1);
   });
   it("orders a successor when the room can build and pay for a bigger miner", () => {
     expect(MiningPlan.decide({ ...base, works: [2], bestWork: 5 }).want).toBe(2);
@@ -22,10 +27,10 @@ describe("MiningPlan", () => {
     // While the two overlap, no third is ordered.
     expect(MiningPlan.decide({ ...base, works: [2, 5], bestWork: 5 }).want).toBe(2);
   });
-  it("leaves roomy sources to pioneers in stage 1 but mines cramped ones at once", () => {
-    expect(MiningPlan.decide({ ...base, stage: 1, spots: 5 }).want).toBe(0);
+  it("mines every source from stage 1 on, roomy or cramped", () => {
+    expect(MiningPlan.decide({ ...base, stage: 1, spots: 5, bestWork: 2 }).want).toBe(1);
     expect(MiningPlan.decide({ ...base, stage: 1, spots: 1, bestWork: 2 }).want).toBe(1);
-    expect(MiningPlan.decide({ ...base, stage: 1, spots: 2, bestWork: 2 }).want).toBe(1);
+    expect(MiningPlan.decide({ ...base, stage: 1, spots: 2, works: [2], bestWork: 2 }).want).toBe(2);
   });
 });
 
