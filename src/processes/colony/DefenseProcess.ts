@@ -272,6 +272,10 @@ export class DefenseProcess extends ColonyChild {
       const choice = this.chooseDefenders(view, mine);
       if (choice) {
         ({ melee, ranged } = choice);
+        // The model is new and its enemy plays worse than a real one:
+        // while it says the towers win alone, one ranged defender is
+        // still made. It reaches what stands back from the wall.
+        if (choice.wins && melee + ranged === 0 && view.room.energyCapacityAvailable >= 200) ranged = 1;
         reason = `${dangerous} dangerous attackers; ${choice.text}`;
         this.state.model = choice.text;
       } else {
