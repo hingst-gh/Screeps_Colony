@@ -156,3 +156,12 @@ stop the breach without a kill.
 
 While an enemy force is here or next door, one hauler more than the
 sources need is kept, so the tower and the extensions stay full.
+
+## Added the same day: defenders stand in a breach
+
+Wall-breakers cannot hurt creeps, and a creep on a tile blocks it. So
+while the enemy in the room has no ATTACK parts and at most 10
+RANGED_ATTACK parts, a tile of the rampart line whose rampart is gone
+is still a post: a defender stands on it and closes the gap, and the
+tower heals it. Against close fighters or many ranged parts an
+unshielded tile is not held.

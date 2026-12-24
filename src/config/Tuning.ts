@@ -309,6 +309,10 @@ export const Tuning = {
   // Builders wanted while an enemy force is here or next door: they mend
   // the rampart under attack.
   SIEGE_BUILDERS: 6,
+  // Defenders stand in a breach (a line tile with no rampart) only while
+  // the enemy in the room has no ATTACK parts and at most this many
+  // RANGED_ATTACK parts.
+  GAP_HOLD_MAX_RANGED: 10,
   TOWER_WAR_FULL: 950,
   WAR_GARRISON: 4,
   // War footing lasts this long after a player's last attack on a room
