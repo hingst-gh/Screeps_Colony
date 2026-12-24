@@ -64,8 +64,9 @@ export class TradeProcess extends ColonyChild {
     const order = this.share(terminal, stores.terminal, stores.storage);
     // Labs first: a creep may be waiting for its boost.
     const jobs: Move[] = [...(desk?.jobs ?? []), ...(order.job ? [order.job] : []), ...StockPlan.jobs({ ...stores, making, holdEnergy: order.hold })];
-    // Energy sent to a room under attack must reach storage: the keeper works then too.
-    const relief = this.colony.threat >= 2 && jobs.some((j) => j.from === "terminal" && j.to === "storage" && j.resource === "energy");
+    // Energy sent to a room under attack must reach storage, and its
+    // defenders wait at the labs: the keeper works then too.
+    const relief = this.colony.threat >= 2 && (this.colony.boosts !== undefined || jobs.some((j) => j.from === "terminal" && j.to === "storage" && j.resource === "energy"));
     const keepers = ColonyStore.byRole(room, "keeper");
     if (jobs.length > 0 && this.stage >= 2 && (this.colony.threat < 2 || relief)) {
       ColonyStore.request(room, {

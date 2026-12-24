@@ -30,7 +30,7 @@ import { LabBoosts } from "../labs/LabBoosts";
 
 // The labs boost creeps for whoever asks; the siege code asks through
 // this door. Set once, when the code loads.
-SiegeBoosts.service = { ready: LabBoosts.ready, boost: LabBoosts.boost, unboost: LabBoosts.unboost };
+SiegeBoosts.service = { ready: (room) => LabBoosts.ready(room), boost: (creep, compounds) => LabBoosts.boost(creep, compounds), unboost: (creep) => LabBoosts.unboost(creep) };
 
 // Every kind of process the bot can run. A new process class must be added
 // here, or the kernel will not know how to build it.
