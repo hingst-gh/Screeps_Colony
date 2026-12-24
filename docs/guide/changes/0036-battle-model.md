@@ -406,3 +406,13 @@ low-storage rule of 2 only stopped new ones.
 
 Not done yet: sending surplus builders to a young colony instead of
 taking them apart, and sizing settlers by the parent's income.
+
+## Follow-up: settlers that stood still, and settlers a besieged parent cannot afford
+
+- A pioneer of a colony that stands in another room without a task now
+  walks to its colony at once. Before, work was only handed out inside
+  the room, so a settler made while the parent's storage was empty (no
+  "fill up first" task) stood by the parent's spawn. Not while the
+  colony is under attack and its creeps have fallen back.
+- A parent under siege with less than 2,000 in storage sends no
+  settlers or miners to a young colony that already has its own spawn.

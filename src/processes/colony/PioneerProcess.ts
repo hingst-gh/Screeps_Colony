@@ -18,9 +18,19 @@ export class PioneerProcess extends ColonyChild {
   private static readonly NO_SPAWN_LEVEL_ONE_DUTIES: Duty[] = ["upgrade", "build"];
 
   run(): void {
+    const pioneers = ColonyStore.byRole(this.roomName, "pioneer");
+    // A pioneer of this colony standing in another room without a task
+    // (made by a parent, or handed over) walks here at once, empty or
+    // not. Work is only given out inside the room.
+    // Not while this colony is being attacked and its creeps have
+    // fallen back: they stay away until it has been quiet.
+    const away = (Memory.expansion?.hold?.[this.roomName] ?? 0) > Game.time;
+    for (const creep of pioneers) {
+      if (away || creep.spawning || creep.memory.task || creep.pos.roomName === this.roomName) continue;
+      creep.memory.task = { t: "travel", id: "", room: this.roomName, by: this.label, why: `going to its colony ${this.roomName}` };
+    }
     const view = this.view;
     if (!view) return;
-    const pioneers = ColonyStore.byRole(this.roomName, "pioneer");
 
     let want = 0;
     if (this.stage === 1) {
@@ -64,6 +74,7 @@ export class PioneerProcess extends ColonyChild {
     const duties = view.spawns.length === 0 ? (levelOne ? PioneerProcess.NO_SPAWN_LEVEL_ONE_DUTIES : PioneerProcess.NO_SPAWN_DUTIES) : levelOne ? PioneerProcess.LEVEL_ONE_DUTIES : PioneerProcess.DUTIES;
     let assigned = 0;
     for (const creep of pioneers) {
+      if (creep.pos.roomName !== this.roomName) continue;
       if (WorkerDuties.assign(creep, view, duties, { by: this.label, allowHarvest: true, topUp: true })) assigned++;
     }
     this.state.levelOne = levelOne;
