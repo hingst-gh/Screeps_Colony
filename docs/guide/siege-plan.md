@@ -592,6 +592,8 @@ Built so far (see `changes/`):
   the squad waits next door until a nuke of ours has landed. Tower
   power and held walls are read from what is seen, and a defender's
   power creep is a target. Not seen live; needs level 8.
+- War of attrition, bouncing on the border (section 15.1): change 52.
+  Not seen live. Cutting off outposts (15.2) is designed, not built.
 - Drain, then break: change 47. Healers empty the towers from the edge
   when the towers spend more than the room earns and little is stored;
   the wreckers follow. Not seen live yet.
@@ -692,3 +694,81 @@ have, roughly in order of value:
   seen in a fight. The first real sighting should be written up here.
 - How a joint siege is told to the bot in practice: a console command,
   a flag in the room, or a setting. Any of them works; none exists yet.
+
+## 15. Siege as a war of attrition
+
+A siege does not have to break a wall. It can also make the defender
+spend more than we do, until the towers are low enough for one of the
+plans above, or simply for as long as the trade is good. Two tactics.
+
+### 15.1 Bouncing on the border
+
+A creep left standing on an exit tile changes rooms every tick without
+moving. It is in the target room, and under its towers, only every
+other tick, and it needs no MOVE once it is there. Each tower shot costs
+the defender 10 energy, hit or miss.
+
+What the numbers say (towers at 20 tiles or more do 150 a shot):
+
+| Body | Our cost | What happens | Their cost for 1 of ours |
+|---|---|---|---|
+| Scout, 1 MOVE | 50 | Dies to the first shot | 0.2 |
+| TOUGH only | 10 per 100 hits | 15 of ours per shot absorbed | 0.7 |
+| 7 HEAL, 4 to 7 MOVE, against one tower | about 2,000 | Heals every volley, lasts its whole life | about 3 |
+
+So TOUGH alone never pays, and a bare scout pays only when six towers
+all fire at it. What turns the trade is healing that covers the fire.
+TOUGH is still the cheapest way to live through one volley, which makes
+it the right body for a probe. The body is not fixed: every mix of
+TOUGH, HEAL and MOVE the spawn can afford is tried, and the one that
+drains most per energy of ours is used. A long walk favours more MOVE.
+
+How it runs:
+
+1. **Choose the exit** on the side we come from where one volley hurts
+   least.
+2. **Probe**: one creep of TOUGH and a single MOVE, sized to live
+   through one full volley. What it loses shows whether the towers fire
+   at the border at all, and how many. If none fires in 8 passes, stop:
+   it cost one probe.
+3. **Bounce**: up to two creeps of the chosen body. One that is hurt
+   below half steps off next door and heals first.
+4. **Every 500 ticks**: if the towers spent under 300 energy on it,
+   the defender has stopped paying, so stop. Otherwise look again at
+   whether going in, or draining while standing, now works, and change
+   to that.
+
+It is chosen when going straight in and draining both fail, and only
+when the defender would spend at least 1.5 for each 1 of ours. A room's
+own sources bring in 10 a tick each; one tower fired at every other
+tick costs it 5. Whether outposts feed the room is not seen from the
+border, which is the reason for 15.2.
+
+The same trick against us fails: our towers do not fire at a creep
+within a few tiles of the edge unless the shot kills.
+
+### 15.2 Cutting off the outposts (design, not built yet)
+
+A room's outposts have no towers, so small fast bodies can do this
+long before we could stand at a wall.
+
+- **Find them**: rooms within two of the target where the named
+  owner's creeps mine or haul, or that the owner has reserved.
+- **Force**: a pair at most per room (a ranged fighter that heals
+  itself, or one fighter and one healer). This is the "not a large
+  force" rule for rooms where others also work; the number is
+  `SIEGE_RAID_CREEPS`.
+- **Targets, in order**: the reserver (an unreserved source gives half),
+  miners, haulers; containers after that. Roads are left.
+- **Only the named owner's creeps and buildings.** An ally's or a
+  bystander's creep is never attacked, and no area attack is used while
+  one stands within its reach. Ally buildings, controllers and
+  reservations are left alone. Raiders keep off roads and do not park.
+- **Guards**: when the defender's guards in the room are stronger than
+  the raiders, leave for the next outpost and come back later. What the
+  guards cost is counted as the defender's spending.
+- **If an ally's creep hits ours**, leave the room, as the league rule
+  says.
+- **Stop** when the defender no longer works the outposts, or when the
+  trade falls under the same 1.5 for 1.
+
