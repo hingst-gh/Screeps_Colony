@@ -780,6 +780,8 @@ explain("Guard W24S27")        Invaders next door and the guards sent
 explain("Links W24S27")        the link plan and what was sent
 explain("Walls W24S27")        the rampart line and how far it is built
 explain(2)                     the same, by process number
+siegeplan("W24S27")            what breaking a room in sight would take; on our own room, where it is weakest
+besiege("W1N1", "threat")      name a room for a siege (kept as a list only, for now); unsiege, sieges
 log.level("debug")             show more detail from everything
 log.level("debug", "Colony")   more detail from names starting with "Colony"
 log.level("info")              back to normal

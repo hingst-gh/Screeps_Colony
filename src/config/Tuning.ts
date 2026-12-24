@@ -518,4 +518,30 @@ export const Tuning = {
   SETTLERS: 3,
   // A spawn is placed where at least this many tiles are open all round.
   SPAWN_SPOT_CLEARANCE: 3,
+
+  // ---- Siege (src/siege/, docs/guide/siege-plan.md). All of these are
+  // starting values. ----
+  // Healing in reach of the front creep must be this many times the
+  // damage it takes.
+  SIEGE_HEAL_MARGIN: 1.25,
+  // A front creep must live through this many ticks of full damage with
+  // no healing at all.
+  SIEGE_UNHEALED_TICKS: 2,
+  // The most healers counted for one squad.
+  SIEGE_MAX_HEALERS: 8,
+  // The breach may take this share of a wave's working time; beyond it
+  // more waves are planned.
+  SIEGE_BREACH_SHARE: 0.6,
+  // Working time of a wave when nothing better is known, and the least a
+  // creep must have left on arrival.
+  SIEGE_WORKING_TICKS: 1000,
+  // Ticks a creep needs to cross one room, for travel time.
+  SIEGE_TICKS_PER_ROOM: 50,
+  // The second way in is looked for at least this many tiles from the
+  // first, so the defender's blockers and repairers have to walk.
+  SIEGE_ALTERNATIVE_APART: 8,
+  // Tower damage is counted this many times when the target can use a
+  // power creep, and each spawn this many times.
+  SIEGE_POWER_TOWER: 1.5,
+  SIEGE_POWER_SPAWN: 5,
 } as const;

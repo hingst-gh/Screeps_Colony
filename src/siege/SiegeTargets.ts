@@ -1,0 +1,76 @@
+import { Intel } from "../world/Intel";
+
+// The rooms the owner has named for a siege. The bot never adds one by
+// itself, and never accepts a room of an ally or league member, however
+// it is named. Every user of the list asks `refusal` again before it
+// acts, because who owns a room and who is an ally both change.
+export class SiegeTargets {
+  static readonly GOALS: { [goal in SiegeGoal]: string } = {
+    threat: "remove a threat: stops when the room's towers and spawns are gone",
+    claim: "clear a room we mean to claim: stops when its working buildings are gone and the controller is free",
+    outposts: "break outposts: stops when the player's creeps and containers there are gone",
+    ally: "help an ally on a target they named: stops when the ally's aim is met or the ally calls it off",
+  };
+
+  static all(): SiegeMemory["targets"] {
+    return Memory.siege?.targets ?? {};
+  }
+
+  static has(room: string): boolean {
+    return Memory.siege?.targets[room] !== undefined;
+  }
+
+  // Who owns the room, as far as is known: seen now, else remembered.
+  static ownerOf(room: string): string | undefined {
+    const seen = Game.rooms[room];
+    if (seen) return seen.controller?.owner?.username ?? seen.controller?.reservation?.username;
+    const notes = Intel.of(room);
+    return notes?.owner ?? notes?.reserver;
+  }
+
+  private static friend(player: string | undefined): boolean {
+    if (!player) return false;
+    const record = Memory.players?.[player];
+    return record?.ally === true || record?.league === true;
+  }
+
+  // Why this room may not be besieged; nothing when it may.
+  static refusal(room: string): string | undefined {
+    if (!/^[WE]\d+[NS]\d+$/.test(room)) return `"${room}" is not a room name.`;
+    if (Game.rooms[room]?.controller?.my === true) return `${room} is our own room.`;
+    const owner = SiegeTargets.ownerOf(room);
+    if (SiegeTargets.friend(owner)) return `${room} belongs to ${owner}, an ally. Allies and league members are never besieged.`;
+    return undefined;
+  }
+
+  // The owner's word. Returns what to tell them.
+  static add(room: string, goal: SiegeGoal = "threat", ally?: string): string {
+    if (!(goal in SiegeTargets.GOALS)) return `Unknown goal "${goal}". Goals: ${Object.keys(SiegeTargets.GOALS).join(", ")}.`;
+    const no = SiegeTargets.refusal(room);
+    if (no) return `Refused. ${no}`;
+    if (goal === "ally" && !SiegeTargets.friend(ally)) return `Refused. Goal "ally" needs the name of an ally or league member as third argument${ally ? `; ${ally} is neither` : ""}.`;
+    const memory = (Memory.siege ??= { targets: {} });
+    memory.targets[room] = { goal, at: Game.time, ...(goal === "ally" ? { ally } : {}) };
+    const owner = SiegeTargets.ownerOf(room);
+    return [
+      `${room} is on the siege list. Goal: ${SiegeTargets.GOALS[goal]}.`,
+      owner ? `Owner as known: ${owner}.` : "Its owner has not been seen yet; it is checked again before anything is sent.",
+      `Nothing is sent yet: this version only plans. siegeplan("${room}") shows what it would take. unsiege("${room}") removes it.`,
+    ].join("\n");
+  }
+
+  static remove(room: string): string {
+    if (!SiegeTargets.has(room)) return `${room} was not on the siege list.`;
+    delete Memory.siege!.targets[room];
+    if (Object.keys(Memory.siege!.targets).length === 0) delete Memory.siege;
+    return `${room} is off the siege list.`;
+  }
+
+  static describe(): string {
+    const lines = Object.entries(SiegeTargets.all()).map(([room, t]) => {
+      const no = SiegeTargets.refusal(room);
+      return `  ${room}: ${t.goal}${t.ally ? ` with ${t.ally}` : ""}, named at tick ${t.at}${no ? `. ON HOLD: ${no}` : ""}`;
+    });
+    return lines.length > 0 ? ["Siege list (named by you):", ...lines].join("\n") : 'Siege list: empty. besiege("W1N1", "threat") names a room; goals are threat, claim, outposts, ally.';
+  }
+}

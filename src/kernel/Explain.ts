@@ -2,6 +2,8 @@ import { Pixels } from "./Pixels";
 import { SpawnReport } from "../colony/SpawnReport";
 import { Conduct } from "../conduct/Conduct";
 import { Stages } from "../config/Stages";
+import { SiegeReport } from "../siege/SiegeReport";
+import { SiegeTargets } from "../siege/SiegeTargets";
 import type { Kernel } from "./Kernel";
 import { Logger } from "./Logger";
 import { ProcessRecord } from "./ProcessRecord";
@@ -140,6 +142,11 @@ export class Explain {
     g.unally = (name: string) =>
       show(Conduct.unally(name) ? `${name} is neutral again.` : `${name} was not cooperative.`);
     g.stages = () => show(Explain.stages());
+    // Siege planning (src/siege/). These only read and list; nothing is sent.
+    g.besiege = (room: string, goal?: SiegeGoal, ally?: string) => show(SiegeTargets.add(room, goal, ally));
+    g.unsiege = (room: string) => show(SiegeTargets.remove(room));
+    g.sieges = () => show(SiegeTargets.describe());
+    g.siegeplan = (room: string, energy?: number, tier?: 0 | 1 | 2 | 3) => show(SiegeReport.forRoom(room, energy, tier));
     g.pixels = () => show(Pixels.describe());
     g.usage = (room?: string) => show((room ? SpawnReport.lines(room) : SpawnReport.all()).join("\n"));
     g.log = {

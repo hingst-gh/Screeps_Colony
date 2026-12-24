@@ -1,7 +1,7 @@
 # Siege plan
 
-Status: **a plan, not code.** Nothing here runs yet. It is written so it
-can be built later, piece by piece, and corrected as we learn. The
+Status: **being built in stages.** Section 11 says what exists. Nothing
+that sends creeps exists yet. The plan is corrected as we learn. The
 numbers marked "starting value" are meant to be tuned.
 
 It comes from one fight: on 2026-12-24 our home room was besieged by a
@@ -445,7 +445,7 @@ A nuker exists only at level 8. What one launch does and costs:
 | Damage | 10 million on the tile it hits, 5 million on each of the 24 tiles around it. A rampart takes the damage first; what is left over hits the building under it. |
 | On landing | Every creep in the room dies, ours included. Building sites and dropped energy vanish. Spawns lose the creep they are making. |
 | Safe mode | A running safe mode ends, and none can be started for 200 ticks. But the waiting time after a safe mode is wiped too, so after those 200 ticks the defender can start a new one if a charge is left. |
-| Not allowed | Into a room still inside a novice or respawn area |
+| Not allowed | A nuker inside a novice or respawn area cannot launch, and a nuke aimed at a room inside one is removed without landing. Our home zone is a respawn area until 2027-01-11, so until then nukes are no option for us or against us. |
 
 **The comparison.** One boosted wave (section 3b) costs about 50,000
 energy plus compounds and removes 10 to 18 million from one wall tile.
@@ -567,7 +567,15 @@ if there is one.
 
 ## 11. What to build, in order
 
-Nothing below is built yet. The order puts first what also helps
+Built so far (see `changes/`):
+
+- Step 2, battle model additions: change 42.
+- Steps 3 and 4 in part: change 41 scans a room that is in sight and
+  reports the ways in and the squad needed (`siegeplan`), and keeps the
+  owner's target list (`besiege`). Still missing there: a scout and a
+  remembered record, and defenders in the sizing.
+
+The order puts first what also helps
 defence and league support, so no piece lies unused while the colony is
 small.
 
