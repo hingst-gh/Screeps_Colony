@@ -317,3 +317,13 @@ weakest rampart, which is the new one. And under siege the wall planner
 places the site for every hole at once instead of waiting for the first
 new rampart to pass 2,000 hits. With an enemy in the room the most
 damaged rampart still comes first.
+
+## Follow-up: a ranged body that can kite
+
+Drenin: against close fighters range is the play, and kiting lets us pick
+off healers. The ranged defender was 2 RANGED_ATTACK per MOVE, which is
+fine on a rampart but too slow off the roads to step back from a close
+fighter. It is now one MOVE per RANGED_ATTACK (6 and 6 at 1,300 capacity,
+1,200 energy). Also fixed: the cost table used to price RANGED_ATTACK,
+HEAL and TOUGH at nothing, so the spawn could think a ranged body was
+affordable when it was not.

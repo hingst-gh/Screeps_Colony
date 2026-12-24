@@ -151,8 +151,9 @@ describe("SiegePlan", () => {
 
 describe("defender bodies", () => {
   it("builds a ranged defender with two RANGED_ATTACK per MOVE", () => {
-    expect(Bodies.build("archer", 1300)).toEqual([...Array(7).fill("ranged_attack"), ...Array(4).fill("move")]);
-    expect(Bodies.build("archer", 350)).toEqual(["ranged_attack", "ranged_attack", "move"]);
+    expect(Bodies.build("archer", 1300)).toEqual([...Array(6).fill("ranged_attack"), ...Array(6).fill("move")]);
+    expect(Bodies.cost(Bodies.build("archer", 1300))).toBe(1200);
+    expect(Bodies.build("archer", 350)).toEqual(["ranged_attack", "move"]);
     expect(Bodies.build("archer", 200)).toEqual(["ranged_attack", "move"]);
     expect(Bodies.build("archer", 150)).toEqual([]);
     expect(Bodies.build("archer", 5000).filter((p) => p === "ranged_attack")).toHaveLength(10);

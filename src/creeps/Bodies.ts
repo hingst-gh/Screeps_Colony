@@ -2,7 +2,7 @@ import { Tuning } from "../config/Tuning";
 
 export type BodyKind = "worker" | "miner" | "hauler" | "roadHauler" | "upgrader" | "defender" | "archer" | "remoteMiner" | "reservedMiner" | "reserver" | "claimer" | "guard" | "scout" | "mineralMiner" | "keeper" | "depositMiner";
 
-const COST: Record<string, number> = { work: 100, carry: 50, move: 50, attack: 80, claim: 600 };
+const COST: Record<string, number> = { work: 100, carry: 50, move: 50, attack: 80, ranged_attack: 150, heal: 250, tough: 10, claim: 600 };
 
 // Recipes for creep bodies. Each takes the energy the spawn may spend and
 // returns the biggest body of that kind it can afford, or nothing when even
@@ -135,15 +135,13 @@ export class Bodies {
     return Bodies.repeat(["attack", "move"], sets);
   }
 
-  // Ranged defender. It stands on a rampart and shoots, so it needs
-  // little speed: 2 RANGED_ATTACK per MOVE (350 energy a set), with one
-  // more RANGED_ATTACK and MOVE (200) when the energy is there, up to
-  // 10 RANGED_ATTACK. MOVE parts come last.
+  // Ranged defender. One MOVE per RANGED_ATTACK (200 energy a set), up
+  // to 10 sets, so it keeps full speed off the roads: against close
+  // fighters range is the play, and it must be able to step back from
+  // them and still shoot. MOVE parts come last.
   private static archer(energy: number): BodyPartConstant[] {
-    const sets = Math.min(5, Math.floor(energy / 350));
-    if (sets === 0) return ["ranged_attack", "move"];
-    const extra = sets < 5 && energy - sets * 350 >= 200 ? 1 : 0;
-    return [...Bodies.repeat(["ranged_attack"], sets * 2 + extra), ...Bodies.repeat(["move"], sets + extra)];
+    const sets = Math.min(10, Math.floor(energy / 200));
+    return [...Bodies.repeat(["ranged_attack"], sets), ...Bodies.repeat(["move"], sets)];
   }
 
   // Outpost guard: mostly close combat, which does the most damage for
