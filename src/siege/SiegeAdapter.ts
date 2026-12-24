@@ -1,5 +1,6 @@
 import { Battle, Order, Orders, Part, Unit } from "../combat/BattleSim";
 import { SiegeMap } from "./EntryScore";
+import { SiegeTargets } from "./SiegeTargets";
 
 // Between the game and the squad's mind. It turns the target room into
 // the plain `Battle` that SquadBrain reads, and turns the orders that
@@ -52,8 +53,14 @@ export class SiegeAdapter {
       .find(FIND_STRUCTURES)
       .filter((s): s is StructureTower => s.structureType === STRUCTURE_TOWER && !s.my)
       .map((t) => ({ side: 0 as const, x: t.pos.x, y: t.pos.y, energy: t.store.getUsedCapacity(RESOURCE_ENERGY) }));
+    // A defender's power creep is a target like any other, and a prize:
+    // once killed it cannot return for 8 hours. It has no body parts.
+    const powers: Unit[] = room
+      .find(FIND_HOSTILE_POWER_CREEPS)
+      .filter((p) => !SiegeTargets.friend(p.owner.username))
+      .map((p) => ({ id: p.id, side: 0 as const, x: p.pos.x, y: p.pos.y, body: Array<Part>(Math.max(1, Math.ceil(p.hitsMax / 100))).fill("other"), hits: p.hits }));
     return {
-      units: [...squad.map((c) => SiegeAdapter.unit(c, 1)), ...hostiles.map((c) => SiegeAdapter.unit(c, 0))],
+      units: [...squad.map((c) => SiegeAdapter.unit(c, 1)), ...hostiles.map((c) => SiegeAdapter.unit(c, 0)), ...powers],
       towers,
       ramparts,
       blocked: (x, y) => !map.walkable(x, y) || solid.has(x * 50 + y),

@@ -782,6 +782,7 @@ explain("Walls W24S27")        the rampart line and how far it is built
 explain(2)                     the same, by process number
 siegeplan("W24S27")            what breaking a room in sight would take; on our own room, where it is weakest
 besiege("W1N1", "threat")      name a room for a siege: the bot scouts it and sends a squad if it can; unsiege calls it off, sieges lists
+nuke("W1N1")                   what a nuke on a listed room would do; nuke("W1N1", "launch") launches it and cannot be taken back
 log.level("debug")             show more detail from everything
 log.level("debug", "Colony")   more detail from names starting with "Colony"
 log.level("info")              back to normal
@@ -910,3 +911,4 @@ is removed once a live check has seen it work.
 | Siege of a named room | You type `besiege("ROOM")`; nothing else starts it | A Siege process in `ps()`; one scout; a notification "not started" with the reason, or siege creeps made only when no other wish is open and storage is above the reserve plus 20,000; `explain("Siege")` shows the step | 0045 |
 | Siege: draining towers | A named room whose towers are too strong to stand under, spend more than its sources earn, and have little stored | Healers only, in a block of four at the target's edge; "its towers are empty" as a notification, then wreckers | 0047 |
 | Siege: boosted squads | Labs exist and hand in a boost service; a named room that needs boosts; compounds for two squads in stock | "boosted, tier N" in `explain("Siege")`; siege creeps at the labs before they leave; or a notification naming the compounds that are short | 0048 |
+| Siege: nukes and power creeps | Level 8 with a loaded nuker, outside respawn areas, and you type `nuke("ROOM", "launch")`; power creeps: a named room that uses them | A "Nuke:" line in `siegeplan`; "our nuke lands there" in `explain("Siege")`; no creep of ours in the room at the landing | 0050 |

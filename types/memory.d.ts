@@ -244,7 +244,7 @@ interface ExpansionMemory {
 type SiegeGoal = "threat" | "claim" | "outposts" | "ally";
 
 interface SiegeMemory {
-  targets: { [room: string]: { goal: SiegeGoal; ally?: string; at: number } }; // ally: the league member we help there; at: tick it was named
+  targets: { [room: string]: { goal: SiegeGoal; ally?: string; at: number; nuke?: { at: number; x: number; y: number } } }; // ally: the league member we help there; at: tick it was named; nuke: where and when a nuke of ours lands there
   ops?: { [room: string]: SiegeOpMemory }; // what the bot is doing about each target (siege/SiegeProcess.ts)
 }
 
