@@ -3,6 +3,7 @@ import { Conduct } from "../../conduct/Conduct";
 import { EventReader } from "../../conduct/EventReader";
 import { Rules } from "../../conduct/Rules";
 import { Tuning } from "../../config/Tuning";
+import { Bodies } from "../../creeps/Bodies";
 import { Force, SiegePlan } from "../../defense/SiegePlan";
 import { Attacker, ThreatLevel, ThreatModel } from "../../defense/ThreatModel";
 import { TowerPlan } from "../../defense/TowerPlan";
@@ -252,8 +253,16 @@ export class DefenseProcess extends ColonyChild {
     const support: Record<string, number> = {};
     const defenders = ColonyStore.byRole(this.roomName, "defender");
     const controller = view.room.controller!;
-    // Under safe mode nothing can be hurt: no defenders until it runs out.
-    const resting = (controller.safeMode ?? 0) > Tuning.WAR_PREPARE_TICKS;
+    // Under safe mode nothing can be hurt, and a defender made early
+    // only grows old. They are ordered just in time to be made one after
+    // another and walk to their posts before it runs out.
+    const makeAll = Tuning.DEFENDERS_MAX * Bodies.build("defender", view.room.energyCapacityAvailable).length * CREEP_SPAWN_TIME;
+    const resting = (controller.safeMode ?? 0) > makeAll + Tuning.WAR_PREPARE_MARGIN;
+    // A wall at its war goal outlasts wreckers for longer than defenders
+    // take to make, so then they are ordered when a force is sighted and
+    // none stand waiting.
+    const mine = view.structures.filter((s) => s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my);
+    const walled = mine.length > 0 && Math.min(...mine.map((s) => s.hits)) >= 0.9 * SiegePlan.rampartGoal(controller.level, true);
     let want = 0;
     let reason = "";
     if (!resting && level >= 3 && dangerous > 0) {
@@ -267,7 +276,7 @@ export class DefenseProcess extends ColonyChild {
       (controller.safeMode ?? 0) > 0 ||
       (controller.safeModeCooldown ?? 0) > 0 ||
       (this.state.overrun !== undefined && Game.time - (this.state.overrun as number) <= Tuning.WAR_MEMORY_TICKS);
-    if (!resting && war && overrun && want < Tuning.WAR_GARRISON) {
+    if (!resting && war && overrun && !walled && want < Tuning.WAR_GARRISON) {
       want = Tuning.WAR_GARRISON;
       reason = "at war: a player who attacked this colony may come back";
     }
@@ -278,6 +287,10 @@ export class DefenseProcess extends ColonyChild {
         kind: "defender",
         want,
         priority: Tuning.SPAWN_PRIORITY_DEFENDER,
+        // Defenders are made together and so grow old together: each is
+        // replaced early enough for all of them to be remade one after
+        // another before the first dies.
+        lead: want * Bodies.build("defender", view.room.energyCapacityAvailable).length * CREEP_SPAWN_TIME + Tuning.REPLACE_DEFAULT_DISTANCE,
         by: this.label,
         reason,
       });
@@ -373,7 +386,7 @@ export class DefenseProcess extends ColonyChild {
     const war = (this.state.war as string[] | undefined) ?? [];
     if (war.length > 0) {
       lines.push(
-        `At war with ${war.join(", ")}: they attacked a room of ours within ${Tuning.WAR_MEMORY_TICKS} ticks. Ramparts are raised to ${Tuning.WAR_RAMPART_FACTOR} times their usual goal, storage keeps ${Tuning.WAR_STOCK_ENERGY} energy before upgrading gets any, and where the towers did not hold before, ${Tuning.WAR_GARRISON} defenders stand ready once safe mode has under ${Tuning.WAR_PREPARE_TICKS} ticks left.`,
+        `At war with ${war.join(", ")}: they attacked a room of ours within ${Tuning.WAR_MEMORY_TICKS} ticks. Ramparts are raised to ${Tuning.WAR_RAMPART_FACTOR} times their usual goal, storage keeps ${Tuning.WAR_STOCK_ENERGY} energy before upgrading gets any, and where the towers did not hold before and the ramparts are not yet at that goal, ${Tuning.WAR_GARRISON} defenders stand ready, made just before safe mode runs out. Behind finished ramparts defenders are ordered when a force is sighted.`,
       );
     }
     if (watched.length > 0) {

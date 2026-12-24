@@ -660,22 +660,13 @@ towers cannot hold (or no tower). `explain("Defense W24S27")` shows it.
   holds 30,000 and stops again at 15,000. While the room's safe mode
   runs or cools down, those two lines are 60,000 and 40,000. Four builders work
   on the walls instead of two, and towers are kept full.
-  Where the towers did not hold before (safe mode was needed), 2
-  defenders stand ready, starting when safe mode has under 1,000 ticks
-  left.
-- **Ramparts** go over the spawn and towers from stage 2 and are kept at a
-  strength that rises with the controller level (10,000 at level 2). They
-  are private: other players cannot walk through.
-- **The rampart line** shuts the base off from every exit. It is planned
-  once storage stands and the controller is level 4. The Walls process
-  takes the base (spawn, extensions, towers, storage and the ground the
-  next extensions will use), adds a margin of 3 tiles so ranged attacks
-  from outside reach nothing, and finds the shortest line of tiles that
-  cuts every walkable way to an exit, using the room's natural walls.
-  At most 4 rampart sites are open at a time. Builders raise the weakest
-  rampart first, so the line has no soft spot. Sources and the
-  controller usually lie outside it. `explain("Walls W24S27")` shows its
-  length, how much stands and the weakest rampart.
+  Where the towers did not hold before (safe mode was needed) and the
+  ramparts are still below the war goal, 2 defenders stand ready; they
+  are made just before safe mode runs out (the time to make them plus
+  100 ticks), not earlier, so their lives are not spent under its
+  protection. Behind ramparts at the war goal nobody stands waiting:
+  defenders are ordered when a force is sighted, since such a wall
+  outlasts wreckers for longer than defenders take to make.
 - **Safe mode** goes on in three cases, always with attackers that can
   do damage: a spawn, tower or storage is under half health; the towers
   cannot hold and an attacker is within 4 tiles of one of those; or an
