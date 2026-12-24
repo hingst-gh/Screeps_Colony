@@ -123,6 +123,13 @@ export class DefenseProcess extends ColonyChild {
     }
     this.state.seen = seen;
     const here = SiegePlan.force(Object.values(seen).map((e) => e.a));
+    // The strongest force ever seen here in this war is kept: defenders
+    // are made against it when the enemy gathers where we cannot see.
+    const worst = this.state.worst as { at: number; w: number; a: Attacker[] } | undefined;
+    if (worst && Game.time - worst.at > Tuning.WAR_MEMORY_TICKS) delete this.state.worst;
+    if (here.dangerous > 0 && SiegePlan.weight(here) >= ((this.state.worst as { w: number } | undefined)?.w ?? 0)) {
+      this.state.worst = { at: Game.time, w: SiegePlan.weight(here), a: Object.values(seen).map((e) => ({ ...e.a, hits: undefined })) };
+    }
     let total = here;
     for (const next of Object.values(Game.map.describeExits(this.roomName) ?? {})) {
       const arm = next ? Memory.intel?.[next]?.arm : undefined;
@@ -292,21 +299,43 @@ export class DefenseProcess extends ColonyChild {
       (controller.safeMode ?? 0) > 0 ||
       (controller.safeModeCooldown ?? 0) > 0 ||
       (this.state.overrun !== undefined && Game.time - (this.state.overrun as number) <= Tuning.WAR_MEMORY_TICKS);
-    if (!resting && war && overrun && !walled && melee + ranged < Tuning.WAR_GARRISON) {
-      melee = Tuning.WAR_GARRISON - 1;
-      ranged = 1;
-      reason = "at war: a player who attacked this colony may come back";
+    // While safe mode is running out or cannot be used again yet, the
+    // garrison stands whatever the walls are: the enemy gathers next
+    // door, where nothing of ours sees it, and comes when the protection
+    // ends. Finished walls only excuse the garrison when safe mode is
+    // there to fall back on.
+    const exposed = (controller.safeMode ?? 0) > 0 || (controller.safeModeCooldown ?? 0) > 0;
+    if (!resting && war && overrun && (exposed || !walled) && dangerous === 0) {
+      const worst = this.state.worst as { a: Attacker[] } | undefined;
+      const choice = worst && mine.length > 0 ? this.chooseDefenders(view, mine, worst.a) : undefined;
+      const archers = view.room.energyCapacityAvailable >= 350;
+      // Nothing is in sight, so this is against what may come.
+      melee = Math.max(choice?.melee ?? 0, archers ? Tuning.WAR_GARRISON / 2 : Tuning.WAR_GARRISON);
+      ranged = Math.max(choice?.ranged ?? 0, archers ? Tuning.WAR_GARRISON / 2 : 0);
+      reason = `at war: a player who attacked this colony may come back unseen${choice ? `; against the strongest force seen, ${choice.text}` : ""}`;
     }
+    // A defender made small in a hurry is not a whole one: those under
+    // 60% of the full body are made up for with one more.
+    const capacity = view.room.energyCapacityAvailable;
+    const small = (kind: "defender" | "archer"): number => {
+      const full = Bodies.build(kind, capacity).length;
+      return defenders.filter((c) => (c.memory.req === "archer") === (kind === "archer") && c.body.length < 0.6 * full).length;
+    };
+    if (melee > 0) melee = Math.min(Tuning.DEFENDERS_MAX, melee + small("defender"));
+    if (ranged > 0) ranged = Math.min(Tuning.DEFENDERS_MAX, ranged + small("archer"));
+    // With energy in storage the spawn waits for the full body; without
+    // it a small defender now beats a full one too late.
+    const fullOnly = (view.room.storage?.store[RESOURCE_ENERGY] ?? 0) >= 2 * capacity;
     const want = melee + ranged;
     // Defenders are made together and so grow old together: each is
     // replaced early enough for all of them to be remade one after
     // another before the first dies.
     const lead = makeAll + Tuning.REPLACE_DEFAULT_DISTANCE;
     if (melee > 0) {
-      ColonyStore.request(this.roomName, { key: "defender", role: "defender", kind: "defender", want: melee, priority: Tuning.SPAWN_PRIORITY_DEFENDER, lead, by: this.label, reason });
+      ColonyStore.request(this.roomName, { key: "defender", role: "defender", kind: "defender", want: melee, priority: Tuning.SPAWN_PRIORITY_DEFENDER, lead, fullOnly, by: this.label, reason });
     }
     if (ranged > 0) {
-      ColonyStore.request(this.roomName, { key: "archer", role: "defender", kind: "archer", want: ranged, priority: Tuning.SPAWN_PRIORITY_DEFENDER - 1, lead, by: this.label, reason: `${reason}; ranged, for what stands back from the wall` });
+      ColonyStore.request(this.roomName, { key: "archer", role: "defender", kind: "archer", want: ranged, priority: Tuning.SPAWN_PRIORITY_DEFENDER - 1, lead, fullOnly, by: this.label, reason: `${reason}; ranged, for what stands back from the wall` });
     }
     if (want > 0) {
       const text = `${melee} close-combat and ${ranged} ranged`;
@@ -382,8 +411,8 @@ export class DefenseProcess extends ColonyChild {
   // takes the smallest that wins. Worked out again only when the force,
   // the towers or the wall change much.
   private static choices: Record<string, { sign: string; choice: DefenceChoice }> = {};
-  private chooseDefenders(view: RoomView, ramparts: Structure[]): DefenceChoice | undefined {
-    const seen = Object.values((this.state.seen as Record<string, { a: Attacker }> | undefined) ?? {}).map((e) => e.a);
+  private chooseDefenders(view: RoomView, ramparts: Structure[], force?: Attacker[]): DefenceChoice | undefined {
+    const seen = force ?? Object.values((this.state.seen as Record<string, { a: Attacker }> | undefined) ?? {}).map((e) => e.a);
     // The model is of a fight at a rampart line; without one, or with
     // only a count from next door, the simple rule decides.
     if (seen.length === 0 || ramparts.length === 0) return undefined;
