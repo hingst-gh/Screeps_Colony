@@ -136,3 +136,20 @@ mode, sooner.
   firing at creeps that stepped in at the edge and healed outside.
   Now, under safe mode, it fires only when the creep would die before
   it can walk to the nearest edge.
+
+## Added the same day: a new room's first energy goes to its controller
+
+In a claimed room with no spawn and a level 1 controller, settlers now
+upgrade before they build the spawn: 200 energy brings level 2 and a
+safe mode, long before a 15,000-energy spawn stands. Seen live in the
+refuge room, where the first loads went into the spawn site.
+
+## What the first boosted assault showed (ticks 75749775 to 75749819)
+
+The two boosted wall-breakers took 67,000 off one rampart in 9 ticks,
+as computed. They stopped digging and backed away as soon as two full
+close-combat defenders stood on the ramparts beside them, although we
+could not have killed them. Their bot seems to keep wall-breakers off
+tiles next to ATTACK parts. Posting close-combat defenders on the
+ramparts nearest the wall-breakers, which the bot does, was enough to
+stop the breach without a kill.
