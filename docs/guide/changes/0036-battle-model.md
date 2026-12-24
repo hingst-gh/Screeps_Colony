@@ -81,3 +81,24 @@ harder than this; the 75% tower margin is there for that.
   makes them harder to kill than an enemy that stands and dies.
 - Not yet used: hold, chase and kite. They are for fights outside the
   wall, which is the next piece.
+
+## Added the same day: the garrison no longer waits for a sighting
+
+Seen live at the end of the first safe mode: Casualkilla420 gathered 3
+wall-breakers and 7 healers just over the border, in a room where
+nothing of ours stood, so the bot saw nothing and, with its walls at
+the war goal, kept no defenders ready. Drenin spotted it by eye.
+
+- At war, while safe mode is running out or cannot be used again yet,
+  the garrison stands whatever the state of the walls. Finished walls
+  only excuse it when safe mode is there to fall back on.
+- Its size comes from the strongest force seen in this war, played in
+  the battle model, and is never under 2 close-combat and 2 ranged
+  (the model's answer for that 10-creep force: 2 + 2 wins in 39 to 51
+  ticks at any tower distance from 11 to 15 tiles; close combat alone
+  stalls at 15).
+- Defenders wait for the full-size body when storage holds the energy;
+  two had been made at 5 and 7 ATTACK from the energy at hand. A
+  defender under 60% of full size is made up for with one more.
+- Still open: a lookout on the hostile border, so that a gathering
+  force is seen and not assumed.

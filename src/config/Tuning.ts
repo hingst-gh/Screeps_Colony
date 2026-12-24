@@ -305,7 +305,7 @@ export const Tuning = {
   // limit with two), towers are refilled whenever under TOWER_WAR_FULL...
   WAR_BUILDERS: 4,
   TOWER_WAR_FULL: 950,
-  WAR_GARRISON: 2,
+  WAR_GARRISON: 4,
   // War footing lasts this long after a player's last attack on a room
   // the bot owns.
   WAR_MEMORY_TICKS: 50000,
