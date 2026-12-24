@@ -323,8 +323,6 @@ export const Tuning = {
   // Builders follow the stock: one, plus one for each this much energy
   // in storage. Below the second number, surplus builders standing
   // empty are recycled at the spawn.
-  // Leftover walls and foreign buildings removed per tick in a room of ours.
-  LEFTOVERS_PER_TICK: 5,
   BUILDER_PER_STORED: 2000,
   RECYCLE_BUILDERS_BELOW: 500,
   // Defenders stand in a breach (a line tile with no rampart) only while
