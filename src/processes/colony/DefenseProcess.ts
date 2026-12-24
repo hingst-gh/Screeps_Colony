@@ -1,3 +1,4 @@
+import { DefenceChoice, DefencePlan } from "../../combat/DefencePlan";
 import { ColonyStore } from "../../colony/ColonyStore";
 import { Conduct } from "../../conduct/Conduct";
 import { EventReader } from "../../conduct/EventReader";
@@ -265,10 +266,23 @@ export class DefenseProcess extends ColonyChild {
     const walled = mine.length > 0 && Math.min(...mine.map((s) => s.hits)) >= 0.9 * SiegePlan.rampartGoal(controller.level, true);
     let melee = 0;
     let ranged = 0;
+    if (dangerous === 0) delete this.state.model;
     let reason = "";
     if (!resting && level >= 3 && dangerous > 0) {
-      ({ melee, ranged } = SiegePlan.mix(force.dangerous > 0 ? force : { ...SiegePlan.NONE, dangerous, attack: 1 }, Tuning.DEFENDERS_MAX));
-      reason = `${dangerous} dangerous attackers and the towers cannot hold alone`;
+      const choice = this.chooseDefenders(view, mine);
+      if (choice) {
+        ({ melee, ranged } = choice);
+        // The model is new and its enemy plays worse than a real one:
+        // while it says the towers win alone, one ranged defender is
+        // still made. It reaches what stands back from the wall.
+        if (choice.wins && melee + ranged === 0 && view.room.energyCapacityAvailable >= 200) ranged = 1;
+        reason = `${dangerous} dangerous attackers; ${choice.text}`;
+        this.state.model = choice.text;
+      } else {
+        // Only a count from next door: no bodies to play the fight with.
+        ({ melee, ranged } = SiegePlan.mix(force.dangerous > 0 ? force : { ...SiegePlan.NONE, dangerous, attack: 1 }, Tuning.DEFENDERS_MAX));
+        reason = `${dangerous} dangerous attackers and the towers cannot hold alone`;
+      }
     }
     // At war a few stand ready, where the room has already needed safe
     // mode or been overrun: the towers alone did not hold then.
@@ -363,6 +377,30 @@ export class DefenseProcess extends ColonyChild {
     return support;
   }
 
+  // Plays the fight in the battle model for each size of defence and
+  // takes the smallest that wins. Worked out again only when the force,
+  // the towers or the wall change much.
+  private static choices: Record<string, { sign: string; choice: DefenceChoice }> = {};
+  private chooseDefenders(view: RoomView, ramparts: Structure[]): DefenceChoice | undefined {
+    const seen = Object.values((this.state.seen as Record<string, { a: Attacker }> | undefined) ?? {}).map((e) => e.a);
+    // The model is of a fight at a rampart line; without one, or with
+    // only a count from next door, the simple rule decides.
+    if (seen.length === 0 || ramparts.length === 0) return undefined;
+    // Playing a fight costs CPU; never on a low bucket.
+    if ((Game.cpu.bucket ?? 10000) < 3000 && !DefenseProcess.choices[this.roomName]) return undefined;
+    const weakest = ramparts.reduce((a, b) => (a.hits <= b.hits ? a : b));
+    const towers = view.structures.filter((s) => s.structureType === STRUCTURE_TOWER && (s as StructureTower).store[RESOURCE_ENERGY] >= 10);
+    const ranges = towers.map((t) => t.pos.getRangeTo(weakest.pos) + 1);
+    const capacity = view.room.energyCapacityAvailable;
+    const wall = Math.ceil(weakest.hits / 25000) * 25000;
+    const sign = `${seen.map((a) => `${a.work}.${a.attack}.${a.ranged}.${a.heal}.${Math.ceil((a.hits ?? 0) / 500)}`).sort().join("|")}/${ranges.join(",")}/${capacity}/${wall}`;
+    const cached = DefenseProcess.choices[this.roomName];
+    if (cached && cached.sign === sign) return cached.choice;
+    const choice = DefencePlan.choose(seen, Tuning.DEFENDERS_MAX, capacity, ranges, Math.max(1, weakest.hits));
+    DefenseProcess.choices[this.roomName] = { sign, choice };
+    return choice;
+  }
+
   // The tiles behind the rampart line, worked out again when the line
   // changes. Nothing when the room has no line: then any tile will do.
   private static covers: Record<string, { at: number; tiles: Set<number> }> = {};
@@ -423,6 +461,7 @@ export class DefenseProcess extends ColonyChild {
       `${this.state.towers ?? 0} towers, ${this.state.defenders ?? 0} defenders. Right now: ${this.state.summary ?? "no visitors"}.`,
       `Threat level ${this.state.threat ?? 0} of 3 (${this.state.threatText ?? "no attackers"}). 1 is harmless visitors, 2 the towers can hold, 3 they cannot.`,
     ];
+    if (this.state.force && this.state.model) lines.push(`Fight played ahead: ${this.state.model}.`);
     if (this.state.force) lines.push(`Enemy force counted (seen here or next door in the last ${Tuning.SIEGE_MEMORY_TICKS} ticks): ${this.state.force}.`);
     const war = (this.state.war as string[] | undefined) ?? [];
     if (war.length > 0) {
