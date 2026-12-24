@@ -97,7 +97,12 @@ describe("SiegePlan", () => {
     expect(SiegePlan.holdUpgrading({ siege: 300 }, 50000, 20000, 100)).toContain("enemy force");
     expect(SiegePlan.holdUpgrading({ siege: 90 }, 50000, 20000, 100)).toBeUndefined();
     expect(SiegePlan.holdUpgrading({ war: 100 }, 373, 20000, 100)).toContain("373");
-    expect(SiegePlan.holdUpgrading({ war: 100 }, Tuning.WAR_STOCK_ENERGY, 20000, 100)).toBeUndefined();
+    expect(SiegePlan.holdUpgrading({ war: 100, spend: true }, 20000, 20000, 100)).toBeUndefined();
+    expect(SiegePlan.spending(false, Tuning.WAR_UPGRADE_ABOVE - 1)).toBe(false);
+    expect(SiegePlan.spending(false, Tuning.WAR_UPGRADE_ABOVE)).toBe(true);
+    expect(SiegePlan.spending(true, Tuning.WAR_STOCK_ENERGY)).toBe(true);
+    expect(SiegePlan.spending(true, Tuning.WAR_STOCK_ENERGY - 1)).toBe(false);
+    expect(SiegePlan.spending(false, undefined)).toBe(true);
     expect(SiegePlan.holdUpgrading({ war: 100 }, undefined, 20000, 100)).toBeUndefined();
     expect(SiegePlan.holdUpgrading({ siege: 300, war: 100 }, 0, Tuning.CONTROLLER_GUARD_TICKS - 1, 100)).toBeUndefined();
   });
@@ -112,8 +117,8 @@ describe("SiegePlan", () => {
     expect(SiegePlan.raising(true, Tuning.WAR_STOCK_FLOOR - 1)).toBe(false);
   });
   it("keeps upgrading waiting at war until the walls are at their war goal", () => {
-    expect(SiegePlan.holdUpgrading({ war: 100, wallLow: true }, 20000, 20000, 100)).toContain("ramparts");
-    expect(SiegePlan.holdUpgrading({ war: 100 }, 20000, 20000, 100)).toBeUndefined();
+    expect(SiegePlan.holdUpgrading({ war: 100, wallLow: true, spend: true }, 20000, 20000, 100)).toContain("ramparts");
+    expect(SiegePlan.holdUpgrading({ war: 100, spend: true }, 20000, 20000, 100)).toBeUndefined();
     expect(SiegePlan.holdUpgrading({ wallLow: true }, 20000, 20000, 100)).toBeUndefined();
   });
 });

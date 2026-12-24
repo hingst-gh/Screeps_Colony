@@ -646,7 +646,8 @@ towers cannot hold (or no tower). `explain("Defense W24S27")` shows it.
   to their usual goal, before other building; then 15,000 energy in
   storage; then ramparts on to 3 times the usual goal, from what storage
   holds above that stock (starting at 15,000 and pausing when it has
-  sunk to 12,000); and only then upgrading. Four builders work
+  sunk to 12,000); and only then upgrading, which starts when storage
+  holds 30,000 and stops again at 15,000. Four builders work
   on the walls instead of two, and towers are kept full.
   Where the towers did not hold before (safe mode was needed), 2
   defenders stand ready, starting when safe mode has under 1,000 ticks

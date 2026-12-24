@@ -281,6 +281,9 @@ export const Tuning = {
   // ...storage keeps this much energy for defenders, towers and repairs
   // before any goes to upgrading...
   WAR_STOCK_ENERGY: 15000,
+  // At war upgrading starts when storage holds this much, and stops
+  // again at the stock.
+  WAR_UPGRADE_ABOVE: 30000,
   // Raising walls past the usual goal starts at the stock and stops
   // when storage has sunk to this.
   WAR_STOCK_FLOOR: 12000,

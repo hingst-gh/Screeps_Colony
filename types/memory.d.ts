@@ -70,6 +70,7 @@ interface ColonyMemory {
   war?: number; // tick of the last check that found a hostile player who has attacked this room
   raise?: boolean; // at war: storage holds the defence stock, so walls may be raised past the usual goal
   wallLow?: boolean; // at war: some rampart is still under the war goal, so upgrading waits
+  spend?: boolean; // at war: storage holds enough above the defence stock for upgrading
   outposts?: OutpostMemory;
   hub?: HubMemory;
   wall?: { t: number[]; at: number; level: number }; // the rampart line: tiles as x*50+y, when planned, at which level
