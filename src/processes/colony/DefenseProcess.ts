@@ -388,9 +388,10 @@ export class DefenseProcess extends ColonyChild {
     const park = allowed.length === 0 ? this.parkingSpot(view) : undefined;
     const taken = new Set<number>();
     const cover = this.cover(view);
-    const walk = (creep: Creep, post: { x: number; y: number }): void => {
+    const walk = (creep: Creep, post: { x: number; y: number }, range = 0): void => {
       creep.moveTo(new RoomPosition(post.x, post.y, this.roomName), {
-        reusePath: 3,
+        reusePath: range > 0 ? 0 : 3,
+        range,
         // Only tiles behind the wall: a defender never steps outside.
         costCallback: (roomName: string, matrix: CostMatrix) => {
           if (roomName !== this.roomName || !cover) return matrix;
@@ -409,13 +410,17 @@ export class DefenseProcess extends ColonyChild {
     // Close fighters choose their ramparts first: they must stand right
     // beside the enemy, while a ranged defender reaches 3 tiles.
     // Plugs go to the gaps, each to the nearest no other plug is going
-    // to. A fighter keeps holding a gap until the plug stands beside
-    // it; then the two change places in one tick, so the gap is never
-    // open. With anything armed in the room plugs wait by the spawn.
+    // to. A fighter on a gap is never released while an enemy stands
+    // next to that gap: the enemy would move into the tile in the same
+    // tick and may win it (seen live at tick 75750257). The plug then
+    // waits right behind as a second row. With anything armed in the
+    // room plugs wait by the spawn.
     const isPlug = (c: Creep): boolean => c.memory.req === "plug";
     const soft = this.gaps(view, allowed, true);
     const aimed = new Set<number>();
-    const far = (c: Creep, g: { x: number; y: number }): number => Math.max(Math.abs(c.pos.x - g.x), Math.abs(c.pos.y - g.y));
+    const far = (c: { pos: { x: number; y: number } }, g: { x: number; y: number }): number => Math.max(Math.abs(c.pos.x - g.x), Math.abs(c.pos.y - g.y));
+    const pressed = (g: { x: number; y: number }, reach: number): boolean => allowed.some((h) => far(h, g) <= reach);
+    const holderOf = (g: { x: number; y: number }): Creep | undefined => defenders.find((c) => !isPlug(c) && c.pos.x === g.x && c.pos.y === g.y);
     for (const creep of defenders) {
       if (!isPlug(creep) || creep.spawning) continue;
       let spot: { x: number; y: number } | undefined;
@@ -431,12 +436,50 @@ export class DefenseProcess extends ColonyChild {
       }
       aimed.add(spot.x * 50 + spot.y);
       const range = far(creep, spot);
-      if (range <= 1) taken.add(spot.x * 50 + spot.y);
-      if (range === 1) creep.moveTo(new RoomPosition(spot.x, spot.y, this.roomName), { reusePath: 0, ignoreCreeps: true });
-      else if (range > 1) walk(creep, spot);
+      if (range === 0) {
+        taken.add(spot.x * 50 + spot.y);
+      } else if (range > 1) {
+        walk(creep, spot);
+      } else if (!holderOf(spot) || !pressed(spot, 1)) {
+        taken.add(spot.x * 50 + spot.y);
+        creep.moveTo(new RoomPosition(spot.x, spot.y, this.roomName), { reusePath: 0, ignoreCreeps: true });
+      }
     }
+    // Enemies that got behind the line, when none of them can hurt a
+    // creep: everyone who is not holding a pressed gap goes for one of
+    // them together. The one that heals most, then the most hurt: a
+    // force inside is cut off from the healers it left outside, and
+    // damage only counts when it all lands on one creep.
+    const insiders = unarmed && cover && cover.size > 0 ? allowed.filter((h) => cover.has(h.pos.x * 50 + h.pos.y) && !line.has(h.pos.x * 50 + h.pos.y)) : [];
+    const focus = [...insiders].sort((a, b) => DefenseProcess.count(b, "heal") - DefenseProcess.count(a, "heal") || a.hits - b.hits || (a.id < b.id ? -1 : 1))[0];
     for (const creep of [...defenders].sort((a, b) => Number(isArcher(a)) - Number(isArcher(b)))) {
       if (creep.spawning || isPlug(creep)) continue;
+      const here = { x: creep.pos.x, y: creep.pos.y };
+      const onGap = gaps.some((g) => g.x === here.x && g.y === here.y);
+      if (onGap && pressed(here, 2)) {
+        // Holding a pressed gap: stay, and strike what stands beside it.
+        delete creep.memory.task;
+        taken.add(here.x * 50 + here.y);
+        const beside = allowed.filter((h) => far(h, here) <= (isArcher(creep) ? 3 : 1)).sort((a, b) => DefenseProcess.count(b, "work") - DefenseProcess.count(a, "work") || a.hits - b.hits)[0];
+        if (beside) {
+          if (isArcher(creep)) {
+            if (creep.rangedAttack(beside) === OK) support[beside.id] = (support[beside.id] ?? 0) + DefenseProcess.count(creep, "ranged_attack") * 10;
+          } else if (creep.attack(beside) === OK) support[beside.id] = (support[beside.id] ?? 0) + DefenseProcess.count(creep, "attack") * 30;
+        }
+        continue;
+      }
+      if (focus) {
+        delete creep.memory.task;
+        const reach = isArcher(creep) ? 3 : 1;
+        if (far(creep, focus.pos) > reach) walk(creep, { x: focus.pos.x, y: focus.pos.y }, reach);
+        const target = far(creep, focus.pos) <= reach ? focus : insiders.filter((h) => far(creep, h.pos) <= reach).sort((a, b) => a.hits - b.hits)[0];
+        if (target) {
+          if (isArcher(creep)) {
+            if (creep.rangedAttack(target) === OK) support[target.id] = (support[target.id] ?? 0) + DefenseProcess.count(creep, "ranged_attack") * 10;
+          } else if (creep.attack(target) === OK) support[target.id] = (support[target.id] ?? 0) + DefenseProcess.count(creep, "attack") * 30;
+        }
+        continue;
+      }
       const archer = isArcher(creep);
       let nearest: Creep | undefined;
       for (const h of fighters.length > 0 ? fighters : allowed) {
@@ -562,17 +605,26 @@ export class DefenseProcess extends ColonyChild {
 
   // The tiles behind the rampart line, worked out again when the line
   // changes. Nothing when the room has no line: then any tile will do.
-  private static covers: Record<string, { at: number; tiles: Set<number> }> = {};
+  private static covers: Record<string, { at: number; n: number; tiles: Set<number> }> = {};
   private cover(view: RoomView): Set<number> | undefined {
     const wall = this.colony.wall;
     const spawn = view.spawns[0];
     if (!wall || wall.t.length === 0 || !spawn) return undefined;
     const cached = DefenseProcess.covers[this.roomName];
-    if (cached && cached.at === wall.at) return cached.tiles;
+    if (cached && cached.at === wall.at && cached.n === wall.t.length) return cached.tiles.size > 0 ? cached.tiles : undefined;
     const terrain = view.room.getTerrain();
     const tiles = SiegePlan.inside(spawn.pos, new Set(wall.t), (x, y) => terrain.get(x, y) !== TERRAIN_MASK_WALL);
-    DefenseProcess.covers[this.roomName] = { at: wall.at, tiles };
-    return tiles;
+    // A line that does not close leaves no inside to speak of.
+    for (const key of tiles) {
+      const x = Math.floor(key / 50);
+      const y = key % 50;
+      if ((x === 0 || x === 49 || y === 0 || y === 49) && !wall.t.includes(key)) {
+        tiles.clear();
+        break;
+      }
+    }
+    DefenseProcess.covers[this.roomName] = { at: wall.at, n: wall.t.length, tiles };
+    return tiles.size > 0 ? tiles : undefined;
   }
 
   private parkingSpot(view: RoomView): { x: number; y: number } | undefined {
