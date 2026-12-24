@@ -1,0 +1,469 @@
+# Siege plan
+
+Status: **a plan, not code.** Nothing here runs yet. It is written so it
+can be built later, piece by piece, and corrected as we learn. The
+numbers marked "starting value" are meant to be tuned.
+
+It comes from one fight: on 2026-12-24 our home room was besieged by a
+boosted force and held for about 1,100 ticks. This document turns what
+that attacker did well, what it did badly, and what we did to stop it,
+into a plan for the day the colony has to break a wall itself.
+
+**Limits that do not change:**
+
+- The bot never starts a siege by itself. A siege needs a target the
+  owner has approved by name (an empty list by default).
+- Allies and league members can never be on that list. The code that
+  reads the list must check the ally list first.
+- The same knowledge is used for defence at once (section 9). That part
+  does not wait for the siege to be built.
+
+Game numbers were checked on 2026-12-24 against the public game source
+(`screeps/common` `lib/constants.js`, and `screeps/engine`
+`src/processor/intents/`). Re-check them before building: the rules do
+change.
+
+---
+
+## 1. What the siege against us taught
+
+| The attacker | Result |
+|---|---|
+| Brought boosted wreckers (25 WORK, 3,750 hits a tick each) and strong boosted healers | Broke four ramparts in about 500 ticks. This part worked. |
+| Brought nothing in the first wave that could hurt a creep | We stood 50-energy creeps in the broken wall tiles and the wreckers could not pass. |
+| Let its healers follow whichever creep was hurt and moving | A decoy pulled the healers away; the wreckers that got inside died unhealed. |
+| Sent the close fighters later, one at a time, without healers | Each one was killed alone, mostly by the tower. |
+| Never changed its plan when the first one failed | Hit the same wall stretch from the same side to the end. |
+| Had no relief timed to the first wave | Pressure dropped between waves; we rebuilt the ramparts. |
+
+The lesson in one sentence: **the force was big enough, but it arrived
+in pieces and did not react.** So this plan has three pillars: enough
+force with a margin (section 4), one group that goes in together
+(section 5), and decisions that follow what the defender does (sections
+6 and 7).
+
+---
+
+## 2. The rules that decide a siege
+
+| Rule | Number | What it means for the plan |
+|---|---|---|
+| Tower damage | 600 at 5 tiles or nearer, falling evenly to 150 at 20 tiles or more. That is 30 less for each tile past 5. | Where we attack matters as much as with what. A wall 15 tiles from the towers takes half the healing of one 5 tiles away. |
+| Towers per room level | 1 at level 3, 2 at level 5, 3 at level 7, 6 at level 8 | Level 8 is a different class of target. |
+| Tower energy | Holds 1,000, a shot costs 10: 100 shots a fill | Towers can be emptied if the defender's storage is low or its haulers are stopped. |
+| Tower repair | 800 at close range, falling the same way to 200 | Repair is subtracted from our wall damage. |
+| Healing | 12 a HEAL part next to the target, 4 from up to 3 tiles away | Only healers in reach count. A healer two tiles back is worth one third. |
+| Wall damage | WORK 50 a part (dismantle), ATTACK 30, RANGED_ATTACK 10 | Wreckers break walls three to five times faster for the energy. |
+| Creep damage | ATTACK 30 a part, RANGED_ATTACK 10 at up to 3 tiles. Mass attack: 10, 4, 1 a part at 1, 2, 3 tiles, to everything in reach. | WORK cannot hurt creeps at all. |
+| Ramparts | A creep on its own rampart takes no damage; the rampart does. Mass attack skips it. A close attack on a creep standing on a rampart draws no hit back. | Defenders on ramparts can only be removed by breaking the rampart under them. |
+| Hitting back | A creep with ATTACK parts that is attacked hand to hand hits back for its full attack | Our close fighters lose health when they attack theirs. |
+| Rampart strength limit | 300 thousand at level 2, 1 million at 3, 3 million at 4, 10 million at 5, 30 million at 6, 100 million at 7, 300 million at 8 | The limit says what is possible; scouting says what is there. |
+| Creep life | 1,500 ticks (600 with CLAIM parts). Boosts are lost when the creep dies. | Every wave has a clock. Travel time comes out of it. |
+| Spawning | 3 ticks a body part: 150 ticks for a 50 part creep | One spawn needs 900 ticks to make six big creeps, so the first is old before the last is born. |
+| Boosts | 2, 3 or 4 times a part's effect by tier. TOUGH cuts damage taken to 70%, 50% or 30%. Costs 30 compound and 20 energy a part. | See section 3. |
+| Taking a boost back | A lab returns 15 of the 30 compound a part | Survivors should walk home before they die of age. |
+| Safe mode | Lasts 20,000 ticks, then cannot be used again for 50,000 ticks from when it started. Costs one stored charge. Cannot be started while the controller is "upgrade blocked", or when its downgrade timer is far below half. | The defender's strongest answer. Section 6 plans around it. |
+| Blocking safe mode | A CLAIM creep next to the controller that uses "attack controller" blocks upgrading, and with it safe mode, for 1,000 ticks. It can be done once per 1,000 ticks. | Only possible when the controller can be reached. |
+| Labs | 3 at level 6, 6 at level 7, 10 at level 8 | Decides how many kinds of boost one room can hand out. |
+| Spawn energy | 2,300 at level 6, 5,600 at level 7, 12,900 at level 8 | Decides the biggest body. |
+
+Two things the engine does that a plan must not forget:
+
+- All orders of a tick are given on the state at its start, and damage
+  and healing land together. So healing has to be aimed at the creep
+  that **will** be hit, not the one that was.
+- A creep can move, shoot at range and heal in the same tick, but it
+  cannot dismantle or attack hand to hand and heal in the same tick.
+  Wreckers need someone else's healing.
+
+---
+
+## 3. Two versions
+
+### 3a. Without boosts
+
+No labs needed. Works from level 6, but is only strong from level 7.
+
+| | Level 6 (2,300 energy) | Level 7 (5,600) | Level 8 (12,900) |
+|---|---|---|---|
+| Healer | 7 HEAL, 7 MOVE. Heals 84. Costs 2,100. | 18 HEAL, 18 MOVE. Heals 216. Costs 5,400. | 25 HEAL, 25 MOVE. Heals 300. Costs 7,500. |
+| Wrecker | 15 WORK, 15 MOVE. 750 a tick. Costs 2,250. | 25 WORK, 25 MOVE. 1,250 a tick. Costs 3,750. | Same as level 7. |
+| Ranged fighter | 9 RANGED, 2 HEAL, 9 MOVE (about 2,300). 90 a tick. | 20 RANGED, 5 HEAL, 25 MOVE. 200 a tick, heals itself 60. Costs 5,500. | Same as level 7. |
+| Healing one front creep can get (3 healers next to it, 2 more at range) | about 310 | about 790 | about 1,100 |
+| Tower damage it can stand in, after the margin of section 4 | about 250 | about 630 | about 880 |
+
+What that can beat:
+
+- **Level 6 force:** a room with no tower, a room whose tower is empty,
+  or a wall at least 17 tiles from a single tower. In practice: young
+  rooms, outposts, and rooms already drained.
+- **Level 7 force:** one tower at any range; two towers when the wall is
+  15 or more tiles from both.
+- **Level 8 force:** two towers at 11 tiles or more; three towers at 16
+  tiles or more.
+- **Never without boosts:** a level 8 room with its six towers fed
+  (900 at the far edge of the room, 3,600 at close range), or any room
+  with walls above about 3 million where the defender keeps repairing.
+  Three level 7 wreckers remove 3,750 a tick, which is 2 to 4
+  million per wave after travel time.
+
+The honest summary: **without boosts we can take rooms up to about
+level 6, and stronger rooms only after their towers are empty.** So the
+non-boosted version leans on draining (section 6).
+
+### 3b. With boosts
+
+Needs labs, a terminal to buy or move compounds, and a stock built up
+before the first creep is made. Three tiers, each a longer chain of lab
+reactions.
+
+| Tier | Effect | Compounds (heal, dismantle, ranged, tough, move) | Realistic from |
+|---|---|---|---|
+| 1 | 2 times, TOUGH to 70% | LO, ZH, KO, GO, ZO | Level 6. One reaction from base minerals. With 3 labs, three kinds of boost and no reactions running meanwhile. |
+| 2 | 3 times, TOUGH to 50% | LHO2, ZH2O, KHO2, GHO2, ZHO2 | Level 7 (6 labs). |
+| 3 | 4 times, TOUGH to 30% | XLHO2, XZH2O, XKHO2, XGHO2, XZHO2 | Level 8 (10 labs, 3 spawns), or bought on the market. |
+
+Reference bodies at level 8, tier 3. The move boost lets 10 MOVE parts
+carry 40 others at full speed on plains.
+
+| Creep | Body | Energy | Does | Compounds |
+|---|---|---|---|---|
+| Wrecker | 10 TOUGH, 30 WORK, 10 MOVE | 3,600 | 6,000 wall damage a tick | 300 tough, 900 dismantle, 300 move |
+| Healer | 10 TOUGH, 30 HEAL, 10 MOVE | 8,100 | heals 1,440 next to it, 480 at range | 300 tough, 900 heal, 300 move |
+| Ranged fighter | 10 TOUGH, 20 RANGED, 10 HEAL, 10 MOVE | 6,100 | 800 damage a tick, heals itself 480 | 300 tough, 600 ranged, 300 heal, 300 move |
+
+Each of these also costs 1,000 energy at the labs.
+
+Why TOUGH matters most: ten tier 3 TOUGH parts turn 3,333 damage into
+1,000. Six towers at close range do 3,600 a tick. A creep with those
+parts loses about 1,270, and one healer next to it gives 1,440. **One
+boosted pair can stand where twelve unboosted healers could not.**
+
+What it can beat:
+
+- **Tier 1 from level 6:** roughly doubles the non-boosted table. Two or
+  three towers at middle range.
+- **Tier 2 from level 7:** a level 7 room (three towers) at its wall.
+- **Tier 3 from level 8:** a level 8 room, if the walls can be broken in
+  time. Three boosted wreckers remove 18,000 a tick: 10 million in under
+  600 ticks, 100 million in about 5,600 ticks (five waves), 300 million
+  in about 17,000 ticks. Against the strongest walls the answer is to
+  find the weakest rampart, not to bring more wreckers, since only three
+  creeps fit next to one wall tile.
+
+What it costs before the first step: a squad of two wreckers, three
+healers and two ranged fighters uses about 2,100 tough, 1,800 dismantle,
+3,300 heal, 1,200 ranged and 2,100 move compound, plus 43,700 energy for
+bodies and 7,000 at the labs. The slowest tier 3 compounds take 150 to
+160 ticks for every 5 units made, so that stock is weeks of lab work or
+a market purchase. **The stock for the first wave and for one relief
+wave must be in the terminal before the siege is declared.**
+
+---
+
+## 4. Enough force, then a margin, then a reserve
+
+Sizing is done at one place: **the tile where our front creep will
+stand.** Everything is worked out for that tile, from scouting.
+
+**Step 1: what hits that tile each tick.**
+
+    damage = sum over towers of tower damage at that range
+           + 30 x enemy ATTACK parts that can reach it (times their boost)
+           + 10 x enemy RANGED parts within 3 tiles (times their boost)
+
+    damage taken = damage x our TOUGH factor (1 without boosts)
+
+Assume every tower fires at the same creep. Assume defenders we have not
+seen exist: add the largest defender the room's spawn energy could make,
+once per spawn.
+
+**Step 2: healing that reaches it.** Count only healers that will stand
+next to the front creep at 12 a part, and those within 3 tiles at 4 a
+part. No more than three healers fit next to a creep at a wall in most
+terrain; count the real free tiles from the scouting map.
+
+**Step 3: the margin.** Three conditions, all required:
+
+1. Healing in reach is at least **1.25 times** the damage taken
+   (starting value).
+2. With any **one healer removed**, healing still at least equals the
+   damage taken. The defender will try to kill or pull away one healer.
+3. Every front creep can take **two full ticks** of the damage with no
+   healing at all, because healing sometimes goes to the wrong creep.
+
+**Step 4: breaking speed.**
+
+    net wall damage = our wreckers' damage on the tile - the defender's repair
+    ticks to break  = wall strength / net wall damage
+
+If net wall damage is zero or less, the plan is off. If the ticks to
+break are more than **60% of a wave's working time** (starting value),
+plan the number of waves it takes and check that the stock covers them
+all, or pick another wall.
+
+**Step 5: working time.**
+
+    working time = 1,500 - age at departure - travel ticks - 50
+
+Age at departure is the trap. One spawn makes a 50 part creep in 150
+ticks, so in a squad of six the first-born has lost 750 ticks before
+the last is ready. Rules:
+
+- Spawn a squad from as many spawns as the colony has (several rooms if
+  need be), healers and wreckers last.
+- An unboosted creep waiting for the others is renewed at the spawn. A
+  boosted one cannot be: renewing removes boosts. So boost last, right
+  before leaving.
+- If the squad cannot gather with at least 1,000 ticks of working time
+  left for everyone, it is too big for the colony that makes it.
+
+**Step 6: the reserve.** Two kinds, both planned before leaving:
+
+- **Standby:** one spare healer, and one spare of whichever role the
+  plan cannot work without, waiting in the next room. They take the
+  place of a loss within about 50 ticks. A front that loses a creep and
+  has no spare withdraws (section 6).
+- **Relief wave:** a full second squad, timed to arrive when the first
+  has about **150 ticks of life left** (starting value), so the two
+  overlap and the defender never gets a quiet stretch to rebuild.
+
+      relief leaves home at = first wave's arrival + its working time
+                              - 150 - relief's travel ticks
+
+  Spawning and boosting the relief wave therefore starts while the
+  first is still fighting. The old wave walks home in the overlap, has
+  its boosts taken back at a lab (half the compound returns), and is
+  recycled at a spawn.
+
+**Step 7: the budget.** Before leaving, the plan states what the siege
+may cost in energy and compounds, and what must stay at home: the
+defence reserve is never touched. When the budget is spent, the siege
+ends, whatever state the wall is in.
+
+The check the bot runs before it commits is the battle model
+(`src/combat/BattleSim.ts`) played with the scouted room, at the
+defender's best play. Section 8 says what the model still lacks for
+that.
+
+---
+
+## 5. Order of battle
+
+One state at a time. Each state has a way forward and a way back.
+
+| State | What happens | Go forward when | Go back when |
+|---|---|---|---|
+| 1. Scout | An unarmed scout maps walls, towers, tower energy, storage, spawns, defenders, the controller's safe mode charges and cooldown, and the approach rooms. Kept up to date until the end. | The picture is under 500 ticks old and complete | - |
+| 2. Decide | Sizing of section 4. Pick version, squad, entry (section 7), budget, number of waves. | All margins hold in the battle model, the stock is in hand, the target is on the approved list | Any margin fails: no siege, report why |
+| 3. Gather | Spawn, boost last, meet in the room before the target, out of sight of its walls. | Everyone present with enough life left | Someone is late beyond the life limit: recycle and start over |
+| 4. Approach | Enter as one block: healers inside the block, tough creeps toward the towers. Stop at the chosen wall. | In place, healing holding | Damage above plan on the way in: back to the edge |
+| 5. Drain (when planned) | Stand at the room's edge where towers do least, soak fire, heal, step out when healing falls behind. | Towers silent, or firing only now and then | Towers keep firing after their storage should be empty: the picture is wrong, re-scout |
+| 6. Breach | Wreckers on the wall tile, healers behind, ranged fighters shooting whatever steps into the gap. | A gap at least **two tiles wide** is open | Section 6 table |
+| 7. Inside | Go in as the same block. Targets in order: towers, spawns, then whatever the owner's goal for this siege names. Stop when that goal is met. | Goal met | Cut off, or healing behind |
+| 8. Hold and relieve | Relief wave takes over in the overlap. Old wave goes home to give its boosts back. | - | Budget spent |
+| 9. Withdraw | Everyone leaves by the planned route together. The slowest sets the pace. The scout stays and reports. | - | - |
+
+Rules that hold in every state:
+
+- **Nobody acts alone.** The block moves at the speed of its slowest
+  creep. A creep that cannot keep up is a reason to stop, not to leave
+  it.
+- **Healers heal the creep that will be hit.** That is the one nearest
+  the towers, unless the defender has shown another habit.
+- **Healers do not follow a hurt creep that runs.** A creep that leaves
+  the block heals itself or dies. This is the decoy we used.
+- **Every wave can hurt creeps.** Each squad has at least one ranged
+  fighter from the first tick. This is the cheap-blocker trick we used.
+
+---
+
+## 6. Reacting: when the defender does this, do that
+
+Each row is a thing the defender can do, how the bot can tell from what
+it sees, and the answer. The "how to tell" column is written so it can
+be counted tick by tick, the way `src/combat/Habits.ts` already counts
+enemy behaviour.
+
+| The defender | How to tell | Answer |
+|---|---|---|
+| Stands cheap creeps in the broken wall | Creeps of 1 to 3 parts on wall tiles, new ones appearing as old ones die | Ranged fighters shoot them (they die in one tick). If they are replaced faster than they die, mass attack from the tile next to the gap. |
+| Swaps two defenders through a gap | Two creeps trade tiles in one tick | Shoot the tile, not the creep: split fire so both tiles are hit each tick. |
+| Shuts the gap behind creeps that went in | A defender or new rampart appears on the gap tile once we are through | Do not go through a one-tile gap. Open two tiles first, and leave one wrecker standing in the gap. |
+| Sends a hurt creep running as a decoy | A damaged enemy moves away from the fight; nothing gained by killing it | Ignore it. Healers stay. Ranged fighters shoot it only when it is in reach from where they stand. |
+| Puts every tower and defender on one of ours | One creep takes all the damage, tick after tick | Expected, and planned for. Swap that creep with the one behind it when it drops under half health. Healers heal it ahead of the hit. |
+| Switches towers to a healer | A healer starts taking the tower damage | Healers heal each other in a ring; the standby healer comes forward. If the "one healer removed" margin is gone: step back to the edge. |
+| Towers go quiet | No tower shot for 20 ticks while we are in reach | Either empty or saving energy for a kill. Check tower energy by scout. Go on if empty; if not, keep the margin as though they fire. |
+| Repairs the wall faster than we break it | The wall's strength stops falling | Check net wall damage. Kill the repairers if ranged fighters reach them, else switch wall (section 7), else stop. |
+| Starts safe mode | The controller shows safe mode | Leave at once: nothing can be damaged for 20,000 ticks. Scout stays. Record when it ends and when the cooldown ends. The defender has spent a charge; the window where no safe mode is possible runs from the end of this one for 30,000 ticks. |
+| Has safe mode ready and a controller we can reach | Charges above zero, no cooldown, open path to the controller | Bring a CLAIM creep with the first wave to block safe mode, and again every 1,000 ticks. It lives 600 ticks, so each use is a new creep. |
+| Has safe mode ready and a walled controller | Same, no path | Expect safe mode at the first breach. Either accept a two-part siege (make them spend the charge cheaply, come back in the window), or do not start. |
+| Comes out to fight | Defenders leave their ramparts | Good for us. Fall back two tiles so they are off the ramparts and far from the towers, then all fire on one. |
+| Shoots from ramparts | Ranged defenders on ramparts next to the breach | They cannot be hurt. Out-heal them (they are in the damage sum), or break the rampart they stand on. |
+| Waits behind the wall for us to age out | No reaction, repairs only | This is where the relief wave wins: overlap, so the wall never recovers. |
+| Calls help | Armed creeps of the defender or another player in the approach rooms | The scout in the approach rooms sees them first. If they would arrive before the breach and the margin does not cover them: withdraw. |
+| Attacks our home while we are away | Threat at home | Home comes first. The siege ends and the squad returns. The defence reserve was never spent, so home holds until then. |
+| Rebuilds between waves | Wall strength back up when the next wave arrives | The waves were too far apart. Shorten the gap or end the siege. |
+
+**The stop rule.** The squad withdraws, in order, when any of these
+holds:
+
+1. Healing in reach is below damage taken for **3 ticks** in a row
+   (starting value).
+2. A healer is lost and no standby is within 50 ticks.
+3. Net wall damage is zero or less for 50 ticks and no other wall is
+   worth switching to.
+4. The budget is spent.
+5. Safe mode starts.
+6. Home is under attack.
+7. The owner takes the target off the list.
+
+A withdrawal is not a loss. Creeps that come home give back half their
+compounds and part of their energy; creeps fed in one at a time, as was
+done to us, give back nothing.
+
+---
+
+## 7. Routing: which way in, and when to change
+
+### Choosing the entry
+
+For every rampart or wall tile that can be reached from outside, score:
+
+| What | Why |
+|---|---|
+| Tower damage on the tile in front of it | The biggest cost. Sum over all towers by range. |
+| Wall strength | Time to break. |
+| Free tiles in front (up to 3 for wreckers, plus tiles behind them for healers) | Sets both breaking speed and healing in reach. Swamp and walls outside cut this down. |
+| Tower damage on the tiles the healers will stand on | Healers must be safer than the front. |
+| Tower damage along the way from the room's edge to the tile | Paid once per trip, and again on every withdrawal. |
+| What is behind it | A wall with a tower, spawn or the storage a few tiles behind is worth more than one in front of empty ground. |
+| Steps from the defender's spawn to the inside of that wall | How fast blockers and defenders arrive. |
+| A neighbouring tile of about the same strength | Needed for the two-tile gap. |
+
+    cost of an entry = ticks to break it x damage taken per tick there
+                       + damage taken on the way in
+
+The entry with the lowest cost that passes every margin of section 4 is
+the first choice. **The second best is always kept as the alternative**,
+and it should lie on another side of the room when one exists, so that
+the defender's blockers and repairers have to walk.
+
+The path between rooms is chosen the same way: avoid rooms owned by
+players who are not friendly, avoid allies' corridors being blocked,
+and keep a way home that does not pass the target's towers.
+
+### Changing the entry
+
+The first plan will be wrong somewhere. Every 25 ticks (starting value)
+the bot works out again, from what it sees now:
+
+    ticks left here   = wall strength now / net wall damage now
+    ticks at the other = its wall strength / expected net wall damage
+                         + ticks to walk there
+
+Switch when the other entry is quicker by a clear step: **ticks at the
+other under 70% of ticks left here** (starting value). The step stops
+the squad from walking back and forth. Also switch at once when:
+
+- net wall damage here is zero or less for 50 ticks;
+- the defender has stacked its defenders and repairers here and the
+  other entry is now nearly unguarded;
+- the tiles in front have been blocked or made unsafe.
+
+### Two entries at once
+
+With two squads, or a squad big enough to split and keep every margin
+in both halves, threaten two entries on different sides. The defender's
+repairers and blockers can only be in one place. The weaker half only
+has to be a real threat, not to break through: when the defender moves
+to it, the stronger half breaks. If neither half would pass the margins
+alone, do not split.
+
+---
+
+## 8. What to build, in order
+
+Nothing below is built yet. The order puts first what also helps
+defence and league support, so no piece lies unused while the colony is
+small.
+
+| Step | What | Also useful for | Needs |
+|---|---|---|---|
+| 1 | **Squad movement:** several creeps that move as one block, keep formation, swap places, and share one target and one healing plan | Defence sorties, guarding outposts, helping the league | Nothing new. Useful now. |
+| 2 | **Battle model additions:** TOUGH boosts, tower energy and refilling, wall repair, healing only from healers in reach (the error found on 2026-12-24), creep life | Better defence planning | `src/combat/BattleSim.ts` |
+| 3 | **Room scouting record:** walls, towers, tower energy, storage, safe mode state, free tiles outside each wall | Expansion choices, knowing the neighbours | The scouting that exists |
+| 4 | **Entry scoring and sizing** (sections 4 and 7), run as a report only: "this room would need this squad, at this cost" | Tells us how strong our own walls are when run on our own rooms | Steps 2 and 3 |
+| 5 | **Non-boosted siege** with the state table of section 5 and the reactions of section 6, behind the approved-target list | - | Level 6 to 7, steps 1 to 4 |
+| 6 | **Boost supply:** labs making or the terminal buying compounds, a stock rule, boosting before departure, taking boosts back | Boosted defenders, which matter much sooner | Level 6, labs and terminal |
+| 7 | **Boosted siege:** the same plan with boosted bodies, relief waves and the CLAIM creep against safe mode | - | Level 7 to 8, step 6 |
+
+Until step 5, all of this is reading and reporting. It adds no code
+that sits idle: steps 1 to 4 each have a use on the day they are
+merged.
+
+Whoever builds a step should bring this document up to date in the
+same pull request.
+
+---
+
+## 9. The same list, read as the defender
+
+Every row above is also a test of our own rooms. What it says we should
+have, roughly in order of value:
+
+1. **Something that hurts in every room, at range.** Our blockers
+   worked only because the first wave had no weapon. Against a wave
+   with one ranged fighter they would have lasted a tick each.
+2. **Walls of even strength.** An attacker scores entries as in section
+   7 and takes the weakest tile far from the towers. Raise the weakest
+   rampart first, and count distance from the towers as weakness.
+3. **Towers that reach the whole wall**, or walls pulled in until they
+   do. Tower damage at the wall is the number the attacker's whole
+   sizing rests on.
+4. **Energy in reserve for the towers**, and haulers that keep filling
+   them under fire. A drained room falls to an unboosted force.
+5. **The controller walled in**, so a CLAIM creep cannot block safe
+   mode. And safe mode used on the bot's own judgement of the fight
+   (the battle model), not held back for a worse day that the breach
+   makes certain.
+6. **A second line**, so a breach of the outer wall is not the end.
+7. **Watch the room before ours.** A force that gathers one room away
+   for more than a few ticks is in state 3 of section 5. That is the
+   moment to spawn defenders, not when it steps in.
+8. **Kill the healer that strays, cut off whoever enters alone, never
+   chase.** These won the fight, and a careful attacker (this plan)
+   removes them. So they are a bonus, not the defence.
+
+---
+
+## 10. Starting values, in one place
+
+| Value | Starts at | Section |
+|---|---|---|
+| Healing over damage taken | 1.25 times | 4 |
+| Healers that may be lost with healing still enough | 1 | 4 |
+| Ticks a front creep must survive unhealed | 2 | 4 |
+| Share of working time the breach may take | 60% | 4 |
+| Working time each creep must have on arrival | 1,000 ticks | 4 |
+| Overlap of relief wave and first wave | 150 ticks | 4 |
+| Age of the scouting picture when deciding | under 500 ticks | 5 |
+| Width of gap before going in | 2 tiles | 5 |
+| Ticks of healing behind damage before withdrawing | 3 | 6 |
+| How often the entry is scored again | every 25 ticks | 7 |
+| Other entry must be quicker by | 30% | 7 |
+
+## 11. Open questions
+
+- How much the owner wants a siege to be able to cost. The budget rule
+  is here; the number is not.
+- What a siege is for, case by case: remove a threat, clear a room to
+  claim it, or only break a hostile neighbour's outposts. The goal sets
+  where state 7 stops.
+- Nukes (level 8) lower walls by 10 million at the centre and 5 million
+  around it, and land after 50,000 ticks. Not planned here.
+- Power creeps can strengthen or weaken towers and make ramparts
+  untouchable for a time. Not planned here; the scouting record should
+  at least note when a room has one.
+- Whether league members would take part. A joint siege changes the
+  sizing and needs an agreement first.
