@@ -178,3 +178,18 @@ describe("SiegePlan.shunLoose", () => {
     expect(SiegePlan.shunLoose({ wall }, { x: 37, y: 25 }, foe, 100)).toBe(false);
   });
 });
+
+import { ExpansionPlan } from "../../src/expansion/ExpansionPlan";
+describe("rooms near an enemy", () => {
+  it("counts rooms between two room names, across the W/E line too", () => {
+    expect(ExpansionPlan.apart("W24S27", "W22S27")).toBe(2);
+    expect(ExpansionPlan.apart("W0S1", "E0S3")).toBe(2);
+    expect(ExpansionPlan.nearestEnemy("W25S27", ["W22S27", "W29S26"])).toBe(3);
+  });
+  it("scores a room nearer to an enemy's home lower", () => {
+    const intel = { at: 0, sources: [{ id: "a", x: 1, y: 1, spots: 1, capacity: 3000 }], lairs: 0, core: false, others: [] } as unknown as RoomIntelMemory;
+    const base = { me: "me", now: 0, distance: 2, worked: 0 };
+    expect(ExpansionPlan.score(intel, { ...base, enemy: 2 })).toBeLessThan(ExpansionPlan.score(intel, { ...base, enemy: 4 }));
+    expect(ExpansionPlan.score(intel, { ...base, enemy: 9 })).toBe(ExpansionPlan.score(intel, base));
+  });
+});

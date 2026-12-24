@@ -15,6 +15,7 @@ export interface ClaimContext {
   worked: number; // sources there that one of our colonies harvests
   foreignNeighbour?: string; // a player who owns a room touching it
   avoidUntil?: number; // a failed attempt: not before this tick
+  enemy?: number; // rooms to the nearest room owned by a player at war with us
 }
 
 export interface ClaimChoice {
@@ -96,8 +97,29 @@ export class ExpansionPlan {
       intel.sources.length * Tuning.EXPAND_SCORE_SOURCE -
       Math.max(0, context.distance - 1) * Tuning.EXPAND_SCORE_PER_ROOM +
       (context.distance === 1 ? Tuning.EXPAND_SCORE_ADJACENT : 0) -
-      context.worked * Tuning.EXPAND_SCORE_WORKED_SOURCE
+      context.worked * Tuning.EXPAND_SCORE_WORKED_SOURCE -
+      // Every room nearer to an enemy's home than EXPAND_ENEMY_REACH
+      // costs: their forces walk, and gather next door.
+      Math.max(0, Tuning.EXPAND_ENEMY_REACH - (context.enemy ?? Infinity)) * Tuning.EXPAND_SCORE_ENEMY_ROOM
     );
+  }
+
+  // Rooms between two rooms in a straight line, from their names alone.
+  static apart(a: string, b: string): number {
+    const at = (name: string): [number, number] | undefined => {
+      const m = /^([WE])(\d+)([NS])(\d+)$/.exec(name);
+      if (!m) return undefined;
+      return [m[1] === "W" ? -Number(m[2]) - 1 : Number(m[2]), m[3] === "N" ? -Number(m[4]) - 1 : Number(m[4])];
+    };
+    const p = at(a);
+    const q = at(b);
+    if (!p || !q) return Infinity;
+    return Math.max(Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1]));
+  }
+
+  static nearestEnemy(room: string, enemyRooms: string[]): number | undefined {
+    if (enemyRooms.length === 0) return undefined;
+    return Math.min(...enemyRooms.map((e) => ExpansionPlan.apart(room, e)));
   }
 
   // The best of the scored rooms; the nearer one, then the name, on a tie.

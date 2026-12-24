@@ -195,6 +195,7 @@ interface PlayerMemory {
   ally?: boolean; // cooperative by the owner's command
   earned?: boolean; // cooperative through long peaceful contact
   once?: boolean; // was hostile at some point; this mark does not fade
+  sworn?: boolean; // the owner marked them a declared enemy: war with them does not fade
   war?: number; // last tick they attacked, or brought a fighting force into, a room we owned
   peace?: number; // ticks seen in our rooms without a hostile act
   seen?: number; // last tick their creeps were seen in our rooms

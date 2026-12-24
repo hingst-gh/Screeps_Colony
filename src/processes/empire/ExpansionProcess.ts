@@ -1,4 +1,5 @@
 import { ColonyStore } from "../../colony/ColonyStore";
+import { Conduct } from "../../conduct/Conduct";
 import { Tuning } from "../../config/Tuning";
 import { ClaimChoice, ColonyFacts, ExpansionPlan } from "../../expansion/ExpansionPlan";
 import { Process } from "../../kernel/Process";
@@ -211,6 +212,7 @@ export class ExpansionProcess extends Process {
         owned.reduce((sum, o) => sum + (ColonyStore.of(o.name).outposts?.sources ?? []).filter((s) => s.room === name).length, 0);
       const choices: ClaimChoice[] = [];
       const candidates = new Set<string>();
+      const enemyRooms = Conduct.enemyRooms();
       const ours = new Set(owned.map((o) => o.name));
       for (const reach of reaches.values()) for (const name of reach.keys()) if (!ours.has(name)) candidates.add(name);
       for (const name of [...candidates].sort()) {
@@ -219,7 +221,7 @@ export class ExpansionProcess extends Process {
         const foreign = ExpansionProcess.exits(name)
           .map((n) => Intel.of(n)?.owner)
           .find((o) => o !== undefined && o !== me);
-        const context = { me, now: Game.time, distance: from.distance, worked: worked(name), foreignNeighbour: foreign, avoidUntil: memory.avoid?.[name] };
+        const context = { me, now: Game.time, distance: from.distance, worked: worked(name), foreignNeighbour: foreign, avoidUntil: memory.avoid?.[name], enemy: ExpansionPlan.nearestEnemy(name, enemyRooms) };
         const refusal = ExpansionPlan.refusal(intel, context);
         if (refusal || !intel) {
           lines.push(`  ${name}: not a candidate, ${refusal}.`);
