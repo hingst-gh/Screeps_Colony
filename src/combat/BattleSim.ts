@@ -12,9 +12,18 @@
 //   HEAL exclude each other, and so do RANGED_ATTACK and ranged healing;
 // - damage destroys body parts from the front, 100 hits each;
 // - a creep on its own side's rampart takes no damage: the rampart does;
-// - towers do 600 at 5 tiles or nearer, falling to 150 at 20 or more.
-// Not modelled: boosts, fatigue beyond "needs MOVE parts", and terrain
-// other than blocked tiles.
+// - towers do 600 at 5 tiles or nearer, falling to 150 at 20 or more,
+//   and repair 800 falling to 200 the same way; a shot or a repair
+//   costs 10 energy of the 1,000 a tower holds;
+// - boosts multiply what a part does; a boosted TOUGH part takes only a
+//   share of the damage that lands on it;
+// - WORK repairs 100 a part on a rampart within 3 tiles;
+// - a creep dies when its life runs out.
+// The last four are only played when the battle gives the numbers
+// (tower energy, `tough`, `life`, a `mend` order); without them a tower
+// never runs dry and a creep never ages.
+// Not modelled: fatigue beyond "needs MOVE parts", and terrain other
+// than blocked tiles.
 export type Part = "attack" | "ranged" | "heal" | "work" | "move" | "tough" | "other";
 
 export interface Unit {
@@ -25,12 +34,17 @@ export interface Unit {
   body: Part[]; // front first
   hits: number;
   power?: number; // each fighting part counts this many times (boosted creeps)
+  boost?: Partial<Record<Part, number>>; // the same for one kind of part; wins over `power`
+  tough?: number; // share of damage a living TOUGH part lets through: 0.7, 0.5 or 0.3 by boost tier
+  life?: number; // ticks left to live; never ages when absent
 }
 
 export interface SimTower {
   side: 0 | 1;
   x: number;
   y: number;
+  energy?: number; // what it holds; never runs dry when absent
+  refill?: number; // energy its haulers bring each tick, on average
 }
 
 export interface Battle {
@@ -39,6 +53,7 @@ export interface Battle {
   ramparts: Record<number, { side: 0 | 1; hits: number }>; // by x*50+y
   blocked?: (x: number, y: number) => boolean;
   towerShare?: number; // part of full tower damage to count for side 0 (a margin for missed shots and refilling)
+  rampartMax?: number; // repair stops at this many hits
 }
 
 export interface Order {
@@ -47,11 +62,13 @@ export interface Order {
   ranged?: string; // unit id, within 3
   heal?: string; // unit id: adjacent heals 12 a part, within 3 heals 4
   wreck?: number; // rampart key, adjacent: WORK dismantles, else ATTACK, else RANGED_ATTACK within 3
+  mend?: number; // rampart key of its own side within 3: WORK repairs 100 a part, in place of wrecking
 }
 
 export interface Orders {
   units: Record<string, Order>;
   towers: Array<string | undefined>; // target unit id for each tower of the side, in order
+  repairs?: Array<number | undefined>; // rampart key each tower repairs in place of shooting
 }
 
 export type Policy = (battle: Battle, side: 0 | 1) => Orders;
@@ -76,7 +93,32 @@ export class BattleSim {
     const alive = Math.min(unit.body.length, Math.ceil(unit.hits / 100));
     let n = 0;
     for (let i = unit.body.length - alive; i < unit.body.length; i++) if (unit.body[i] === kind) n++;
-    return kind === "move" ? n : n * (unit.power ?? 1);
+    return kind === "move" && unit.boost?.move === undefined ? n : n * (unit.boost?.[kind] ?? (kind === "move" ? 1 : unit.power ?? 1));
+  }
+
+  // Health lost to `damage`. Parts are lost front first, and a living
+  // boosted TOUGH part lets only `unit.tough` of what lands on it through.
+  static taken(unit: Unit, damage: number): number {
+    const share = unit.tough ?? 1;
+    if (share >= 1 || damage <= 0) return Math.max(0, damage);
+    const alive = Math.min(unit.body.length, Math.ceil(unit.hits / 100));
+    let left = damage;
+    let lost = 0;
+    for (let i = unit.body.length - alive; i < unit.body.length && left > 0; i++) {
+      // The frontmost living part may already be hurt.
+      const hits = i === unit.body.length - alive ? unit.hits - (alive - 1) * 100 : 100;
+      if (unit.body[i] !== "tough") break;
+      const absorbed = Math.min(left, hits / share);
+      lost += absorbed * share;
+      left -= absorbed;
+    }
+    return lost + left;
+  }
+
+  static towerRepair(range: number): number {
+    if (range <= 5) return 800;
+    if (range >= 20) return 200;
+    return Math.round(800 - ((range - 5) * 600) / 15);
   }
 
   static cost(unit: Unit): number {
@@ -97,6 +139,7 @@ export class BattleSim {
     const damage: Record<string, number> = {};
     const healing: Record<string, number> = {};
     const wall: Record<number, number> = {};
+    const mended: Record<number, number> = {};
     const hit = (target: Unit, amount: number): void => {
       const cover = battle.ramparts[target.x * 50 + target.y];
       if (cover && cover.side === target.side) wall[target.x * 50 + target.y] = (wall[target.x * 50 + target.y] ?? 0) + amount;
@@ -122,13 +165,25 @@ export class BattleSim {
         if (r <= 1 && !healsNear && !healsFar && !melee) amount = BattleSim.parts(u, "work") * 50 || BattleSim.parts(u, "attack") * 30;
         if (amount === 0 && r <= 3 && !healsFar && !shot) amount = BattleSim.parts(u, "ranged") * 10;
         wall[o.wreck] = (wall[o.wreck] ?? 0) + amount;
+      } else if (o.mend !== undefined && battle.ramparts[o.mend] && battle.ramparts[o.mend].side === u.side && !melee && !healsNear) {
+        const spot = { x: Math.floor(o.mend / 50), y: o.mend % 50 };
+        if (BattleSim.range(u, spot) <= 3) mended[o.mend] = (mended[o.mend] ?? 0) + BattleSim.parts(u, "work") * 100;
       }
     }
     for (const side of [0, 1] as const) {
       const towers = battle.towers.filter((t) => t.side === side);
       towers.forEach((t, i) => {
+        if (t.energy !== undefined && t.refill) t.energy = Math.min(1000, t.energy + t.refill);
+        // An empty tower does nothing.
+        if (t.energy !== undefined && t.energy < 10) return;
+        const fix = orders[side].repairs?.[i];
         const target = orders[side].towers[i] ? byId[orders[side].towers[i]!] : undefined;
-        if (target && target.side !== side) hit(target, BattleSim.towerDamage(BattleSim.range(t, target)) * (side === 0 ? (battle.towerShare ?? 1) : 1));
+        if (fix !== undefined && battle.ramparts[fix]?.side === side) {
+          mended[fix] = (mended[fix] ?? 0) + BattleSim.towerRepair(BattleSim.range(t, { x: Math.floor(fix / 50), y: fix % 50 }));
+        } else if (target && target.side !== side) {
+          hit(target, BattleSim.towerDamage(BattleSim.range(t, target)) * (side === 0 ? (battle.towerShare ?? 1) : 1));
+        } else return;
+        if (t.energy !== undefined) t.energy -= 10;
       });
     }
     // Moves: a unit steps to the free neighbouring tile nearest its goal,
@@ -161,13 +216,17 @@ export class BattleSim {
       u.x = best.x;
       u.y = best.y;
     }
-    for (const u of battle.units) u.hits = Math.min(u.body.length * 100, u.hits - (damage[u.id] ?? 0) + (healing[u.id] ?? 0));
-    battle.units = battle.units.filter((u) => u.hits > 0);
-    for (const [key, amount] of Object.entries(wall)) {
-      const r = battle.ramparts[Number(key)];
+    for (const u of battle.units) {
+      u.hits = Math.min(u.body.length * 100, u.hits - BattleSim.taken(u, damage[u.id] ?? 0) + (healing[u.id] ?? 0));
+      if (u.life !== undefined) u.life--;
+    }
+    battle.units = battle.units.filter((u) => u.hits > 0 && (u.life === undefined || u.life > 0));
+    // Damage and repair land together, as damage and healing do.
+    for (const key of new Set([...Object.keys(wall), ...Object.keys(mended)].map(Number))) {
+      const r = battle.ramparts[key];
       if (!r) continue;
-      r.hits -= amount;
-      if (r.hits <= 0) delete battle.ramparts[Number(key)];
+      r.hits = Math.min(battle.rampartMax ?? Infinity, r.hits - (wall[key] ?? 0) + (mended[key] ?? 0));
+      if (r.hits <= 0) delete battle.ramparts[key];
     }
   }
 
@@ -176,10 +235,11 @@ export class BattleSim {
   static run(start: Battle, policies: [Policy, Policy], most: number, stopAtBreach = false): Outcome {
     const battle: Battle = {
       units: start.units.map((u) => ({ ...u, body: u.body })),
-      towers: start.towers,
+      towers: start.towers.map((t) => ({ ...t })),
       ramparts: Object.fromEntries(Object.entries(start.ramparts).map(([k, r]) => [k, { ...r }])),
       blocked: start.blocked,
       towerShare: start.towerShare,
+      rampartMax: start.rampartMax,
     };
     const worth: [number, number] = [0, 0];
     for (const u of battle.units) worth[u.side] += BattleSim.cost(u);
