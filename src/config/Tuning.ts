@@ -675,4 +675,8 @@ export const Tuning = {
   SHARE_ENERGY_BATCH: 10000,
   // An order that could not be sent within this many ticks is dropped.
   SHARE_ORDER_TICKS: 1000,
+  // A room's own defenders are boosted while it is under attack, if
+  // they are fresh enough, and go without if the labs take longer.
+  DEFENDER_BOOST_MIN_LIFE: 1000,
+  DEFENDER_BOOST_TICKS: 80,
 } as const;

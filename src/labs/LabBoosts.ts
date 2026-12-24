@@ -14,19 +14,20 @@ export type BoostAnswer = "working" | "done" | "failed";
 // after LAB_BOOST_HOLD_TICKS: other work is delayed by that much at
 // most.
 export class LabBoosts {
-  // Can this room boost creeps at all right now?
-  static ready(roomName: string): boolean {
+  // Can this room boost creeps at all right now? Under attack only its
+  // own defenders may (`underAttack`): a squad for elsewhere waits.
+  static ready(roomName: string, underAttack = false): boolean {
     const room = Game.rooms[roomName];
     const colony = Memory.colonies?.[roomName];
-    if (!room?.controller?.my || !colony || colony.threat >= 2) return false;
+    if (!room?.controller?.my || !colony || (colony.threat >= 2 && !underAttack)) return false;
     if (!room.storage?.my) return false;
     return RoomView.of(room).structures.some((s) => s.structureType === STRUCTURE_LAB && (s as StructureLab).my);
   }
 
-  static boost(creep: Creep, compounds: { [compound: string]: number }): BoostAnswer {
+  static boost(creep: Creep, compounds: { [compound: string]: number }, underAttack = false): BoostAnswer {
     const roomName = creep.room.name;
     const colony = Memory.colonies?.[roomName];
-    if (!colony || !LabBoosts.ready(roomName)) return "failed";
+    if (!colony || !LabBoosts.ready(roomName, underAttack)) return "failed";
     const all = (colony.boosts ??= {});
     const entry = (all[creep.name] ??= { at: Game.time, need: { ...compounds } });
     const done = (entry.done ??= []);
@@ -78,6 +79,13 @@ export class LabBoosts {
       return "working";
     }
     return lab.unboostCreep(creep) === OK ? "done" : "working";
+  }
+
+  // Drop one creep's request.
+  static cancel(colony: ColonyMemory, creep: string): void {
+    if (!colony.boosts) return;
+    delete colony.boosts[creep];
+    if (Object.keys(colony.boosts).length === 0) delete colony.boosts;
   }
 
   // Requests of creeps that are gone, or that have waited too long.

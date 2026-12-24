@@ -5,6 +5,7 @@ import { ColonyStore } from "../../colony/ColonyStore";
 import { Conduct } from "../../conduct/Conduct";
 import { EventReader } from "../../conduct/EventReader";
 import { Rules } from "../../conduct/Rules";
+import { DefenceBoosts } from "../../labs/DefenceBoosts";
 import { Tuning } from "../../config/Tuning";
 import { Bodies } from "../../creeps/Bodies";
 import { Force, SiegePlan } from "../../defense/SiegePlan";
@@ -100,6 +101,10 @@ export class DefenseProcess extends ColonyChild {
 
     this.alertOwner(room, watched);
     const support = this.runDefenders(view, allowed, level, Math.max(threat.dangerous, force.dangerous), enemies.length > 0, force);
+    // Fresh defenders pass the labs for whatever boosts the room holds.
+    // After their orders, so the walk to the lab replaces their move
+    // and they still strike on the way.
+    this.state.boosting = Math.max(threat.dangerous, force.dangerous) > 0 && this.colony.labs ? DefenceBoosts.run(view, this.colony, ColonyStore.byRole(this.roomName, "defender")) : 0;
     this.runTowers(view, attackers, visitors.length, shielded, support);
     if (!shielded) this.runCivilians(view, allowed);
     else this.state.fleeing = 0;

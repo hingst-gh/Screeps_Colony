@@ -505,7 +505,8 @@ minerals and has the labs make it; the keeper loads the two feeder labs
 and empties the rest. Other code asks `LabBoosts` to boost a creep: a
 lab is set aside, stocked and the creep walks to it; a request that
 cannot be met within 300 ticks is given up, so a boost never holds the
-labs back for longer. Minerals are never bought; other rooms of ours
+labs back for longer. Under attack the room's own defenders are boosted
+with what it holds (change note 0054). Minerals are never bought; other rooms of ours
 send what this room does not dig (next section). Details and limits:
 change note 0051.
 
@@ -916,6 +917,7 @@ is removed once a live check has seen it work.
 | What | Runs when | Look for | Change note |
 |---|---|---|---|
 | Sharing between our rooms | Two of our rooms have a terminal and storage | "sends ... to ..." in `explain("Share")`; in the sending room's Trade the keeper bringing the goods to the terminal, then "Sent"; the mineral arriving in the other terminal | 0052 |
+| Boosted defenders | A room with labs and boost compounds is attacked | A new defender walking to the lab block first; "boosting" above 0 in Defense's state; its parts boosted; not away from the wall longer than 80 ticks | 0054 |
 | Labs and boosts | Storage stands (block set aside); level 6 (labs built) | "Set aside the 4 by 4 block" in Build at level 4; at level 6 three lab sites inside it, "The labs make ... next" in Labs, the keeper loading the two middle labs; nothing else built on the block | 0051 |
 | Ramparts beside the controller | Level 3, after the tower and its rampart | One rampart site at a time on the free tiles beside the controller; upgraders still reach their container | 0044 |
 | Leftovers of an earlier owner | A room we own holds built walls or another player's buildings | "Removed a leftover" in the log only for a wall that shuts off a source, the controller, the mineral or an exit; all others still standing | 0044 |
