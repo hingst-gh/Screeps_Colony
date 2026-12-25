@@ -116,6 +116,7 @@ interface ColonyMemory {
   ledger?: LedgerMemory;
   share?: { r: string; n: number; to: string; at: number; why: string }; // a send to another of our rooms waiting at the terminal: resource, amount, room, since when
   labs?: { x: number; y: number; r?: [string, string, string] }; // the lab block's top-left tile, and what the labs make: reagent, reagent, product
+  nuke?: { land: number; need: { [tile: number]: number }; left: number }; // nukes on their way: first landing tick, rampart hits needed per tile (x*50+y), hits still to add
   standby?: { [compound: string]: number }; // on alert: defence compounds kept loaded in labs before any defender asks
   boosts?: { [creep: string]: { at: number; need: { [compound: string]: number }; done?: string[] } }; // creeps waiting for a boost: since when, compound amounts, which are applied
 }

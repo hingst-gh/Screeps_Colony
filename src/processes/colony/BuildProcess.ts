@@ -72,7 +72,7 @@ export class BuildProcess extends ColonyChild {
     // attack from inside the wall. One WORK part mends 100 a tick, and
     // one of theirs takes down 50.
     const siege = this.colony.siege !== undefined && this.colony.siege > Game.time && view.structures.some((s) => s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my);
-    if (this.stage >= 2 && (sites.length > 0 || weakRamparts > 0 || worn > 0 || siege)) {
+    if (this.stage >= 2 && (sites.length > 0 || weakRamparts > 0 || worn > 0 || siege || (this.colony.nuke?.left ?? 0) > 0)) {
       // More builders only once safe mode is over: until then nothing
       // can be damaged, and the spawn is making defenders.
       // Before storage: energy lying unused in the containers buys

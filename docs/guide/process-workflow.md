@@ -32,6 +32,7 @@ flowchart TD
   C --> GU[Guard<br/>high]
   C --> KE[Keepers<br/>high, idle until a keeper room is worked]
   C --> LI[Links<br/>high]
+  C --> NU[Nukes<br/>low]
   C --> WA[Walls<br/>low, every 20 ticks]
 
   classDef planned stroke-dasharray: 5 5,color:#888
@@ -56,6 +57,7 @@ flowchart TD
 | Walls ROOM | Colony | low | every 20 ticks | Plan the rampart line around the base and place its sites, a few at a time. |
 | Minerals ROOM | Colony | low | every tick | Decide whether the mineral is dug, order its one miner and direct it. |
 | Labs ROOM | Colony | low | every tick (sleeps 50 without labs) | Choose which compound the labs make, run the reaction, keep labs ready for creeps waiting for a boost. |
+| Nukes ROOM | Colony | low | every 50 ticks; every tick while a nuke is on its way | Look for nukes on their way, tell the owner, and have ramparts raised over the spawn, storage, terminal, towers and other key buildings in their reach. |
 | Trade ROOM | Colony | low | every tick | Choose what the factory makes, direct the keeper between storage, terminal, labs, factory, power spawn and nuker; sell surplus and buy lab minerals on the market within its price and credit limits. |
 | Deposits ROOM | Colony | low | every tick | Choose a deposit in the highway rooms nearby, order one harvester and direct it. |
 | Bank ROOM | Colony | normal | every tick (sleeps 50 below level 8) | Choose a power bank worth its creeps, order attacker and healer pairs and carriers, direct them, bring the power to storage. |

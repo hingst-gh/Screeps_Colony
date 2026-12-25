@@ -703,6 +703,28 @@ bring. Digging waits while storage holds under 20,000 energy, while the
 room is under attack, and once the colony holds 100,000 of the mineral.
 `explain("Minerals ROOM")` says which.
 
+## Nukes on their way
+
+A nuke flies 50,000 ticks before it lands, does 10 million damage on
+its landing tile and 5 million within two tiles, and kills every creep
+in the room. The Nukes process looks for one every 50 ticks. When one
+is on its way it:
+
+- tells the owner once (a game notification) where it lands and when;
+- works out, for the spawn, storage, terminal, towers, power spawn,
+  nuker, factory and labs in reach, how high the rampart over each must
+  be to take all the blasts on that tile, plus 200,000 for decay;
+- places a rampart where one is missing, one site at a time;
+- has builders raise those ramparts ahead of all other work, the spawn
+  and storage first.
+
+A building whose need is above what a rampart can hold at the room's
+controller level cannot be saved, and `explain("Nukes ROOM")` says so.
+Extensions, links and roads are left to be rebuilt.
+
+Not done yet: walking the creeps out before the landing, and holding
+the spawn back in the last ticks.
+
 ## Level 6: labs and boosts
 
 Labs stand in one 4 by 4 block near storage, set aside when storage is
@@ -1557,3 +1579,4 @@ is removed once a live check has seen it work.
 | Towers placed where they cover the rampart line best | A tower is allowed and not yet sited (first at level 3) | The tower site is not simply the nearest free tile to the spawn but, of the 16 nearest within 5 tiles, the one nearest the weakest stretch of the line (or of the exits before a line is planned) | 0077 |
 | Upgraders hand their boost back | A boosted upgrader near the end of its life, labs standing, no enemies | "handed its boost back at the labs" in Upgrade's log; "so far" rising in `explain("Upgrade ROOM")`; the keeper picks up the pile by the labs | 0075 |
 | Goods moved between factories | Two rooms with terminals, one with a factory that has a level | `explain("Share")` shows a send of a bar or a good "…'s level N factory makes goods from …"; the receiving factory then makes its level's goods | 0076 |
+| Nuke watch: owner told, ramparts raised over key buildings | A nuke is on its way to a room of ours | A game notification with the landing tile and time; `explain("Nukes ROOM")` lists each rampart and its hits against the need; builders say "a nuke is coming" | 0078 |

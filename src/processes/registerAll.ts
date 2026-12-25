@@ -12,6 +12,7 @@ import { DepositProcess } from "./colony/DepositProcess";
 import { BankProcess } from "./colony/BankProcess";
 import { PowerProcess } from "./colony/PowerProcess";
 import { LabProcess } from "./colony/LabProcess";
+import { NukeProcess } from "./colony/NukeProcess";
 import { MineralProcess } from "./colony/MineralProcess";
 import { TradeProcess } from "./colony/TradeProcess";
 import { LinkProcess } from "./colony/LinkProcess";
@@ -66,6 +67,7 @@ export function registerAll(registry: ProcessRegistry): ProcessRegistry {
   registry.register(BankProcess.TYPE, BankProcess);
   registry.register(PowerProcess.TYPE, PowerProcess);
   registry.register(LabProcess.TYPE, LabProcess);
+  registry.register(NukeProcess.TYPE, NukeProcess);
   registry.register(TradeProcess.TYPE, TradeProcess);
   registry.register(ExpansionProcess.TYPE, ExpansionProcess);
   registry.register(ShareProcess.TYPE, ShareProcess);
