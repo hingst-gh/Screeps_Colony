@@ -26,6 +26,9 @@ export class EmpireProcess extends Process {
     if (Memory.siege) this.ensureChild("siege", "Siege", "normal");
     else if (siege) this.removeChild(siege.pid);
 
+    // Only once the owner has created a power creep (power/PowerConsole.ts).
+    if (Object.keys(Game.powerCreeps ?? {}).length > 0) this.ensureChild("operators", "Operators", "normal");
+
     for (const name of owned) {
       const label = `Colony ${name}`;
       if (!this.kernel.table.findChild(this.pid, "colony", label)) {

@@ -278,6 +278,8 @@ interface Memory {
   agreed?: string[]; // rooms the owner has agreed with allies that we may claim (console: agree, disagree)
   pixels?: { made: number; last?: number; why?: string }; // pixels the bot made from spare CPU
   market?: { reserve?: number; noBuy?: boolean; earned?: number; spent?: number; fees?: number }; // the owner's market settings (console: market) and running totals in credits
+  operators?: { [name: string]: { home?: string } }; // our power creeps and the room each works in (processes/empire/OperatorProcess.ts)
+  powerRooms?: string[]; // rooms where the owner lets operators switch power on (console: powerRoom)
   siege?: SiegeMemory; // rooms the owner has named for a siege (console: besiege, unsiege, sieges)
 }
 

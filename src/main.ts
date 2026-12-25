@@ -3,6 +3,7 @@ import { Explain } from "./kernel/Explain";
 import { Kernel } from "./kernel/Kernel";
 import { Pixels } from "./kernel/Pixels";
 import { ProcessRegistry } from "./kernel/ProcessRegistry";
+import { PowerConsole } from "./power/PowerConsole";
 import { EmpireProcess } from "./processes/empire/EmpireProcess";
 import { registerAll } from "./processes/registerAll";
 
@@ -15,6 +16,7 @@ const kernel = new Kernel(registerAll(new ProcessRegistry()), EmpireProcess.TYPE
 // Creeps carry out their orders every tick, after the processes have decided.
 kernel.onAct(() => CreepRunner.runAll());
 Explain.install(kernel);
+PowerConsole.install();
 
 export const loop = (): void => {
   kernel.tick();
