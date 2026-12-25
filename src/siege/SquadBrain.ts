@@ -298,7 +298,9 @@ export class SquadBrain {
           // whoever leads, and healing from a distance is a third. It
           // waits for a healer that is close behind to come up.
           const beside = healers.some((h) => BattleSim.range(w, h) <= 1);
-          const coming = healers.some((h) => BattleSim.range(w, h) <= 3);
+          // Only a healer that is behind it is waited for: one that is
+          // ahead waits for the wrecker itself, and both would stand still.
+          const coming = to !== undefined && healers.some((h) => BattleSim.range(w, h) <= 3 && BattleSim.range(h, to) > BattleSim.range(w, to));
           const exposed = battle.towers.some((t) => t.side !== side && (t.energy ?? 10) >= 10);
           if (to && BattleSim.range(w, to) + 1 >= healersLag && (beside || !coming || !exposed)) go(w, order, to);
         }
