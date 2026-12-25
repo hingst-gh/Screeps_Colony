@@ -348,3 +348,24 @@ describe("a walk to the room next door, begun beside another exit", () => {
     expect(seen).not.toContain("W1N1");
   });
 });
+
+describe("a walk through a room, along one of its borders", () => {
+  // At even cost the search may take a step along the border over an
+  // exit tile. The creep that takes it is carried out of the room.
+  it("keeps off the exit tiles it does not mean to cross", () => {
+    const row = ".".repeat(50);
+    const open = Array(50).fill(row);
+    const grid = new Grid({ W2N2: open, W2N1: open, W1N1: open });
+    const a = grid.add("a", 34, 1, "W2N1", ["carry", "move"]);
+    const goal = new GridPos(10, 1, "W1N1");
+    const seen: string[] = [];
+    for (let t = 0; t < 120 && !(a.pos.roomName === "W1N1" && a.pos.getRangeTo(goal) <= 1); t++) {
+      Mover.go(a as unknown as Creep, goal as unknown as RoomPosition, 1);
+      Mover.settle();
+      grid.tick();
+      seen.push(`${a.pos.roomName}:${a.pos.y}`);
+    }
+    expect(a.pos.roomName).toBe("W1N1");
+    expect(seen.filter((s) => s.startsWith("W2N2") || s === "W2N1:0")).toEqual([]);
+  });
+});

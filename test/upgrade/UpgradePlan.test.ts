@@ -50,6 +50,12 @@ describe("upgrading at the last controller level", () => {
     expect(crew).toMatchObject({ budget: 15, standard: 1 });
     expect(crew.excess.count).toBe(0);
   });
+  it("makes no upgrader at the last level while the room is under its reserve", () => {
+    expect(UpgradePlan.crew(R - 1, 12900, 15, 8, R, true, 15).standard).toBe(0);
+    expect(UpgradePlan.crew(R, 12900, 15, 8, R, true, 15).standard).toBe(1);
+    // Below the last level one standard upgrader always works.
+    expect(UpgradePlan.crew(0, 12900, 15, 8, R, false, 15).standard).toBe(1);
+  });
   it("is not capped below the last level", () => {
     expect(UpgradePlan.crew(900000, 5600, 15, 8, R, false).standard).toBeGreaterThan(1);
   });

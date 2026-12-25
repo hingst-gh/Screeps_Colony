@@ -347,6 +347,10 @@ export const Tuning = {
   // the second number of ticks.
   MOVE_IDLE_TICKS: 3,
   MOVE_YIELD_REST: 25,
+  // What an exit tile costs a path that runs through several rooms (a
+  // road tile costs 1, swamp for a loaded creep 10): enough that a path
+  // touches an exit tile only to cross the border.
+  MOVE_EDGE_COST: 30,
   // A fault in the walking code is logged at most this often.
   MOVE_FAULT_SAY_TICKS: 50,
   // The walking account shown by walking() starts afresh this often.
@@ -504,6 +508,11 @@ export const Tuning = {
   // ...or when an enemy CLAIM creep is this close to the controller
   // during an attack. One that reaches it blocks safe mode.
   SAFE_MODE_CLAIM_RANGE: 6,
+  // ...or when a rampart of the line would fall within this many ticks
+  // at the rate it is losing hits, and the battle model has nothing of
+  // ours kill the force first. Short, so safe mode is not spent on a
+  // probe: a fully boosted pair takes 100,000 hits in about 26 ticks.
+  SAFE_MODE_BREACH_TICKS: 15,
   // An enemy force that stepped out of the room is counted as still
   // there for this long. Border-hoppers come back every few ticks.
   SIEGE_MEMORY_TICKS: 300,
@@ -891,6 +900,9 @@ export const Tuning = {
   // by at least this much, or they are being fed as fast as they fire.
   SIEGE_DRAIN_CHECK_TICKS: 300,
   SIEGE_DRAIN_MIN_FALL: 300,
+  // Holding ground to shoot down defenders who came out: the creep they
+  // hit must last this many times longer than the kill is reckoned to take.
+  SIEGE_HOLD_MARGIN: 1.5,
   // Defenders met in a fight are counted at later looks for this long,
   // though none may be in sight then (about a day).
   SIEGE_MET_TICKS: 20000,
