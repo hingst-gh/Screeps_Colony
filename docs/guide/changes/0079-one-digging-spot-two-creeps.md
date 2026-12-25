@@ -1,4 +1,4 @@
-# Change 78: two creeps after one digging spot no longer trade places
+# Change 79: two creeps after one digging spot no longer trade places
 
 Found by the bug hunt in the simulator, not seen live.
 
