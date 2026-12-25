@@ -7,6 +7,7 @@ import { EventReader } from "../../conduct/EventReader";
 import { GuardPlan } from "../../defense/GuardPlan";
 import { Rules } from "../../conduct/Rules";
 import { DefenceBoosts } from "../../labs/DefenceBoosts";
+import { Mover } from "../../movement/Mover";
 import { Tuning } from "../../config/Tuning";
 import { Bodies } from "../../creeps/Bodies";
 import { Force, SiegePlan } from "../../defense/SiegePlan";
@@ -485,6 +486,29 @@ export class DefenseProcess extends ColonyChild {
       delete this.state.wanted;
     }
     if (defenders.length === 0) return support;
+
+    // Stood down: nothing is wanted any more, no enemy is here and the
+    // colony is not at war. After a while of that the defenders walk to
+    // the spawn and are taken apart, which gives back part of what they
+    // cost. (Seen live: four small ones made for an Invader stood about
+    // for the rest of their lives.)
+    if (melee + ranged === 0 && open === 0 && level === 0 && !war && view.hostiles.length === 0 && view.spawns.length > 0) {
+      const since = ((this.state.quietSince as number | undefined) ??= Game.time);
+      if (Game.time - since >= Tuning.DEFENDERS_STAND_DOWN_TICKS) {
+        const spawn = view.spawns[0];
+        let gone = 0;
+        for (const creep of defenders) {
+          if (creep.spawning || creep.room.name !== this.roomName) continue;
+          delete creep.memory.task;
+          if (creep.pos.getRangeTo(spawn) > 1) Mover.go(creep, spawn, 1);
+          else if (spawn.recycleCreep?.(creep) === OK) gone++;
+        }
+        if (gone > 0) this.decide(`${gone} defenders taken apart at the spawn: nothing has threatened the room for ${Tuning.DEFENDERS_STAND_DOWN_TICKS} ticks`);
+        return support;
+      }
+    } else {
+      delete this.state.quietSince;
+    }
 
     const ramparts = view.structures
       .filter((s) => s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my)
