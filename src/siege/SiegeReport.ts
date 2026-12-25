@@ -51,7 +51,7 @@ export class SiegeReport {
       `  Towers ${facts.map.towers.length} holding ${facts.towerEnergy} energy; ${facts.stored} more in storage and terminal; spawns ${facts.map.spawns}.`,
       `  Walls and ramparts ${facts.map.barriers.length}, from ${SiegeReport.big(facts.weakest)} to ${SiegeReport.big(facts.strongest)} hits.`,
       `  Safe mode: ${facts.safeMode > 0 ? `running, ${facts.safeMode} ticks left` : "not running"}; ${facts.safeModes} in hand; ${facts.safeModeCooldown > 0 ? `none can start for ${facts.safeModeCooldown} ticks` : "no waiting time"}.`,
-      `  Controller ${facts.controllerOpen ? "can be walked up to: a CLAIM creep could block safe mode, and a power creep could switch power on" : "is walled in"}. Power is ${facts.powerOn ? "on" : "off"}${facts.powerCreeps > 0 ? `, ${facts.powerCreeps} power creep(s) here` : ""}.`,
+      `  Controller ${facts.controllerOpen ? "can be walked up to: a siege sends a CLAIM creep to block safe mode there, and a power creep could switch power on" : "is walled in"}. Power is ${facts.powerOn ? "on" : "off"}${facts.powerCreeps > 0 ? `, ${facts.powerCreeps} power creep(s) here` : ""}.`,
     );
 
     const cases: Array<[string, number, Tier]> =
