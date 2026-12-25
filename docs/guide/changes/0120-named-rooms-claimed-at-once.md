@@ -16,8 +16,8 @@ secures a room that anyone in the zone could take meanwhile.
   it stands on its own, at the latest 10,000 ticks after its claim (a
   level 1 controller runs down in 20,000). `explain("Expansion")` says
   which room waits for which.
-- Settlers are sent ahead of a claim only when no other young colony
-  is being built up.
+- Settlers are sent ahead of a claim only when no other room without
+  a spawn is being built up.
 - A named room somebody still owns is looked at every 300 ticks,
   whatever its timers say: the timers give the latest tick, and the
   owner of W26S23 left long before it.

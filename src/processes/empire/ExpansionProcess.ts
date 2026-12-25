@@ -500,7 +500,9 @@ export class ExpansionProcess extends Process {
     // claimer has half the way behind it: the way is then known to be
     // open, and they arrive soon after the room is ours. If the claim
     // falls through, the nearest colony takes them in (creeps/Adoption.ts).
-    if (target && !Game.rooms[target.room]?.controller?.my && raising.length === 0) {
+    // Not while another room without a spawn is being built up: the
+    // new one would wait its turn anyway.
+    if (target && !Game.rooms[target.room]?.controller?.my && !facts.some((c) => ExpansionPlan.young(c) && c.spawns === 0)) {
       const whole = Math.max(1, Game.map.getRoomLinearDistance(target.parent, target.room));
       const claimer = Object.values(Game.creeps).find((c) => c.memory.role === "claimer" && c.memory.out === target!.room && !c.spawning);
       const left = claimer ? Game.map.getRoomLinearDistance(claimer.pos.roomName, target.room) : undefined;
