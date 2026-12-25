@@ -39,7 +39,9 @@ export class ReserveProcess extends ColonyChild {
       const ours = intel?.reserver !== undefined && intel.reserver === me;
       const left = ours && intel?.resv !== undefined ? Math.max(0, intel.resv - (Game.time - intel.at)) : 0;
       const lead = body.length * CREEP_SPAWN_TIME + RemotePlan.walk(plan.distance, body, false);
-      const renew = ReservePlan.renew(left, lead);
+      // With one CLAIM part the room is reserved only while a reserver
+      // stands there: one is kept there, the next made in time to overlap.
+      const renew = plan.stand ? true : ReservePlan.renew(left, lead);
       const blocked = !calm
         ? "the home room is under attack"
         : Intel.unsafe(room)
@@ -58,12 +60,17 @@ export class ReserveProcess extends ColonyChild {
           want: 1,
           priority: Tuning.SPAWN_PRIORITY_RESERVER,
           // Never a successor while one is alive: the wish itself comes
-          // back when the reservation runs low again.
-          lead: 0,
+          // back when the reservation runs low again. A standing
+          // reserver is followed by the next before it dies.
+          lead: plan.stand ? lead : 0,
           memory: { out: room },
           by: this.label,
-          reason: `reserving ${room}: ${left} ticks of reservation left, and a reserver takes about ${lead} to get there`,
+          reason: plan.stand ? `reserving ${room}: with one CLAIM part a reserver has to stand there the whole time` : `reserving ${room}: ${left} ticks of reservation left, and a reserver takes about ${lead} to get there`,
         });
+      }
+      if (plan.stand) {
+        lines.push(`${room}: ${ours ? "reserved" : "not reserved yet"}. The extra energy is ${plan.ratio.toFixed(1)} times the extra cost. With one CLAIM part a reserver stands there the whole time and the next is made ${lead} ticks before it dies.` + (blocked ? ` None is ordered: ${blocked}.` : ""));
+        continue;
       }
       lines.push(
         `${room}: reserved for another ${left} ticks. The extra energy is ${plan.ratio.toFixed(1)} times the extra cost. One reserver adds about ${plan.cycle} ticks. ` +

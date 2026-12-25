@@ -226,6 +226,7 @@ export class OutpostsProcess extends ColonyChild {
         if (partner) verdict = { ...verdict, ok: false, why: `${partner} digs there too, and a reservation would shut them out` };
         reserve[room] = { ok: verdict.ok, ratio: Math.round(verdict.ratio * 10) / 10, distance, cycle: Math.round(verdict.cycle), x: ctrl.x, y: ctrl.y };
         if (verdict.why) reserve[room].why = verdict.why;
+        if (verdict.stand) reserve[room].stand = true;
         if (verdict.ok && !before[room]?.ok) {
           this.decide(`Decided to reserve ${room}: its sources would bring ${verdict.ratio.toFixed(1)} times the extra cost in extra energy`);
         }

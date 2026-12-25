@@ -206,7 +206,9 @@ export class SimCreep implements SimObject {
     if (this.count("claim") === 0) return C.ERR_INVALID_ARGS;
     if (!this.pos.isNearTo(controller)) return C.ERR_NOT_IN_RANGE;
     if (controller.owner || (controller.reservation && controller.reservation.username !== this.owner.username)) return C.ERR_INVALID_TARGET;
-    const held = controller.reservation?.ticksToEnd ?? 0;
+    // As in the game's engine, a new reservation starts one tick ahead,
+    // so a single CLAIM part holds it level for as long as it stands there.
+    const held = controller.reservation?.ticksToEnd ?? 1;
     // The +1 stands for this tick's countdown, which the step applies after.
     controller.reservation = { username: this.owner.username, ticksToEnd: Math.min(C.CONTROLLER_RESERVE_MAX, held + this.count("claim")) };
     return C.OK;
