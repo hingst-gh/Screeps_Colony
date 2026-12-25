@@ -113,3 +113,13 @@ describe("the reserve kept once storage stands", () => {
     expect(UpgradePlan.crew(13500, 800, 7, 5, 10500).budget).toBe(7 + Math.ceil(3000 / Tuning.EXCESS_SPEND_TICKS));
   });
 });
+
+describe("handing a boost back", () => {
+  it("sets out when the life left just covers the walk to the labs", () => {
+    expect(UpgradeBoost.giveBack(15, 1000, 12, 40)).toBe(false);
+    expect(UpgradeBoost.giveBack(15, 64, 12, 40)).toBe(true);
+    expect(UpgradeBoost.giveBack(15, 65, 12, 40)).toBe(false);
+    // Nothing boosted: nothing to hand back.
+    expect(UpgradeBoost.giveBack(0, 10, 12, 40)).toBe(false);
+  });
+});

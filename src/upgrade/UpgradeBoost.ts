@@ -21,4 +21,12 @@ export class UpgradeBoost {
     const compound = tiers.find((c) => (stock[c] ?? 0) - (promised[c] ?? 0) - keep >= amount);
     return compound ? { [compound]: amount } : undefined;
   }
+
+  // Is it time to walk back to the labs and hand the boost in? Taking
+  // a boost off returns half the compound. The creep leaves when its
+  // remaining life just covers the walk (two ticks a tile at worst)
+  // plus a margin for a busy lab.
+  static giveBack(boostedParts: number, ticksToLive: number, range: number, margin: number): boolean {
+    return boostedParts > 0 && ticksToLive <= range * 2 + margin;
+  }
 }

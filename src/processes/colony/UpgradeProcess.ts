@@ -153,6 +153,8 @@ export class UpgradeProcess extends ColonyChild {
         boosting++;
         continue;
       }
+      // At the end of its life a boosted one hands the boost back in.
+      if (this.colony.labs && this.giveBack(creep)) continue;
       // Once its container stands, the standard upgrader takes energy
       // only from it, or from what lies right beside it. It does not go
       // looking elsewhere.
@@ -182,6 +184,27 @@ export class UpgradeProcess extends ColonyChild {
       ? Math.floor((100 * controller.progress) / controller.progressTotal)
       : 100;
     this.state.downgrade = controller.ticksToDowngrade;
+  }
+
+  // True while a boosted creep near the end of its life walks to the
+  // labs to have the boost taken off: half the compound comes back as
+  // a pile there, which the keeper carries to storage.
+  private giveBack(creep: Creep): boolean {
+    const block = this.colony.labs;
+    if (!block || block.x < 0 || !creep.memory.boosted) return false;
+    const parts = creep.body.filter((p) => p.boost !== undefined).length;
+    if (!UpgradeBoost.giveBack(parts, creep.ticksToLive ?? CREEP_LIFE_TIME, Math.max(Math.abs(creep.pos.x - block.x), Math.abs(creep.pos.y - block.y)), Tuning.UPGRADE_UNBOOST_MARGIN)) return false;
+    if (this.colony.threat >= 2) return false;
+    const answer = LabBoosts.unboost(creep);
+    if (answer === "working") {
+      delete creep.memory.task;
+      return true;
+    }
+    if (answer === "done") {
+      this.state.returned = ((this.state.returned as number | undefined) ?? 0) + 1;
+      this.decide(`${creep.name} handed its boost back at the labs before dying: half the compound returns`);
+    }
+    return false;
   }
 
   // True while the creep is on its way to, or waiting at, the labs.
@@ -228,7 +251,7 @@ export class UpgradeProcess extends ColonyChild {
     } else if ((this.state.held as number) > 0) {
       lines.push(`No upgraders are ordered for now: ${this.state.held} spawn, tower, extension or storage sites are waiting, and builders get the energy first. Upgraders already alive use what is left.`);
     }
-    if (this.colony.labs && this.colony.labs.x >= 0) lines.push(`New standard upgraders are boosted when the room holds 30 of a compound per WORK part: GH (1.5 times the progress), GH2O (1.8), and at level 8 XGH2O (2). Boosted so far: ${this.state.boosted ?? 0}; at the labs now: ${this.state.boosting ?? 0}.`);
+    if (this.colony.labs && this.colony.labs.x >= 0) lines.push(`New standard upgraders are boosted when the room holds 30 of a compound per WORK part: GH (1.5 times the progress), GH2O (1.8), and at level 8 XGH2O (2). Boosted so far: ${this.state.boosted ?? 0}; at the labs now: ${this.state.boosting ?? 0}. A boosted one walks back to the labs at the end of its life and gets half the compound back (so far: ${this.state.returned ?? 0}).`);
     if (this.state.capped) lines.push("Level 8: the game lets a room put at most 15 energy a tick into its controller, so one standard upgrader is kept and no excess upgraders. That still counts toward the account's level. Unused energy goes to walls, the nuker, the power spawn, other rooms and the market.");
     lines.push(
       this.stage < 2
