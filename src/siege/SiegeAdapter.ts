@@ -125,7 +125,10 @@ export class SiegeAdapter {
     if (order.move && (order.move.x !== creep.pos.x || order.move.y !== creep.pos.y)) {
       const x = Math.max(1, Math.min(48, order.move.x));
       const y = Math.max(1, Math.min(48, order.move.y));
-      creep.moveTo(new RoomPosition(x, y, room.name), { reusePath: 0, range: 0, maxRooms: 1 });
+      // A fresh path every tick near the goal, where others stand in the
+      // way; a kept one on the long walk across the room, to save CPU.
+      const far = Math.max(Math.abs(x - creep.pos.x), Math.abs(y - creep.pos.y)) > 6;
+      creep.moveTo(new RoomPosition(x, y, room.name), { reusePath: far ? 3 : 0, range: 0, maxRooms: 1 });
       did.push("move");
     }
     return did;

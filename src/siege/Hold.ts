@@ -4,13 +4,16 @@
 // there all that time. It looks in from time to time; when the owner is
 // rebuilding it sends a pair to kill the builders and walk over the
 // building sites; and it tells the owner when the controller is free.
+// CONTROLLER_DOWNGRADE, by level.
+const DOWNGRADE: Record<number, number> = { 1: 20000, 2: 10000, 3: 20000, 4: 40000, 5: 80000, 6: 120000, 7: 150000, 8: 200000 };
+
 export class Hold {
   // Ticks until a controller that nobody upgrades has no owner: what is
   // left at this level, then half the full time of every level below
   // (engine, controllers/tick.js).
   static ticksToFree(level: number, ticksToDowngrade: number): number {
     let sum = Math.max(0, ticksToDowngrade);
-    for (let l = level - 1; l >= 1; l--) sum += (CONTROLLER_DOWNGRADE[l] ?? 0) / 2;
+    for (let l = level - 1; l >= 1; l--) sum += (DOWNGRADE[l] ?? 0) / 2;
     return sum;
   }
 
@@ -18,7 +21,7 @@ export class Hold {
   // off 300 ticks a part, and none can follow for 1,000 ticks, so one
   // creep gives one attack. Energy for each tick taken off.
   static hastenCost(claims: number): { ticks: number; energy: number; each: number } {
-    const energy = claims * (BODYPART_COST[CLAIM] + BODYPART_COST[MOVE]);
+    const energy = claims * 650; // CLAIM and MOVE
     const ticks = claims * 300;
     return { ticks, energy, each: Math.round((energy / ticks) * 100) / 100 };
   }

@@ -101,6 +101,7 @@ Type `stages()` to see each colony's stage.
 1. A process decides and writes a **task** into the creep's memory: what to
    do, to which object, who ordered it and why.
 2. After all processes have run, the creep runner performs every task.
+   Then every creep that has to walk takes its step (see "How creeps walk").
 3. When a task is finished, or its target is gone, the task is deleted and
    the creep's process gives it a new one on its next run.
 
@@ -441,8 +442,9 @@ How the bot works such a room:
   added: a creep bound for a source keeps 5 tiles from the source, the
   lair and the keeper while a keeper lives and from a few ticks before
   one appears (the lair shows the count). A loaded hauler carries its
-  load home instead of waiting. Routes of working creeps go round a
-  live keeper's reach where they can (`KeeperWatch.costs`).
+  load home instead of waiting. Routes go round every lair and its
+  source where they can, and wider round a live keeper
+  (`KeeperWatch.priced`, used by the walking code).
 - **Invaders.** Keepers themselves do not mark the room as unsafe.
   Invader creeps do, and then the crews and the hunter go home, as from
   any outpost. An Invader stronghold in the room shuts it.
@@ -1103,6 +1105,54 @@ towers cannot hold (or no tower). `explain("Defense W24S27")` shows it.
   late: 36 WORK parts take down a spawn in 3 ticks.
 - The controller is signed with a one-line statement of these rules.
 
+## How creeps walk
+
+Every creep of ours except the fighters (defenders, guards, siege
+creeps, power bank crews) walks through one class,
+`src/movement/Mover.ts`. A process or the creep runner says where a
+creep should be (`Mover.go`). Nothing moves yet. At the end of the tick,
+when all have spoken, `Mover.settle` works out every creep's next step
+with the others in view and gives the move orders.
+
+- **One search per walk.** The path is searched once and kept in the
+  heap until the creep arrives. The game's own `moveTo` searched again
+  every 10 to 20 ticks and stored the path in Memory.
+- **Other creeps are not in the plan.** By the time a creep gets there
+  they have moved. Meetings are settled when they happen:
+  - two creeps walking at each other trade places;
+  - an idle creep in the way steps aside, by choice to a tile from which
+    it can go on working and that is not a road, and never onto the
+    walker's own path. With no such tile the two trade places;
+  - a miner on its container, an upgrader on its own tile and anything
+    that fights are never moved. Neither is another player's creep. The
+    walker goes round them, and when there is no way round it waits 5
+    ticks before looking again;
+  - behind creeps of ours that are walking too (a queue) it waits its
+    turn, up to 12 ticks, before trying a way round.
+- **No order that cannot succeed.** Each move order costs 0.2 CPU
+  whether the creep moves or not. A creep whose tile ahead is taken this
+  tick is given none.
+- **Ground is priced by the creep's own body** (`Footing.ts`): the ticks
+  a step takes it on road, plain and swamp. A loaded hauler with one MOVE
+  for two CARRY follows the road; the same hauler empty tires on nothing
+  and cuts straight across, swamp included.
+- **A room's cost map** (roads, tiles closed by buildings and by sites of
+  buildings) is worked out once and kept 50 ticks (`RoomCosts.ts`). A
+  walk that stays inside a room never uses the exit tiles.
+
+Measured in the traffic test world (`test/movement/Traffic.test.ts`: a
+wall with one gate, a road, idle creeps about, another player's creep on
+the road), old way against new over 1,000 ticks: 4 haulers delivered 47
+loads the old way and 61 the new; 16 haulers 38 and 223, because the old
+way jams at the gate; with an idle creep standing in the gate the old
+way delivers nothing at all. Path searches fell by more than half in
+every case.
+
+`walking()` in the console shows the account: move orders, searches,
+creeps asked aside and an estimate of the CPU spent on walking.
+`walking("stock")` switches every creep back to the game's own `moveTo`
+at once, without new code; `walking("new")` undoes it.
+
 ## CPU: what runs when things get tight
 
 Each process has a priority: critical, high, normal or low.
@@ -1169,6 +1219,7 @@ why("hauler_1234_1")           what one creep is doing, who told it, why
 stages()                       each colony's stage and aim
 usage()                        what the spawn's time and energy go to, per job
 usage("W24S27")                the same for one colony
+walking()                      how creeps walk and what it costs; walking("stock") falls back to the game's own moveTo
 players()                      every player on record, their stance and what they did
 ally("name")                   treat a player as cooperative
 unally("name")                 back to neutral
@@ -1228,6 +1279,7 @@ ticks), `WAITING for CPU x3` (skipped 3 ticks running), `CRASHED x2`.
 | When links are built and how much they send at a time | `LINK_MIN_DISTANCE` and `LINK_SEND_MIN` in `src/config/Tuning.ts`; tiles in `Placement.coreSpots` and `Placement.controllerLinkSpot` |
 | Which rooms may be claimed, and how they are scored | `ExpansionPlan.refusal` and `ExpansionPlan.score` in `src/expansion/ExpansionPlan.ts`; the Expansion block in `src/config/Tuning.ts` |
 | Where a new room's first spawn goes | `Placement.spawnSpot` in `src/layout/Placement.ts` |
+| How creeps walk, who steps aside for whom, how long a held-up creep waits | `src/movement/Mover.ts`, `Standing.ts`; the Walking block in `src/config/Tuning.ts` |
 | Which rooms creeps may walk through | `SafeRoute.passable` in `src/world/SafeRoute.ts` |
 | Which rooms may be harvested | `OutpostPlan.refusal` in `src/outposts/OutpostPlan.ts` (one line per rule) |
 | Stage boundaries | `src/config/Stages.ts` |
@@ -1305,6 +1357,7 @@ is removed once a live check has seen it work.
 | What | Runs when | Look for | Change note |
 |---|---|---|---|
 | Factory: bars, batteries, higher goods | A factory (level 7) and a mineral over 60,000, energy over 600,000, or a power creep running the factory | "The factory makes X_bar next" (or battery, or a level's good) in the Trade log; the keeper carrying bars and batteries to storage; bars above 2,000 offered for sale | 0066 |
+| Walking round another player's creep | A league member's or other player's creep stands on a path of ours | Our creep going round it after one tick, not standing behind it; with no way round, trying again every 5 ticks | 0067 |
 | Market: selling surplus | A terminal, and finished goods, bars over 2,000 or a base mineral over 20,000 in the room | "Sold N X at P" or "Placed a sell order" in `explain("Trade ROOM")`; no sale under 85% of the usual price once credits exist; `market()` totals rising | 0064 |
 | Market: buying for the labs | Three labs, credits above 10,000, a base mineral under 1,000 | "Bought N X at P ... for the labs" in the log; credits never under the reserve; nothing bought with `market("buy off")` | 0064 |
 | Power creeps | You have an account power level, have typed the `powerDo` steps from `power()`, and opened a room with `powerRoom` | `explain("Operators")` showing the operator spawned at the power spawn, "switching power on", then "making ops"; its ops rising; extensions refilled in one go when spawn energy is low | 0065 |
@@ -1348,3 +1401,4 @@ is removed once a live check has seen it work.
 | Links at far sources | Level 5 with storage, a source 15 or more steps from storage | `explain("Links ROOM")` lists the source with its link tile; its next miner has 2 CARRY; "from sources to the controller" and "to storage" count up; fewer haulers walk to that source | 0063 |
 | Enemy CLAIM creeps first; enemy TOUGH boosts counted | An enemy with CLAIM parts, or with boosted TOUGH parts, is in a room of ours | Towers and defenders all on the CLAIM creep; no tower fire on a creep whose TOUGH parts and healers undo it | 0066 |
 | Room scoring by mineral, free sources next door and terminal reach | A colony is ready to found another | `explain("Expansion")` lists "mineral X (new to us)" and "N free sources next door" beside each score | 0066 |
+| Haulers of up to 16 sets; hauler numbers from the real path | Spawn capacity 2,300 (level 6); the path measure from stage 2 | `explain("Spawn ROOM")` shows haulers of up to 48 parts and fewer of them; the hauler count changes little in an open room and rises where a wall stands between a source and the spawn | 0068 |

@@ -26,6 +26,14 @@ class Matrix {
   set(x: number, y: number, cost: number): void {
     this.cells.set(`${x},${y}`, cost);
   }
+  get(x: number, y: number): number {
+    return this.cells.get(`${x},${y}`) ?? 0;
+  }
+  clone(): Matrix {
+    const copy = new Matrix();
+    for (const [k, v] of this.cells) copy.cells.set(k, v);
+    return copy;
+  }
 }
 
 describe("what is seen of the lairs", () => {
@@ -94,36 +102,53 @@ describe("when a worker keeps clear", () => {
 });
 
 describe("routes of working creeps", () => {
-  it("make a live keeper's reach dear, and nothing else", () => {
+  it("price the tiles round a lair and its source, and a live keeper's reach much more", () => {
     const { keeper } = keeperRoom();
     const quiet = new Matrix();
-    expect(KeeperWatch.costs(ROOM, quiet as unknown as CostMatrix)).toBe(quiet);
-    expect(quiet.cells.size).toBe(0);
-    keeper();
+    KeeperWatch.costs(ROOM, quiet as unknown as CostMatrix);
+    // Round the lair at 23,17 and the source at 20,20; nothing further off.
+    expect(quiet.get(23, 14)).toBe(10);
+    expect(quiet.get(17, 23)).toBe(10);
+    expect(quiet.get(30, 30)).toBe(0);
+    // The source itself is a wall and stays one.
+    expect(quiet.cells.has("20,20")).toBe(false);
+    keeper(); // stands at 21,19
     KeeperWatch.forget();
     const matrix = new Matrix();
     KeeperWatch.costs(ROOM, matrix as unknown as CostMatrix);
-    expect(matrix.cells.get("21,19")).toBeGreaterThan(10);
-    expect(matrix.cells.get("24,22")).toBeGreaterThan(10);
-    expect(matrix.cells.has("25,19")).toBe(false);
-    // The source itself is a wall and stays one.
-    expect(matrix.cells.has("20,20")).toBe(false);
+    expect(matrix.get(21, 19)).toBe(30);
+    expect(matrix.get(24, 22)).toBe(30);
+    expect(matrix.get(17, 23)).toBe(10);
   });
 
-  it("make the lair and its source dear shortly before a keeper appears", () => {
+  it("price the lair and its source as dear shortly before a keeper appears", () => {
     const { lair } = keeperRoom();
     lair.ticksToSpawn = 20;
     const matrix = new Matrix();
     KeeperWatch.costs(ROOM, matrix as unknown as CostMatrix);
-    expect(matrix.cells.has("23,17")).toBe(true);
-    expect(matrix.cells.has("18,22")).toBe(true);
+    expect(matrix.get(23, 17)).toBe(30);
+    expect(matrix.get(18, 22)).toBe(30);
   });
 
-  it("cost nothing to ask in a room without lairs on record", () => {
+  it("never make a closed tile cheaper", () => {
+    keeperRoom();
+    const matrix = new Matrix();
+    matrix.set(22, 18, 255);
+    KeeperWatch.costs(ROOM, matrix as unknown as CostMatrix);
+    expect(matrix.get(22, 18)).toBe(255);
+  });
+
+  it("leave a room without lairs on record untouched and uncopied", () => {
     keeperRoom();
     const matrix = new Matrix();
     expect(KeeperWatch.costs("W24S27", matrix as unknown as CostMatrix)).toBeUndefined();
+    expect(KeeperWatch.priced("W24S27", matrix as unknown as CostMatrix)).toBe(matrix);
+    expect(KeeperWatch.priced("W24S27", undefined)).toBeUndefined();
     expect(matrix.cells.size).toBe(0);
+    // The keeper room gets a copy with the prices in.
+    const priced = KeeperWatch.priced(ROOM, matrix as unknown as CostMatrix) as unknown as Matrix;
+    expect(priced).not.toBe(matrix);
+    expect(priced.get(23, 17)).toBe(10);
   });
 });
 

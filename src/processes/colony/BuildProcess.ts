@@ -1,4 +1,5 @@
 import { LeftoverGoal, LeftoverPlan } from "../../layout/LeftoverPlan";
+import { Mover } from "../../movement/Mover";
 import { ColonyStore } from "../../colony/ColonyStore";
 import { LabPlan } from "../../labs/LabPlan";
 import { Tuning } from "../../config/Tuning";
@@ -134,7 +135,7 @@ export class BuildProcess extends ColonyChild {
     for (const creep of builders) {
       if (creep === surplus && spawn) {
         delete creep.memory.task;
-        if (creep.pos.getRangeTo(spawn) > 1) creep.moveTo(spawn, { reusePath: 5 });
+        if (creep.pos.getRangeTo(spawn) > 1) Mover.go(creep, spawn, 1);
         else if (spawn.recycleCreep?.(creep) === OK) this.decide(`Took ${creep.name} apart at the spawn: ${builders.length} builders but energy for ${cap}`);
         continue;
       }
@@ -372,9 +373,18 @@ export class BuildProcess extends ColonyChild {
         if (!core || slinks[source.id]) continue;
         const box = [...view.containers, ...allSites.filter((s) => s.structureType === STRUCTURE_CONTAINER)].find((c) => c.pos.isNearTo(source) && !(c.pos.x === hub.x && c.pos.y === hub.y));
         if (!box) continue;
-        const spot = Placement.sourceLinkSpot(box.pos, view.storage.pos, (x, y) => walkable(x, y) && !taken.has(`${x},${y}`) && ![...view.structures, ...allSites].some((s) => s.pos.x === x && s.pos.y === y && s.structureType !== STRUCTURE_LINK));
-        if (!spot) continue;
-        const steps = view.storage.pos.findPathTo(box.pos, { ignoreCreeps: true, range: 1 }).length;
+        // Never on the way in: the tiles the walk from storage to the
+        // digging tile uses stay open, or the link would wall the miner
+        // and the haulers off from the container.
+        const way = view.storage.pos.findPathTo(box.pos, { ignoreCreeps: true, range: 0 });
+        const onWay = new Set(way.map((t) => `${t.x},${t.y}`));
+        const spot = Placement.sourceLinkSpot(
+          box.pos,
+          view.storage.pos,
+          (x, y) => walkable(x, y) && !taken.has(`${x},${y}`) && !onWay.has(`${x},${y}`) && ![...view.structures, ...allSites].some((s) => s.pos.x === x && s.pos.y === y && s.structureType !== STRUCTURE_LINK),
+        );
+        if (!spot || way.length === 0) continue;
+        const steps = Math.max(0, way.length - 1);
         const ok = steps >= Tuning.LINK_MIN_DISTANCE;
         slinks[source.id] = { x: spot.x, y: spot.y, d: steps, ok };
         this.decide(

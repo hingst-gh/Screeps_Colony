@@ -30,10 +30,11 @@ a keeper's reach.
   keeper lives and shortly before one appears. A loaded hauler goes
   home instead. `src/keepers/KeeperWatch.ts` reads the lairs once a
   tick per room.
-- **Routes.** Working creeps' route searches price a live keeper's
-  reach, and a lair and its source 25 ticks before a keeper appears, at
-  30 a tile. This is only switched on for a creep in, or bound for, a
-  room with lairs on record; everywhere else searches are unchanged.
+- **Routes.** In a room with lairs the walking code (`Mover`) prices
+  the tiles round every lair and its source at 10, and a live keeper's
+  reach, or a lair 25 ticks before a keeper appears, at 30. Routes go
+  round where they can and still reach the source a creep works at. A
+  room without lairs is searched exactly as before.
 - **Intel.** Source Keeper creeps no longer set a room's danger or
   count as Invaders seen there. Invader creeps still do.
 

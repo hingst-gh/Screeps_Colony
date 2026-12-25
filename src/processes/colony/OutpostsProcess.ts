@@ -1,4 +1,5 @@
 import { Conduct } from "../../conduct/Conduct";
+import { Mover } from "../../movement/Mover";
 import { ColonyStore } from "../../colony/ColonyStore";
 import { SpawnLedger } from "../../colony/SpawnLedger";
 import { SpawnReport } from "../../colony/SpawnReport";
@@ -526,7 +527,7 @@ export class OutpostsProcess extends ColonyChild {
           // Far off: come up to just outside its reach, to be at work
           // soon after the keeper is dead.
           else if (KeeperWatch.range(creep.pos, source) > Tuning.KEEPER_CLEAR_RANGE + 1) {
-            creep.moveTo(new RoomPosition(source.x, source.y, source.room), { reusePath: 5, range: Tuning.KEEPER_CLEAR_RANGE + 1, maxRooms: 1, costCallback: KeeperWatch.costs });
+            Mover.go(creep, new RoomPosition(source.x, source.y, source.room), Tuning.KEEPER_CLEAR_RANGE + 1, { maxRooms: 1 });
           }
           return;
         }
@@ -627,7 +628,7 @@ export class OutpostsProcess extends ColonyChild {
       if (taker) {
         const amount = Math.min(due, energy, taker.store.getFreeCapacity(RESOURCE_ENERGY));
         if (creep.pos.getRangeTo(taker) > 1) {
-          creep.moveTo(taker, { reusePath: 3 });
+          Mover.go(creep, taker, 1);
           return;
         }
         if (creep.transfer(taker, RESOURCE_ENERGY, amount) === OK) {

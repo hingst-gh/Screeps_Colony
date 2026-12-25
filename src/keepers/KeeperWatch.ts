@@ -98,19 +98,22 @@ export class KeeperWatch {
     return best?.direction;
   }
 
-  // The cost rule below for a creep in one of these rooms, or nothing
-  // when none of them has lairs on record: then the search runs exactly
-  // as it would without.
-  static costsFor(...rooms: Array<string | undefined>): typeof KeeperWatch.costs | undefined {
-    const intel = Memory.intel;
-    if (!intel) return undefined;
-    return rooms.some((r) => r !== undefined && (intel[r]?.lairs ?? 0) > 0) ? KeeperWatch.costs : undefined;
+  // A room's cost map with the keepers' reach priced in, for a path
+  // search. A room with no lairs on record, or one we cannot see, comes
+  // back untouched and uncopied.
+  static priced(roomName: string, base: CostMatrix | undefined): CostMatrix | undefined {
+    if (!Memory.intel?.[roomName]?.lairs || !Game.rooms[roomName]) return base;
+    const costs = base ? base.clone() : new PathFinder.CostMatrix();
+    KeeperWatch.costs(roomName, costs);
+    return costs;
   }
 
-  // For path searches of working creeps: tiles within a keeper's reach,
-  // and around a lair and its source shortly before a keeper appears,
-  // cost much more than any other, so routes go round where they can.
-  // They are not closed: a creep standing inside must be able to leave.
+  // For path searches of working creeps: the tiles round every lair and
+  // the source it guards cost more than open ground at all times, so a
+  // route kept for a whole walk does not cross where a keeper will stand.
+  // Tiles within a live keeper's reach, or round a lair about to release
+  // one, cost much more. None is closed: a creep that works at the
+  // source, or stands inside, must be able to walk there and leave.
   static costs(roomName: string, matrix: CostMatrix): CostMatrix | void {
     // Asked for every room a route is searched in: say no at once for
     // any room not on record as having lairs.
@@ -120,19 +123,20 @@ export class KeeperWatch {
     const lairs = KeeperWatch.lairs(room);
     if (lairs.length === 0) return;
     const terrain = Game.map.getRoomTerrain(roomName);
-    const mark = (at: Spot): void => {
+    const mark = (at: Spot, cost: number): void => {
       for (let x = Math.max(1, at.x - 3); x <= Math.min(48, at.x + 3); x++) {
         for (let y = Math.max(1, at.y - 3); y <= Math.min(48, at.y + 3); y++) {
-          if (terrain.get(x, y) !== TERRAIN_MASK_WALL) matrix.set(x, y, Tuning.KEEPER_REACH_COST);
+          // Never cheaper than it was: a building stays closed.
+          if (terrain.get(x, y) !== TERRAIN_MASK_WALL && matrix.get(x, y) < cost) matrix.set(x, y, cost);
         }
       }
     };
     for (const lair of lairs) {
-      if (lair.keeper) mark(lair.keeper.pos);
-      else if (lair.ticksToSpawn !== undefined && lair.ticksToSpawn <= Tuning.KEEPER_PATH_LEAD_TICKS) {
-        mark(lair);
-        if (lair.guards) mark(lair.guards);
-      }
+      const soon = lair.ticksToSpawn !== undefined && lair.ticksToSpawn <= Tuning.KEEPER_PATH_LEAD_TICKS;
+      const cost = soon ? Tuning.KEEPER_REACH_COST : Tuning.KEEPER_ZONE_COST;
+      mark(lair, cost);
+      if (lair.guards) mark(lair.guards, cost);
+      if (lair.keeper) mark(lair.keeper.pos, Tuning.KEEPER_REACH_COST);
     }
     return matrix;
   }

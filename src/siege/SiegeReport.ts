@@ -3,6 +3,7 @@ import { Attrition } from "./Attrition";
 import { Arsenal, Tier } from "./Arsenal";
 import { Drain } from "./Drain";
 import { Entry, EntryScore } from "./EntryScore";
+import { Hold } from "./Hold";
 import { NukeAdvice } from "./NukeAdvice";
 import { SiegeScan } from "./SiegeScan";
 import { SiegeTargets } from "./SiegeTargets";
@@ -53,6 +54,7 @@ export class SiegeReport {
       `  Safe mode: ${facts.safeMode > 0 ? `running, ${facts.safeMode} ticks left` : "not running"}; ${facts.safeModes} in hand; ${facts.safeModeCooldown > 0 ? `none can start for ${facts.safeModeCooldown} ticks` : "no waiting time"}.`,
       `  Controller ${facts.controllerOpen ? "can be walked up to: a siege sends a CLAIM creep to block safe mode there, and a power creep could switch power on" : "is walled in"}. Power is ${facts.powerOn ? "on" : "off"}${facts.powerCreeps > 0 ? `, ${facts.powerCreeps} power creep(s) here` : ""}.`,
     );
+    if (c?.owner && c.level > 0) lines.push(`  For the goal "claim": once no tower or spawn is left and nobody upgrades, the controller is free in about ${Math.round(Hold.ticksToFree(c.level, c.ticksToDowngrade ?? 0))} ticks. The room is watched meanwhile.`);
 
     const cases: Array<[string, number, Tier]> =
       energy !== undefined
