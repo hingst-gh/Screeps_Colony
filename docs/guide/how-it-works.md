@@ -455,7 +455,7 @@ How the bot works such a room:
   for the room, and directs it: to a live keeper first, otherwise to
   the lair whose keeper comes next. Before a fight it mends until it
   would end the fight with its margin. It leaves the mineral's lair
-  alone. `explain("Keepers ROOM")` shows each lair's state and the
+  alone unless the mineral is dug (below). `explain("Keepers ROOM")` shows each lair's state and the
   number of keepers killed.
 - **Miners and haulers** are the Outposts process's, with one rule
   added: a creep bound for a source keeps 5 tiles from the source, the
@@ -484,8 +484,23 @@ WORK) would leave a tenth of the energy in the ground. No hunter is
 needed there.
 
 Nothing can be built in such a room but roads and containers. An
-extractor cannot be built there, so the mineral is only worth a look
-where one already stands; the bot does not mine it yet.
+extractor cannot be built there; the game puts one on the mineral of a
+keeper room, and where one stands the mineral is dug:
+
+- **The mineral** (`src/keepers/LairMineral.ts`, run by the Keepers
+  process). Only in a keeper room whose sources are already worked, so
+  the hunter is there anyway. It is dug when the spawn can make a
+  hunter that keeps one more lair clear, the colony has storage with
+  20,000 energy and under 100,000 of that mineral, and one miner would
+  bring home at least two loads in its life (`KEEPER_MINERAL_MIN_LOADS`).
+  One miner (role `lairDigger`, the home mineral miner's body: up to 20
+  WORK, 10 CARRY, 20 MOVE) walks there, fills up, carries the 500 units
+  to storage itself and goes again; at 60 tiles that is four loads a
+  life. It stands clear of its keeper like the source miners, and steps
+  away from any live keeper on its way across the room. The hunter then
+  keeps four lairs clear, which takes the larger body (4,400 energy).
+  `explain("Keepers ROOM")` shows the mineral, what is left in the
+  ground, and why it is not dug when it is not.
 
 ## Scouting and what is recorded
 
@@ -1569,6 +1584,7 @@ is removed once a live check has seen it work.
 | Room scoring by mineral, free sources next door and terminal reach | A colony is ready to found another | `explain("Expansion")` lists "mineral X (new to us)" and "N free sources next door" beside each score | 0066 |
 | Haulers of up to 16 sets; hauler numbers from the real path | Spawn capacity 2,300 (level 6); the path measure from stage 2 | `explain("Spawn ROOM")` shows haulers of up to 48 parts and fewer of them; the hauler count changes little in an open room and rises where a wall stands between a source and the spawn | 0068 |
 | Ranged guards against a hostile player's raiders at outposts | A player marked Hostile has fighting creeps in a room where we dig | `explain("Guard ROOM")` says "fighting creeps of a hostile player ... ranged guard wanted"; the guard keeps three tiles off close fighters; harvesting resumes after the kill | 0070 |
+| Keeper room minerals | A keeper room is worked (level 7), an extractor stands on its mineral, storage holds 20,000 energy and under 100,000 of that mineral | In `explain("Keepers ROOM")` the line "mineral X at x,y ... dug by one miner" and "4 lairs to keep clear"; a `lairDigger` creep walking between storage and the mineral; that mineral rising in storage by about 500 a trip; the miner never hurt by a keeper | 0079 |
 | Hunter clears Invader groups | A keeper room is worked and Invader creeps appear in it (after about 100,000 energy dug there, with a stronghold in the sector) | In `explain("Keepers ROOM")` the decision "hunter_N takes on 2 Invader creeps ..." and then "has cleared the Invader creeps", with the crews back within a few ticks; or "leaves ... too strong for one hunter" and the hunter alive at home | 0076 |
 | Center rooms get a larger miner | A room on record with sources of 4,000 and no lairs is chosen as a remote room, and the spawn holds 1,100 energy or more | The `remoteMiner` for that room has 7 or 8 WORK parts, and its source runs empty just before each refill | 0073 |
 | Safe modes from ghodium; level 8 rooms feed younger rooms | A keeper (level 6), 1,000 ghodium and fewer than 3 safe modes in stock; a level 8 room with over 300,000 energy and a younger room with a terminal | `explain("Trade ROOM")` shows "Safe modes in stock" and the move "1000 G from storage to controller", then the decision "Made a safe mode"; `explain("Share")` lists a 20,000 energy send to the younger room | 0069 |

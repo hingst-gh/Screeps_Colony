@@ -77,6 +77,10 @@ describe("a Source Keeper room next door", () => {
       source.energy = source.energyCapacity = 4000;
       return { lair: sim.addStructure("keeperLair", lx, ly, 0, KEEPER_ROOM), source: source.pos };
     });
+    // Its mineral, with the extractor the game puts on it and a lair of its own.
+    sim.minerals.push({ id: "mineralK", pos: new SimPos(40, 40, KEEPER_ROOM), mineralType: "O", mineralAmount: 60000 });
+    sim.addStructure("extractor", 40, 40, 0, KEEPER_ROOM);
+    lairs.push({ lair: sim.addStructure("keeperLair", 43, 43, 0, KEEPER_ROOM), source: new SimPos(40, 40, KEEPER_ROOM) });
     const keepers = new Keepers(sim, lairs);
     const kernel = newKernel();
     const log: string[] = [];
@@ -91,7 +95,7 @@ describe("a Source Keeper room next door", () => {
 
     run(2500);
     // Seen by the scout, and refused: no hunter can be made yet.
-    expect(Memory.intel![KEEPER_ROOM].lairs).toBe(3);
+    expect(Memory.intel![KEEPER_ROOM].lairs).toBe(4);
     expect(Memory.intel![KEEPER_ROOM].sources[0].capacity).toBe(4000);
     // Keepers alone do not mark the room as unsafe.
     expect(Memory.intel![KEEPER_ROOM].danger ?? 0).toBeLessThanOrEqual(sim.time);
@@ -123,8 +127,12 @@ describe("a Source Keeper room next door", () => {
       for (const c of mine) if (c.memory.role === "hunter") lowest = Math.min(lowest, c.hits);
       const live = sim.creeps.filter((c) => !c.my && c.name.startsWith("Keeper") && c.pos.roomName === KEEPER_ROOM);
       for (const c of mine) {
-        if (c.memory.role !== "remoteMiner" && c.memory.role !== "remoteHauler") continue;
-        if (live.some((k) => k.pos.getRangeTo(c) <= 3)) tooClose++;
+        if (c.memory.role !== "remoteMiner" && c.memory.role !== "remoteHauler" && c.memory.role !== "lairDigger") continue;
+        if (live.some((k) => k.pos.getRangeTo(c) <= 3)) {
+          tooClose++;
+          const k = live.find((k) => k.pos.getRangeTo(c) <= 3)!;
+          log.push(`TOO CLOSE tick ${sim.time}: ${c.name} ${c.memory.role} at ${c.pos.x},${c.pos.y} keeper ${k.name} at ${k.pos.x},${k.pos.y} hits ${k.hits} task ${JSON.stringify(c.memory.task)} lairs ${JSON.stringify(lairs.map((l) => [l.lair.pos.x, l.lair.pos.y, l.lair.ticksToSpawn]))}`);
+        }
       }
       if (i % 500 === 0 && process.env.KEEPER_LOG) log.push(Explain.explain(kernel, "Outposts W24S27").split("\n").filter((l) => l.includes("No creeps") || l.includes("Has ")).join("\n") + ` energy ${sim.room.energyAvailable} roles ${JSON.stringify(sim.creeps.filter((c) => c.my).reduce((m: Record<string, number>, c) => ((m[c.memory.role ?? "?"] = (m[c.memory.role ?? "?"] ?? 0) + 1), m), {}))}`);
       if (i % 500 === 0) log.push(`tick ${sim.time}: ${mine.map((c) => `${c.memory.role}@${c.pos.x},${c.pos.y}:${c.hits}`).join(" ")} | keepers ${live.map((k) => `${k.pos.x},${k.pos.y}:${k.hits}`).join(" ")} | remote ${sim.remoteHarvested}`);
@@ -136,7 +144,12 @@ describe("a Source Keeper room next door", () => {
     // The miners dug, and what they dug came home.
     expect(sim.remoteHarvested).toBeGreaterThan(20000);
     const keepersTold = Explain.explain(kernel, "Keepers W24S27");
-    expect(keepersTold).toContain("3 lairs to keep clear for 3 sources");
+    expect(keepersTold).toContain("4 lairs to keep clear for 3 sources");
+    // The mineral is dug as well, and loads of it are in storage.
+    expect(keepersTold).toContain("mineral O at 40,40");
+    expect(keepersTold).toContain("dug by one miner");
+    const storage = sim.structures.find((s) => s.structureType === "storage")!;
+    expect((storage.store as unknown as Record<string, number>).O ?? 0).toBeGreaterThanOrEqual(1000);
     expect(Number(/(\d+) keepers killed/.exec(keepersTold)![1])).toBeGreaterThan(10);
     // No miner or hauler ever stood within a live keeper's reach, and
     // none was hurt by one: only hunters were.

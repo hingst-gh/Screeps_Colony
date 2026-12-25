@@ -12,7 +12,7 @@ interface LogMemory {
   tags: { [tag: string]: LogLevel };
 }
 
-type Role = "pioneer" | "miner" | "hauler" | "builder" | "upgrader" | "excessUpgrader" | "defender" | "remoteMiner" | "remoteHauler" | "reserver" | "claimer" | "guard" | "scout" | "mineralMiner" | "keeper" | "depositMiner" | "siege" | "hunter" | BankBodyKind | "idle";
+type Role = "pioneer" | "miner" | "hauler" | "builder" | "upgrader" | "excessUpgrader" | "defender" | "remoteMiner" | "remoteHauler" | "reserver" | "claimer" | "guard" | "scout" | "mineralMiner" | "keeper" | "depositMiner" | "siege" | "hunter" | "lairDigger" | BankBodyKind | "idle";
 
 // One job a creep is carrying out. Written by a process, performed by the
 // creep runner, deleted when finished.
