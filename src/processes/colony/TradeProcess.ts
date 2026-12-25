@@ -5,6 +5,7 @@ import { Guide, MarketPlan, MarketSettings, Surplus } from "../../trade/MarketPl
 import { SharePlan } from "../../trade/SharePlan";
 import { Place, StockPlan } from "../../trade/StockPlan";
 import { LabDesk } from "../../labs/LabDesk";
+import { RoomView } from "../../world/RoomView";
 import { ColonyChild } from "./ColonyChild";
 
 type Holder = StructureStorage | StructureTerminal | StructureFactory | StructureLab | StructurePowerSpawn | StructureNuker;
@@ -53,6 +54,21 @@ export class TradeProcess extends ColonyChild {
     return guide;
   }
 
+  // The levels our factories have, in all our rooms. Looked up rarely.
+  private static levelsAt = -1000;
+  private static levelsList: number[] = [];
+  static levels(): number[] {
+    if (Game.time - TradeProcess.levelsAt < 100 && Game.time >= TradeProcess.levelsAt) return TradeProcess.levelsList;
+    const levels = new Set<number>();
+    for (const room of Object.values(Game.rooms)) {
+      if (!room.controller?.my || room.controller.level < 7) continue;
+      for (const s of RoomView.of(room).structures) if (s.structureType === STRUCTURE_FACTORY && (s as StructureFactory).my && (s as StructureFactory).level) levels.add((s as StructureFactory).level as number);
+    }
+    TradeProcess.levelsAt = Game.time;
+    TradeProcess.levelsList = [...levels].sort();
+    return TradeProcess.levelsList;
+  }
+
   // For the console: the market settings and totals.
   static describe(): string {
     const m = Memory.market ?? {};
@@ -98,11 +114,34 @@ export class TradeProcess extends ColonyChild {
 
     // What to make, judged on everything the room holds.
     let making: { product: string; recipe: Recipe } | undefined;
+    let pressed: string[] = [];
+    const finished = factory ? FactoryPlan.finished(COMMODITIES as unknown as Record<string, Recipe>, TradeProcess.levels()) : FactoryPlan.GOODS;
     if (factory) {
       const recipes = COMMODITIES as unknown as Record<string, Recipe>;
       const all: Stock = {};
       for (const stock of Object.values(stores)) for (const [r, n] of Object.entries(stock ?? {})) all[r] = (all[r] ?? 0) + n;
-      const product = FactoryPlan.pick(recipes, all);
+      // What the room's state asks for besides goods: bars from too much
+      // mineral, minerals back for the labs, batteries from too much energy.
+      const pays = (mineral: string, bar: string): boolean => {
+        const a = TradeProcess.guideFor(mineral);
+        const b = TradeProcess.guideFor(bar);
+        const e = TradeProcess.guideFor("energy")?.price ?? 0;
+        return a !== undefined && b !== undefined && b.price * 100 >= Tuning.FACTORY_BAR_GAIN * (a.price * 500 + 200 * e);
+      };
+      const wishes = FactoryPlan.wishes(recipes, all, {
+        energy: stores.storage?.energy ?? 0,
+        labs: desk?.labs.length ?? 0,
+        minerals: Tuning.SHARE_MINERALS,
+        unpackBelow: Tuning.FACTORY_UNPACK_BELOW,
+        pressAbove: Tuning.FACTORY_PRESS_ABOVE,
+        sellAbove: Tuning.MARKET_MINERAL_KEEP,
+        barPays: pays,
+        batteryAbove: Tuning.FACTORY_BATTERY_ABOVE,
+        batteryBelow: Tuning.FACTORY_BATTERY_BELOW,
+      });
+      pressed = wishes.press ?? [];
+      const powered = (factory.effects ?? []).some((e) => e.effect === PWR_OPERATE_FACTORY && e.ticksRemaining > 0);
+      const product = FactoryPlan.pick(recipes, all, { ...wishes, level: factory.level, powered, commonsKeep: Tuning.FACTORY_COMMONS_KEEP });
       if (product) making = { product, recipe: recipes[product] };
       if (making && factory.cooldown === 0 && Object.entries(making.recipe.components).every(([r, n]) => (stores.factory?.[r] ?? 0) >= n)) {
         if (factory.produce(making.product as CommodityConstant) === OK) this.state.made = ((this.state.made as number | undefined) ?? 0) + making.recipe.amount;
@@ -123,10 +162,12 @@ export class TradeProcess extends ColonyChild {
     // What the room has too much of, to be sold.
     const held: Stock = {};
     for (const part of [stores.storage, stores.terminal]) for (const [r, n] of Object.entries(part ?? {})) held[r] = (held[r] ?? 0) + n;
+    // A mineral the factory is pressing because bars pay better is not
+    // also sold as it is.
     const surplus = terminal
-      ? MarketPlan.surplus(held, { minerals: Tuning.SHARE_MINERALS, mineralKeep: Tuning.MARKET_MINERAL_KEEP, barKeep: Tuning.MARKET_BAR_KEEP, goods: FactoryPlan.GOODS, batch: Tuning.MARKET_BATCH })
+      ? MarketPlan.surplus(held, { minerals: Tuning.SHARE_MINERALS.filter((m) => !pressed.includes(m)), mineralKeep: Tuning.MARKET_MINERAL_KEEP, barKeep: Tuning.MARKET_BAR_KEEP, goods: finished, batch: Tuning.MARKET_BATCH })
       : [];
-    const jobs: Move[] = [...(desk?.jobs ?? []), ...(order.job ? [order.job] : []), ...StockPlan.jobs({ ...stores, making, holdEnergy: order.hold, selling: surplus, ...late })];
+    const jobs: Move[] = [...(desk?.jobs ?? []), ...(order.job ? [order.job] : []), ...StockPlan.jobs({ ...stores, making, holdEnergy: order.hold, selling: surplus, finished, made: factory ? Object.keys(stores.factory ?? {}).filter((r) => (COMMODITIES as unknown as Record<string, Recipe>)[r] !== undefined) : undefined, ...late })];
     // Energy sent to a room under attack must reach storage, and its
     // defenders wait at the labs: the keeper works then too.
     const relief = this.colony.threat >= 2 && (this.colony.boosts !== undefined || jobs.some((j) => j.from === "terminal" && j.to === "storage" && j.resource === "energy"));
@@ -312,7 +353,7 @@ export class TradeProcess extends ColonyChild {
       {
         resource,
         amount,
-        good: item?.good ?? FactoryPlan.GOODS.includes(resource),
+        good: item?.good ?? false,
         guide: TradeProcess.guideFor(resource),
         orders: amount > 0 ? this.orders(ORDER_BUY, resource) : [],
         mine: own ? { id: own.id, price: own.price, remaining: own.remainingAmount, created: own.created } : undefined,
@@ -367,7 +408,7 @@ export class TradeProcess extends ColonyChild {
     const lines = [
       this.state.making
         ? `The factory is making ${this.state.making}. Made so far: ${this.state.made ?? 0}.`
-        : `The factory has nothing to make. It makes ${FactoryPlan.GOODS.join(", ")}: each needs a bar pressed from a mineral and the resource of a highway deposit.`,
+        : `The factory has nothing to make. It makes ${FactoryPlan.GOODS.join(", ")} (each needs a bar pressed from a mineral and the resource of a highway deposit), bars from a mineral above ${Tuning.FACTORY_PRESS_ABOVE}, batteries from energy above ${Tuning.FACTORY_BATTERY_ABOVE}, and the goods of its own level while a power creep runs it.`,
     ];
     lines.push(jobs.length > 0 ? `The keeper's moves, in order:` : "Nothing to move between storage, terminal, labs and factory, so no keeper is ordered.");
     for (const job of jobs) lines.push(`  ${job}`);

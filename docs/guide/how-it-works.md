@@ -684,6 +684,15 @@ storage, so storage, terminal and factory stand side by side.
   and the resource of a highway deposit (metal, silicon, biomass, mist).
   A bar is pressed only when one of those goods is waiting on it, so
   the mineral stock is never turned into bars for nothing.
+- **Bars, batteries and higher goods.** A mineral the room holds more
+  than 60,000 of is pressed into bars (a fifth of the space), and
+  already above 20,000 when bars sell for a tenth more than the mineral
+  in them. Bars are opened again when labs hold under 1,000 of the
+  mineral. Energy above 600,000 in storage goes into batteries, which
+  are opened again under 50,000. A factory that a power creep has
+  given a level makes the goods of that level while the power creep
+  keeps it running, and whatever those are waiting for. What no
+  factory of ours takes further is sold.
 - **The keeper.** One small carrier (2 CARRY per MOVE) moves things
   between the three: finished goods to the terminal, what the factory
   needs for five batches, and energy into the terminal (10,000, taken
@@ -1271,6 +1280,7 @@ is removed once a live check has seen it work.
 
 | What | Runs when | Look for | Change note |
 |---|---|---|---|
+| Factory: bars, batteries, higher goods | A factory (level 7) and a mineral over 60,000, energy over 600,000, or a power creep running the factory | "The factory makes X_bar next" (or battery, or a level's good) in the Trade log; the keeper carrying bars and batteries to storage; bars above 2,000 offered for sale | 0066 |
 | Market: selling surplus | A terminal, and finished goods, bars over 2,000 or a base mineral over 20,000 in the room | "Sold N X at P" or "Placed a sell order" in `explain("Trade ROOM")`; no sale under 85% of the usual price once credits exist; `market()` totals rising | 0064 |
 | Market: buying for the labs | Three labs, credits above 10,000, a base mineral under 1,000 | "Bought N X at P ... for the labs" in the log; credits never under the reserve; nothing bought with `market("buy off")` | 0064 |
 | Power creeps | You have an account power level, have typed the `powerDo` steps from `power()`, and opened a room with `powerRoom` | `explain("Operators")` showing the operator spawned at the power spawn, "switching power on", then "making ops"; its ops rising; extensions refilled in one go when spawn energy is low | 0065 |
