@@ -1,4 +1,4 @@
-# Change 85: several hunters together against a stronger Invader group
+# Change 89: several hunters together against a stronger Invader group
 
 Part of the Source Keeper room work Drenin asked for on 2026-12-24.
 
@@ -31,6 +31,24 @@ raid waited out costs up to 60,000 of income.
   room and are not replaced.
 - The room is remembered for 1,500 ticks after a raid took it off the
   list of worked rooms, so the hunters are not sent elsewhere meanwhile.
+
+- The number is counted with the body the spawn makes now. A smaller
+  hunter from an earlier, cheaper order is not counted and does not
+  fill a place in the order.
+- Hunters that happen to stand in the room together when a group
+  appears are judged the same cautious way, by the smallest of them,
+  and no longer by their strength added up. A hunter that left nearly
+  dead is not counted back in before it has mended.
+
+## The pair of hunters at level 6, fixed with it
+
+- A replacement walking in to its mate never comes nearer than 3 tiles
+  to a living keeper. Before, its path could lead beside the keeper,
+  and it lost three quarters of its hits there.
+- The old pair fights on until the newcomer stands beside its mate;
+  only then does the oldest one step back. Before, the oldest stepped
+  back the moment the newcomer entered the room and left its mate
+  alone in the fight.
 
 ## Examples, with the level 7 hunter for four lairs (13 RANGED_ATTACK, 6 HEAL)
 
