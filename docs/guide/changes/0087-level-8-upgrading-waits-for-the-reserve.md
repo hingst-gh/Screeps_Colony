@@ -1,4 +1,4 @@
-# Change NN: level 8 upgrading waits for the reserve
+# Change 87: level 8 upgrading waits for the reserve
 
 Built ahead on 2026-12-24. Applies at controller level 8 only.
 

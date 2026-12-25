@@ -899,7 +899,7 @@ order, and the last sale or why none was made.
   and no excess upgraders are made. It still raises the account level.
   While the room holds less than its reserve no new upgrader is made:
   at level 8 upgrading is a use for spare energy, not a need
-  (change NOTE_NO).
+  (change 0087).
   Energy beyond that goes to walls, nuker, power, other rooms and the
   market.
 
