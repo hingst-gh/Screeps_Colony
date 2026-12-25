@@ -617,6 +617,10 @@ export const Tuning = {
   // Guards clear Invader creeps and weak Invader cores out of the rooms
   // next door. At most this many are sent against one group; a group
   // they could not beat is waited out instead.
+  // A remote source goes to the colony of ours that is nearer to it. One
+  // that already works it keeps it unless another is nearer by more than
+  // this many tiles, so a source is not passed back and forth.
+  REMOTE_SHIFT_MARGIN: 15,
   GUARDS_MAX: 2,
   // Raiders of a player who has attacked us, seen in a room where we dig
   // within this many ticks, are answered with ranged guards. After that

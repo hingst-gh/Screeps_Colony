@@ -98,6 +98,42 @@ export class OutpostPlan {
     return picked;
   }
 
+  // RULE: a remote source is worked by one colony of ours, the nearer
+  // one. Returns the colony this one leaves the source to, if any.
+  //   mine: this colony's tiles to the source; held: it works it now;
+  //   kept: it has started a road there (never given up)
+  //   others: our other colonies. works: its tiles, if it works the
+  //   source; near: its tiles, if the source would pay from there;
+  //   free: it is looking for another source.
+  static leaveTo(
+    home: string,
+    mine: number,
+    held: boolean,
+    kept: boolean,
+    others: Array<{ colony: string; works?: number; kept?: boolean; near?: number; free: boolean }>,
+    margin: number = Tuning.REMOTE_SHIFT_MARGIN,
+  ): string | undefined {
+    for (const o of others) {
+      if (o.works !== undefined) {
+        // Both work it (they started in the same tick): the one with the road, then the nearer one, keeps it.
+        if (held) {
+          if (kept !== !!o.kept) {
+            if (o.kept) return o.colony;
+            continue;
+          }
+          if (o.works < mine || (o.works === mine && o.colony < home)) return o.colony;
+          continue;
+        }
+        // Theirs, unless we are clearly nearer and they have built no road.
+        if (o.kept || mine + margin >= o.works) return o.colony;
+        continue;
+      }
+      // Not worked by them yet, but clearly nearer and they would take it.
+      if (o.near !== undefined && o.free && o.near + margin < mine && !(held && kept)) return o.colony;
+    }
+    return undefined;
+  }
+
   // Which of the two things a remote crew uses up is in shorter supply.
   //   timeUse: how full the spawn's plan is, as a share of what it may be.
   //   energyUse: the share of the colony's energy income that goes into
