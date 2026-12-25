@@ -190,7 +190,18 @@ export class CreepRunner {
       case "build": {
         if (energy === 0) return "done";
         const site = target as ConstructionSite;
-        return CreepRunner.act(creep, creep.build(site), site, 3, "busy");
+        const result = creep.build(site);
+        // The game refuses to build anything creeps cannot walk over
+        // while a creep stands on its tile (engine: creeps.js build,
+        // OBSTACLE_OBJECT_TYPES). Our own creep there, this one
+        // included, steps off; the builder keeps the job.
+        if (result === ERR_INVALID_TARGET && CreepRunner.SOLID.has(site.structureType)) {
+          const standing = (site.pos.lookFor(LOOK_CREEPS) as Creep[]).filter((c) => c.my);
+          if (standing.length === 0) return "done";
+          for (const blocker of standing) CreepRunner.stepOff(blocker);
+          return "busy";
+        }
+        return CreepRunner.act(creep, result, site, 3, "busy");
       }
       case "repair": {
         const structure = target as Structure;
@@ -252,6 +263,28 @@ export class CreepRunner {
       }
       default:
         return "done";
+    }
+  }
+
+  // Structures no creep can stand on. A site for one cannot be built
+  // while a creep is on its tile.
+  private static readonly SOLID = new Set<string>(["spawn", "extension", "link", "storage", "tower", "observer", "powerSpawn", "lab", "terminal", "nuker", "factory", "constructedWall"]);
+
+  // One step onto a neighbouring tile that is open ground with nothing
+  // solid on it, no site for something solid, and no creep.
+  private static stepOff(creep: Creep): void {
+    const terrain = Game.map.getRoomTerrain(creep.pos.roomName);
+    const steps: Array<[number, number, DirectionConstant]> = [[0, -1, TOP], [1, -1, TOP_RIGHT], [1, 0, RIGHT], [1, 1, BOTTOM_RIGHT], [0, 1, BOTTOM], [-1, 1, BOTTOM_LEFT], [-1, 0, LEFT], [-1, -1, TOP_LEFT]];
+    for (const [dx, dy, direction] of steps) {
+      const x = creep.pos.x + dx;
+      const y = creep.pos.y + dy;
+      if (x < 1 || x > 48 || y < 1 || y > 48 || terrain.get(x, y) === TERRAIN_MASK_WALL) continue;
+      const tile = new RoomPosition(x, y, creep.pos.roomName);
+      if (tile.lookFor(LOOK_CREEPS).length > 0) continue;
+      if (tile.lookFor(LOOK_STRUCTURES).some((s) => CreepRunner.SOLID.has(s.structureType) || (s.structureType === STRUCTURE_RAMPART && !(s as StructureRampart).my))) continue;
+      if (tile.lookFor(LOOK_CONSTRUCTION_SITES).some((s) => CreepRunner.SOLID.has(s.structureType))) continue;
+      creep.move(direction);
+      return;
     }
   }
 
