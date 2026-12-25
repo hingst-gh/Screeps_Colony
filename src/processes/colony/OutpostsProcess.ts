@@ -78,9 +78,15 @@ export class OutpostsProcess extends ColonyChild {
       hunter && lairMinerBody.length > 0 && view.storage
         ? true
         : `it is a Source Keeper room, and ${hunter ? "the colony has no storage yet" : `the spawn cannot make a creep that beats a keeper with ${capacity} energy (it takes level 7)`}`;
+    // The rooms in the middle of a sector have no keepers, and their
+    // sources hold as much as a keeper's. The miner for a reserved room
+    // leaves a tenth of that in the ground, so they get the keeper room's
+    // miner, sized for standing at the source the whole time.
+    const richBody = KeeperPlan.miner(capacity, 0);
+    const rich = (held: number): boolean => held > SOURCE_ENERGY_CAPACITY && richBody.filter((p) => p === "work").length > bigMinerBody.filter((p) => p === "work").length;
     // A source is judged with the miner that fits what it holds now.
     const minerFor = (room: string, held: number): BodyPartConstant[] =>
-      lairRoom(room) ? lairMinerBody : held > SOURCE_ENERGY_NEUTRAL_CAPACITY ? bigMinerBody : minerBody;
+      lairRoom(room) ? lairMinerBody : rich(held) ? richBody : held > SOURCE_ENERGY_NEUTRAL_CAPACITY ? bigMinerBody : minerBody;
     const haulerBody = Bodies.build("hauler", capacity);
     const roadHaulerBody = Bodies.build("roadHauler", capacity);
     const boxed = view.storage !== undefined || view.hubContainer !== undefined;
@@ -418,11 +424,12 @@ export class OutpostsProcess extends ColonyChild {
       // in place when the source starts holding more.
       const lair = lairRoom(source.room);
       const big = !lair && (reserve[source.room]?.ok || source.capacity > SOURCE_ENERGY_NEUTRAL_CAPACITY);
-      const minerBody = lair ? lairMinerBody : big ? bigMinerBody : smallMinerBody;
+      const deep = !lair && rich(source.capacity);
+      const minerBody = lair ? lairMinerBody : deep ? richBody : big ? bigMinerBody : smallMinerBody;
       ColonyStore.request(home, {
         key: `rminer:${source.id}`,
         role: "remoteMiner",
-        kind: lair ? `lairMiner_${away}` : big ? "reservedMiner" : "remoteMiner",
+        kind: lair ? `lairMiner_${away}` : deep ? "lairMiner_0" : big ? "reservedMiner" : "remoteMiner",
         want: 1,
         priority: Tuning.SPAWN_PRIORITY_REMOTE_MINER,
         memory: { src: source.id, out: source.room },
