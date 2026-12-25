@@ -169,7 +169,9 @@ export class ExpansionProcess extends Process {
     const claimedAt = (memory.claimed ??= {});
     for (const name of Object.keys(claimedAt)) if (!facts.some((c) => c.name === name && ExpansionPlan.young(c))) delete claimedAt[name];
     const inTurn = facts
-      .filter((c) => ExpansionPlan.young(c) && !held(c.name))
+      // Only a room without a spawn takes a turn: one that has its
+      // spawn makes most of its own creeps and holds nobody up.
+      .filter((c) => ExpansionPlan.young(c) && !held(c.name) && c.spawns === 0)
       .sort((a, b) => (claimedAt[a.name] ?? 0) - (claimedAt[b.name] ?? 0) || a.name.localeCompare(b.name))[0]?.name;
     for (const young of facts.filter((c) => ExpansionPlan.young(c))) {
       if (!held(young.name) && inTurn !== undefined && young.name !== inTurn && young.spawns === 0 && Game.time - (claimedAt[young.name] ?? 0) < Tuning.SETTLE_WAIT_MAX) {

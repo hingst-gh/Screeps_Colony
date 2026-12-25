@@ -11,8 +11,8 @@ secures a room that anyone in the zone could take meanwhile.
 - A room the owner named with `designate` is claimed while another
   young colony is still being built up. Rooms the bot picks by itself
   still wait.
-- Young colonies are built up one at a time, in the order they were
-  claimed. A later one gets no settlers or miners until the one before
+- Young colonies without a spawn are built up one at a time, in the
+  order they were claimed. One that has its spawn holds nobody up. A later one gets no settlers or miners until the one before
   it stands on its own, at the latest 10,000 ticks after its claim (a
   level 1 controller runs down in 20,000). `explain("Expansion")` says
   which room waits for which.
