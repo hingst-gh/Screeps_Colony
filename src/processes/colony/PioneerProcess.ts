@@ -75,9 +75,22 @@ export class PioneerProcess extends ColonyChild {
     // long before a 15,000-energy spawn could.
     const duties = view.spawns.length === 0 ? (levelOne ? PioneerProcess.NO_SPAWN_LEVEL_ONE_DUTIES : PioneerProcess.NO_SPAWN_DUTIES) : levelOne ? PioneerProcess.LEVEL_ONE_DUTIES : PioneerProcess.DUTIES;
     let assigned = 0;
+    // In a new room at level 1 only as much goes to the controller as
+    // level 2 still needs. Once that much is aboard creeps on their way
+    // to upgrade, every other load goes to the spawn site. (Seen live:
+    // all three settlers carried to the controller first.)
+    const firstSpawn = view.spawns.length === 0 && levelOne;
+    const controller = view.room.controller;
+    const need = firstSpawn && controller ? Math.max(0, controller.progressTotal - controller.progress) : 0;
+    let aboard = firstSpawn ? pioneers.filter((c) => c.memory.task?.t === "upgrade").reduce((sum, c) => sum + c.store[RESOURCE_ENERGY], 0) : 0;
     for (const creep of pioneers) {
       if (creep.pos.roomName !== this.roomName) continue;
-      if (WorkerDuties.assign(creep, view, duties, { by: this.label, allowHarvest: true, topUp: true })) assigned++;
+      const enough = firstSpawn && aboard >= need;
+      const list = enough ? PioneerProcess.NO_SPAWN_DUTIES : duties;
+      if (WorkerDuties.assign(creep, view, list, { by: this.label, allowHarvest: true, topUp: true })) {
+        assigned++;
+        if (firstSpawn && creep.memory.task?.t === "upgrade") aboard += creep.store[RESOURCE_ENERGY];
+      }
     }
     this.state.levelOne = levelOne;
     this.state.have = pioneers.length;
