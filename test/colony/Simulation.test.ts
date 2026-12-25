@@ -326,6 +326,10 @@ describe("a source with a single digging spot", () => {
     const stuck = sim.addCreep("p0", ["carry", "carry", "move", "move", "work"], 32, 31);
     const kernel = newKernel();
     kernel.tick();
+    // One more tick, so the miner on the spot has been given its digging
+    // task: a creep at work keeps its tile, one with no task yet does not.
+    sim.step();
+    kernel.tick();
     // The takeover tick, as seen live: told to dig a source it cannot reach.
     stuck.memory.task = { t: "harvest", id: sim.sources[0].id };
     sim.step();

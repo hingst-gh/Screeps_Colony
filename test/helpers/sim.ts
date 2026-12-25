@@ -9,6 +9,7 @@
 // on), so timings are optimistic, but the
 // bot's decisions are exercised for real.
 
+import { SimMatrix, defaultCosts, search as solidSearch, settle as solidSettle, shut as solidShut } from "./solid";
 import { afterEach } from "vitest";
 import { Mover } from "../../src/movement/Mover";
 
@@ -93,6 +94,11 @@ const C = {
   LINK_LOSS_RATIO: 0.03,
   WORK: "work",
   CLAIM: "claim",
+  MOVE: "move",
+  CARRY: "carry",
+  TOUGH: "tough",
+  FIND_CREEPS: 101,
+  FIND_POWER_CREEPS: 121,
   CONTAINER_DECAY: 5000,
   CONTAINER_DECAY_TIME: 100,
   REPAIR_POWER: 100,
@@ -287,7 +293,8 @@ export class SimCreep implements SimObject {
   }
   fatigue = 0;
   // What one step onto the tile it now stands on costs.
-  private tire(from: SimPos): void {
+  intent?: number; // with solid creeps: the direction ordered this tick
+  tire(from: SimPos): void {
     if (!this.sim.fatigue) return;
     // A step from inside the room onto an exit tile costs nothing and
     // clears what tiredness there was (engine: processor/intents/
@@ -310,6 +317,11 @@ export class SimCreep implements SimObject {
     const d = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]][direction - 1];
     if (!d) return C.ERR_INVALID_ARGS;
     if (this.fatigue > 0) return C.ERR_TIRED;
+    if (this.sim.solid) {
+      // Only an order: Sim.step settles who really steps.
+      this.intent = direction;
+      return C.OK;
+    }
     const from = this.pos;
     this.pos = new SimPos(this.pos.x + d[0], this.pos.y + d[1], this.pos.roomName);
     this.sim.moves++;
@@ -327,6 +339,25 @@ export class SimCreep implements SimObject {
   moveTo(target: SimPos | { pos: SimPos }, _opts?: unknown): number {
     let p = "pos" in target ? target.pos : target;
     if (this.fatigue > 0) return C.ERR_TIRED;
+    if (this.sim.solid) {
+      // The game's own moveTo: a search that counts other creeps as
+      // shut tiles unless told to ignore them, then one step along it.
+      const opts = (_opts ?? {}) as { range?: number; maxRooms?: number; ignoreCreeps?: boolean };
+      const found = solidSearch(
+        this.sim,
+        this.pos,
+        { pos: p, range: opts.range ?? 0 },
+        { maxRooms: opts.maxRooms, swampCost: 5, plainCost: 1, roomCallback: (room) => defaultCosts(this.sim, room, this, opts.ignoreCreeps === true) },
+        (x, y, room) => new SimPos(x, y, room),
+      );
+      const next = found.path[0];
+      if (!next) return this.pos.roomName === p.roomName && this.pos.rangeTo(p) <= (opts.range ?? 0) ? C.OK : -2;
+      if (next.roomName !== this.pos.roomName) return C.OK; // on the exit tile: carried over
+      const dx = Math.sign(next.x - this.pos.x);
+      const dy = Math.sign(next.y - this.pos.y);
+      this.intent = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]].findIndex((o) => o[0] === dx && o[1] === dy) + 1;
+      return C.OK;
+    }
     if (p.roomName !== this.pos.roomName) {
       // Another room: walk to the middle of the edge that leads there, and
       // step through to the matching edge of the next room.
@@ -604,7 +635,8 @@ export class SimStructure implements SimObject {
     const here = this.pos.roomName;
     if (cost > this.sim.energyHolders(here).reduce((sum, s) => sum + s.store!.energy, 0)) return C.ERR_NOT_ENOUGH_ENERGY;
     this.sim.spend(cost, here);
-    const creep = new SimCreep(this.sim, name, body, new SimPos(this.pos.x, this.pos.y + 1, this.pos.roomName));
+    // With solid creeps it is inside the spawn until done, as in the game.
+    const creep = new SimCreep(this.sim, name, body, new SimPos(this.pos.x, this.pos.y + (this.sim.solid ? 0 : 1), this.pos.roomName));
     creep.spawning = true;
     creep.memory = opts.memory;
     this.sim.creeps.push(creep);
@@ -711,7 +743,31 @@ export class Sim {
   bounces: string[] = []; // creeps carried out and straight back
   private lastCarry = new Map<string, { from: string; at: number }>();
   rampartsDecay = true;
-  collisions = false; // when true, creeps cannot share a tile or enter walls
+  // The older name for `solid`.
+  get collisions(): boolean {
+    return this.solid;
+  }
+  set collisions(on: boolean) {
+    this.solid = on;
+  }
+  // When true the world is as tight as the game's: creeps block each
+  // other, move orders are settled together at the end of the tick the
+  // way the engine does it, buildings, sources and controllers cannot be
+  // walked through, the path search is a real one, and a new creep
+  // leaves its spawn onto a free tile beside it or waits inside. The
+  // bot's own walking code is told too (Mover.solid). See solid.ts.
+  private tight = false;
+  get solid(): boolean {
+    return this.tight;
+  }
+  set solid(on: boolean) {
+    this.tight = on;
+    Mover.solid = on;
+  }
+  blockedSpawns = 0; // ticks a finished creep could not leave its spawn
+  isSwamp(room: string, x: number, y: number): boolean {
+    return room === this.roomName && this.swamps.has(`${x},${y}`);
+  }
   // When true, creeps tire as in the game: every part that is not MOVE
   // (CARRY only while it holds something) adds 2 on plains, 10 on swamp
   // and 1 on a road for each step, and every MOVE part takes 2 off a
@@ -754,16 +810,9 @@ export class Sim {
     // A straight line, room by room through the middle of each edge: the
     // same way creeps walk here.
     g.PathFinder = {
-      CostMatrix: class {
-        set(): void {}
-        get(): number {
-          return 0;
-        }
-        clone(): unknown {
-          return this;
-        }
-      },
-      search: (from: SimPos, goal: { pos: SimPos; range: number }) => {
+      CostMatrix: SimMatrix,
+      search: (from: SimPos, goal: { pos: SimPos; range: number }, opts?: unknown) => {
+        if (sim.solid) return solidSearch(sim, from, goal, (opts ?? {}) as Parameters<typeof solidSearch>[3], (x, y, room) => new SimPos(x, y, room));
         const path: SimPos[] = [];
         let at = new SimPos(from.x, from.y, from.roomName);
         for (let guard = 0; guard < 400; guard++) {
@@ -869,6 +918,8 @@ export class Sim {
           case C.FIND_NUKES: return here(sim.nukes);
           case C.FIND_HOSTILE_CREEPS: return here(sim.creeps).filter((c) => !c.my);
           case C.FIND_MY_CREEPS: return here(sim.creeps).filter((c) => c.my);
+          case C.FIND_CREEPS: return here(sim.creeps);
+          case C.FIND_POWER_CREEPS: return [];
           default: return [];
         }
       },
@@ -923,6 +974,11 @@ export class Sim {
     return this.rooms.get(name);
   }
   isWall(room: string, x: number, y: number): boolean {
+    if (this.solid) {
+      // Sources, minerals and controllers stand in rock.
+      const on = (o: { pos: SimPos }): boolean => o.pos.x === x && o.pos.y === y && o.pos.roomName === room;
+      if (this.sources.some(on) || this.minerals.some(on) || on(this.controller) || [...this.remoteControllers.values()].some(on)) return true;
+    }
     return this.walls.has(room === this.roomName ? `${x},${y}` : `${room}:${x},${y}`);
   }
   // Rooms the bot can see: its own, and any with one of its creeps inside.
@@ -1031,6 +1087,18 @@ export class Sim {
     for (const spawn of this.structures.filter((s) => s.structureType === "spawn")) {
       if (spawn.spawning && --spawn.spawning.remainingTime <= 0) {
         const creep = this.creeps.find((c) => c.name === spawn.spawning!.name);
+        if (creep && this.solid) {
+          // Out onto a free tile beside the spawn; with none, it waits.
+          const free = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]]
+            .map(([dx, dy]) => new SimPos(spawn.pos.x + dx, spawn.pos.y + dy, spawn.pos.roomName))
+            .find((t) => !solidShut(this, t.roomName, t.x, t.y) && !this.creeps.some((c) => !c.spawning && c.pos.x === t.x && c.pos.y === t.y && c.pos.roomName === t.roomName));
+          if (!free) {
+            spawn.spawning.remainingTime = 1;
+            this.blockedSpawns++;
+            continue;
+          }
+          creep.pos = free;
+        }
         if (creep) creep.spawning = false;
         spawn.spawning = null;
       }
@@ -1043,6 +1111,12 @@ export class Sim {
     // the room beyond. So one that steps onto an exit arrives next door
     // the next tick, and one that then stands still, tired or without
     // orders, is carried straight back.
+    if (this.solid) {
+      for (const [creep, from] of solidSettle(this, (x, y, room) => new SimPos(x, y, room))) {
+        this.moves++;
+        creep.tire(from);
+      }
+    }
     if (this.carriesOverEdges) {
       for (const creep of this.creeps) {
         if (creep.spawning || !creep.my) continue;
