@@ -22,6 +22,11 @@ export const Tuning = {
   PIXEL_SETTLE_TICKS: 100,
   TIGHT_FACTOR: 0.7,
   FULL_BONUS: 0.15,
+  // The creep runner stops handing out work this much CPU before the
+  // game would stop the bot (limit plus bucket), and says so at most
+  // this often.
+  CPU_TICK_RESERVE: 8,
+  CPU_CUT_WARN_TICKS: 100,
   // The CPU account (cpu() in the console): weight of the newest tick in
   // its averages, ticks before it says how many more colonies fit, and
   // the share of the limit that estimate keeps free.
