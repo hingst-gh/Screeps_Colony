@@ -228,3 +228,21 @@ describe("rooms near an enemy", () => {
     expect(SiegePlan.reserve(8)).toBe(60000);
   });
 });
+
+describe("boosted TOUGH parts", () => {
+  it("cut the damage that lands on them, and let the rest through in full once they are gone", () => {
+    // 5 parts with the best boost: 500 hits that take 1,667 damage to remove.
+    const target = { tough: 500, soak: 0.3 };
+    expect(ThreatModel.through(600, target)).toBeCloseTo(180);
+    expect(ThreatModel.through(3000, target)).toBeCloseTo(500 + (3000 - 500 / 0.3));
+    expect(ThreatModel.through(600, {})).toBe(600);
+  });
+
+  it("make a tower hold fire on a healed creep it could otherwise hurt", () => {
+    const tower = [{ pos: { x: 25, y: 25 }, energy: 1000 }];
+    const plain = { id: "a", pos: { x: 27, y: 25 }, attack: 10, ranged: 0, work: 0, heal: 20, hits: 5000 };
+    expect(ThreatModel.netTowerDamage(plain, [plain], tower)).toBeGreaterThan(0);
+    const shielded = { ...plain, tough: 1000, soak: 0.3 };
+    expect(ThreatModel.netTowerDamage(shielded, [shielded], tower)).toBeLessThan(0);
+  });
+});

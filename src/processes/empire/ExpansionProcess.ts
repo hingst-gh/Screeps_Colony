@@ -245,6 +245,11 @@ export class ExpansionProcess extends Process {
       const leaguers = Conduct.leaguers();
       const league = leaguers.length > 0;
       const ours = new Set(owned.map((o) => o.name));
+      const minerals = owned.map((o) => Intel.of(o.name)?.min ?? Game.rooms[o.name]?.find(FIND_MINERALS)[0]?.mineralType).filter((m): m is MineralConstant => m !== undefined);
+      const linked = (name: string): boolean | undefined => {
+        const test = (Game.map as { hasTerminalConnection?: (a: string, b: string) => boolean }).hasTerminalConnection;
+        return test ? owned.some((o) => test.call(Game.map, name, o.name)) : undefined;
+      };
       for (const reach of reaches.values()) for (const name of reach.keys()) if (!ours.has(name)) candidates.add(name);
       for (const name of [...candidates].sort()) {
         const from = nearest(name)!;
@@ -252,7 +257,7 @@ export class ExpansionProcess extends Process {
         const foreign = ExpansionProcess.exits(name)
           .map((n) => Intel.of(n)?.owner)
           .find((o) => o !== undefined && o !== me);
-        const context = { me, now: Game.time, distance: from.distance, worked: worked(name), foreignNeighbour: foreign, avoidUntil: memory.avoid?.[name], enemy: ExpansionPlan.nearestEnemy(name, enemyRooms), agreed: league ? (Memory.agreed ?? []).includes(name) : undefined, league: leaguers };
+        const context = { me, now: Game.time, distance: from.distance, worked: worked(name), foreignNeighbour: foreign, avoidUntil: memory.avoid?.[name], enemy: ExpansionPlan.nearestEnemy(name, enemyRooms), agreed: league ? (Memory.agreed ?? []).includes(name) : undefined, league: leaguers, minerals, remotes: ExpansionPlan.freeRemotes(ExpansionProcess.exits(name).filter((n) => !ours.has(n)).map((n) => Intel.of(n)), me), connected: linked(name) };
         const refusal = (Memory.nogo ?? []).includes(name) ? "it is on the league's no-go list" : ExpansionPlan.refusal(intel, context);
         if (refusal || !intel) {
           lines.push(`  ${name}: not a candidate, ${refusal}.`);
@@ -272,7 +277,7 @@ export class ExpansionProcess extends Process {
         }
         const score = ExpansionPlan.score(intel, context);
         choices.push({ room: name, parent: from.parent, score, distance: from.distance });
-        lines.push(`  ${name}: ${intel.sources.length} sources, ${from.distance} rooms from ${from.parent}${context.worked > 0 ? `, ${context.worked} of its sources harvested by us now` : ""}. Score ${score}.`);
+        lines.push(`  ${name}: ${intel.sources.length} sources, ${from.distance} rooms from ${from.parent}${context.worked > 0 ? `, ${context.worked} of its sources harvested by us now` : ""}${intel.min ? `, mineral ${intel.min}${ExpansionPlan.newMineral(intel, context) ? " (new to us)" : ""}` : ""}, ${context.remotes} free sources next door${context.connected === false ? ", out of our terminals' reach" : ""}. Score ${score}.`);
       }
       // A target once chosen is kept while it stays claimable, so the
       // claimer is not sent back and forth.
