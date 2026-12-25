@@ -333,6 +333,12 @@ is still decided source by source, and a crew that does not fit the
 spawn's time is not ordered. `explain("Outposts ROOM")` gives the count
 and what set it.
 
+More than the income target asks for is looked for only while the
+remote sources already worked have, on the books of the last 2,000
+ticks or so, brought home at least what their crews cost. A forecast
+that does not come true is not doubled down on; `explain("Outposts
+ROOM")` then says "no more for now" with both numbers.
+
 Income comes before optional spending. The free time is counted without
 the roaming upgraders that only spend energy nobody else is using: if
 they counted, a colony with spare energy would give up the remote

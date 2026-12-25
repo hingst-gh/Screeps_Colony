@@ -100,6 +100,18 @@ export class OutpostsProcess extends ColonyChild {
       const base = wanted;
       wanted = OutpostPlan.wantedBy(base, current.length, crew > 0 ? free / crew : 0, cpu === undefined ? undefined : current.length + cpu / Tuning.REMOTE_SOURCE_CPU);
       this.state.wantedWhy = `${wanted} remote sources wanted: the income target asks for ${base}, the spawn's free time carries about ${Math.max(0, Math.floor(crew > 0 ? free / crew : 0))} crews${cpu === undefined ? "" : `, the free CPU ${Math.max(0, Math.floor(current.length + cpu / Tuning.REMOTE_SOURCE_CPU))} sources`}.`;
+      // Not past what the income target asks for while the sources
+      // worked have not earned their keep on the books.
+      const kept = this.colony.ledger ? SpawnLedger.totals(this.colony.ledger, Game.time) : undefined;
+      if (kept && wanted > Math.max(base, current.length)) {
+        const remote = Object.entries(kept.jobs).filter(([job]) => job.startsWith("remote:"));
+        const cost = remote.reduce((sum, [, j]) => sum + j.e, 0);
+        const got = remote.reduce((sum, [, j]) => sum + j.got, 0);
+        if (!OutpostPlan.proven(cost, got, kept.ticks)) {
+          wanted = Math.max(base, current.length);
+          this.state.wantedWhy = `${wanted} remote sources wanted, no more for now: in the last ${kept.ticks} ticks the remote crews cost ${cost} energy and brought home ${got}. More are looked for once they have brought home what they cost.`;
+        }
+      }
     } else delete this.state.wantedWhy;
     // (Fewer while the account is short of CPU: see kernel/Thrift.ts.)
     wanted = Thrift.remotes(wanted);

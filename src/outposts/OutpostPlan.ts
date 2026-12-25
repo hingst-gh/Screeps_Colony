@@ -38,6 +38,18 @@ export class OutpostPlan {
   //     the crews are simply not replaced when time runs short)
   //   timeSlots: crews of a usual size the spawn's free time carries
   //   cpuSlots: sources the free CPU carries, when it has been measured
+  // Have the remote sources worked so far earned their keep? The books
+  // (the spawn ledger, about 2,000 ticks) say what their crews cost and
+  // what they brought home. Too short a record, or hardly anything
+  // spent, proves nothing either way and counts as yes. Otherwise they
+  // must at least have brought home what they cost before the colony
+  // looks for more: a forecast that does not come true (raids, a long
+  // way round, creeps in each other's way) is not doubled down on.
+  static proven(spent: number, got: number, ticks: number): boolean {
+    if (ticks < Tuning.REMOTE_PROOF_TICKS || spent < Tuning.REMOTE_PROOF_SPENT) return true;
+    return got >= spent;
+  }
+
   static wantedBy(base: number, held: number, timeSlots: number, cpuSlots: number | undefined, most: number = Tuning.OUTPOST_SOURCES_MAX): number {
     let n = Math.max(base, held, Math.floor(timeSlots));
     if (cpuSlots !== undefined) n = Math.max(base, Math.min(n, Math.floor(cpuSlots)));

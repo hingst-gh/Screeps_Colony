@@ -471,3 +471,15 @@ describe("remote crews and the spawn's time", () => {
     expect(result[1].wait).toContain("no time left");
   });
 });
+
+describe("more remote sources only once those worked have earned their keep", () => {
+  it("counts a short or thin record as no proof either way", () => {
+    expect(OutpostPlan.proven(5000, 0, 800)).toBe(true);
+    expect(OutpostPlan.proven(500, 0, 2000)).toBe(true);
+  });
+  it("holds back when the crews cost more than they brought home", () => {
+    expect(OutpostPlan.proven(6000, 4000, 2000)).toBe(false);
+    expect(OutpostPlan.proven(6000, 6000, 2000)).toBe(true);
+    expect(OutpostPlan.proven(6000, 15000, 2000)).toBe(true);
+  });
+});
