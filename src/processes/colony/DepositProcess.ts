@@ -1,3 +1,4 @@
+import { Thrift } from "../../kernel/Thrift";
 import { ColonyStore } from "../../colony/ColonyStore";
 import { Mover } from "../../movement/Mover";
 import { Tuning } from "../../config/Tuning";
@@ -46,6 +47,7 @@ export class DepositProcess extends ColonyChild {
     if (level < Tuning.DEPOSIT_FROM_LEVEL || !storage) why = `deposits are worked from controller level ${Tuning.DEPOSIT_FROM_LEVEL}, with storage standing`;
     else if (this.colony.threat >= 2) why = "the room is under attack";
     else if (storage.store[RESOURCE_ENERGY] < Tuning.DEPOSIT_MIN_ENERGY) why = `storage holds under ${Tuning.DEPOSIT_MIN_ENERGY} energy`;
+    else why = Thrift.refusal();
 
     const choices: DepositChoice[] = [];
     if (!why) {
