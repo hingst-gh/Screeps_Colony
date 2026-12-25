@@ -63,6 +63,17 @@ describe("which rooms may be harvested", () => {
     expect(ok(seen({ danger: 1050 }))).toBeUndefined();
   });
 
+  it("leaves a room outside the agreed ones to a league member who worked there lately, also when its miner stands aside", () => {
+    const league = { allies: ["Friend"], agreed: false };
+    // Seen at work 500 ticks ago, nobody at the source now.
+    expect(OutpostPlan.refusal(seen({ seen: { Friend: 600 } }), "me", 1100, false, [], league)).toContain("our ally Friend worked there");
+    // A room we already work beside them is kept.
+    expect(OutpostPlan.refusal(seen({ seen: { Friend: 600 } }), "me", 1100, true, [], league)).toBeUndefined();
+    // Long gone, or a room agreed as ours: not refused for that.
+    expect(OutpostPlan.refusal(seen({ at: 600 + Tuning.LEAGUE_WORK_MEMORY + 1, seen: { Friend: 600 } }), "me", 600 + Tuning.LEAGUE_WORK_MEMORY + 1, false, [], league)).toBeUndefined();
+    expect(OutpostPlan.refusal(seen({ seen: { Friend: 600 } }), "me", 1100, false, [], { allies: ["Friend"], agreed: true })).toBeUndefined();
+  });
+
   it("shares a room a peaceful player works, and keeps out of one worked by a player who attacked us", () => {
     // A peaceful player at work there is shared with, not avoided.
     expect(ok(seen({ others: ["Neighbor"] }))).toBeUndefined();
