@@ -87,7 +87,9 @@ All are in `src/processes/colony/`. Each name in the tree ends with the room.
 |---|---|---|
 | 1 Bootstrap | a spawn and little else | Pioneers do everything: fill the spawn, build 5 extensions, upgrade to level 2. |
 | 2 Foundation | level 2 and 550 spawn capacity (5 extensions) | One full miner per source on a container, haulers, builders while there is building, upgraders fed from a container by the controller, towers at level 3. |
-| 3 to 5 | storage, terminal, level 8 | Recognised, but they behave as stage 2 until their features are built. |
+| 3 Developing | storage built | Storage as the hub, links, ramparts, outposts. |
+| 4 Established | terminal built | Minerals, labs and boosts, factory, selling, sharing between our rooms; a second spawn at level 7. |
+| 5 Mature | level 8 | One upgrader at the game's limit, three spawns, six towers, observer, power spawn, stocked nuker. |
 
 Type `stages()` to see each colony's stage.
 
@@ -626,6 +628,28 @@ storage, so storage, terminal and factory stand side by side.
 `explain("Trade ROOM")` lists what is being made, the keeper's moves in
 order, and the last sale or why none was made.
 
+## Levels 7 and 8: more spawns, power spawn, nuker, capped upgrading
+
+- **Spawns.** Level 7 allows a second spawn and level 8 a third. Each is
+  placed one at a time on the free tile of the base nearest storage.
+  The spawn process already gives every free spawn the next wish.
+- **Power spawn.** At level 8, near storage, once storage holds 100,000
+  energy. The keeper loads it with power (when it holds under 20) and
+  energy (when under 2,500) while storage holds 100,000. Processing the
+  power is the Power process's job.
+- **Nuker.** After the power spawn, also only from 100,000 in storage.
+  The keeper fills it with ghodium the room holds above 1,000 and with
+  energy storage holds above 150,000. It is kept loaded as a deterrent.
+  Nothing in the economy code fires it; that takes `nuke("ROOM",
+  "launch")` typed by you.
+- **Ramparts.** Terminal, factory, power spawn and nuker get a rampart
+  over them, after the spawns, towers and storage.
+- **Upgrading at level 8.** The game takes at most 15 energy a tick
+  from a room at level 8. So one standard upgrader (15 WORK) is kept
+  and no excess upgraders are made. It still raises the account level.
+  Energy beyond that goes to walls, nuker, power, other rooms and the
+  market.
+
 ## Deposits in the highway rooms
 
 From controller level 6, `Deposits ROOM` works the deposits (metal,
@@ -1007,6 +1031,9 @@ is removed once a live check has seen it work.
 
 | What | Runs when | Look for | Change note |
 |---|---|---|---|
+| Second and third spawn | Level 7 and level 8, storage standing | "Placed a spawn site ... spawn 2 of 2" in Build, on a free base tile near storage; once built, two creeps being made at once in `explain("Spawn ROOM")` | 0060 |
+| Power spawn and nuker | Level 8 and 100,000 energy in storage | A power spawn site near storage, then a nuker site; the keeper's moves "power for the power spawn" and "energy for the nuker" in `explain("Trade ROOM")`; the nuker line there; no launch without your command | 0060 |
+| Upgrading capped at level 8 | Level 8 | One upgrader wanted, no excess upgraders; "at most 15 energy a tick" in `explain("Upgrade ROOM")` | 0060 |
 | Remote sources beyond next door | Remote sources are wanted and a source further off returns more than one next door, or a place is free | In `explain("Outposts ROOM")` a line for a room that shares no exit with ours, "through ROOM"; its miner and haulers walking through that room; a switch of source only at 1.3 times the return | 0058 |
 | Observer | Level 8 with storage standing | An observer site near the spawn; once built, `explain("Observer ROOM")` counting rooms looked at, rooms far beyond scout reach appearing in `explain("Intel")`, and no scout made for rooms within 7 | 0057 |
 | Scouts crossing a league room, and leaving it | The sweep reaches a room behind a league member's room | The scout walking through, the room behind on record, and the scout not left standing in the member's room | 0057 |

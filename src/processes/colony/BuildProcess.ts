@@ -282,7 +282,9 @@ export class BuildProcess extends ColonyChild {
       const covered = new Set(
         view.structures.filter((s) => s.structureType === STRUCTURE_RAMPART).map((s) => `${s.pos.x},${s.pos.y}`),
       );
-      const bare = [...view.spawns, ...view.towers, ...(view.storage ? [view.storage] : [])].find(
+      // The costly buildings of levels 6 to 8 come after those.
+      const late = view.structures.filter((s) => Tuning.RAMPART_OVER_LATE.includes(s.structureType) && (s as OwnedStructure).my === true);
+      const bare = [...view.spawns, ...view.towers, ...(view.storage ? [view.storage] : []), ...late].find(
         (s) => !covered.has(`${s.pos.x},${s.pos.y}`),
       );
       if (bare && room.createConstructionSite(bare.pos.x, bare.pos.y, STRUCTURE_RAMPART) === OK) {
@@ -417,6 +419,30 @@ export class BuildProcess extends ColonyChild {
       if (observers > 0 && !built("observer")) {
         const spot = Placement.extensionSpots(anchor.pos, isFree, 1)[0];
         if (spot) place(spot.x, spot.y, "observer" as BuildableStructureConstant, "the observer: looks into rooms up to ten away without sending a creep");
+      }
+      // Levels 7 and 8: a second and a third spawn, one site at a time,
+      // on the free tile of the base nearest storage. More spawns make
+      // more creeps at once; one spawn works 1,500 ticks in 1,500.
+      const table = CONTROLLER_STRUCTURES as Record<string, Record<number, number>>;
+      const count = (type: string): number => [...view.structures, ...allSites].filter((s) => s.structureType === type).length;
+      const stored = view.storage.store[RESOURCE_ENERGY] ?? 0;
+      const spawnsAllowed = table["spawn"]?.[level] ?? 1;
+      if (level >= 7 && spawnsAllowed > count("spawn") && !allSites.some((s) => s.structureType === STRUCTURE_SPAWN)) {
+        const spot = Placement.spotNear(anchor.pos, view.storage.pos, isFree);
+        if (spot) place(spot.x, spot.y, STRUCTURE_SPAWN, `spawn ${count("spawn") + 1} of ${spawnsAllowed}: more creeps made at once`);
+      }
+      // Level 8: the power spawn and the nuker, 100,000 energy each, so
+      // only once storage holds plenty, and one after the other. The
+      // power spawn goes near storage, where the keeper loads it. The
+      // nuker is stocked and never fired by this code.
+      if (stored >= Tuning.LATE_BUILD_ENERGY) {
+        if ((table["powerSpawn"]?.[level] ?? 0) > 0 && !built("powerSpawn")) {
+          const spot = Placement.spotNear(anchor.pos, view.storage.pos, isFree);
+          if (spot) place(spot.x, spot.y, "powerSpawn" as BuildableStructureConstant, "the power spawn, near storage: turns power into power levels");
+        } else if ((table["nuker"]?.[level] ?? 0) > 0 && !built("nuker") && !allSites.some((s) => (s.structureType as string) === "powerSpawn")) {
+          const spot = Placement.spotNear(anchor.pos, view.storage.pos, isFree, 3);
+          if (spot) place(spot.x, spot.y, "nuker" as BuildableStructureConstant, "the nuker: kept loaded as a deterrent, fired only on the owner's command");
+        }
       }
       const mineral = room.find(FIND_MINERALS)[0];
       if (mineral && (CONTROLLER_STRUCTURES[STRUCTURE_EXTRACTOR][level] ?? 0) > 0 && !built(STRUCTURE_EXTRACTOR)) {

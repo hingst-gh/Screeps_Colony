@@ -13,7 +13,7 @@ export class BuildOrder {
   // What the colony needs soonest first. A tower comes before extensions:
   // a room that can have one and has none is defended by nothing once
   // safe mode ends, and more spawn capacity does not change that.
-  static readonly KINDS: string[] = ["spawn", "rampart", "tower", "extension", "container", "storage", "link", "terminal", "extractor", "factory", "observer", "road"];
+  static readonly KINDS: string[] = ["spawn", "rampart", "tower", "extension", "container", "storage", "link", "terminal", "extractor", "factory", "lab", "observer", "powerSpawn", "nuker", "road"];
 
   // In quiet times a rampart waits for the tower and the extensions:
   // nothing is attacking it, and more spawn capacity makes every later

@@ -93,6 +93,25 @@ export const Tuning = {
   TERMINAL_ENERGY: 10000,
   TERMINAL_ENERGY_STEP: 2000,
   TERMINAL_MIN_RESERVE: 30000,
+  // Level 8 buildings that cost 100,000 each (power spawn, nuker) are
+  // only started while storage holds this much energy.
+  LATE_BUILD_ENERGY: 100000,
+  // Buildings of levels 6 to 8 that get a rampart over them, after the
+  // spawns, towers and storage have theirs.
+  RAMPART_OVER_LATE: ["terminal", "factory", "powerSpawn", "nuker"] as string[],
+  // The power spawn is loaded only while storage holds this much energy:
+  // every unit of power processed costs 50. It is topped up when it
+  // holds less than POWER_SPAWN_POWER_LOW power or POWER_SPAWN_ENERGY_LOW
+  // energy.
+  POWER_SPAWN_ABOVE: 100000,
+  POWER_SPAWN_POWER_LOW: 20,
+  POWER_SPAWN_ENERGY_LOW: 2500,
+  // The nuker takes 300,000 energy and 5,000 ghodium. Energy goes in
+  // only from what storage holds above NUKER_FILL_ABOVE; ghodium only
+  // from what the room holds above NUKER_GHODIUM_KEEP, which the labs
+  // keep for their own compounds.
+  NUKER_FILL_ABOVE: 150000,
+  NUKER_GHODIUM_KEEP: 1000,
   // The factory is kept stocked for this many batches of what it makes.
   FACTORY_BATCHES: 5,
   // A keeper with fewer ticks left picks nothing up.

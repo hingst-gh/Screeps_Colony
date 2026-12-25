@@ -25,6 +25,17 @@ describe("where standard upgraders can stand", () => {
   });
 });
 
+describe("upgrading at the last controller level", () => {
+  it("keeps one standard upgrader and no excess upgraders, however much energy lies unused", () => {
+    const crew = UpgradePlan.crew(900000, 12900, 15, 8, R, true, 15);
+    expect(crew).toMatchObject({ budget: 15, standard: 1 });
+    expect(crew.excess.count).toBe(0);
+  });
+  it("is not capped below the last level", () => {
+    expect(UpgradePlan.crew(900000, 5600, 15, 8, R, false).standard).toBeGreaterThan(1);
+  });
+});
+
 describe("the upgrading budget", () => {
   it("is one standard upgrader while unused energy is within the reserve", () => {
     const crew = UpgradePlan.crew(R, 550, 4, 8);
