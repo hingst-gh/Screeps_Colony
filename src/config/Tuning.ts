@@ -560,6 +560,15 @@ export const Tuning = {
   // of what it carries per step of distance (its body, over its life, for
   // the trip there and back). So a link pays from about 15 steps.
   LINK_MIN_DISTANCE: 15,
+  // Which links are built first when the level allows fewer than are
+  // worth having: the saving of a link grows with the distance and with
+  // the energy that goes through it each tick. A source gives 10; the
+  // controller takes about this much.
+  LINK_CONTROLLER_FLOW: 15,
+  LINK_SOURCE_FLOW: 10,
+  // The link beside storage is emptied into storage once it holds this
+  // much that the controller's link will not take.
+  LINK_UNLOAD_MIN: 200,
   // A link sends when it holds at least this much and the other has room for it.
   LINK_SEND_MIN: 400,
 

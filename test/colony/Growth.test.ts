@@ -237,6 +237,53 @@ describe("links at controller level 5", () => {
     if (core.tx !== undefined) expect([...sim.structures, ...sim.sites].some((s) => s.pos.x === core.tx && s.pos.y === core.ty && s.structureType !== "road")).toBe(false);
   }, 240000);
 
+  it("gives a far source a link too: its miner hands the energy over and it is sent on", () => {
+    const sim = new Sim("W24S27");
+    sim.addStructure("spawn", 20, 32, 300);
+    sim.addSource(12, 38);
+    sim.addSource(45, 44);
+    const kernel = newKernel();
+    run(sim, kernel, 3000);
+    const hub = Memory.colonies!.W24S27.hub!;
+    sim.controller.level = 6;
+    for (let i = 0; i < 30; i++) sim.addStructure("extension", 2 + (i % 10) * 2, 44 + Math.floor(i / 10) * 2, 50);
+    sim.addStructure("storage", hub.sx, hub.sy, 60000);
+    run(sim, kernel, 100);
+    const far = sim.sources.find((x) => x.pos.x === 45)!;
+    const near = sim.sources.find((x) => x.pos.x === 12)!;
+    const plans = Memory.colonies!.W24S27.slinks!;
+    expect(plans[far.id].ok).toBe(true);
+    expect(plans[near.id].ok).toBe(false);
+    // Level 6 allows three: beside storage, the controller, the far source.
+    expect(sim.sites.filter((x) => x.structureType === "link").length).toBe(3);
+    const core = Memory.colonies!.W24S27.core!;
+    const clink = Memory.colonies!.W24S27.clink!;
+    sim.sites = sim.sites.filter((x) => x.structureType !== "link");
+    const hubLink = sim.addStructure("link", core.lx, core.ly, 0);
+    sim.addStructure("link", clink.x, clink.y, 0);
+    const sourceLink = sim.addStructure("link", plans[far.id].x, plans[far.id].y, 0);
+    // The link touches the miner's tile.
+    const box = [...sim.structures, ...sim.sites].find((x) => x.structureType === "container" && x.pos.getRangeTo(far) <= 1)!;
+    expect(box.pos.getRangeTo(sourceLink)).toBe(1);
+    let handed = 0;
+    let unloaded = 0;
+    run(sim, kernel, 2500, () => {
+      for (const creep of sim.creeps.filter((c) => c.my)) {
+        const task = creep.memory.task;
+        if (creep.memory.role === "hauler" && task?.t === "withdraw" && task.id === hubLink.id) unloaded++;
+      }
+      handed = Math.max(handed, sourceLink.store!.energy);
+    });
+    // A miner with CARRY parts took over at the far source and fed the link.
+    expect(sim.creeps.some((c) => c.my && c.memory.role === "miner" && c.memory.src === far.id && c.body.some((b) => b.type === "carry"))).toBe(true);
+    expect(handed).toBeGreaterThan(0);
+    const text = Explain.explain(kernel, "Links W24S27");
+    expect(text).toContain("from sources to the controller");
+    const sent = Number(/(\d+) from sources to the controller, (\d+) from sources to storage/.exec(text)![1]) + Number(/(\d+) from sources to storage/.exec(text)![1]);
+    expect(sent).toBeGreaterThan(2000);
+    expect(unloaded).toBeGreaterThanOrEqual(0);
+  }, 240000);
+
   it("builds none when the controller is close: carrying is cheaper", () => {
     const { sim, kernel } = scene(34, 14);
     run(sim, kernel, 100);

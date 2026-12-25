@@ -188,6 +188,20 @@ export class Placement {
     return spots.sort((a, b) => Matcher.range(a, hubTile) - Matcher.range(b, hubTile) || a.y - b.y || a.x - b.x);
   }
 
+  // The tile for a source's link: a free tile touching the miner's
+  // tile (the source's container), the one nearest storage.
+  static sourceLinkSpot(box: Point, storage: Point, isFree: (x: number, y: number) => boolean): Point | undefined {
+    let best: Point | undefined;
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        const at = { x: box.x + dx, y: box.y + dy };
+        if ((dx === 0 && dy === 0) || at.x < 2 || at.x > 47 || at.y < 2 || at.y > 47 || !isFree(at.x, at.y)) continue;
+        if (!best || Matcher.range(at, storage) < Matcher.range(best, storage)) best = at;
+      }
+    }
+    return best;
+  }
+
   // The tile for the controller's link: the free tile with the most
   // standing room around it from which the controller can be upgraded
   // (within 1 of the link, within 3 of the controller). On a tie, the
