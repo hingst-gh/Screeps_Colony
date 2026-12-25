@@ -59,12 +59,16 @@ export class BuildOrder {
   // Not when the controller is close to losing a level. With storage,
   // only while it holds less than those sites still cost: builders load
   // there, and beyond that upgrading takes nothing from them.
-  static holding(sites: SiteLike[], stored: number | undefined, downgrade: number | undefined, guard: number = Tuning.CONTROLLER_GUARD_TICKS): number {
+  //   loose: energy lying in containers and on the ground
+  // Nor while that much lies about unused: the builders are then short
+  // of hands or time, not of energy, and upgraders take nothing from them.
+  static holding(sites: SiteLike[], stored: number | undefined, downgrade: number | undefined, guard: number = Tuning.CONTROLLER_GUARD_TICKS, loose = 0): number {
     const urgent = BuildOrder.urgent(sites);
     if (urgent.length === 0) return 0;
     if (downgrade !== undefined && downgrade < guard) return 0;
     const owed = urgent.reduce((sum, s) => sum + s.progressTotal - s.progress, 0);
     if (stored !== undefined && stored >= owed) return 0;
+    if (loose >= owed + Tuning.HOLD_UPGRADE_LOOSE_MARGIN) return 0;
     return urgent.length;
   }
 }

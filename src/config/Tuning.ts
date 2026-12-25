@@ -687,6 +687,9 @@ export const Tuning = {
   // Defenders nobody wants any more are taken apart at the spawn after
   // this many quiet ticks.
   DEFENDERS_STAND_DOWN_TICKS: 300,
+  // Waiting sites stop holding upgraders back once the energy lying in
+  // containers and on the ground covers what they still cost plus this.
+  HOLD_UPGRADE_LOOSE_MARGIN: 1000,
   DEFENDERS_PER_ATTACKER: 1.5,
   SPAWN_PRIORITY_DEFENDER: 95,
   // Guards clear Invader creeps and weak Invader cores out of the rooms

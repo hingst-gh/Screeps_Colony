@@ -75,7 +75,10 @@ export class UpgradeProcess extends ColonyChild {
     // Those alive stay and use what is left.
     const kept = SiegePlan.holdUpgrading(this.colony, view.storage?.store[RESOURCE_ENERGY], controller.ticksToDowngrade, Game.time, Downgrade.guardBelow(controller.level));
     this.state.kept = kept ?? "";
-    const held = kept ? 1 : BuildOrder.holding(view.sites, view.storage?.store[RESOURCE_ENERGY], controller.ticksToDowngrade, Downgrade.guardBelow(controller.level));
+    const loose =
+      view.dropped.reduce((sum, r) => sum + (r.resourceType === RESOURCE_ENERGY ? r.amount : 0), 0) +
+      view.structures.reduce((sum, x) => sum + (x.structureType === STRUCTURE_CONTAINER ? (x as StructureContainer).store[RESOURCE_ENERGY] : 0), 0);
+    const held = kept ? 1 : BuildOrder.holding(view.sites, view.storage?.store[RESOURCE_ENERGY], controller.ticksToDowngrade, Downgrade.guardBelow(controller.level), loose);
     this.state.held = held;
     const excess = held > 0 ? { count: 0, works: 0, energy: 0 } : crew.excess;
     let want = 0;

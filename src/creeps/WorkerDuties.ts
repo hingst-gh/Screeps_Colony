@@ -191,7 +191,16 @@ export class WorkerDuties {
         // A rampart that is gone comes before raising those that stand:
         // with no enemy in the room, its site is built first. A hole in
         // the line is worth more than height on the rest of it.
-        if (view.hostiles.length === 0) {
+        // Not ahead of a spawn, tower or extension in quiet times: those
+        // come first then (layout/BuildOrder.ts, QUIET), and this rule
+        // had builders on new ramparts while extension sites waited and
+        // held the upgraders back (seen live).
+        const colonyNow = Memory.colonies?.[view.room.name];
+        const calm = colonyNow?.war === undefined && !(colonyNow?.siege !== undefined && colonyNow.siege > Game.time);
+        // Only before storage stands: from then on the wall is due and
+        // a room has most of its extensions.
+        const first = calm && !view.storage && view.sites.some((x) => x.structureType === STRUCTURE_SPAWN || x.structureType === STRUCTURE_TOWER || x.structureType === STRUCTURE_EXTENSION);
+        if (view.hostiles.length === 0 && !first) {
           const gap = nearest(view.sites.filter((x) => x.structureType === STRUCTURE_RAMPART));
           if (gap) return { t: "build", id: gap.id, why: "rebuilding a rampart that is gone, before raising the others" };
         }
