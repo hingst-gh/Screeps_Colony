@@ -365,11 +365,37 @@ export class BuildProcess extends ColonyChild {
       }
       const clink = this.colony.clink;
       if (clink) taken.add(`${clink.x},${clink.y}`);
-      if (core && clink?.ok) {
+      // A link beside each source's digging tile (its container), where
+      // the source is far enough from storage for a link to beat carrying.
+      const slinks = (this.colony.slinks ??= {});
+      for (const source of view.sources) {
+        if (!core || slinks[source.id]) continue;
+        const box = [...view.containers, ...allSites.filter((s) => s.structureType === STRUCTURE_CONTAINER)].find((c) => c.pos.isNearTo(source) && !(c.pos.x === hub.x && c.pos.y === hub.y));
+        if (!box) continue;
+        const spot = Placement.sourceLinkSpot(box.pos, view.storage.pos, (x, y) => walkable(x, y) && !taken.has(`${x},${y}`) && ![...view.structures, ...allSites].some((s) => s.pos.x === x && s.pos.y === y && s.structureType !== STRUCTURE_LINK));
+        if (!spot) continue;
+        const steps = view.storage.pos.findPathTo(box.pos, { ignoreCreeps: true, range: 1 }).length;
+        const ok = steps >= Tuning.LINK_MIN_DISTANCE;
+        slinks[source.id] = { x: spot.x, y: spot.y, d: steps, ok };
+        this.decide(
+          ok
+            ? `Planned a link at ${spot.x},${spot.y} beside the digging tile of the source at ${source.pos.x},${source.pos.y}, ${steps} steps from storage`
+            : `No link for the source at ${source.pos.x},${source.pos.y}: it is ${steps} steps from storage, and under ${Tuning.LINK_MIN_DISTANCE} steps carrying costs less`,
+        );
+      }
+      for (const s of Object.values(slinks)) if (s.ok) taken.add(`${s.x},${s.y}`);
+      // The link beside storage first; then the others, as many as the
+      // level allows, by what each saves: distance times energy per tick.
+      const wanted = [
+        ...(clink?.ok ? [{ x: clink.x, y: clink.y, worth: clink.d * Tuning.LINK_CONTROLLER_FLOW, why: `the controller's link, ${clink.d} steps from storage` }] : []),
+        ...Object.values(slinks).filter((s) => s.ok).map((s) => ({ x: s.x, y: s.y, worth: s.d * Tuning.LINK_SOURCE_FLOW, why: `a link beside a source's digging tile, ${s.d} steps from storage` })),
+      ].sort((a, b) => b.worth - a.worth || a.x - b.x || a.y - b.y);
+      if (core && wanted.length > 0) {
         const has = (x: number, y: number): boolean =>
           [...view.structures, ...allSites].some((s) => s.structureType === STRUCTURE_LINK && s.pos.x === x && s.pos.y === y);
-        if (!has(core.lx, core.ly)) place(core.lx, core.ly, STRUCTURE_LINK, "the link beside storage, which sends energy to the controller");
-        if (!has(clink.x, clink.y)) place(clink.x, clink.y, STRUCTURE_LINK, `the controller's link, ${clink.d} steps from storage`);
+        if (!has(core.lx, core.ly)) place(core.lx, core.ly, STRUCTURE_LINK, "the link beside storage, which sends energy to the controller and takes in what the sources' links send");
+        const most = (CONTROLLER_STRUCTURES[STRUCTURE_LINK][level] ?? 0) - 1;
+        for (const link of wanted.slice(0, most)) if (!has(link.x, link.y)) place(link.x, link.y, STRUCTURE_LINK, link.why);
       }
     }
 

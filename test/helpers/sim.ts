@@ -862,7 +862,7 @@ export class Sim {
     return [...this.creeps, ...this.structures, ...this.sites, ...this.piles.filter((p) => p.amount > 0), ...this.sources, this.controller, ...([...this.remoteControllers.values()] as unknown as SimObject[])];
   }
   energyHolders(room = this.roomName): SimStructure[] {
-    return this.structures.filter((s) => (s.structureType === "spawn" || s.structureType === "extension") && s.pos.roomName === room);
+    return this.structures.filter((s) => (s.structureType === "spawn" || s.structureType === "extension") && s.pos.roomName === room && s.my !== false);
   }
   spend(cost: number, room = this.roomName): void {
     for (const s of this.energyHolders(room)) {

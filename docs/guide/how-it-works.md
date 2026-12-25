@@ -620,6 +620,23 @@ carrying to the controller, the Links process sends 400 or more at a
 time, and standard upgraders stand around the controller's link and
 draw from it. The container by the controller is then left to wear out.
 
+### Links at the sources
+
+A source 15 steps or more from storage gets a link too, on a free tile
+touching its miner's tile (the container). Its miner is then built with
+two CARRY parts and hands over what it digs; what does not fit still
+falls into the container, and haulers fetch that as before. The source's
+link sends to the controller's link while that has room, and otherwise
+to the link beside storage, which haulers empty into storage.
+
+Because other links now send to the controller as well, haulers load the
+link beside storage only with what the controller's link has room for.
+
+The game allows 2 links at level 5, 3 at 6, 4 at 7 and 6 at 8. The link
+beside storage is always first. The others are built in the order of
+what they save: steps from storage times the energy through them each
+tick (10 for a source, 15 for the controller).
+
 `explain("Links W24S27")` shows the plan, or what has been sent.
 
 ## Level 6: terminal and the mineral
@@ -1218,3 +1235,4 @@ is removed once a live check has seen it work.
 | Siege: blocking safe mode | A besieged room with a safe mode in hand and a controller that can be walked up to | One creep with CLAIM made after the squad is complete; a notification "its safe mode is blocked for 1000 ticks" | 0064 |
 | Siege: joint start and nukes in flight | `besiege("ROOM", "ally", "NAME", TICK)`; any nuke seen in a besieged room | "the joint siege with NAME starts at tick N" or "a nuke lands in ROOM at tick N: waiting next door" in `explain("Siege")` | 0064 |
 | More builders for unused energy; extensions before ramparts in quiet times | Before storage, with sites waiting and over 1,500 energy unused in containers; any time no enemy is about | Builders rise above 2 (at most 5) only then; at level 3 the new extensions are finished before the rampart line | 0059 |
+| Links at far sources | Level 5 with storage, a source 15 or more steps from storage | `explain("Links ROOM")` lists the source with its link tile; its next miner has 2 CARRY; "from sources to the controller" and "to storage" count up; fewer haulers walk to that source | 0063 |

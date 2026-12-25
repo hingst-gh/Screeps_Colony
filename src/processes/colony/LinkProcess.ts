@@ -1,49 +1,89 @@
 import { Tuning } from "../../config/Tuning";
 import { ColonyChild } from "./ColonyChild";
 
-// Runs the colony's links. Haulers load the link beside storage; this
-// sends its energy to the controller's link, where upgraders draw from
-// it. That replaces carrying energy the whole way.
+// Runs the colony's links. A link beside a source sends what its miner
+// hands it to the controller's link while that has room, and otherwise
+// to the link beside storage, where haulers move it into storage. The
+// link beside storage sends to the controller's link what haulers load
+// into it. That replaces carrying energy the whole way.
 export class LinkProcess extends ColonyChild {
   static readonly TYPE = "links";
 
   run(): void {
     const view = this.view;
     if (!view) return;
-    const from = view.hubLink;
+    const hub = view.hubLink;
     const to = view.controllerLink;
-    this.state.ready = from !== undefined && to !== undefined;
-    if (!from || !to) return;
-    const room = to.store.getFreeCapacity(RESOURCE_ENERGY);
-    const held = from.store[RESOURCE_ENERGY];
-    if (from.cooldown > 0 || held < Tuning.LINK_SEND_MIN || room < Tuning.LINK_SEND_MIN) return;
-    const amount = Math.min(held, room);
-    if (from.transferEnergy(to, amount) === OK) {
+    const sources = hub ? view.sourceLinks : [];
+    this.state.ready = hub !== undefined && (to !== undefined || sources.length > 0);
+    this.state.sources = sources.length;
+    if (!hub) return;
+    // Room left in each receiver this tick, counting what is sent now.
+    let atController = to ? to.store.getFreeCapacity(RESOURCE_ENERGY) : 0;
+    let atHub = hub.store.getFreeCapacity(RESOURCE_ENERGY);
+    for (const from of sources) {
+      const held = from.store[RESOURCE_ENERGY];
+      if (from.cooldown > 0 || held < Tuning.LINK_SEND_MIN) continue;
+      // The controller first: that energy is used where it lands.
+      if (to && atController >= Tuning.LINK_SEND_MIN) {
+        const amount = Math.min(held, atController);
+        if (from.transferEnergy(to, amount) === OK) {
+          atController -= amount;
+          this.state.direct = ((this.state.direct as number | undefined) ?? 0) + amount;
+          this.state.last = Game.time;
+        }
+      } else if (atHub >= Tuning.LINK_SEND_MIN) {
+        const amount = Math.min(held, atHub);
+        if (from.transferEnergy(hub, amount) === OK) {
+          atHub -= amount;
+          this.state.home = ((this.state.home as number | undefined) ?? 0) + amount;
+          this.state.last = Game.time;
+        }
+      }
+    }
+    if (!to) return;
+    const held = hub.store[RESOURCE_ENERGY];
+    if (hub.cooldown > 0 || held < Tuning.LINK_SEND_MIN || atController < Tuning.LINK_SEND_MIN) return;
+    const amount = Math.min(held, atController);
+    if (hub.transferEnergy(to, amount) === OK) {
       this.state.sent = ((this.state.sent as number) ?? 0) + amount;
       this.state.last = Game.time;
     }
   }
 
   override status(): string {
-    return this.state.ready ? `${this.state.sent ?? 0} energy sent to the controller` : "no working pair of links";
+    if (!this.state.ready) return "no working pair of links";
+    const n = (this.state.sources as number | undefined) ?? 0;
+    return `${((this.state.sent as number | undefined) ?? 0) + ((this.state.direct as number | undefined) ?? 0)} energy sent to the controller` + (n > 0 ? `, ${this.state.home ?? 0} from ${n} source links to storage` : "");
   }
 
   explain(): string[] {
     const plan = this.colony.clink;
+    const slinks = Object.entries(this.colony.slinks ?? {});
+    const sourceLines = slinks.map(([id, s]) =>
+      s.ok
+        ? `  Source ${id}: a link at ${s.x},${s.y} beside its digging tile, ${s.d} steps from storage.`
+        : `  Source ${id}: no link. It is ${s.d} steps from storage; under ${Tuning.LINK_MIN_DISTANCE} steps carrying costs less than the ${Math.round(LINK_LOSS_RATIO * 100)}% a link loses.`,
+    );
+    const order = `When the level allows fewer links than are worth having, the one beside storage comes first, then the others by distance times the energy through them each tick (a source ${Tuning.LINK_SOURCE_FLOW}, the controller ${Tuning.LINK_CONTROLLER_FLOW}).`;
     if (!this.state.ready) {
       return [
-        "Sends energy from the link beside storage to the controller's link.",
+        "Sends energy between links: from the sources and from storage to the controller.",
         !plan
           ? "No links are planned yet: they need storage and controller level 5."
           : plan.ok
             ? `Planned: a link by the controller at ${plan.x},${plan.y}, ${plan.d} steps from storage, and one beside storage. Not both built yet.`
-            : `Not built: the controller is ${plan.d} steps from storage. Under ${Tuning.LINK_MIN_DISTANCE} steps, carrying costs less than the ${Math.round(LINK_LOSS_RATIO * 100)}% a link loses.`,
+            : `No link by the controller: it is ${plan.d} steps from storage. Under ${Tuning.LINK_MIN_DISTANCE} steps, carrying costs less than the ${Math.round(LINK_LOSS_RATIO * 100)}% a link loses.`,
+        ...sourceLines,
+        order,
       ];
     }
     return [
-      "Sends energy from the link beside storage to the controller's link, where upgraders draw from it.",
-      `Sent so far: ${this.state.sent ?? 0} energy; last at tick ${this.state.last ?? "never"}. A link loses ${Math.round(LINK_LOSS_RATIO * 100)}% of what it sends.`,
-      `It sends once it holds ${Tuning.LINK_SEND_MIN} and the controller's link has room for that much.`,
+      "Sends energy between links. A source's link sends to the controller's link while that has room, otherwise to the link beside storage, which haulers empty into storage. The link beside storage sends to the controller's link what haulers load into it.",
+      `Sent so far: ${this.state.sent ?? 0} from storage to the controller, ${this.state.direct ?? 0} from sources to the controller, ${this.state.home ?? 0} from sources to storage; last at tick ${this.state.last ?? "never"}. A link loses ${Math.round(LINK_LOSS_RATIO * 100)}% of what it sends.`,
+      `A link sends once it holds ${Tuning.LINK_SEND_MIN} and the receiver has room for that much.`,
+      ...sourceLines,
+      order,
     ];
   }
 }

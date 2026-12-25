@@ -50,7 +50,7 @@ flowchart TD
 | Outposts ROOM | Colony | normal | every tick | Choose remote sources by forecast return from every room on record, next door or further; order and direct remote miners and haulers, call them home from danger. |
 | Reserve ROOM | Colony | normal | every tick | Order a reserver when a planned room's reservation runs low; direct reservers. |
 | Guard ROOM | Colony | high | every tick | Order guards against Invader creeps and weak Invader cores next door and wherever we dig; direct their fight. |
-| Links ROOM | Colony | high | every tick | Send energy from the link beside storage to the controller's link. |
+| Links ROOM | Colony | high | every tick | Send energy from the sources' links to the controller's link or to the link beside storage, and from the link beside storage to the controller's link. |
 | Walls ROOM | Colony | low | every 20 ticks | Plan the rampart line around the base and place its sites, a few at a time. |
 | Minerals ROOM | Colony | low | every tick | Decide whether the mineral is dug, order its one miner and direct it. |
 | Labs ROOM | Colony | low | every tick (sleeps 50 without labs) | Choose which compound the labs make, run the reaction, keep labs ready for creeps waiting for a boost. |
