@@ -67,7 +67,15 @@ export class SpawnProcess extends ColonyChild {
     const lines: string[] = [];
     let energy = view.room.energyAvailable;
 
+    // A creep in the making when a nuke lands is lost, and one made just
+    // before has to walk straight out. Nothing new is started then.
+    const nuke = this.colony.nuke;
+    const holding = nuke !== undefined && nuke.land - Game.time <= Tuning.NUKE_LEAVE_TICKS + Tuning.NUKE_SPAWN_HOLD && nuke.land >= Game.time;
     for (const spawn of view.spawns) {
+      if (holding && !spawn.spawning) {
+        lines.push(`${spawn.name} makes nothing: a nuke lands here in ${nuke!.land - Game.time} ticks`);
+        continue;
+      }
       if (spawn.spawning) {
         lines.push(`${spawn.name} is making ${spawn.spawning.name} (${spawn.spawning.remainingTime} ticks left)`);
         continue;

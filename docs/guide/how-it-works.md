@@ -722,8 +722,12 @@ A building whose need is above what a rampart can hold at the room's
 controller level cannot be saved, and `explain("Nukes ROOM")` says so.
 Extensions, links and roads are left to be rebuilt.
 
-Not done yet: walking the creeps out before the landing, and holding
-the spawn back in the last ticks.
+**The last ticks.** 300 ticks before the first landing every creep of
+the colony walks to a room next door (one nobody else owns, when there
+is one) and waits there; creeps already outside do not go back in. The
+spawn starts nothing new from 450 ticks before. Five ticks after the
+landing they go back to work by themselves. The 300 ticks are for the
+heavy creeps with one MOVE part, which take up to 15 ticks a tile.
 
 ## Level 6: labs and boosts
 
@@ -1580,3 +1584,4 @@ is removed once a live check has seen it work.
 | Upgraders hand their boost back | A boosted upgrader near the end of its life, labs standing, no enemies | "handed its boost back at the labs" in Upgrade's log; "so far" rising in `explain("Upgrade ROOM")`; the keeper picks up the pile by the labs | 0075 |
 | Goods moved between factories | Two rooms with terminals, one with a factory that has a level | `explain("Share")` shows a send of a bar or a good "…'s level N factory makes goods from …"; the receiving factory then makes its level's goods | 0076 |
 | Nuke watch: owner told, ramparts raised over key buildings | A nuke is on its way to a room of ours | A game notification with the landing tile and time; `explain("Nukes ROOM")` lists each rampart and its hits against the need; builders say "a nuke is coming" | 0078 |
+| Creeps walk out before a nuke lands; spawn held | A nuke lands in a room of ours within 300 ticks (spawn: 450) | The room empties of our creeps, `explain("Spawn ROOM")` says "a nuke lands here in N ticks", and they are back at work a few ticks after the landing | 0079 |
