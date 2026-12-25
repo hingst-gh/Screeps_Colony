@@ -1,4 +1,4 @@
-# Change 68: idle creeps keep off roads, passages and spawn tiles
+# Change 70: idle creeps keep off roads, passages and spawn tiles
 
 ## What it does
 
