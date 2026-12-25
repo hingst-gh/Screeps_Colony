@@ -366,6 +366,31 @@ describe("one miner per source, sized above break-even", () => {
     expect(Explain.explain(kernel, "Mining W24S27 A")).toContain("made way for");
   });
 
+  it("asks for no more miners than remain once one has stepped aside", () => {
+    // Seen live: the wish still counted the miner that stepped aside.
+    // The spawn runs before mining, so on the next tick it read "2
+    // wanted, 1 alive" and began another miner, which pushed out the
+    // next in turn: a 550-energy miner thrown away every 95 ticks.
+    for (const tiles of ["one", "open"]) {
+      const sim = oneTileRoom();
+      if (tiles === "open") sim.walls.clear();
+      const kernel = newKernel();
+      let handovers = 0;
+      for (let i = 0; i < 400; i++) {
+        kernel.tick();
+        const stepping = sim.creeps.filter((c) => c.memory.gone === "made way");
+        if (stepping.length > 0) {
+          handovers++;
+          const staying = sim.creeps.filter((c) => c.memory.role === "miner" && !stepping.includes(c)).length;
+          const wish = Object.values(Memory.colonies!.W24S27.spawn).find((r) => r.role === "miner")!;
+          expect(wish.want, `${tiles}, tick ${sim.time}`).toBeLessThanOrEqual(staying);
+        }
+        sim.step();
+      }
+      expect(handovers, tiles).toBe(1);
+    }
+  });
+
   it("has the successor on the tile when the old miner dies of age", () => {
     const sim = oneTileRoom();
     const kernel = newKernel();
