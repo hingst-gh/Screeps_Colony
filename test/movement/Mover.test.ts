@@ -293,3 +293,31 @@ describe("two creeps after one digging spot", () => {
     expect(grid.orders).toBeLessThan(10);
   });
 });
+
+describe("a tired creep moved off its path by something else", () => {
+  it("walks on, and not back onto the tile it was moved off", () => {
+    const row = ".".repeat(12);
+    const grid = new Grid({ W1N1: Array(8).fill(row) });
+    // Loaded and short of MOVE: it rests after every step.
+    const a = grid.add("a", 9, 4, "W1N1", ["work", "carry", "carry", "move"], { carried: 100 });
+    const goal = new GridPos(2, 4, "W1N1");
+    const walk = (): void => {
+      Mover.go(a as unknown as Creep, goal as unknown as RoomPosition, 0);
+      Mover.settle();
+      grid.tick();
+    };
+    while (a.pos.x > 7) walk();
+    expect(a.fatigue).toBeGreaterThan(0);
+    // Tired on 7,4. The planner asks it off that tile (a building site was put there).
+    walk();
+    const left = `${a.pos.x},${a.pos.y}`;
+    a.pos = new GridPos(a.pos.x, a.pos.y - 1, "W1N1");
+    const seen: string[] = [];
+    for (let t = 0; t < 30 && a.pos.x > 2; t++) {
+      walk();
+      seen.push(`${a.pos.x},${a.pos.y}`);
+    }
+    expect(seen).not.toContain(left);
+    expect(a.pos.x).toBe(2);
+  });
+});

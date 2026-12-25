@@ -130,7 +130,14 @@ export class Mover {
     const to = "pos" in target ? target.pos : target;
     if (creep.spawning) return ERR_BUSY;
     if (creep.pos.roomName === to.roomName && creep.pos.getRangeTo(to) <= range) return OK;
-    if (creep.fatigue > 0) return ERR_TIRED;
+    if (creep.fatigue > 0) {
+      // A tired creep still arrived somewhere: tick that tile off now.
+      // Should something else move it before it can walk again, the path
+      // must not lead back onto the tile it was moved off.
+      const trip = Mover.trips.get(creep.name);
+      if (trip) Mover.passed(trip, creep.pos);
+      return ERR_TIRED;
+    }
     // The owner's switch back to the game's own walking: walking("stock").
     if (Memory.walk === "stock") return creep.moveTo(to, { reusePath: 10, range });
     Mover.wants.set(creep.name, { creep, to, range, priority: opts.priority ?? 0, maxRooms: opts.maxRooms });
@@ -403,16 +410,20 @@ export class Mover {
 
   // The next tile of the trip to step on, or nothing when the creep is
   // no longer on its path (it was moved aside, or the path is used up).
-  private static ahead(trip: Trip, here: RoomPosition): RoomPosition | undefined {
-    // Passed tiles are ticked off. Crossing into another room skips one:
-    // the step onto the exit tile carries the creep to the far side.
+  // Passed tiles are ticked off. Crossing into another room skips one:
+  // the step onto the exit tile carries the creep to the far side.
+  private static passed(trip: Trip, here: RoomPosition): void {
     for (let j = trip.i; j < Math.min(trip.i + 3, trip.path.length); j++) {
       const p = trip.path[j];
       if (p.x === here.x && p.y === here.y && p.roomName === here.roomName) {
         trip.i = j + 1;
-        break;
+        return;
       }
     }
+  }
+
+  private static ahead(trip: Trip, here: RoomPosition): RoomPosition | undefined {
+    Mover.passed(trip, here);
     const next = trip.path[trip.i];
     if (next && next.roomName === here.roomName && Math.max(Math.abs(next.x - here.x), Math.abs(next.y - here.y)) === 1) return next;
     // Not where the path expected. The usual reason: the path crossed a

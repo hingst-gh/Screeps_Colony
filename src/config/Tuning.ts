@@ -360,7 +360,12 @@ export const Tuning = {
   // A remote source nobody has reserved refills half as much as an owned one.
   REMOTE_SOURCE_WORTH: 0.5,
   // Never more remote sources than this per colony.
-  OUTPOST_SOURCES_MAX: 4,
+  OUTPOST_SOURCES_MAX: 8,
+  // For counting how many crews the spawn's free time carries: a usual
+  // crew is a miner and this many haulers. And what one remote source
+  // costs in CPU a tick, for the same count against the CPU limit.
+  REMOTE_USUAL_HAULERS: 3,
+  REMOTE_SOURCE_CPU: 0.8,
   // The owner's rule: a remote source is only used when the energy expected
   // home over its miner's life is at least this many times the cost of the
   // miner plus the haulers that bring it back.
@@ -656,6 +661,13 @@ export const Tuning = {
   // a rampart is raised above the blast (it decays 300 every 100 ticks).
   NUKE_CHECK_TICKS: 50,
   NUKE_RAMPART_MARGIN: 200000,
+  // Creeps start walking out of the room this long before a landing (a
+  // heavy creep with one MOVE part takes 15 ticks a tile) and wait this
+  // long after the expected tick before going back in. The spawn starts
+  // nothing new this long before they leave.
+  NUKE_LEAVE_TICKS: 300,
+  NUKE_RETURN_TICKS: 5,
+  NUKE_SPAWN_HOLD: 150,
   GUARDS_MAX: 2,
   // Raiders of a player who has attacked us, seen in a room where we dig
   // within this many ticks, are answered with ranged guards. After that
@@ -866,6 +878,13 @@ export const Tuning = {
   // the towers may stay silent, with energy left, before it is given up.
   SIEGE_DRAIN_WAVES: 3,
   SIEGE_DRAIN_QUIET_TICKS: 100,
+  // Every so many ticks of draining the towers' energy must have fallen
+  // by at least this much, or they are being fed as fast as they fire.
+  SIEGE_DRAIN_CHECK_TICKS: 300,
+  SIEGE_DRAIN_MIN_FALL: 300,
+  // A drain that was given up is not tried again at that room for this
+  // long (about a day), so the same healers are not spent every look.
+  SIEGE_DRAIN_AGAIN_TICKS: 20000,
   // A boosted siege starts only when the home room holds the compounds
   // for this many squads: the first and one relief.
   SIEGE_BOOST_WAVES: 2,

@@ -29,6 +29,21 @@ export class OutpostPlan {
     return Math.min(Tuning.OUTPOST_SOURCES_MAX, Math.ceil(gap / Tuning.REMOTE_SOURCE_WORTH));
   }
 
+  // RULE: from stage 2 the income target is only a floor. A colony looks
+  // for as many remote sources as its spawn has time to crew and the
+  // account has CPU to run; whether each one pays is decided source by
+  // source as before.
+  //   base: what the income target asks for
+  //   held: sources worked now (spawn time never drops one of those:
+  //     the crews are simply not replaced when time runs short)
+  //   timeSlots: crews of a usual size the spawn's free time carries
+  //   cpuSlots: sources the free CPU carries, when it has been measured
+  static wantedBy(base: number, held: number, timeSlots: number, cpuSlots: number | undefined, most: number = Tuning.OUTPOST_SOURCES_MAX): number {
+    let n = Math.max(base, held, Math.floor(timeSlots));
+    if (cpuSlots !== undefined) n = Math.max(base, Math.min(n, Math.floor(cpuSlots)));
+    return Math.max(0, Math.min(most, n));
+  }
+
   // Why a room may not be harvested, or nothing when it may.
   //   inUse: the colony already harvests there
   //   enemies: players at war with us or hostile now

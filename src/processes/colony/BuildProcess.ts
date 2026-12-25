@@ -1,3 +1,4 @@
+import { RoomCosts } from "../../movement/RoomCosts";
 import { LeftoverGoal, LeftoverPlan } from "../../layout/LeftoverPlan";
 import { Mover } from "../../movement/Mover";
 import { ColonyStore } from "../../colony/ColonyStore";
@@ -216,6 +217,8 @@ export class BuildProcess extends ColonyChild {
       if (room.createConstructionSite(x, y, type) === OK) {
         if (capped(type)) budget--;
         taken.add(`${x},${y}`);
+        // Creeps cannot walk over this site: paths are told from next tick.
+        if (type !== STRUCTURE_ROAD && type !== STRUCTURE_RAMPART && type !== STRUCTURE_CONTAINER) RoomCosts.expire(room.name);
         this.decide(`Placed a ${type} site at ${x},${y}: ${why}`);
       }
     };

@@ -141,7 +141,7 @@ export class HaulingProcess extends ColonyChild {
     let unmet = demands.reduce((sum, d) => sum + Math.max(0, d.need), 0);
     for (const creep of haulers) {
       const t = creep.memory.task?.t;
-      if (t === "pickup" || t === "withdraw") unmet -= creep.store.getFreeCapacity();
+      if (t === "pickup" || t === "withdraw") unmet -= Math.min(creep.store.getFreeCapacity(), creep.memory.task?.n ?? Infinity);
       else if (t !== "transfer") unmet -= creep.store[RESOURCE_ENERGY];
     }
     // The same, leaving the drop-off container out: energy is taken from
@@ -206,6 +206,9 @@ export class HaulingProcess extends ColonyChild {
       // Deliver when at least half full, or when there is nothing to pick up.
       if (demand && (carried >= creep.store.getCapacity() / 2 || !supply)) {
         creep.memory.task = { t: "transfer", id: demand.id, by: this.label, why: `delivering to ${demand.what}` };
+        // The link beside storage gets only what the controller's link
+        // will take: more would have to be carried back out of it.
+        if (viaLink && demand.id === upgradeBox?.id) creep.memory.task.n = Math.max(1, Math.min(carried, demand.need));
         demand.need -= carried;
         view.promise(demand.id, carried);
       } else if (supply) {
@@ -216,10 +219,14 @@ export class HaulingProcess extends ColonyChild {
           by: this.label,
           why: supply.decays ? "collecting loose energy for a recipient" : "collecting from a container",
         };
-        supply.available -= free;
-        view.claim(supply.id, free);
-        unmet -= free;
-        unmetElsewhere -= free;
+        // From the link beside storage only the surplus, not what it
+        // is about to send on to the controller.
+        if (hubLink && supply.id === hubLink.id) creep.memory.task.n = Math.max(1, Math.min(free, supply.available));
+        const taking = Math.min(free, creep.memory.task.n ?? free);
+        supply.available -= taking;
+        view.claim(supply.id, taking);
+        unmet -= taking;
+        unmetElsewhere -= taking;
       } else {
         // Nothing to do: wait away from the source, spawn and controller.
         parked++;

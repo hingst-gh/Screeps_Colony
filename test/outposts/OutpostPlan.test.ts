@@ -443,3 +443,17 @@ describe("which of our colonies works a remote source", () => {
     expect(OutpostPlan.leaveTo("A", 60, true, true, [{ colony: "B", near: 20, free }])).toBeUndefined();
   });
 });
+
+describe("how many remote sources a colony looks for from stage 2", () => {
+  it("takes what the spawn's free time carries, never less than the income target or what it works now", () => {
+    expect(OutpostPlan.wantedBy(2, 2, 5.7, undefined)).toBe(5);
+    expect(OutpostPlan.wantedBy(2, 0, 0.4, undefined)).toBe(2);
+    expect(OutpostPlan.wantedBy(2, 4, 1, undefined)).toBe(4);
+    expect(OutpostPlan.wantedBy(0, 0, -3, undefined)).toBe(0);
+  });
+  it("is held down by the CPU that is free, and by the most allowed", () => {
+    expect(OutpostPlan.wantedBy(2, 4, 6, 3.9)).toBe(3);
+    expect(OutpostPlan.wantedBy(2, 4, 6, 0)).toBe(2);
+    expect(OutpostPlan.wantedBy(2, 2, 40, 40, 8)).toBe(8);
+  });
+});

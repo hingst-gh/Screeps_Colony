@@ -32,7 +32,7 @@ export class SpawnProcess extends ColonyChild {
 
     // This colony's creeps, and those its spawn made for another colony
     // (settlers): they fill wishes here although they work elsewhere.
-    const creeps = Object.values(Game.creeps).filter((c) => c.memory.colony === room || c.memory.from === room);
+    const creeps = ColonyStore.made(room);
     // Emergency: nobody left who can bring energy to the spawn. Without
     // this wish the colony would wait forever for energy that never comes.
     // (Counted among all living creeps, including ones about to die of age.)
@@ -67,7 +67,15 @@ export class SpawnProcess extends ColonyChild {
     const lines: string[] = [];
     let energy = view.room.energyAvailable;
 
+    // A creep in the making when a nuke lands is lost, and one made just
+    // before has to walk straight out. Nothing new is started then.
+    const nuke = this.colony.nuke;
+    const holding = nuke !== undefined && nuke.land - Game.time <= Tuning.NUKE_LEAVE_TICKS + Tuning.NUKE_SPAWN_HOLD && nuke.land >= Game.time;
     for (const spawn of view.spawns) {
+      if (holding && !spawn.spawning) {
+        lines.push(`${spawn.name} makes nothing: a nuke lands here in ${nuke!.land - Game.time} ticks`);
+        continue;
+      }
       if (spawn.spawning) {
         lines.push(`${spawn.name} is making ${spawn.spawning.name} (${spawn.spawning.remainingTime} ticks left)`);
         continue;

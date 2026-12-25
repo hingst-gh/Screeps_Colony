@@ -41,9 +41,47 @@ export class ColonyStore {
     }
   }
 
-  // The colony's creeps.
+  // The colony's creeps. All creeps are sorted by colony once a tick, so
+  // that a colony asking for its own does not walk through every creep of
+  // the empire each time: with many rooms that walk was the bot's one
+  // piece of work growing with rooms times creeps.
+  private static sortedFor: unknown;
+  private static sortedAt = -1;
+  private static sorted = new Map<string, Creep[]>();
+  private static lent = new Map<string, Creep[]>(); // made by a colony for another one
+
+  private static sort(): void {
+    if (ColonyStore.sortedAt === Game.time && ColonyStore.sortedFor === Game) return;
+    ColonyStore.sortedAt = Game.time;
+    ColonyStore.sortedFor = Game;
+    ColonyStore.sorted = new Map();
+    ColonyStore.lent = new Map();
+    const put = (map: Map<string, Creep[]>, key: string, creep: Creep): void => {
+      const list = map.get(key);
+      if (list) list.push(creep);
+      else map.set(key, [creep]);
+    };
+    for (const creep of Object.values(Game.creeps)) {
+      const colony = creep.memory.colony;
+      const from = creep.memory.from;
+      if (colony !== undefined) put(ColonyStore.sorted, colony, creep);
+      if (from !== undefined && from !== colony) put(ColonyStore.lent, from, creep);
+    }
+  }
+
   static creeps(room: string): Creep[] {
-    return Object.values(Game.creeps).filter((c) => c.memory.colony === room);
+    ColonyStore.sort();
+    // A creep handed to another colony since the sorting no longer counts
+    // here; one handed to this colony is seen from the next tick on.
+    return (ColonyStore.sorted.get(room) ?? []).filter((c) => c.memory.colony === room);
+  }
+
+  // The colony's creeps and those its spawn made for another colony
+  // (settlers), which fill wishes here although they work elsewhere.
+  static made(room: string): Creep[] {
+    const own = ColonyStore.creeps(room);
+    const lent = (ColonyStore.lent.get(room) ?? []).filter((c) => c.memory.from === room && c.memory.colony !== room);
+    return lent.length > 0 ? own.concat(lent) : own;
   }
 
   static byRole(room: string, role: Role): Creep[] {
