@@ -889,8 +889,8 @@ export class DefenseProcess extends ColonyChild {
     if (breakers.length === 0) return undefined;
     const tiles = new Set(line);
     let weakest: Structure | undefined;
-    for (const s of view.room.find(FIND_MY_STRUCTURES)) {
-      if (s.structureType !== STRUCTURE_RAMPART || !tiles.has(s.pos.x * 50 + s.pos.y)) continue;
+    for (const s of view.structures) {
+      if (s.structureType !== STRUCTURE_RAMPART || !(s as StructureRampart).my || !tiles.has(s.pos.x * 50 + s.pos.y)) continue;
       if (!breakers.some((a) => Math.max(Math.abs(a.pos.x - s.pos.x), Math.abs(a.pos.y - s.pos.y)) <= (a.work + a.attack > 0 ? 1 : 3))) continue;
       if (!weakest || s.hits < weakest.hits) weakest = s;
     }
