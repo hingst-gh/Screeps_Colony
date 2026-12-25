@@ -28,7 +28,21 @@ export class HaulingProcess extends ColonyChild {
       // tower and the extensions for defenders must stay full, and a
       // single hauler is a single point of failure.
       const siege = this.colony.siege !== undefined && this.colony.siege > Game.time;
-      const want = this.haulersNeeded(view) + (siege ? 1 : 0);
+      const needed = this.haulersNeeded(view);
+      // A room that needs the second hauler only as a spare gets a small one.
+      const small = Tuning.HAULER_SMALL_SETS > 0 && needed === 1 && view.room.energyCapacityAvailable >= Tuning.HAULER_LARGE_FROM_CAPACITY && !siege;
+      if (small) {
+        ColonyStore.request(room, {
+          key: "smallHauler",
+          role: "hauler",
+          kind: "smallHauler",
+          want: 1,
+          priority: Tuning.SPAWN_PRIORITY_HAULER,
+          by: this.label,
+          reason: "one large hauler carries what the sources produce; a small one beside it keeps the spawn and towers full",
+        });
+      }
+      const want = needed + (siege ? 1 : 0);
       ColonyStore.request(room, {
         key: "hauler",
         role: "hauler",
@@ -292,7 +306,7 @@ export class HaulingProcess extends ColonyChild {
       if (view.sourceLink(source.id)) continue;
       carryNeeded += 10 * 2 * walks.d[source.id];
     }
-    const least = view.room.energyCapacityAvailable >= Tuning.HAULER_LARGE_FROM_CAPACITY ? Tuning.HAULERS_MIN_LARGE : 1;
+    const least = view.room.energyCapacityAvailable >= Tuning.HAULER_LARGE_FROM_CAPACITY && Tuning.HAULER_SMALL_SETS === 0 ? Tuning.HAULERS_MIN_LARGE : 1;
     return Math.max(least, Math.min(Tuning.HAULERS_MAX, Math.ceil(carryNeeded / capacity)));
   }
 

@@ -63,7 +63,7 @@ type KeeperBodyKind = `hunter_${number}` | `lairMiner_${number}`;
 interface SpawnRequest {
   key: string; // "hauler", or "miner:<sourceId>"
   role: Role;
-  kind: "worker" | "miner" | "linkMiner" | "hauler" | "roadHauler" | "upgrader" | "defender" | "archer" | "remoteMiner" | "reservedMiner" | "reserver" | "claimer" | "guard" | "scout" | "mineralMiner" | "keeper" | "depositMiner" | KeeperBodyKind | BankBodyKind | SiegeBodyKind; // which body recipe
+  kind: "worker" | "miner" | "linkMiner" | "hauler" | "smallHauler" | "roadHauler" | "upgrader" | "defender" | "archer" | "remoteMiner" | "reservedMiner" | "reserver" | "claimer" | "guard" | "scout" | "mineralMiner" | "keeper" | "depositMiner" | KeeperBodyKind | BankBodyKind | SiegeBodyKind; // which body recipe
   want: number; // how many should be alive
   for?: string; // the colony the creep will belong to, when it is made for another room (settlers)
   priority: number;

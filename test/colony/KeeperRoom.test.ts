@@ -196,7 +196,9 @@ describe("a Source Keeper room next door", () => {
     const core = sim.addStructure("invaderCore", 25, 25, 0, KEEPER_ROOM);
     (core as unknown as { level: number }).level = 2;
     run(150);
-    const inside = (): number => sim.creeps.filter((c) => c.my && c.pos.roomName === KEEPER_ROOM).length;
+    // A scout looking in from the edge is not part of the crew (no room
+    // is off limits to scouts), and when one passes depends on spawn timing.
+    const inside = (): number => sim.creeps.filter((c) => c.my && c.pos.roomName === KEEPER_ROOM && c.memory.role !== "scout").length;
     expect(inside()).toBe(0);
     expect(Explain.explain(kernel, "Keepers W24S27")).toContain("An Invader stronghold stands in W23S27");
     const alive = sim.creeps.filter((c) => c.my && c.memory.role === "hunter").length;

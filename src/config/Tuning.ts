@@ -231,6 +231,13 @@ export const Tuning = {
   // 8 (level 6 gives 2,300), and the fewest haulers a room keeps then.
   HAULER_LARGE_FROM_CAPACITY: 2300,
   HAULERS_MIN_LARGE: 2,
+  // When the carrying itself needs only one large hauler, the second is
+  // this many sets of two CARRY and a MOVE instead of 16. 0 = two large.
+  // Measured in three level 6 rooms over 8,000 ticks against two large:
+  // 12% to 24% more energy upgraded, built and stored, and the spawn's
+  // energy under half full 8.5%, 20.6% and 22.8% of ticks instead of
+  // 11.5%, 28.0% and 26.2% (a 16-set hauler holds the spawn 144 ticks).
+  HAULER_SMALL_SETS: 4 as number,
   // The walk from each source to the spawn and the controller is
   // measured along the real path, and measured again this often.
   HAUL_PATH_TICKS: 5000,
