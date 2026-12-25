@@ -34,9 +34,10 @@ What the runs showed:
 - Remote miners, remote haulers, reservers, scouts, claimers and
   settlers: no bounce in 30,000 ticks with six rooms around the home
   room.
-- A loaded hauler arrives on the far edge tired, cannot step off, is
-  carried back once and then crosses for good. That is the game's rule,
-  costs two ticks per loaded crossing, and is not counted as a bounce.
+- (Corrected in change 74: an earlier version of this note said a loaded
+  hauler is carried back once because it arrives tired. That was the
+  simulator's mistake, not the game's rule. The game clears tiredness
+  on the step onto an exit tile.)
 - A creep called home just after it crossed (its source given up, its
   room no longer reserved) stands still on purpose and is carried home.
 - Siege creeps that drain towers bounce on purpose.

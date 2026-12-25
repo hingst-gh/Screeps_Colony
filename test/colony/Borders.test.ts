@@ -21,7 +21,7 @@ describe("creeps crossing between rooms", () => {
     expect(sim.bounces.length).toBe(1);
   });
 
-  it("a loaded, tired hauler is carried back once and then gets across", () => {
+  it("a loaded hauler steps onto the exit without tiring, and walks on at once next door", () => {
     const sim = new Sim("W24S27");
     sim.fatigue = true;
     sim.addStructure("spawn", 40, 25, 300);
@@ -37,9 +37,9 @@ describe("creeps crossing between rooms", () => {
     }
     expect(creep.pos.roomName).toBe("W23S27");
     expect(creep.pos.x).toBeGreaterThan(0);
-    // Tiredness may carry it back once; after that it never returns.
-    const back = rooms.filter((r, i) => i > 0 && r === "W24S27" && rooms[i - 1] === "W23S27").length;
-    expect(back).toBeLessThanOrEqual(1);
+    // The game clears tiredness on the step onto an exit tile (engine:
+    // processor/intents/movement.js), so it is never carried back.
+    expect(rooms.filter((r, i) => i > 0 && r === "W24S27" && rooms[i - 1] === "W23S27").length).toBe(0);
     expect(sim.bounces).toEqual([]);
   });
 

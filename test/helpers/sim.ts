@@ -280,8 +280,16 @@ export class SimCreep implements SimObject {
   }
   fatigue = 0;
   // What one step onto the tile it now stands on costs.
-  private tire(): void {
+  private tire(from: SimPos): void {
     if (!this.sim.fatigue) return;
+    // A step from inside the room onto an exit tile costs nothing and
+    // clears what tiredness there was (engine: processor/intents/
+    // movement.js), so a creep arrives next door free to step on.
+    const edge = (p: SimPos): boolean => p.x === 0 || p.x === 49 || p.y === 0 || p.y === 49;
+    if (edge(this.pos) && !edge(from)) {
+      this.fatigue = 0;
+      return;
+    }
     const loaded = Math.ceil(this.store.getUsedCapacity() / 50);
     const weight = this.body.filter((p) => p.type !== "move" && p.type !== "carry").length + loaded;
     const key = `${this.pos.x},${this.pos.y}`;
@@ -295,11 +303,14 @@ export class SimCreep implements SimObject {
     const d = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]][direction - 1];
     if (!d) return C.ERR_INVALID_ARGS;
     if (this.fatigue > 0) return C.ERR_TIRED;
+    const from = this.pos;
     this.pos = new SimPos(this.pos.x + d[0], this.pos.y + d[1], this.pos.roomName);
     this.sim.moves++;
-    this.tire();
+    this.tire(from);
     // A step onto the exit tile carries the creep into the next room, as
-    // in the game. Rooms here join at the middle of each edge.
+    // in the game: at the end of the tick, in Sim.step. Only with that
+    // switched off is it carried here, through the middle of the edge.
+    if (this.sim.carriesOverEdges) return C.OK;
     const p = this.pos;
     const side = p.y === 25 ? (p.x === 49 ? "3" : p.x === 0 ? "7" : undefined) : p.x === 25 ? (p.y === 0 ? "1" : p.y === 49 ? "5" : undefined) : undefined;
     const next = side ? this.sim.exitsOf(p.roomName)[side] : undefined;
@@ -328,9 +339,10 @@ export class SimCreep implements SimObject {
     const dx = Math.sign(p.x - this.pos.x);
     const dy = Math.sign(p.y - this.pos.y);
     if (!this.sim.collisions) {
+      const from = this.pos;
       this.pos = new SimPos(this.pos.x + dx, this.pos.y + dy, this.pos.roomName);
       this.sim.moves++;
-      this.tire();
+      this.tire(from);
       return C.OK;
     }
     // With collisions on: straight at the target, or a step to either side
@@ -341,9 +353,10 @@ export class SimCreep implements SimObject {
       const y = this.pos.y + sy;
       if (this.sim.isWall(this.pos.roomName, x, y)) continue;
       if (this.sim.creeps.some((c) => c !== this && !c.spawning && c.pos.x === x && c.pos.y === y && c.pos.roomName === this.pos.roomName)) continue;
+      const from = this.pos;
       this.pos = new SimPos(x, y, this.pos.roomName);
       this.sim.moves++;
-      this.tire();
+      this.tire(from);
       break;
     }
     return C.OK;
@@ -661,7 +674,7 @@ export class Sim {
   carriesOverEdges = true;
   carried = 0; // how many times a creep has been carried over an edge
   bounces: string[] = []; // creeps carried out and straight back
-  private lastCarry = new Map<string, { from: string; at: number; tired: boolean }>();
+  private lastCarry = new Map<string, { from: string; at: number }>();
   rampartsDecay = true;
   collisions = false; // when true, creeps cannot share a tile or enter walls
   // When true, creeps tire as in the game: every part that is not MOVE
@@ -1006,10 +1019,8 @@ export class Sim {
         // Carried back where it came from on the very next tick: it stood
         // still on the edge, which in the game goes on for good.
         const last = this.lastCarry.get(creep.name);
-        // (A tired creep cannot help being carried back once; walking
-        // over again after that is not a bounce either.)
-        if (last && last.from === beyond && this.time - last.at <= 1 && creep.fatigue === 0 && !last.tired) this.bounces.push(`${creep.name} (${creep.memory.role ?? "?"}) ${roomName}>${beyond} t=${this.time}`);
-        this.lastCarry.set(creep.name, { from: roomName, at: this.time, tired: creep.fatigue > 0 });
+        if (last && last.from === beyond && this.time - last.at <= 1) this.bounces.push(`${creep.name} (${creep.memory.role ?? "?"}) ${roomName}>${beyond} t=${this.time}`);
+        this.lastCarry.set(creep.name, { from: roomName, at: this.time });
       }
     }
     // A rampart loses 300 hits every 100 ticks from the tick it was built.
