@@ -79,7 +79,19 @@ export class HaulingProcess extends ColonyChild {
     // get nothing: the energy is kept for defence.
     const kept = SiegePlan.holdUpgrading(this.colony, view.storage?.store[RESOURCE_ENERGY], view.room.controller?.ticksToDowngrade, Game.time);
     this.state.kept = kept ?? "";
-    if (upgradeBox && !kept) {
+    // A room rebuilding its only spawn feeds no upgrading at all: every
+    // load goes to the creeps building it, handed over where they stand,
+    // and after that to where builders fetch it.
+    const spawnSite = view.spawns.length === 0 ? view.sites.find((s) => s.structureType === STRUCTURE_SPAWN) : undefined;
+    if (spawnSite) {
+      for (const creep of ColonyStore.creeps(room)) {
+        if (creep.memory.role === "hauler" || creep.spawning || creep.pos.roomName !== room || creep.pos.getRangeTo(spawnSite) > 3) continue;
+        if (!creep.body.some((p) => p.type === WORK) || creep.store.getCapacity() === 0) continue;
+        demands.push({ id: creep.id, pos: creep.pos, need: creep.store.getFreeCapacity(RESOURCE_ENERGY) - view.incoming(creep.id), priority: 8, what: "a creep building the new spawn" });
+      }
+    }
+    const rebuilding = spawnSite !== undefined && (view.room.controller?.ticksToDowngrade ?? 0) >= Tuning.CONTROLLER_GUARD_TICKS;
+    if (upgradeBox && !kept && !rebuilding) {
       demands.push({
         id: upgradeBox.id,
         pos: upgradeBox.pos,

@@ -291,7 +291,9 @@ interface SiegeOpMemory {
   tier?: number; // boost tier the squad is made for: 0 or absent for none
   attr?: { phase: "probe" | "run"; x: number; y: number; next: string; damage: number; towers: number; body: [number, number, number]; probe: number; passes: number; theirs: number; last: { [creep: string]: number }; mark: number; markTheirs: number; onStation: number; arrived?: boolean }; // war of attrition: the exit tile bounced on, the room next door, the body in use, and what the towers have spent on it
   raid?: { owner: string; rooms: string[]; at?: string; quiet: { [room: string]: number }; avoid: { [room: string]: number }; theirs: number; last: { [creep: string]: { id: string; cost: number; room: string } }; hits: { [creep: string]: number }; counted: string[]; found: number; until?: number }; // outposts: the rooms looked at, where the raiders are, and what the owner has lost
-  mode?: "drain" | "break" | "attrition"; // "drain": healers empty the towers first; "break": the towers are empty, the wreckers follow
+  note?: string; // why the room itself cannot be taken, kept while its outposts are raided instead
+  formed?: number; // the fight (by its starting tick) whose first group has met inside the room
+  mode?: "drain" | "break" | "attrition" | "raid"; // "drain": healers empty the towers first; "break": the towers are empty, the wreckers follow
   budget?: number; // energy this siege may cost in all
   entry?: { x: number; y: number }; // where the squad came into the room: its way out
   quiet?: number; // "drain": ticks running without a hit on us

@@ -54,6 +54,33 @@ export class Raid {
     return Raid.parts(creep, "attack") + Raid.parts(creep, "ranged_attack") > 0;
   }
 
+  // One tile a tick on plain ground: as many MOVE as other parts.
+  static quick(creep: Creep): boolean {
+    const moves = Raid.parts(creep, "move");
+    return moves * 2 >= creep.body.length;
+  }
+
+  // The step that takes a creep furthest from those who would strike
+  // it, not into a wall and not onto the room's edge. Nothing when no
+  // step is better than standing.
+  static away(from: { x: number; y: number }, threats: Array<{ x: number; y: number }>, wall: (x: number, y: number) => boolean): number | undefined {
+    const near = (x: number, y: number): number => Math.min(...threats.map((t) => Math.max(Math.abs(t.x - x), Math.abs(t.y - y))));
+    const steps = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]];
+    let best: number | undefined;
+    let bestRange = near(from.x, from.y);
+    steps.forEach(([dx, dy], i) => {
+      const x = from.x + dx;
+      const y = from.y + dy;
+      if (x < 1 || y < 1 || x > 48 || y > 48 || wall(x, y)) return;
+      const range = near(x, y);
+      if (range > bestRange) {
+        bestRange = range;
+        best = i + 1;
+      }
+    });
+    return best;
+  }
+
   // Whom to hit first: what can hurt us, then the reserver, the miners,
   // the haulers. Nearest within a kind.
   static pick(from: Creep, foes: Creep[]): Creep | undefined {

@@ -902,6 +902,12 @@ Inside a level, whoever has waited longest goes first.
 - **It fails 3 times in a row.** It is restarted: the processes it started
   are removed, what it had saved is discarded (except which room it is
   for), and you get one email.
+- **A room loses its spawn.** You get one email. While the new spawn is
+  being built, every upgrader leaves the controller and builds it,
+  haulers hand energy to the creeps building it where they stand, and
+  the upgraders' container gets nothing. The controller is still kept
+  from losing a level. With several rooms, the nearest one with a spawn
+  also sends settlers.
 - **A global reset.** The game discards all in-memory objects from time to
   time. The kernel rebuilds every process from the saved table on the next
   tick. Nothing should behave differently.
@@ -1074,4 +1080,6 @@ is removed once a live check has seen it work.
 | Siege: nukes and power creeps | Level 8 with a loaded nuker, outside respawn areas, and you type `nuke("ROOM", "launch")`; power creeps: a named room that uses them | A "Nuke:" line in `siegeplan`; "our nuke lands there" in `explain("Siege")`; no creep of ours in the room at the landing | 0050 |
 | Siege: wearing towers down from the border | A named room that can be neither entered nor drained, a home of level 6 or more, and towers that fire at the border | "probing the border", then "bouncing at X,Y: the towers have spent about N energy on it, we M" in `explain("Siege")` | 0052 |
 | Siege: raiding outposts | You type `besiege("ROOM", "outposts")` | Two `siegeRaid` creeps at most; "raiding ROOM: N of OWNER's creeps there" in `explain("Siege")`; a notification when it ends, with what each side lost | 0053 |
-| Source Keeper rooms: the plan only | Nothing runs it yet; the process that works a keeper room comes next | - | 0060 |
+| Source Keeper rooms: the plan only | Nothing runs it yet; the process that works a keeper room comes next | - | 0061 |
+| Siege: forming up, and raids as the fallback | A named room; the fallback when it cannot be entered, drained or worn down | "raiding its outposts meanwhile" in `explain("Siege")`; a squad that waits just inside the border for its last creep | 0060 |
+| More builders for unused energy; extensions before ramparts in quiet times | Before storage, with sites waiting and over 1,500 energy unused in containers; any time no enemy is about | Builders rise above 2 (at most 5) only then; at level 3 the new extensions are finished before the rampart line | 0059 |

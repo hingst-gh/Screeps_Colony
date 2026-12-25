@@ -1,4 +1,4 @@
-# Change 60: the plan for Source Keeper rooms
+# Change 61: the plan for Source Keeper rooms
 
 Asked for by Drenin on 2026-12-24 as part of building ahead; harvesting
 keeper rooms was one of the first goals for this bot.
