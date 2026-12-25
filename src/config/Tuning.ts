@@ -634,6 +634,11 @@ export const Tuning = {
   // always left to make compounds.
   LAB_STANDBY_AMOUNT: 600,
   LAB_STANDBY_LABS: 2,
+  // Room scoring: a Source Keeper room next door, and a highway within
+  // this many rooms, are worth this much (a source is EXPAND_SCORE_SOURCE).
+  EXPAND_SCORE_KEEPER: 4,
+  EXPAND_SCORE_HIGHWAY: 2,
+  EXPAND_HIGHWAY_REACH: 2,
   GUARDS_MAX: 2,
   // Raiders of a player who has attacked us, seen in a room where we dig
   // within this many ticks, are answered with ranged guards. After that

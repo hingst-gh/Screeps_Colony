@@ -146,3 +146,26 @@ describe("where a new room's first spawn goes", () => {
     expect(Placement.spawnSpot(() => false, [], 3)).toBeUndefined();
   });
 });
+
+describe("what lies near a room, from its name", () => {
+  it("tells highways, Source Keeper rooms and the centre room from ordinary rooms", () => {
+    expect(ExpansionPlan.kind("W30S22")).toBe("highway");
+    expect(ExpansionPlan.kind("W27S20")).toBe("highway");
+    expect(ExpansionPlan.kind("W26S24")).toBe("keeper");
+    expect(ExpansionPlan.kind("W25S25")).toBe("centre");
+    expect(ExpansionPlan.kind("W29S22")).toBe("normal");
+    expect(ExpansionPlan.kind("sim")).toBe("normal");
+  });
+  it("counts the rooms to the nearest highway", () => {
+    expect(ExpansionPlan.toHighway("W29S22")).toBe(1);
+    expect(ExpansionPlan.toHighway("W26S23")).toBe(3);
+    expect(ExpansionPlan.toHighway("W25S25")).toBe(5);
+    expect(ExpansionPlan.toHighway("W30S25")).toBe(0);
+  });
+  it("scores a Source Keeper room next door and a highway within two rooms", () => {
+    const plain = ExpansionPlan.score(intel(), context());
+    expect(ExpansionPlan.score(intel(), context({ keepers: 2 }))).toBe(plain + Tuning.EXPAND_SCORE_KEEPER);
+    expect(ExpansionPlan.score(intel(), context({ highway: 2 }))).toBe(plain + Tuning.EXPAND_SCORE_HIGHWAY);
+    expect(ExpansionPlan.score(intel(), context({ highway: 3, keepers: 0 }))).toBe(plain);
+  });
+});
