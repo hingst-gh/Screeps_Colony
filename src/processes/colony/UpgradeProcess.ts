@@ -118,7 +118,25 @@ export class UpgradeProcess extends ColonyChild {
     }
 
     const allowHarvest = ColonyStore.byRole(room, "miner").length === 0;
-    for (const creep of upgraders) {
+    // The room has no spawn and one is being built: nothing matters more,
+    // because no creep here can be replaced until it stands. Every
+    // upgrader leaves the controller and builds it, fetching energy
+    // wherever it lies. The controller is still saved from losing a level.
+    const rebuilding = view.spawns.length === 0 && view.sites.some((s) => s.structureType === STRUCTURE_SPAWN);
+    this.state.rebuilding = rebuilding;
+    if (rebuilding) {
+      const site = view.sites.find((s) => s.structureType === STRUCTURE_SPAWN)!;
+      // With one MOVE and one CARRY an upgrader would spend its life
+      // walking to the container and back. Once in reach of the site it
+      // stays, and haulers hand it energy there (HaulingProcess).
+      const fed = ColonyStore.byRole(room, "hauler").length > 0;
+      for (const creep of [...upgraders, ...roamers]) {
+        if (creep.memory.task?.t === "upgrade" && controller.ticksToDowngrade >= Tuning.CONTROLLER_GUARD_TICKS) delete creep.memory.task;
+        const stays = fed && creep.pos.getRangeTo(site) <= 3;
+        WorkerDuties.assign(creep, view, ["guard", "build"], { by: this.label, allowHarvest, topUp: true, only: stays ? { x: creep.pos.x, y: creep.pos.y, range: 1 } : undefined });
+      }
+    }
+    for (const creep of rebuilding ? [] : upgraders) {
       // Once its container stands, the standard upgrader takes energy
       // only from it, or from what lies right beside it. It does not go
       // looking elsewhere.
@@ -130,7 +148,7 @@ export class UpgradeProcess extends ColonyChild {
         task.y = creep.memory.at.y;
       }
     }
-    for (const creep of roamers) {
+    for (const creep of rebuilding ? [] : roamers) {
       WorkerDuties.assign(creep, view, ["upgrade"], { by: this.label, allowHarvest: false, topUp: true, skip: box?.id });
     }
 
@@ -158,6 +176,7 @@ export class UpgradeProcess extends ColonyChild {
       `Controller level ${this.state.level ?? "?"}, ${this.state.progress ?? 0}% of the way to the next. Downgrades in ${this.state.downgrade ?? "?"} ticks if left alone.`,
       `Has ${this.state.have ?? 0} standard upgraders, wants ${this.state.want ?? 0}. Has ${this.state.roamers ?? 0} excess upgraders, wants ${this.state.wantRoamers ?? 0}${this.state.wantRoamers ? ` with ${this.state.roamerWorks} WORK each` : ""}. Unused energy in the room: ${this.state.spare ?? 0}, of which ${this.state.reserve ?? Tuning.EXCESS_RESERVE_ENERGY} is kept as a reserve before extra upgrading spends any.`,
     ];
+    if (this.state.rebuilding) lines.push("The room has no spawn: every upgrader is building the new one, and the controller is only kept from losing a level.");
     if (this.state.kept) {
       lines.push(`No upgraders are ordered for now and none are fed: ${this.state.kept}. The energy is kept for towers, defenders and walls.`);
     } else if ((this.state.held as number) > 0) {

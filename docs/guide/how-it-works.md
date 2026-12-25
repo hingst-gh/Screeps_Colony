@@ -855,6 +855,12 @@ Inside a level, whoever has waited longest goes first.
 - **It fails 3 times in a row.** It is restarted: the processes it started
   are removed, what it had saved is discarded (except which room it is
   for), and you get one email.
+- **A room loses its spawn.** You get one email. While the new spawn is
+  being built, every upgrader leaves the controller and builds it,
+  haulers hand energy to the creeps building it where they stand, and
+  the upgraders' container gets nothing. The controller is still kept
+  from losing a level. With several rooms, the nearest one with a spawn
+  also sends settlers.
 - **A global reset.** The game discards all in-memory objects from time to
   time. The kernel rebuilds every process from the saved table on the next
   tick. Nothing should behave differently.
