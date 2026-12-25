@@ -34,6 +34,45 @@ export class Placement {
     return spots;
   }
 
+  // Where the next towers go: of the candidate tiles, those that leave
+  // the weakest point of the line to defend (the rampart line, or the
+  // room's exits before there is one) best covered by all towers
+  // together. A tower does 600 damage up to 5 tiles away and 150 from
+  // 20, so where it stands decides what the line is worth. With equal
+  // weakest points the better average wins, then the earlier candidate.
+  static towerSpots(candidates: Point[], towers: Point[], line: Point[], count: number, damage: (range: number) => number): Point[] {
+    const chosen: Point[] = [];
+    const left = [...candidates];
+    const range = (a: Point, b: Point): number => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+    while (chosen.length < count && left.length > 0) {
+      if (line.length === 0) {
+        chosen.push(left.shift()!);
+        continue;
+      }
+      const standing = [...towers, ...chosen];
+      const base = line.map((tile) => standing.reduce((sum, t) => sum + damage(range(t, tile)), 0));
+      let best = 0;
+      let bestLow = -1;
+      let bestSum = -1;
+      left.forEach((spot, i) => {
+        let low = Infinity;
+        let sum = 0;
+        line.forEach((tile, k) => {
+          const total = base[k] + damage(range(spot, tile));
+          if (total < low) low = total;
+          sum += total;
+        });
+        if (low > bestLow || (low === bestLow && sum > bestSum)) {
+          best = i;
+          bestLow = low;
+          bestSum = sum;
+        }
+      });
+      chosen.push(left.splice(best, 1)[0]);
+    }
+    return chosen;
+  }
+
   // Of the free checkerboard tiles around the spawn, the one nearest to
   // another point (storage, say). The checkerboard keeps the lanes open,
   // which a tile picked by distance alone would not.
