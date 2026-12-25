@@ -268,7 +268,7 @@ export class DefenseProcess extends ColonyChild {
         : [];
     const orders = TowerPlan.choose(
       towers.map((t) => ({ id: t.id, pos: t.pos, energy: t.store[RESOURCE_ENERGY] })),
-      attackers,
+      [...attackers, ...this.enemyOperators(view.room).map((p) => ({ id: p.id as string, pos: p.pos, hits: p.hits, power: true }))],
       wounded,
       repairs,
       { shielded, support, prefer: this.markId },
@@ -281,6 +281,25 @@ export class DefenseProcess extends ColonyChild {
       else if (order.action === "heal") tower.heal(target as Creep);
       else tower.repair(target as Structure);
     }
+  }
+
+  // Power creeps of other players in this room that the towers may
+  // shoot: those of a player Conduct calls Hostile. Using a power that
+  // shuts down one of our buildings is itself a hostile act and is
+  // written down as one, whoever does it.
+  private enemyOperators(room: Room): PowerCreep[] {
+    if (typeof FIND_HOSTILE_POWER_CREEPS === "undefined") return [];
+    const found = room.find(FIND_HOSTILE_POWER_CREEPS);
+    if (found.length === 0) return [];
+    if (typeof EVENT_POWER !== "undefined") {
+      const shutting = new Set<number>([PWR_DISRUPT_SPAWN, PWR_DISRUPT_TOWER, PWR_DISRUPT_SOURCE, PWR_DISRUPT_TERMINAL]);
+      for (const event of room.getEventLog()) {
+        if (event.event !== EVENT_POWER || !shutting.has((event.data as { power: number }).power)) continue;
+        const by = found.find((p) => p.id === event.objectId);
+        if (by) Conduct.record(by.owner.username, room.name, "used a power to shut down one of our buildings", "structure");
+      }
+    }
+    return found.filter((p) => Conduct.mayTarget(p.owner.username, room.name));
   }
 
   // Workers do not stand and die: one close to an attacker that can hurt
