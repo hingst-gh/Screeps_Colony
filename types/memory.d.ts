@@ -340,6 +340,7 @@ interface SiegeOpMemory {
   entry?: { x: number; y: number }; // where the squad came into the room: its way out
   fed?: { last: number; at: number; then: number }; // "drain": energy in the towers last tick, and at an earlier tick to compare with
   noDrain?: { at: number; until: number; why: string }; // a drain was tried there and did nothing: not again before `until`
+  met?: { at: number; force: number; armed: number; melee: number; shots: number; sortie: number; units: import("../src/combat/BattleSim").Unit[] }; // the strongest defenders met in a fight there
   quiet?: number; // "drain": ticks running without a hit on us; "hold": ticks with nothing of the owner's to stop
   plan?: import("../src/siege/SquadBrain").SquadPlan;
   brain?: import("../src/siege/SquadBrain").SquadState;

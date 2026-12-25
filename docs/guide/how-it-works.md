@@ -1639,6 +1639,7 @@ is removed once a live check has seen it work.
 | Siege: the ally leaves | A joint siege (`besiege("ROOM", "ally", ...)`) where the ally's creeps were seen and then none for 200 ticks | A notification "no creep of NAME has been in the room for 200 ticks ... off the siege list" | 0075 |
 | Siege: what the ally lacks | A joint siege planned while the ally's creeps are in the room | A notification "the ally has no ranged fighter there, so the squad brings ..." | 0077 |
 | Siege: safety net | A siege's step throws an error three ticks in a row | A notification "stopped by an error in the siege code ..."; the creeps walk home and are recycled | 0078 |
+| Siege: defenders remembered | A squad met fighters in a besieged room that are out of sight at the next look | "counting the defenders met there at tick N ..." in `explain("Siege")` and in the reason for waiting | 0083 |
 | Siege: defenders counted | A named room with creeps of its owner in it | "Defenders seen: N that can fight" in `siegeplan("ROOM")`; more ranged fighters in the squad | 0071 |
 | Siege: blocking safe mode | A besieged room with a safe mode in hand and a controller that can be walked up to | One creep with CLAIM made after the squad is complete; a notification "its safe mode is blocked for 1000 ticks" | 0064 |
 | Siege: joint start and nukes in flight | `besiege("ROOM", "ally", "NAME", TICK)`; any nuke seen in a besieged room | "the joint siege with NAME starts at tick N" or "a nuke lands in ROOM at tick N: waiting next door" in `explain("Siege")` | 0064 |
