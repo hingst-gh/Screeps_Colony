@@ -8,7 +8,7 @@ import { Tuning } from "../config/Tuning";
 // A league member uses a room when they own or have reserved it, when
 // one of their diggers stands at a source, or when a worker, claimer or
 // reservation of theirs was seen there within LEAGUE_WORK_MEMORY ticks,
-// or fighters of theirs within LEAGUE_GUARD_MEMORY:
+// or fighters of theirs that stayed a while, within LEAGUE_GUARD_MEMORY:
 // a miner that stood aside for an Invader, a reservation that ran out,
 // or a crew that died and is being rebuilt do not make the room free.
 export interface Mask {
@@ -26,7 +26,7 @@ export class LeagueMask {
     if (digging.length > 0) return { who: digging, until: intel.at + Tuning.LEAGUE_WORK_MEMORY, why: `${digging.join(" and ")} ${digging.length === 1 ? "digs" : "dig"} there` };
     const lately = Object.entries(intel.seen ?? {}).filter(([player, tick]) => allies.includes(player) && now - tick <= Tuning.LEAGUE_WORK_MEMORY);
     if (lately.length === 0) {
-      const guards = Object.entries(intel.post ?? {}).filter(([player, tick]) => allies.includes(player) && now - tick <= Tuning.LEAGUE_GUARD_MEMORY);
+      const guards = Object.entries(intel.post ?? {}).filter(([player, tick]) => allies.includes(player) && now - tick <= Tuning.LEAGUE_GUARD_MEMORY && tick - (intel.post0?.[player] ?? tick) >= Tuning.LEAGUE_GUARD_POSTED_TICKS);
       if (guards.length === 0) return undefined;
       const seen = Math.max(...guards.map(([, tick]) => tick));
       const names = guards.map(([player]) => player);

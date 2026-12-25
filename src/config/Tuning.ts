@@ -886,6 +886,11 @@ export const Tuning = {
   // posted there mean the room is in use; an army passing by is gone
   // well before.
   LEAGUE_GUARD_MEMORY: 1500,
+  // Fighters count as posted once they were seen in the room this long
+  // without a break; one walking through is gone sooner. A look counts
+  // as unbroken when the one before it is no older than the second value.
+  LEAGUE_GUARD_POSTED_TICKS: 100,
+  LEAGUE_GUARD_LOOK_GAP: 50,
   // In a room the league agreed is ours, a player outside the league
   // counts as working there only this long after last being seen: one
   // creep's life. Their claim to it ended with the agreement.

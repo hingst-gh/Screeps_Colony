@@ -223,6 +223,7 @@ interface RoomIntelMemory {
   back?: number; // an ally attacked our creeps here: we stay out until this tick
   seen?: { [player: string]: number }; // tick each other player last had working creeps (WORK or CLAIM) there
   post?: { [player: string]: number }; // tick each league member last had fighting creeps there
+  post0?: { [player: string]: number }; // tick that stay of theirs began: seen at look after look since then
   danger?: number; // avoid the room until this tick: armed enemies were seen
   arm?: { at: number; n: number; d: number; a: number; r: number; w: number; h: number; hp?: number }; // hostile players' fighting creeps seen there: tick, count, dangerous, ATTACK, RANGED, WORK, HEAL parts
   dep?: Array<{ id: string; x: number; y: number; type: string; cd: number; until: number }>; // deposits seen there
@@ -288,6 +289,7 @@ interface Memory {
   intel?: { [room: string]: RoomIntelMemory };
   intelLog?: IntelChange[]; // the latest changes seen in other players' rooms (world/Intel.ts)
   expansion?: ExpansionMemory;
+  shared?: string[]; // rooms outside the agreed ones that the league mines together with us: only a source their digger stands at is left to them (console: share, unshare)
   nogo?: string[]; // rooms the league keeps for itself: never claimed or harvested (console: nogo, unnogo)
   wanted?: { [room: string]: { at: number; why: string } }; // rooms outside the agreed list the bot would like, for the owner to ask the league about
   designated?: string[]; // rooms the owner has named for the bot to claim; their slots are kept for them (console: designate, undesignate)

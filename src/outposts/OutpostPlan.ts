@@ -63,7 +63,7 @@ export class OutpostPlan {
   //   league: the owner's allies, and whether this room is one agreed as ours
   //   keeper: for a Source Keeper room: true when the colony can make a
   //     hunter that keeps its lairs clear, otherwise why it cannot
-  static refusal(intel: RoomIntelMemory | undefined, me: string, now: number, inUse: boolean, enemies: string[] = [], league?: { allies: string[]; agreed: boolean }, keeper?: true | string): string | undefined {
+  static refusal(intel: RoomIntelMemory | undefined, me: string, now: number, inUse: boolean, enemies: string[] = [], league?: { allies: string[]; agreed: boolean; shared?: boolean }, keeper?: true | string): string | undefined {
     if (!intel) return "nobody has looked at it yet";
     // RULE: if an ally fights back, hold off for a while. No answer in
     // kind, and they stay an ally.
@@ -78,7 +78,9 @@ export class OutpostPlan {
       // for their digger at the very source.
       const mask = LeagueMask.check(intel, league.allies, now);
       const atSource = intel.sources.some((s) => s.p !== undefined && league.allies.includes(s.p));
-      if (mask && (!inUse || atSource)) {
+      // The same holds for a room the owner settled as shared with the
+      // league (console: share), whether we work it at the moment or not.
+      if (mask && ((!inUse && !league.shared) || atSource)) {
         return `masked for our ally ${mask.who.join(" and ")}: ${mask.why}, and it is not one of the rooms agreed as ours${mask.until !== undefined ? ` (lifts at tick ${mask.until} if they are not seen again)` : ""}`;
       }
     }
