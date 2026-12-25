@@ -12,7 +12,7 @@ interface LogMemory {
   tags: { [tag: string]: LogLevel };
 }
 
-type Role = "pioneer" | "miner" | "hauler" | "builder" | "upgrader" | "excessUpgrader" | "defender" | "remoteMiner" | "remoteHauler" | "reserver" | "claimer" | "guard" | "scout" | "mineralMiner" | "keeper" | "depositMiner" | "siege" | "hunter" | "idle";
+type Role = "pioneer" | "miner" | "hauler" | "builder" | "upgrader" | "excessUpgrader" | "defender" | "remoteMiner" | "remoteHauler" | "reserver" | "claimer" | "guard" | "scout" | "mineralMiner" | "keeper" | "depositMiner" | "siege" | "hunter" | BankBodyKind | "idle";
 
 // One job a creep is carrying out. Written by a process, performed by the
 // creep runner, deleted when finished.
@@ -60,7 +60,7 @@ type KeeperBodyKind = `hunter_${number}` | `lairMiner_${number}`;
 interface SpawnRequest {
   key: string; // "hauler", or "miner:<sourceId>"
   role: Role;
-  kind: "worker" | "miner" | "hauler" | "roadHauler" | "upgrader" | "defender" | "archer" | "remoteMiner" | "reservedMiner" | "reserver" | "claimer" | "guard" | "scout" | "mineralMiner" | "keeper" | "depositMiner" | KeeperBodyKind | SiegeBodyKind; // which body recipe
+  kind: "worker" | "miner" | "hauler" | "roadHauler" | "upgrader" | "defender" | "archer" | "remoteMiner" | "reservedMiner" | "reserver" | "claimer" | "guard" | "scout" | "mineralMiner" | "keeper" | "depositMiner" | KeeperBodyKind | BankBodyKind | SiegeBodyKind; // which body recipe
   want: number; // how many should be alive
   for?: string; // the colony the creep will belong to, when it is made for another room (settlers)
   priority: number;
@@ -73,11 +73,32 @@ interface SpawnRequest {
   tick: number; // last renewed
 }
 
+// The creeps of a power bank crew: both a role and a body recipe.
+type BankBodyKind = "bankAttacker" | "bankHealer" | "bankHauler";
+
+// One power bank being broken and carried home.
+interface BankJobMemory {
+  room: string;
+  x: number;
+  y: number;
+  rooms: number; // distance in rooms
+  power: number;
+  until: number; // the tick the bank decays
+  pairs: number; // attacker and healer pairs hitting at once
+  haulers: number;
+  hits: number; // the bank's hits at the last look
+  since: number;
+  phase: "break" | "carry" | "over";
+  seen?: number; // tick of the last look at the bank
+  why?: string; // why it ended
+}
+
 interface ColonyMemory {
   stage: number;
   stageSince: number;
   spawn: { [key: string]: SpawnRequest };
   threat: number; // hostiles the bot may fire on, seen last check
+  bank?: BankJobMemory; // the power bank this colony is breaking (processes/colony/BankProcess.ts)
   siege?: number; // an enemy force able to do damage is counted as present (seen here or next door lately); holds until this tick
   war?: number; // tick of the last check that found a hostile player who has attacked this room
   raise?: boolean; // at war: storage holds the defence stock, so walls may be raised past the usual goal
@@ -193,7 +214,7 @@ interface RoomIntelMemory {
   sp?: number; // spawns standing
   en?: number; // energy in storage and terminal, in thousands
   min?: string; // the room's mineral
-  pb?: { x: number; y: number; p: number; until: number }; // a power bank: where, how much power, the tick it decays
+  pb?: { x: number; y: number; p: number; until: number; h?: number; s?: number; by?: string }; // a power bank: where, how much power, the tick it decays
   port?: boolean; // a portal stands here
 }
 

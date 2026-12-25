@@ -2,7 +2,7 @@ import { Arsenal } from "../siege/Arsenal";
 import { Tuning } from "../config/Tuning";
 import { KeeperPlan } from "../keepers/KeeperPlan";
 
-export type BodyKind = "worker" | "miner" | "hauler" | "roadHauler" | "upgrader" | "defender" | "archer" | "remoteMiner" | "reservedMiner" | "reserver" | "claimer" | "guard" | "scout" | "mineralMiner" | "keeper" | "depositMiner" | KeeperBodyKind | SiegeBodyKind;
+export type BodyKind = "worker" | "miner" | "hauler" | "roadHauler" | "upgrader" | "defender" | "archer" | "remoteMiner" | "reservedMiner" | "reserver" | "claimer" | "guard" | "scout" | "mineralMiner" | "keeper" | "depositMiner" | KeeperBodyKind | BankBodyKind | SiegeBodyKind;
 
 const COST: Record<string, number> = { work: 100, carry: 50, move: 50, attack: 80, ranged_attack: 150, heal: 250, tough: 10, claim: 600 };
 
@@ -29,6 +29,9 @@ export class Bodies {
     if (kind === "mineralMiner") return 350;
     if (kind === "keeper") return 150;
     if (kind === "depositMiner") return 650;
+    if (kind === "bankAttacker") return 430;
+    if (kind === "bankHealer") return 600;
+    if (kind === "bankHauler") return 100;
     // Source Keeper rooms: the cheapest hunter that wins, and a miner of 3 WORK.
     if (kind.startsWith("hunter")) return KeeperPlan.hunter(Infinity, Number(kind.split("_")[1]) || 4)?.cost ?? Infinity;
     if (kind.startsWith("lairMiner")) return 450;
@@ -56,6 +59,19 @@ export class Bodies {
     // Walks rooms away, digs and carries home: sets of 3 WORK, 2 CARRY
     // and 5 MOVE (650 energy), so it keeps full speed off the roads.
     if (kind === "depositMiner") return Bodies.repeat(["work", "work", "work", "carry", "carry", "move", "move", "move", "move", "move"], Math.min(5, Math.floor(energy / 650)));
+    // Power bank crews (power/PowerBankPlan.ts). A bank hits back with
+    // half of what it takes, so the attacker carries only as much ATTACK
+    // as its healer, made with the same energy, can heal away.
+    if (kind === "bankHealer") {
+      const heal = Math.min(25, Math.floor(energy / 300));
+      return [...Bodies.repeat(["move"], heal), ...Bodies.repeat(["heal"], heal)];
+    }
+    if (kind === "bankAttacker") {
+      const heal = Math.min(25, Math.floor(energy / 300));
+      const attack = Math.min(25, Math.floor(energy / 130), Math.floor((heal * 12) / 15));
+      return [...Bodies.repeat(["move"], attack), ...Bodies.repeat(["attack"], attack)];
+    }
+    if (kind === "bankHauler") return Bodies.repeat(["carry", "move"], Math.min(25, Math.floor(energy / 100)));
     if (kind === "mineralMiner") return Bodies.repeat(["work", "work", "carry", "move", "move"], Math.min(10, Math.floor(energy / 350)));
     if (kind === "remoteMiner") return Bodies.remoteMiner(energy);
     if (kind === "reservedMiner") return Bodies.reservedMiner(energy);
