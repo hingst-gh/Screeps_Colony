@@ -39,14 +39,35 @@ export class MiningProcess extends ColonyChild {
       }
     }
 
+    // Handover. The weakest, then oldest, miner on a digging spot steps
+    // aside for good when more have arrived than the source may have, or
+    // when the others dig all the source refills without it. On a source
+    // with a single tile that is what lets the successor in.
+    // Decided before the miners are counted for the spawn: a wish that
+    // still counted the one stepping aside made the spawn start another
+    // miner in the same tick, which then pushed out the next, for ever.
+    const spots = view.spotsAt(source);
+    const works = (c: Creep): number => c.body.filter((p) => p.type === "work").length;
+    const places = Math.min(spots, Tuning.MINERS_PER_SOURCE_MAX);
+    const arrived = mine.filter((c) => !c.spawning && c.pos.getRangeTo(source) <= 2);
+    const digging = arrived.filter((c) => c.pos.isNearTo(source));
+    const out = [...digging].sort((x, y) => works(x) - works(y) || (x.ticksToLive ?? 0) - (y.ticksToLive ?? 0))[0];
+    const crowded = arrived.length > places && (digging.length > places || arrived.length > digging.length);
+    const spare = out !== undefined && arrived.length > 1 && arrived.reduce((sum, c) => sum + (c === out ? 0 : works(c)), 0) >= MiningPlan.BREAK_EVEN_WORK;
+    if (out && (crowded || spare)) {
+      const successor = arrived.find((c) => c !== out)!;
+      this.decide(`${out.name} (${works(out)} WORK, ${out.ticksToLive} ticks left) made way for ${successor.name} (${works(successor)} WORK)`);
+      out.memory.gone = "made way";
+      out.suicide();
+      mine = mine.filter((c) => c !== out);
+    }
+
     // How many miners this source should have, from its digging spots,
     // the WORK already on it and what the room can build (mining/MiningPlan.ts).
-    const spots = view.spotsAt(source);
     const capacity = view.room.energyCapacityAvailable;
     const best = Bodies.build("miner", capacity);
     const anchor = view.spawns[0];
     const lead = Lifecycle.lead(best, anchor ? Matcher.range(anchor.pos, source.pos) : Tuning.REPLACE_DEFAULT_DISTANCE);
-    const works = (c: Creep): number => c.body.filter((p) => p.type === "work").length;
     const counted = mine.filter((c) => Lifecycle.counts(c, lead));
     const plan = MiningPlan.decide({
       spots,
@@ -83,24 +104,6 @@ export class MiningProcess extends ColonyChild {
     this.state.plan = plan.reason;
     this.state.want = plan.want;
     this.state.work = mine.reduce((sum, c) => sum + works(c), 0);
-
-    // Handover. The weakest, then oldest, miner on a digging spot steps
-    // aside for good when more have arrived than the source may have, or
-    // when the others dig all the source refills without it. On a source
-    // with a single tile that is what lets the successor in.
-    const places = Math.min(spots, Tuning.MINERS_PER_SOURCE_MAX);
-    const arrived = mine.filter((c) => !c.spawning && c.pos.getRangeTo(source) <= 2);
-    const digging = arrived.filter((c) => c.pos.isNearTo(source));
-    const out = [...digging].sort((x, y) => works(x) - works(y) || (x.ticksToLive ?? 0) - (y.ticksToLive ?? 0))[0];
-    const crowded = arrived.length > places && (digging.length > places || arrived.length > digging.length);
-    const spare = out !== undefined && arrived.length > 1 && arrived.reduce((sum, c) => sum + (c === out ? 0 : works(c)), 0) >= MiningPlan.BREAK_EVEN_WORK;
-    if (out && (crowded || spare)) {
-      const successor = arrived.find((c) => c !== out)!;
-      this.decide(`${out.name} (${works(out)} WORK, ${out.ticksToLive} ticks left) made way for ${successor.name} (${works(successor)} WORK)`);
-      out.memory.gone = "made way";
-      out.suicide();
-      mine = mine.filter((c) => c !== out);
-    }
 
     // The container (or its building site) beside the source, if any.
     const box =
