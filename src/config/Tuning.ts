@@ -1042,6 +1042,13 @@ export const Tuning = {
   // The share of the time a keeper room is worked: Invader groups there
   // are strong, and the crews wait at home until they are gone.
   KEEPER_RAID_UPTIME: 0.8,
+  // Once keeper rooms have been worked this many ticks, the share lost
+  // to raids is taken from the count instead, within these bounds.
+  KEEPER_RAID_MEASURE_TICKS: 20000,
+  KEEPER_RAID_UPTIME_MIN: 0.5,
+  KEEPER_RAID_UPTIME_MAX: 0.98,
+  // A keeper room given up counts as raided for this long while it is unsafe.
+  KEEPER_RAID_MEMORY_TICKS: 1500,
   // In a pair of hunters each one keeps at least this share of its hits
   // through a fight (or KEEPER_HITS_MARGIN, if that is less).
   KEEPER_PAIR_MARGIN: 0.5,
