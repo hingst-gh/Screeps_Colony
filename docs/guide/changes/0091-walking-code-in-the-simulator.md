@@ -1,4 +1,4 @@
-# Change XX: the walking code really runs in the tests, in a world where creeps block each other
+# Change 91: the walking code really runs in the tests, in a world where creeps block each other
 
 Test simulator only; no change to how the bot plays. It is listed here
 because of what it found.
@@ -57,9 +57,10 @@ it:
    rooms two away never arrived. Fixed in the traffic thread's
    change 84; remote income in that run went from 57,000 to 174,000
    energy in 12,000 ticks.
-5. Still open, reported: a path may take a slanted step onto an exit
+5. A path could take a slanted step onto an exit
    tile and a slanted step off it when that costs the same as walking
-   beside it, and the creep is carried out.
+   beside it, and the creep was carried out. Fixed in change 89; the
+   same run now shows 48 border bounces where it showed 21,661.
 
 One fault in the economy, sent to the planning thread and fixed in its
 change 84: creeps that only spend unused energy were counted as spawn
