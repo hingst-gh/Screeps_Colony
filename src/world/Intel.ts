@@ -140,8 +140,15 @@ export class Intel {
     if (Object.keys(seen).length > 0) intel.seen = seen;
     const post: { [player: string]: number } = {};
     for (const [player, tick] of Object.entries(old?.post ?? {})) if (Game.time - tick <= Tuning.LEAGUE_GUARD_MEMORY) post[player] = tick;
-    for (const player of guards) post[player] = Game.time;
+    const post0: { [player: string]: number } = {};
+    for (const player of guards) {
+      const before = old?.post?.[player];
+      post0[player] = before !== undefined && Game.time - before <= Tuning.LEAGUE_GUARD_LOOK_GAP ? (old?.post0?.[player] ?? before) : Game.time;
+      post[player] = Game.time;
+    }
+    for (const player of Object.keys(post)) if (post0[player] === undefined && old?.post0?.[player] !== undefined) post0[player] = old.post0[player];
     if (Object.keys(post).length > 0) intel.post = post;
+    if (Object.keys(post0).length > 0) intel.post0 = post0;
     const deposits = room.find(FIND_DEPOSITS);
     if (deposits.length > 0) {
       intel.dep = deposits.map((d) => ({ id: d.id, x: d.pos.x, y: d.pos.y, type: d.depositType, cd: d.lastCooldown, until: Game.time + d.ticksToDecay }));

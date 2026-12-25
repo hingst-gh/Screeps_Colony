@@ -133,9 +133,20 @@ export class Explain {
       for (const [room, intel] of Object.entries(Memory.intel ?? {})) {
         if ((Memory.agreed ?? []).includes(room)) continue;
         const mask = LeagueMask.check(intel, allies, Game.time);
-        if (mask) rows.push(`${room}: ${mask.why}${mask.until !== undefined ? `; lifts at tick ${mask.until} if they are not seen again` : ""}. ${intel.sources.length} sources, seen ${Game.time - intel.at} ticks ago.`);
+        const open = (Memory.shared ?? []).includes(room) ? " Shared with the league: we mine there too, except a source their digger stands at." : "";
+        if (mask) rows.push(`${room}: ${mask.why}${mask.until !== undefined ? `; lifts at tick ${mask.until} if they are not seen again` : ""}. ${intel.sources.length} sources, seen ${Game.time - intel.at} ticks ago.${open}`);
       }
       return show(rows.length > 0 ? `Rooms masked for the league (not mined by us, notes kept):\n${rows.sort().join("\n")}` : "No room is masked for a league member.");
+    };
+    // Rooms outside the agreed ones that the league mines with us.
+    g.share = (room: string) => {
+      const list = (Memory.shared ??= []);
+      if (!list.includes(room)) list.push(room);
+      return show(`Rooms shared with the league (mined by us too, except a source their digger stands at): ${list.join(", ")}.`);
+    };
+    g.unshare = (room: string) => {
+      Memory.shared = (Memory.shared ?? []).filter((r) => r !== room);
+      return show(`Rooms shared with the league: ${Memory.shared.join(", ") || "none"}.`);
     };
     g.unnogo = (room: string) => {
       Memory.nogo = (Memory.nogo ?? []).filter((r) => r !== room);

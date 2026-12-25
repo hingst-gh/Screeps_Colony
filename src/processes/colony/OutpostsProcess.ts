@@ -176,7 +176,7 @@ export class OutpostsProcess extends ColonyChild {
         if (!adjacent && intel && !intel.owner) watch.push(room);
         const refusal = (Memory.nogo ?? []).includes(room)
           ? "it is on the league's no-go list"
-          : OutpostPlan.refusal(intel, me, Game.time, inUse, enemies, allies.length > 0 ? { allies, agreed: (Memory.agreed ?? []).includes(room) } : undefined, keeperGate);
+          : OutpostPlan.refusal(intel, me, Game.time, inUse, enemies, allies.length > 0 ? { allies, agreed: (Memory.agreed ?? []).includes(room), shared: (Memory.shared ?? []).includes(room) } : undefined, keeperGate);
         // A room we leave to a league member though it would pay: kept
         // as a wish, so the owner can ask them for it.
         if (refusal?.startsWith("our ally") && intel && (adjacent || promising)) {
