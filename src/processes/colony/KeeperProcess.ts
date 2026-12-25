@@ -318,9 +318,14 @@ export class KeeperProcess extends ColonyChild {
     const room = creep.pos.roomName;
     const live = (type: BodyPartConstant): boolean => creep.body.some((p) => p.type === type && p.hits > 0);
     const keepers = KeeperWatch.lairs(creep.room).flatMap((l) => (l.keeper ? [{ x: l.keeper.pos.x, y: l.keeper.pos.y }] : []));
-    const mate = ColonyStore.byRole(this.roomName, "hunter")
-      .filter((h) => h.name !== creep.name && !h.spawning && h.memory.out === creep.memory.out && h.pos.roomName === room)
-      .sort((a, b) => creep.pos.getRangeTo(a) - creep.pos.getRangeTo(b))[0] as Creep | undefined;
+    // The two with the most life left are the pair. An older one whose
+    // successors have both arrived steps back and leaves the fight to them.
+    const team = ColonyStore.byRole(this.roomName, "hunter")
+      .filter((h) => !h.spawning && h.memory.out === creep.memory.out && h.pos.roomName === room)
+      .sort((a, b) => (b.ticksToLive ?? CREEP_LIFE_TIME) - (a.ticksToLive ?? CREEP_LIFE_TIME) || a.name.localeCompare(b.name))
+      .slice(0, 2);
+    const paired = team.some((h) => h.name === creep.name);
+    const mate = paired ? (team.find((h) => h.name !== creep.name) as Creep | undefined) : undefined;
     const share = (c: Creep): number => c.hits / c.hitsMax;
     let shot = false;
     const shoot = (keeper: Creep | undefined): void => {
@@ -345,6 +350,7 @@ export class KeeperProcess extends ColonyChild {
       else if (creep.pos.x < 2 || creep.pos.x > 47 || creep.pos.y < 2 || creep.pos.y > 47) creep.moveTo(new RoomPosition(25, 25, room), { reusePath: 5, range: 20 });
     };
     if (!mate) {
+      // Alone, or retired: out of every keeper's reach.
       mend();
       clear();
       return;
