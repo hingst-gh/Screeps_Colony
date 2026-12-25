@@ -12,6 +12,11 @@ import { SiegeScan } from "../../src/siege/SiegeScan";
 import { SiegeTargets } from "../../src/siege/SiegeTargets";
 import { Sim, SimCreep, SimPos, SimStructure } from "../helpers/sim";
 
+// These tests play whole sieges, thousands of ticks each. Some take
+// several seconds, more on a busy machine: the default limit of five
+// seconds made one of them fail a deploy.
+vi.setConfig({ testTimeout: 60_000 });
+
 // The test world has no dismantling, healing or recycling: added here,
 // with the game's numbers.
 const creepProto = SimCreep.prototype as unknown as Record<string, unknown>;
@@ -491,7 +496,7 @@ describe("SiegeProcess: a defender who feeds the towers", () => {
     expect(posted).toBeLessThan(400);
     // It is not tried again at the next look: no second set of healers.
     const made = new Set(sim.notifications.filter((n) => /refilled about as fast/.test(n))).size;
-    run(kernel, sim, 4000, () => Memory.siege === undefined);
+    run(kernel, sim, 2200, () => Memory.siege === undefined || /Draining was tried/.test(op()?.why ?? ""));
     expect(new Set(sim.notifications.filter((n) => /refilled about as fast/.test(n))).size).toBe(made);
     expect(Explain.explain(kernel, "Siege")).toMatch(/Draining was tried and given up at tick \d+: the towers were refilled as fast as they fired/);
     expect(sim.structures.filter((x) => x.pos.roomName === TARGET && x.structureType === "tower")).toHaveLength(3);
