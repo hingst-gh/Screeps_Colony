@@ -1,0 +1,415 @@
+import { Tuning } from "../config/Tuning";
+import { Footings } from "./Footing";
+import { RoomCosts } from "./RoomCosts";
+import { Standing } from "./Standing";
+import { WorldPos } from "../world/WorldPos";
+
+interface Want {
+  creep: Creep;
+  to: RoomPosition;
+  range: number;
+  priority: number;
+  maxRooms?: number;
+}
+
+// One creep's walk in progress: the tiles still ahead of it.
+interface Trip {
+  key: string; // where to and how close
+  path: RoomPosition[];
+  i: number; // the next tile of the path to step on
+  detour: boolean; // found with other creeps counted as closed tiles
+  stuck: number; // ticks in a row it wanted to step and stayed put
+  x?: number; // where it stood the last time it wanted to step
+  y?: number;
+  room?: string;
+  tick?: number;
+  rest?: number; // no way through was found: wait until this tick before looking again
+}
+
+// What settle() knows while it works through one tick.
+interface Plan {
+  want: Want;
+  trip: Trip;
+  next: RoomPosition;
+  stuck: number;
+}
+
+interface Round {
+  at: Map<string, Creep>; // tile -> the creep of ours standing on it
+  claimed: Map<string, string>; // tile -> the creep that will be on it next tick
+  pushed: Set<string>; // idle creeps already asked to step aside
+  others: Map<string, Set<string>>; // room -> tiles holding other players' creeps
+  plans: Map<string, Plan>;
+  verdict: Map<string, "asking" | "yes" | "no">;
+}
+
+export interface MoveStats {
+  searches: number; // path searches made
+  ops: number; // the search work those took, as the game counts it
+  steps: number; // move orders given
+  pushes: number; // idle creeps asked to step aside or trade places
+  waits: number; // steps not ordered because they could not succeed
+  detours: number; // searches for a way round other creeps
+}
+
+const OFFSETS: Array<[number, number]> = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]];
+
+// How every creep of ours walks.
+//
+// A process (or the creep runner) says where a creep should be with
+// go(). Nothing moves yet. When all have spoken, settle() works out each
+// creep's next step with the others in view and gives the move orders.
+//
+// Compared with the game's own moveTo this:
+//   - searches a path once per walk and keeps it in the heap, instead of
+//     searching again every few ticks and storing the path in Memory;
+//   - plans as though other creeps were not there, because by the time a
+//     creep arrives they have moved, and settles meetings when they
+//     happen: two creeps walking at each other trade places, and an idle
+//     creep in the way steps aside (staying in reach of its work) or
+//     trades places;
+//   - gives no order that cannot succeed (each one costs CPU), and
+//     looks for a way round only after being held up a few ticks;
+//   - prices ground by the creep's own body (see Footing).
+export class Mover {
+  // Whether creeps block each other. True in the game. The big test
+  // simulator lets creeps share tiles, and switches this off.
+  static solid = true;
+
+  static stats: MoveStats = { searches: 0, ops: 0, steps: 0, pushes: 0, waits: 0, detours: 0 };
+
+  private static since = 0; // tick the counts above start from
+  private static wants = new Map<string, Want>();
+  private static trips = new Map<string, Trip>();
+
+  static forget(): void {
+    Mover.wants.clear();
+    Mover.trips.clear();
+    RoomCosts.forget();
+    Mover.stats = { searches: 0, ops: 0, steps: 0, pushes: 0, waits: 0, detours: 0 };
+    Mover.since = typeof Game === "undefined" ? 0 : Game.time;
+  }
+
+  // The walking account, for the console (walking()).
+  static describe(): string {
+    const ticks = Math.max(1, Game.time - Mover.since);
+    const st = Mover.stats;
+    const per = (n: number): string => (n / ticks).toFixed(2);
+    const cpu = (st.steps * 0.2 + st.ops * 0.001) / ticks;
+    return [
+      Memory.walk === "stock"
+        ? "Walking: the game's own moveTo, by the owner's switch. walking(\"new\") goes back to the bot's own."
+        : "Walking: the bot's own (paths kept in the heap, creeps trade places and step aside). walking(\"stock\") switches to the game's own moveTo.",
+      `Over the last ${ticks} ticks, a tick: ${per(st.steps)} move orders, ${per(st.searches)} path searches (${per(st.detours)} of them for a way round other creeps), ${per(st.pushes)} idle creeps asked to step aside, ${per(st.waits)} steps held back because they could not succeed.`,
+      `About ${cpu.toFixed(2)} CPU a tick goes on walking (0.2 for each move order, 0.001 for each unit of search work).`,
+    ].join("\n");
+  }
+
+  // Start the account afresh.
+  static recount(): void {
+    Mover.stats = { searches: 0, ops: 0, steps: 0, pushes: 0, waits: 0, detours: 0 };
+    Mover.since = Game.time;
+  }
+
+  // Ask for a creep to be within `range` tiles of a position. Call it
+  // every tick until the creep is there, as with moveTo.
+  //   priority: higher is served first where two want the same tile
+  //   maxRooms: how many rooms the path may touch (default: 1 inside a
+  //             room, 2 to another room)
+  static go(creep: Creep, target: RoomPosition | { pos: RoomPosition }, range = 1, opts: { priority?: number; maxRooms?: number } = {}): number {
+    const to = "pos" in target ? target.pos : target;
+    if (creep.spawning) return ERR_BUSY;
+    if (creep.pos.roomName === to.roomName && creep.pos.getRangeTo(to) <= range) return OK;
+    if (creep.fatigue > 0) return ERR_TIRED;
+    // The owner's switch back to the game's own walking: walking("stock").
+    if (Memory.walk === "stock") return creep.moveTo(to, { reusePath: 10, range });
+    Mover.wants.set(creep.name, { creep, to, range, priority: opts.priority ?? 0, maxRooms: opts.maxRooms });
+    return OK;
+  }
+
+  // Give this tick's move orders. Runs once, after everything that
+  // decides where creeps go.
+  static settle(): void {
+    if (Mover.since === 0 || Game.time - Mover.since > Tuning.MOVE_ACCOUNT_TICKS) Mover.recount();
+    if (Mover.wants.size === 0) return;
+    const round: Round = { at: new Map(), claimed: new Map(), pushed: new Set(), others: new Map(), plans: new Map(), verdict: new Map() };
+    if (Mover.solid) {
+      for (const creep of Object.values(Game.creeps)) {
+        if (!creep.spawning) round.at.set(Mover.tile(creep.pos), creep);
+      }
+    }
+    // First every creep's next tile, then who gets to step: a creep can
+    // only tell whether the one ahead will move once all are known.
+    const wants = [...Mover.wants.values()].sort((a, b) => b.priority - a.priority);
+    for (const want of wants) {
+      try {
+        const plan = Mover.prepare(want, round);
+        if (plan) round.plans.set(want.creep.name, plan);
+      } catch (error) {
+        // One creep's bad path must not stop the others.
+        Mover.trips.delete(want.creep.name);
+        want.creep.moveTo(want.to, { reusePath: 5, range: want.range });
+      }
+    }
+    for (const want of wants) {
+      if (!round.plans.has(want.creep.name)) continue;
+      if (!Mover.solid) Mover.order(want.creep, round.plans.get(want.creep.name)!.next);
+      else if (!Mover.resolve(want.creep.name, round)) Mover.stats.waits++;
+    }
+    Mover.wants.clear();
+    if (Game.time % Tuning.MOVE_TIDY_TICKS === 0) {
+      for (const name of Mover.trips.keys()) if (!Game.creeps[name]) Mover.trips.delete(name);
+    }
+  }
+
+  private static tile(p: { x: number; y: number; roomName: string }): string {
+    return `${p.roomName}:${p.x}:${p.y}`;
+  }
+
+  // Work out the tile a creep steps to next, searching a path when it
+  // has none or has been held up.
+  private static prepare(want: Want, round: Round): Plan | undefined {
+    const creep = want.creep;
+    const here = creep.pos;
+    const key = `${Mover.tile(want.to)}:${want.range}`;
+    const kept = Mover.trips.get(creep.name);
+    let trip: Trip;
+    if (kept && kept.key === key) {
+      trip = kept;
+      const stayed = trip.tick === Game.time - 1 && trip.x === here.x && trip.y === here.y && trip.room === here.roomName;
+      trip.stuck = stayed ? trip.stuck + 1 : 0;
+      // Found no way through a moment ago: stand and wait a little
+      // rather than search and order a step every tick.
+      if (stayed && trip.rest !== undefined && trip.rest > Game.time) {
+        trip.tick = Game.time;
+        Mover.stats.waits++;
+        return undefined;
+      }
+    } else {
+      trip = Mover.plan(want, false);
+    }
+    let next = Mover.ahead(trip, here);
+    // On an exit tile with the path leading across: the game carries the
+    // creep over by itself.
+    const over = trip.path[trip.i];
+    if (!next && over && over.roomName !== here.roomName && (here.x === 0 || here.x === 49 || here.y === 0 || here.y === 49)) {
+      trip.stuck = 0;
+      return undefined;
+    }
+    if (!next && !trip.detour) {
+      trip = Mover.plan(want, false);
+      next = Mover.ahead(trip, here);
+    }
+    // Held up for a few ticks. Behind a creep of ours that is walking
+    // too, that is a queue, and it waits its turn much longer. Otherwise
+    // the map may be out of date (something was built on the path) or
+    // something that will not move is there: look for a way round.
+    if (Mover.solid && next && trip.stuck >= Tuning.MOVE_STUCK_TICKS) {
+      const ahead = round.at.get(Mover.tile(next));
+      const queue = ahead !== undefined && Mover.wants.has(ahead.name);
+      if (!queue || trip.stuck >= Tuning.MOVE_JAM_TICKS) {
+        RoomCosts.refresh(here.roomName);
+        trip = Mover.plan(want, true);
+        next = Mover.ahead(trip, here);
+      }
+    }
+    const stuck = trip.stuck;
+    Mover.stamp(trip, here);
+    if (!next) {
+      if (trip.detour) {
+        // No way round. Wait, then look again with fresh eyes.
+        Mover.giveUp(creep, trip.key, here);
+        Mover.stats.waits++;
+        return undefined;
+      }
+      // No path found at all. The game's own way may still get closer.
+      Mover.trips.delete(creep.name);
+      creep.moveTo(want.to, { reusePath: 5, range: want.range });
+      return undefined;
+    }
+    return { want, trip, next, stuck };
+  }
+
+  // Whether a creep steps this tick; gives the order when it does.
+  private static resolve(name: string, round: Round): boolean {
+    const known = round.verdict.get(name);
+    if (known !== undefined) return known === "yes" || known === "asking"; // asked while being worked out: a ring of creeps each taking the next one's tile
+    const plan = round.plans.get(name);
+    if (!plan) return false;
+    round.verdict.set(name, "asking");
+    const creep = plan.want.creep;
+    let moved = false;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const spot = Mover.tile(plan.next);
+      const taken = (): boolean => {
+        const taker = round.claimed.get(spot);
+        return taker !== undefined && taker !== name;
+      };
+      if (taken()) break; // someone else steps there this tick
+      const other = round.at.get(spot);
+      let free = true;
+      let closed = false;
+      if (other && other.name !== name) {
+        if (round.pushed.has(other.name)) free = true;
+        else if (round.plans.has(other.name)) free = Mover.resolve(other.name, round); // walking too: follow it, or trade places
+        else if (other.fatigue > 0 || Mover.wants.has(other.name)) free = false; // resting or held up itself
+        else if (Standing.movable(other)) {
+          Mover.push(other, creep, plan.trip, round);
+          round.pushed.add(other.name);
+        } else {
+          free = false;
+          closed = true;
+        }
+      } else if (plan.stuck > 0 && Mover.strangers(creep.pos.roomName, round.others).has(spot)) {
+        // Another player's creep: it cannot be asked to move.
+        free = false;
+        closed = true;
+      }
+      if (free && !taken()) {
+        round.claimed.set(spot, name);
+        Mover.order(creep, plan.next);
+        moved = true;
+        break;
+      }
+      if (!closed) break;
+      // A creep that stays where it is: go round it, starting now.
+      const detour: Trip | undefined = attempt === 0 && !plan.trip.detour ? Mover.plan(plan.want, true) : undefined;
+      const way = detour ? Mover.ahead(detour, creep.pos) : undefined;
+      if (!detour || !way) {
+        Mover.giveUp(creep, plan.trip.key, creep.pos);
+        break;
+      }
+      Mover.stamp(detour, creep.pos);
+      plan.trip = detour;
+      plan.next = way;
+    }
+    round.verdict.set(name, moved ? "yes" : "no");
+    return moved;
+  }
+
+  private static stamp(trip: Trip, here: RoomPosition): void {
+    trip.x = here.x;
+    trip.y = here.y;
+    trip.room = here.roomName;
+    trip.tick = Game.time;
+  }
+
+  // Nothing to do but wait: remember that, so the next few ticks cost
+  // neither a search nor a move order.
+  private static giveUp(creep: Creep, key: string, here: RoomPosition): void {
+    const trip: Trip = { key, path: [], i: 0, detour: false, stuck: 0, rest: Game.time + Tuning.MOVE_BLOCKED_REST };
+    Mover.stamp(trip, here);
+    Mover.trips.set(creep.name, trip);
+  }
+
+  // Tiles of a room that hold creeps of other players. Looked up only
+  // when a creep of ours has been held up there, once a tick at most.
+  private static strangers(roomName: string, others: Map<string, Set<string>>): Set<string> {
+    let tiles = others.get(roomName);
+    if (!tiles) {
+      tiles = new Set<string>();
+      for (const c of Game.rooms[roomName]?.find(FIND_CREEPS) ?? []) if (!c.my) tiles.add(Mover.tile(c.pos));
+      others.set(roomName, tiles);
+    }
+    return tiles;
+  }
+
+  private static order(creep: Creep, next: RoomPosition): void {
+    const dx = Math.sign(next.x - creep.pos.x);
+    const dy = Math.sign(next.y - creep.pos.y);
+    const direction = OFFSETS.findIndex((o) => o[0] === dx && o[1] === dy) + 1;
+    if (direction === 0) return;
+    creep.move(direction as DirectionConstant);
+    Mover.stats.steps++;
+  }
+
+  // The next tile of the trip to step on, or nothing when the creep is
+  // no longer on its path (it was moved aside, or the path is used up).
+  private static ahead(trip: Trip, here: RoomPosition): RoomPosition | undefined {
+    // Passed tiles are ticked off. Crossing into another room skips one:
+    // the step onto the exit tile carries the creep to the far side.
+    for (let j = trip.i; j < Math.min(trip.i + 3, trip.path.length); j++) {
+      const p = trip.path[j];
+      if (p.x === here.x && p.y === here.y && p.roomName === here.roomName) {
+        trip.i = j + 1;
+        break;
+      }
+    }
+    const next = trip.path[trip.i];
+    if (!next || next.roomName !== here.roomName) return undefined;
+    if (Math.max(Math.abs(next.x - here.x), Math.abs(next.y - here.y)) !== 1) return undefined;
+    return next;
+  }
+
+  private static plan(want: Want, detour: boolean): Trip {
+    const creep = want.creep;
+    const footing = Footings.of(creep);
+    const sameRoom = creep.pos.roomName === want.to.roomName;
+    // Rooms the search may touch. Kept tight: left free, it can pick a
+    // way round through a third room, and the creep bounces on a border.
+    const apart = sameRoom ? 0 : WorldPos.roomsApart(creep.pos.roomName, want.to.roomName);
+    const maxRooms = want.maxRooms ?? (sameRoom ? 1 : apart <= 1 ? 2 : Math.min(16, apart + 2));
+    // A walk that stays in the room keeps off the exit tiles, unless one
+    // of them is where it is going.
+    const edge = (n: number): boolean => n - want.range <= 0 || n + want.range >= 49;
+    const inner = maxRooms === 1 && !edge(want.to.x) && !edge(want.to.y);
+    const result = PathFinder.search(
+      creep.pos,
+      { pos: want.to, range: want.range },
+      {
+        plainCost: footing.plain,
+        swampCost: footing.swamp,
+        maxRooms,
+        maxOps: Math.min(Tuning.MOVE_SEARCH_OPS * maxRooms, Tuning.MOVE_SEARCH_OPS_MAX),
+        roomCallback: (roomName: string) => {
+          const costs = detour && roomName === creep.pos.roomName ? RoomCosts.withCreeps(roomName, creep, inner) : RoomCosts.of(roomName, inner);
+          return costs ?? new PathFinder.CostMatrix();
+        },
+      },
+    );
+    Mover.stats.searches++;
+    Mover.stats.ops += result.ops ?? 0;
+    if (detour) Mover.stats.detours++;
+    const trip: Trip = { key: `${Mover.tile(want.to)}:${want.range}`, path: result.path, i: 0, detour, stuck: 0 };
+    Mover.trips.set(creep.name, trip);
+    return trip;
+  }
+
+  // Ask an idle creep to make room. It steps to a free tile beside it,
+  // by choice one where it can go on working and off the road, and never
+  // onto the walker's own path. With no such tile the two trade places.
+  private static push(idle: Creep, walker: Creep, trip: Trip, round: Round): void {
+    const room = idle.pos.roomName;
+    const terrain = Game.map.getRoomTerrain(room);
+    const costs = RoomCosts.of(room);
+    const reach = Standing.reach(idle);
+    const path = new Set<string>();
+    for (let j = trip.i; j < Math.min(trip.i + 4, trip.path.length); j++) path.add(Mover.tile(trip.path[j]));
+    let best: RoomPosition | undefined;
+    let bestScore = -1;
+    for (const [dx, dy] of OFFSETS) {
+      const x = idle.pos.x + dx;
+      const y = idle.pos.y + dy;
+      if (x < 1 || x > 48 || y < 1 || y > 48) continue;
+      if (terrain.get(x, y) === TERRAIN_MASK_WALL) continue;
+      const cost = costs ? costs.get(x, y) : 0;
+      if (cost === 255) continue;
+      const spot = `${room}:${x}:${y}`;
+      if (round.at.has(spot) || round.claimed.has(spot) || path.has(spot)) continue;
+      let score = cost === 1 ? 0 : 1; // off the road is better
+      if (reach && Math.max(Math.abs(reach.pos.x - x), Math.abs(reach.pos.y - y)) <= reach.range) score += 2;
+      if (score > bestScore) {
+        bestScore = score;
+        best = new RoomPosition(x, y, room);
+      }
+    }
+    // Stepping aside would take it from its work, and trading places
+    // would not: trade.
+    const tradeKeeps = reach !== undefined && Math.max(Math.abs(reach.pos.x - walker.pos.x), Math.abs(reach.pos.y - walker.pos.y)) <= reach.range;
+    if (!best || (bestScore < 2 && tradeKeeps)) best = walker.pos;
+    round.claimed.set(Mover.tile(best), idle.name);
+    Mover.order(idle, best);
+    Mover.stats.pushes++;
+    Mover.trips.delete(idle.name);
+  }
+}

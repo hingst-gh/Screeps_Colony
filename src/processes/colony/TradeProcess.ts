@@ -1,4 +1,5 @@
 import { ColonyStore } from "../../colony/ColonyStore";
+import { Mover } from "../../movement/Mover";
 import { Tuning } from "../../config/Tuning";
 import { FactoryPlan, Recipe, Stock } from "../../trade/FactoryPlan";
 import { Guide, MarketPlan, MarketSettings, Surplus } from "../../trade/MarketPlan";
@@ -294,7 +295,7 @@ export class TradeProcess extends ColonyChild {
     if (!job && carried) {
       // Something in hand with nowhere to go: back into storage.
       const home = places("storage") ?? places("terminal");
-      if (home && creep.transfer(home, carried) === ERR_NOT_IN_RANGE) creep.moveTo(home, { reusePath: 10, range: 1, maxRooms: 1 });
+      if (home && creep.transfer(home, carried) === ERR_NOT_IN_RANGE) Mover.go(creep, home, 1);
       return;
     }
     if (!job) {
@@ -311,7 +312,7 @@ export class TradeProcess extends ColonyChild {
     }
     if (creep.store[resource] > 0) {
       const result = creep.transfer(to, resource);
-      if (result === ERR_NOT_IN_RANGE) creep.moveTo(to, { reusePath: 10, range: 1, maxRooms: 1 });
+      if (result === ERR_NOT_IN_RANGE) Mover.go(creep, to, 1);
       else delete creep.memory.job;
       return;
     }
@@ -327,7 +328,7 @@ export class TradeProcess extends ColonyChild {
       return;
     }
     const result = creep.withdraw(from, resource, amount);
-    if (result === ERR_NOT_IN_RANGE) creep.moveTo(from, { reusePath: 10, range: 1, maxRooms: 1 });
+    if (result === ERR_NOT_IN_RANGE) Mover.go(creep, from, 1);
     else if (result !== OK) delete creep.memory.job;
   }
 
