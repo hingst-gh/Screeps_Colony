@@ -815,6 +815,14 @@ export const Tuning = {
   // claimed at tick 700 instead of 13,500, and after 16,000 ticks the
   // two rooms had upgraded and built 393,000 energy against 300,000;
   // the parent reached level 4 about 2,500 ticks later.
+  // Rooms of the account's limit the bot does not claim by itself, so
+  // that the owner decides where they go. The owner's number is in
+  // Memory.keepRooms (console: keepRooms(n)); this is the value without one.
+  EXPAND_ROOMS_KEPT: 0,
+  // A young colony held for an attack keeps the next claim waiting
+  // unless the hold has lasted this long: an Invader passes (it lives
+  // 1,500 ticks), a siege does not.
+  EXPAND_HOLD_FREES_AFTER: 3000,
   EXPAND_PARENT_LEVEL: 3,
   EXPAND_PARENT_CAPACITY: 800,
   // How many rooms away from a colony a new room may be, and how far

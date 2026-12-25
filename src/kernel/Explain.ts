@@ -1,4 +1,5 @@
 import { TradeProcess } from "../processes/colony/TradeProcess";
+import { Tuning } from "../config/Tuning";
 import { CpuAccount } from "./CpuAccount";
 import { Pixels } from "./Pixels";
 import { Mover } from "../movement/Mover";
@@ -138,6 +139,11 @@ export class Explain {
       Memory.nogo = (Memory.nogo ?? []).filter((r) => r !== room);
       if (Memory.wanted) delete Memory.wanted[room];
       return show(`Rooms agreed with our allies for us to claim: ${list.join(", ")}. While you have allies, the bot claims no other room.`);
+    };
+    g.keepRooms = (n?: number) => {
+      if (typeof n === "number" && n >= 0) Memory.keepRooms = Math.floor(n);
+      const kept = Memory.keepRooms ?? Tuning.EXPAND_ROOMS_KEPT;
+      return show(`The bot leaves ${kept} of the account's ${Game.gcl?.level ?? 1} rooms unclaimed for you to place. keepRooms(0) lets it claim them all; a claim under way is dropped when the number is raised.`);
     };
     g.disagree = (room: string) => {
       Memory.agreed = (Memory.agreed ?? []).filter((r) => r !== room);

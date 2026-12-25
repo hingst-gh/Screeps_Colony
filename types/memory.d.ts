@@ -279,6 +279,7 @@ interface Memory {
   expansion?: ExpansionMemory;
   nogo?: string[]; // rooms the league keeps for itself: never claimed or harvested (console: nogo, unnogo)
   wanted?: { [room: string]: { at: number; why: string } }; // rooms outside the agreed list the bot would like, for the owner to ask the league about
+  keepRooms?: number; // rooms of the account's limit the bot leaves unclaimed for the owner to decide (console: keepRooms; default EXPAND_ROOMS_KEPT)
   agreed?: string[]; // rooms the owner has agreed with allies that we may claim (console: agree, disagree)
   pixels?: { made: number; last?: number; why?: string }; // pixels the bot made from spare CPU
   market?: { reserve?: number; noBuy?: boolean; earned?: number; spent?: number; fees?: number }; // the owner's market settings (console: market) and running totals in credits
@@ -299,6 +300,7 @@ interface ExpansionMemory {
   target?: { room: string; parent: string; since: number; score: number };
   avoid?: { [room: string]: number }; // rooms not to try again before this tick
   hold?: { [room: string]: number }; // young colonies under attack: nobody is sent before this tick
+  holdSince?: { [room: string]: number }; // tick each such hold began
 }
 
 // What a siege of one room is for; it says where the siege stops.
