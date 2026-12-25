@@ -84,6 +84,14 @@ describe("SiegePlan", () => {
     expect(SiegePlan.safeMode({ level: 2, attackers: near, vital, controller })).toBeUndefined();
     expect(SiegePlan.safeMode({ level: 1, attackers: near, vital, controller })).toBeUndefined();
   });
+  it("asks for safe mode before the line is broken, when nothing of ours can kill the force", () => {
+    const far = [at("w", 10, 10, { work: 12 })];
+    expect(SiegePlan.safeMode({ level: 3, attackers: far, vital, controller, breach: { ticks: 12, held: false } })).toContain("falls in about 12 ticks");
+    // A force the model has us beat is fought, and a wall with time left is repaired.
+    expect(SiegePlan.safeMode({ level: 3, attackers: far, vital, controller, breach: { ticks: 12, held: true } })).toBeUndefined();
+    expect(SiegePlan.safeMode({ level: 3, attackers: far, vital, controller, breach: { ticks: 200, held: false } })).toBeUndefined();
+    expect(SiegePlan.safeMode({ level: 2, attackers: far, vital, controller, breach: { ticks: 12, held: false } })).toBeUndefined();
+  });
   it("asks for safe mode when a structure is half gone, or an enemy claimer nears the controller during an attack", () => {
     expect(SiegePlan.safeMode({ level: 2, attackers: [], vital: [{ ...vital[0], health: 0.4 }], controller })).toContain("half health");
     const claimer = [at("c", 37, 12, { claim: 4 })];
