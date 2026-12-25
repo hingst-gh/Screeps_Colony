@@ -24,8 +24,10 @@ describe("which colonies can found another", () => {
   const colony = { name: "A", level: 4, capacity: 1300, spawns: 1, threat: 0 };
   it("needs the level, the spawn capacity and peace at home", () => {
     expect(ExpansionPlan.ready(colony)).toBe(true);
-    expect(ExpansionPlan.ready({ ...colony, level: 3 })).toBe(false);
-    expect(ExpansionPlan.ready({ ...colony, capacity: 800 })).toBe(false);
+    // A claimer costs 650: level 3 with its ten extensions is enough.
+    expect(ExpansionPlan.ready({ ...colony, level: 3, capacity: 800 })).toBe(true);
+    expect(ExpansionPlan.ready({ ...colony, level: 2 })).toBe(false);
+    expect(ExpansionPlan.ready({ ...colony, capacity: 550 })).toBe(false);
     expect(ExpansionPlan.ready({ ...colony, threat: 2 })).toBe(false);
     expect(ExpansionPlan.ready({ ...colony, spawns: 0 })).toBe(false);
   });
