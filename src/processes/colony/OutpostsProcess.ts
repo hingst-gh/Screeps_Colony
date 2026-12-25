@@ -556,6 +556,11 @@ export class OutpostsProcess extends ColonyChild {
       creep.memory.src = source.id;
       creep.memory.out = source.room;
       creep.memory.req = `${role === "remoteMiner" ? "rminer" : "rhaul"}:${source.id}`;
+      // It drops what it was doing at the old source. A miner that kept
+      // its digging task stayed there, was counted as this source's
+      // miner, and no other was made until it died of age (seen live:
+      // a source with a full crew of haulers and no miner for 960 ticks).
+      delete creep.memory.task;
     }
     // Danger at the source, or in a room on the way to it.
     const unsafe = !source || Intel.unsafe(source.room) || (source.via ?? []).some((r) => Intel.unsafe(r));

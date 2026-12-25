@@ -77,8 +77,13 @@ export class ExpansionProcess extends Process {
   // Rooms a colony's scouts should look at: the rooms the owner named,
   // always, and while a new room is wanted the others it could take.
   static scoutRooms(home: string): string[] {
+    // A named room is looked at from the colony nearest to it only.
     const seen = ExpansionProcess.reachOf(home, true);
-    const named = ExpansionProcess.named().filter((room) => seen.has(room));
+    const others = Object.values(Game.rooms).filter((room) => room.controller?.my && room.name !== home && (room.controller.level ?? 0) >= 2).map((room) => ({ name: room.name, reach: ExpansionProcess.reachOf(room.name, true) }));
+    const named = ExpansionProcess.named().filter((room) => {
+      const mine = seen.get(room);
+      return mine !== undefined && !others.some((o) => { const d = o.reach.get(room); return d !== undefined && (d < mine || (d === mine && o.name < home)); });
+    });
     if (!Memory.expansion?.looking) return named;
     const reach = ExpansionProcess.reachOf(home);
     const all = [...reach.keys()].sort();
@@ -335,7 +340,7 @@ export class ExpansionProcess extends Process {
       const ownPick = limit - owned.length > designated.length;
       if (designated.length > 0) {
         const out = designated.filter((name) => !candidates.has(name));
-        lines.push(`Rooms you named to claim: ${designated.join(", ")}. ${ownPick ? "A slot is kept for each" : "The remaining slots are kept for them, so the bot picks no room of its own"}.${out.length > 0 ? ` Not within ${ExpansionProcess.range()} rooms of a colony able to found one: ${out.join(", ")}.` : ""}`);
+        lines.push(`Rooms you named to claim: ${designated.join(", ")}. ${ownPick ? "A slot is kept for each" : "The remaining slots are kept for them, so the bot picks no room of its own"}.${out.length > 0 ? ` No way of at most ${Tuning.EXPAND_RANGE_NAMED} rooms leads to ${out.join(", ")} yet that does not cross another player's room: ${out.length > 1 ? "they come" : "it comes"} into reach when the rooms on the way are free or ours.` : ""}`);
       }
       const colonyExits = new Map(owned.map((o) => [o.name, ExpansionProcess.exits(o.name)]));
       for (const name of [...candidates].sort()) {
