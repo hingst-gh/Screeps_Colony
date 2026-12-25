@@ -117,7 +117,7 @@ most important unfilled wish:
 | 100 | 1 pioneer | Emergency: no creep alive can carry energy to the spawn |
 | 90 | first hauler | Stage 2 and no hauler alive |
 | 80 | miner, one per source | Stage 2 |
-| 70 | more haulers | Stage 2, sized to carry what the sources produce |
+| 70 | more haulers | Stage 2, sized to carry what the sources produce. The round trip is counted tile by tile: a loaded hauler takes 1 tick on a road, 2 on plain ground and 10 in a swamp, so without roads a trip is three times the path. One more is kept for 500 ticks whenever 1,000 energy lies on the ground while somebody waits for energy and no hauler is free (change note 0101). |
 | 65 | miners, up to two small ones per source | Stage 1, once two pioneers are alive (55 before that) |
 | 60 | pioneers | Stage 1 |
 | 50 | builders | Stage 2, only while there are construction sites |

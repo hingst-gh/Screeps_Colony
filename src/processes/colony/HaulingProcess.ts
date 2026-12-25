@@ -42,7 +42,15 @@ export class HaulingProcess extends ColonyChild {
           reason: "one large hauler carries what the sources produce; a small one beside it keeps the spawn and towers full",
         });
       }
-      const want = needed + (siege ? 1 : 0);
+      // The count is an estimate. When it is too low it shows: energy
+      // lies on the ground though somebody needs it and no hauler is
+      // free. One more is kept while that lasts (seen live: 2,000 beside
+      // a full source container, the spawn empty, two haulers).
+      const loose = view.dropped.reduce((sum, r) => sum + r.amount, 0);
+      const behind = loose >= Tuning.HAULER_BACKLOG && ((this.state.open as number) ?? 0) > 0 && ((this.state.parked as number) ?? 0) === 0;
+      if (behind) this.state.behind = Game.time;
+      const extra = Game.time - ((this.state.behind as number | undefined) ?? -Infinity) <= Tuning.HAULER_BACKLOG_TICKS && needed < Tuning.HAULERS_MAX ? 1 : 0;
+      const want = needed + (siege ? 1 : 0) + extra;
       ColonyStore.request(room, {
         key: "hauler",
         role: "hauler",
@@ -52,7 +60,10 @@ export class HaulingProcess extends ColonyChild {
         // containers that nobody empties.
         priority: haulers.length === 0 ? Tuning.SPAWN_PRIORITY_FIRST_HAULER : Tuning.SPAWN_PRIORITY_HAULER,
         by: this.label,
-        reason: haulers.length === 0 ? "no hauler alive" : `${want} haulers can carry what the sources produce${siege ? ", one of them extra while an enemy force is near" : ""}`,
+        reason:
+          haulers.length === 0
+            ? "no hauler alive"
+            : `${want} haulers can carry what the sources produce${siege ? ", one of them extra while an enemy force is near" : ""}${extra ? `, one of them extra because ${loose} energy lay uncollected while recipients waited` : ""}`,
       });
     }
 
@@ -294,10 +305,21 @@ export class HaulingProcess extends ColonyChild {
     if (!walks || Game.time - walks.at > Tuning.HAUL_PATH_TICKS || view.sources.some((s) => walks!.d[s.id] === undefined)) {
       walks = { at: Game.time, d: {} };
       for (const source of view.sources) {
-        const steps = ends.map((p) => p.findPathTo(source.pos, { ignoreCreeps: true, range: 1 }).length);
+        // A loaded hauler (two CARRY to a MOVE) takes 1 tick a tile on
+        // a road, 2 on plain ground and 10 in a swamp; empty it takes 1
+        // anywhere. So the way back is counted tile by tile: without
+        // roads a round trip is three times the path, not twice.
+        const terrain = view.room.getTerrain();
+        const roads = new Set(view.structures.filter((s) => s.structureType === STRUCTURE_ROAD).map((s) => s.pos.x * 50 + s.pos.y));
+        const trips = ends.map((p) => {
+          const path = p.findPathTo(source.pos, { ignoreCreeps: true, range: 1 });
+          const loaded = path.reduce((sum, step) => sum + (roads.has(step.x * 50 + step.y) ? 1 : terrain.get(step.x, step.y) === TERRAIN_MASK_SWAMP ? 10 : 2), 0);
+          return { steps: path.length, half: (path.length + loaded) / 2 };
+        });
+        const steps = trips.map((t) => t.steps);
         const straight = Math.max(...ends.map((p) => Matcher.range(source.pos, p)), 1);
         // No path found (the simulator, or a source walled in): the old estimate.
-        walks.d[source.id] = Math.max(...steps, 0) >= straight ? Math.max(...steps) + Tuning.REMOTE_TURNAROUND_TICKS / 2 : straight * Tuning.HAUL_DETOUR;
+        walks.d[source.id] = Math.max(...steps, 0) >= straight ? Math.max(...trips.map((t) => t.half)) + Tuning.REMOTE_TURNAROUND_TICKS / 2 : straight * Tuning.HAUL_DETOUR;
       }
       this.state.walks = walks;
     }

@@ -240,7 +240,12 @@ export const Tuning = {
   HAULER_SMALL_SETS: 4 as number,
   // The walk from each source to the spawn and the controller is
   // measured along the real path, and measured again this often.
-  HAUL_PATH_TICKS: 5000,
+  HAUL_PATH_TICKS: 1500,
+  // One hauler more than the estimate while at least this much energy
+  // lies on the ground, somebody needs energy and no hauler is free;
+  // kept for this long after it was last seen, so the count does not flap.
+  HAULER_BACKLOG: 1000,
+  HAULER_BACKLOG_TICKS: 500,
   // Haulers are sized for a round trip this much longer than the straight
   // distance, to allow for detours, loading and waiting.
   HAUL_DETOUR: 1.3,
