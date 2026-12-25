@@ -852,6 +852,12 @@ export const Tuning = {
   // How long an opening that led into a closed pocket is avoided. Walls
   // of an earlier owner decay or are taken down, so it is tried again.
   POCKET_MEMORY_TICKS: 20000,
+  // A traveller that has not got further than two tiles in this many
+  // ticks, with another player's creep beside it, is held up by it.
+  TRAVEL_BLOCKED_TICKS: 30,
+  // How long the room then counts as shut for longer trips, unless one
+  // of ours gets through sooner.
+  WAY_BLOCKED_TICKS: 1500,
   // A remote miner or hauler that has had no source for this long, with
   // no other source lacking one like it, is taken apart at the spawn.
   // Longer than a room stays closed for an Invader or a raider.

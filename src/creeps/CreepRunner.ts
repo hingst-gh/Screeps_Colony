@@ -1,3 +1,4 @@
+import { BlockedWay } from "../movement/BlockedWay";
 import { Pockets, type Side } from "../movement/Pockets";
 import { Mover } from "../movement/Mover";
 import { SafeRoute } from "../world/SafeRoute";
@@ -155,6 +156,12 @@ export class CreepRunner {
       // The search is held to this room and the next one. Left free, it
       // can pick a way round through a third room, step out toward it,
       // and be sent straight back: a creep bouncing on the border.
+      // Arrived through a room it had entered from elsewhere: the way
+      // through that room is open.
+      if (p.roomName === task.room && task.ir !== undefined && task.ir !== p.roomName && task.ip !== undefined && task.ip !== p.roomName) {
+        BlockedWay.clear(task.ir);
+        delete task.ip;
+      }
       if (p.roomName !== task.room) {
         const want = via ?? task.room;
         const side = CreepRunner.edgeOf(p);
@@ -173,6 +180,10 @@ export class CreepRunner {
             creep.moveTo(new RoomPosition(25, 25, want), { range: 20, maxRooms: 2 });
           } else {
             if (beyond !== want) {
+              // Came in from a room it had itself entered from elsewhere:
+              // it got through that room, so the way there is open.
+              if (beyond !== undefined && task.ir === beyond && task.ip !== undefined && task.ip !== p.roomName) BlockedWay.clear(beyond);
+              if (task.ir !== p.roomName) task.ip = task.ir ?? beyond;
               task.ir = p.roomName;
               task.ix = p.x;
               task.iy = p.y;
@@ -180,6 +191,20 @@ export class CreepRunner {
             CreepRunner.stepIn(creep, side);
           }
           return "busy";
+        }
+        // Held up: no further than two tiles for a while, and another
+        // player's creep stands beside it. The room is written down as
+        // shut, so that nothing more is sent this way for now.
+        if (via) {
+          const at = p.x * 50 + p.y;
+          const far = task.sa === undefined || Math.max(Math.abs(Math.floor(task.sa / 50) - p.x), Math.abs((task.sa % 50) - p.y)) > 2;
+          if (far || task.st === undefined) {
+            task.sa = at;
+            task.st = Game.time;
+          } else if (Game.time - task.st >= Tuning.TRAVEL_BLOCKED_TICKS && Game.time % 10 === 0) {
+            const blocker = (creep.room.find(FIND_HOSTILE_CREEPS) as Creep[]).find((c) => c.pos.getRangeTo(p) <= 2);
+            if (blocker) BlockedWay.mark(p.roomName, blocker.owner.username);
+          }
         }
         // Just carried into this room: is there a way from here to the
         // edge that leads on? Looked at once per room. If not, this is
