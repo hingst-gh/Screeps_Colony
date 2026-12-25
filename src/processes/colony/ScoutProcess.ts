@@ -76,6 +76,9 @@ export class ScoutProcess extends ColonyChild {
   // whose owner shoots scouts costs 50 energy a look, so it is looked
   // at seldom; a league member's room is safe and looked at often.
   static patience(name: string, intel: RoomIntelMemory | undefined, near: boolean, enemies: string[]): number {
+    // A room the owner named to claim is looked at often until it is
+    // ours: the day its owner is gone or its safe mode ends matters.
+    if ((Memory.designated ?? []).includes(name)) return Tuning.SCOUT_NAMED_TICKS;
     const base = near ? Tuning.SCOUT_REFRESH_TICKS : Tuning.SWEEP_REFRESH_TICKS;
     if (!intel) return base;
     const holder = intel.owner ?? intel.reserver;

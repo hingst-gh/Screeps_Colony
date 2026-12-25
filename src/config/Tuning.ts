@@ -833,6 +833,11 @@ export const Tuning = {
   EXPAND_RANGE: 2,
   // ...and how far when the rooms to take are agreed with a league.
   EXPAND_RANGE_AGREED: 4,
+  // A room the owner named (designate) may lie this far from a colony,
+  // and is looked at by a scout this often until it is ours.
+  EXPAND_RANGE_NAMED: 8,
+  SCOUT_NAMED_TICKS: 1500,
+  EXPAND_REACH_TICKS: 50,
   // How long the choice waits for scouts to see every room in reach.
   EXPAND_SCOUT_WAIT: 3000,
   // ...and how long for rooms agreed with the league: those are the

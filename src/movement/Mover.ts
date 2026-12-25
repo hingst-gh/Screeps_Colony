@@ -491,7 +491,17 @@ export class Mover {
     // every other room is shut by name.
     const here = creep.pos.roomName;
     const nextDoor = !sameRoom && Object.values(Game.map.describeExits(here) ?? {}).includes(want.to.roomName);
-    const shut = (roomName: string): boolean => (sameRoom && maxRooms === 1) || nextDoor ? roomName !== here && roomName !== want.to.roomName : false;
+    // A room of another zone (respawn, novice, normal) is never walked
+    // through: the border between zones is walled, and a path laid
+    // through such a room ends in front of that wall (seen live: miners
+    // for the room two south went round through the zone to the west).
+    const zone = (roomName: string): string | undefined => Game.map.getRoomStatus?.(roomName)?.status;
+    const mine = zone(here);
+    const shut = (roomName: string): boolean => {
+      if (roomName === here || roomName === want.to.roomName) return false;
+      if ((sameRoom && maxRooms === 1) || nextDoor) return true;
+      return zone(roomName) !== mine;
+    };
     const result = PathFinder.search(
       creep.pos,
       { pos: want.to, range: want.range },
