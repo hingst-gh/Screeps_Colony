@@ -693,6 +693,37 @@ describe("SiegeProcess: a joint siege with an ally", () => {
   });
 });
 
+describe("SiegeProcess: a joint siege the ally leaves", () => {
+  it("comes home whole and takes the room off the list once the ally's creeps are gone", () => {
+    const sim = world({ tower: true });
+    sim.structures.find((x) => x.structureType === "rampart" && x.pos.roomName === TARGET)!.hits = 900_000;
+    const kernel = boot(sim);
+    run(kernel, sim, 5);
+    Conduct.league("Friend");
+    expect(SiegeTargets.add(TARGET, "ally", "Friend")).not.toMatch(/Refused/);
+    const guest = sim.addCreep("friendWrecker", ["work", "work", "tough", "tough", "move", "move"], 29, 31, "Friend", TARGET);
+    let fought = 0;
+    let made = 0;
+    let home = -1;
+    const took = run(kernel, sim, 6000, () => {
+      if (sim.creeps.includes(guest)) guest.ticksToLive = 1000;
+      if (op()?.mate && op()?.state === "fight") fought++; // fighting ticks since our squad first saw the ally there
+      made = Math.max(made, siegeCreeps(sim).filter((c) => c.body.length > 1).length);
+      // The ally pulls out a while into the fight.
+      if (fought === 30 && sim.creeps.includes(guest)) sim.creeps.splice(sim.creeps.indexOf(guest), 1);
+      if (op()?.state === "leave" && home < 0) home = siegeCreeps(sim).filter((c) => c.body.length > 1).length;
+      return Memory.siege === undefined;
+    });
+    expect(took, Explain.explain(kernel, "Siege")).toBeLessThan(6000);
+    expect(fought).toBeGreaterThanOrEqual(30 + 195);
+    expect(fought).toBeLessThan(30 + 200 + 30);
+    expect(sim.notifications.join("\n")).toMatch(/no creep of Friend has been in the room for 200 ticks/);
+    expect(made).toBeGreaterThan(0);
+    expect(home, "nobody was lost").toBe(made);
+    expect(Memory.siege).toBeUndefined();
+  });
+});
+
 describe("SiegeProcess: war of attrition", () => {
   afterEach(() => {
     holdFire = false;

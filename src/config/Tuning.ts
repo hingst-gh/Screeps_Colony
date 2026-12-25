@@ -892,6 +892,10 @@ export const Tuning = {
   // owner's left to stop.
   SIEGE_HOLD_LOOK_TICKS: 1500,
   SIEGE_HOLD_QUIET_TICKS: 50,
+  // Joint siege: with no creep of the ally in the room for this long,
+  // after some were seen there, the ally counts as having pulled out.
+  // Longer than the gap between two of its waves should be.
+  SIEGE_ALLY_GONE_TICKS: 200,
   // How long before anybody's nuke lands in a besieged room our creeps
   // leave it. The walk out is at most 50 tiles.
   SIEGE_NUKE_CLEAR_TICKS: 80,

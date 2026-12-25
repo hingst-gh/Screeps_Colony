@@ -1023,6 +1023,19 @@ export class SiegeProcess extends Process {
     }
     if (!target || inside.length === 0) return;
 
+    // A joint siege is the ally's fight too. Once its creeps were seen
+    // in the room and then none for a while, it has pulled out: so do we,
+    // and the room leaves the list, since going on alone was not agreed.
+    const mate = SiegeTargets.all()[room];
+    if (mate?.goal === "ally") {
+      const there = target.find(FIND_HOSTILE_CREEPS).filter((c) => SiegeTargets.friend(c.owner.username)).length;
+      if (there > 0) op.mate = { seen: Math.max(op.mate?.seen ?? 0, there), last: Game.time };
+      else if (op.mate && Game.time - op.mate.last >= Tuning.SIEGE_ALLY_GONE_TICKS) {
+        this.tell(room, op, `no creep of ${mate.ally ?? "the ally"} has been in the room for ${Tuning.SIEGE_ALLY_GONE_TICKS} ticks (${op.mate.seen} at most before). The squad comes home and the room is off the siege list; name it again to go on.`);
+        delete Memory.siege!.targets[room];
+        return this.set(room, op, "leave", "the ally has left the room");
+      }
+    }
     const facts = SiegeScan.scan(target);
     if (facts.safeMode > 0) {
       this.tell(room, op, `safe mode started there (${facts.safeMode} ticks). The squad is leaving.`);
