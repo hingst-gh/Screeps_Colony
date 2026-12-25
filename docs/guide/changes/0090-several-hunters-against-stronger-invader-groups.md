@@ -1,4 +1,4 @@
-# Change 89: several hunters together against a stronger Invader group
+# Change 90: several hunters together against a stronger Invader group
 
 Part of the Source Keeper room work Drenin asked for on 2026-12-24.
 
