@@ -513,8 +513,11 @@ How the bot works such a room:
   shooting at it alone. With 30,000 energy in storage it orders the
   missing hunters, keeps them at home until that many are alive, and
   sends them in together. A group beyond three hunters (two boosted
-  shooters with a boosted healer, say) is left to die of age. An Invader stronghold in the
-  room shuts it.
+  shooters with a boosted healer, say) is left to die of age. An Invader
+  stronghold in the room shuts it: Outposts takes the room off the
+  list, the hunters leave at once and none is sent against it, because
+  the fight with its defenders is counted without its towers
+  (`explain("Keepers ROOM")` says so).
 
 **The rooms in the middle of a sector** (three sources of 4,000, no
 keepers, no controller) are scored like any other room. Their sources
@@ -1698,6 +1701,7 @@ is removed once a live check has seen it work.
 | Ranged guards against a hostile player's raiders at outposts | A player marked Hostile has fighting creeps in a room where we dig | `explain("Guard ROOM")` says "fighting creeps of a hostile player ... ranged guard wanted"; the guard keeps three tiles off close fighters; harvesting resumes after the kill | 0070 |
 | A pair of hunters at level 6 | Level 6 with storage and 2,300 spawn energy, a keeper room on record that pays, and remote sources wanted | In `explain("Keepers ROOM")` the line "Two hunters of 16 parts for 2000 energy each fight side by side"; two `hunter` creeps standing next to each other 3 tiles from a keeper, neither dropping under half its hits; the kill count rising | 0083 |
 | Several hunters against a stronger Invader group | A keeper room is worked, an Invader group appears that one hunter leaves, and storage holds 30,000 energy | In `explain("Keepers ROOM")` the line "N hunters together can clear them; M alive, waiting at home for the rest", then the decision "N hunters go in together against ..." and "has cleared the Invader creeps"; no hunter lost | 0090 |
+| Hunters leave a stronghold | A keeper room is worked and an Invader stronghold appears in it | The decision "An Invader stronghold stands in ROOM: the hunters leave it until the stronghold is gone" in `explain("Keepers ROOM")`; no hunter lost to its towers | 0093 |
 | Raid share counted | A keeper room is worked | `explain("Keepers ROOM")` shows "Invaders kept the crews out for N of the M room-ticks counted"; after 20,000 room-ticks the keeper room line in `explain("Outposts ROOM")` names that percentage where it said 20% | 0084 |
 | Keeper room minerals | A keeper room is worked (level 7), an extractor stands on its mineral, storage holds 20,000 energy and under 100,000 of that mineral | In `explain("Keepers ROOM")` the line "mineral X at x,y ... dug by one miner" and "4 lairs to keep clear"; a `lairDigger` creep walking between storage and the mineral; that mineral rising in storage by about 500 a trip; the miner never hurt by a keeper | 0079 |
 | Hunter clears Invader groups | A keeper room is worked and Invader creeps appear in it (after about 100,000 energy dug there, with a stronghold in the sector) | In `explain("Keepers ROOM")` the decision "hunter_N takes on 2 Invader creeps ..." and then "has cleared the Invader creeps", with the crews back within a few ticks; or "leaves ... too strong for one hunter" and the hunter alive at home | 0076 |

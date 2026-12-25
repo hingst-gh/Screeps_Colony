@@ -176,6 +176,12 @@ export class KeeperProcess extends ColonyChild {
   }
 
   // One hunter, one tick.
+  // Whether an Invader stronghold (a core above level 0) stands there.
+  static fort(room: string): boolean {
+    const intel = Intel.of(room);
+    return intel?.core === true && (intel.coreLvl ?? 0) > 0;
+  }
+
   private direct(creep: Creep, rooms: string[]): void {
     if (creep.spawning) return;
     const home = this.roomName;
@@ -198,11 +204,18 @@ export class KeeperProcess extends ColonyChild {
     // the crews are back in a few ticks and not when the Invaders die of
     // age. A group too strong for it sends it home with the crews.
     // (The room may be off the list for the moment: a raid takes it off.)
-    if (goal && creep.pos.roomName === goal && (Intel.of(goal)?.lairs ?? 0) > 0 && this.repel(creep)) return;
+    // An Invader stronghold has towers: nothing a hunter takes on. It
+    // leaves at once, and no hunters are sent while the stronghold stands.
+    const fort = goal !== undefined && KeeperProcess.fort(goal);
+    if (fort && this.state[`fort:${goal}`] === undefined) {
+      this.state[`fort:${goal}`] = Game.time;
+      this.decide(`An Invader stronghold stands in ${goal}: the hunters leave it until the stronghold is gone`);
+    } else if (!fort && goal) delete this.state[`fort:${goal}`];
+    if (!fort && goal && creep.pos.roomName === goal && (Intel.of(goal)?.lairs ?? 0) > 0 && this.repel(creep)) return;
     // Off the list but quiet, and the hunter is there: the room usually
     // comes back within a few ticks of a raid's end, so it waits a while
     // out of every keeper's reach before it walks home.
-    if (goal && !rooms.includes(goal) && creep.pos.roomName === goal && !Intel.unsafe(goal)) {
+    if (goal && !fort && !rooms.includes(goal) && creep.pos.roomName === goal && !Intel.unsafe(goal)) {
       const since = KeeperProcess.dropped.get(creep.name) ?? Game.time;
       KeeperProcess.dropped.set(creep.name, since);
       if (Game.time - since <= Tuning.KEEPER_RELIST_WAIT_TICKS) {
@@ -216,7 +229,7 @@ export class KeeperProcess extends ColonyChild {
     } else KeeperProcess.dropped.delete(creep.name);
     // Several hunters going in together against a group too strong for one.
     const together = goal !== undefined && ((this.state.sortie as Record<string, number> | undefined) ?? {})[goal] !== undefined && ((this.state.fights as Record<string, boolean> | undefined) ?? {})[creep.name] !== false;
-    const unsafe = !goal || (!rooms.includes(goal) && !together) || (Intel.unsafe(goal) && !together) || sources.some((s) => (s.via ?? []).some((r) => Intel.unsafe(r)));
+    const unsafe = !goal || fort || (!rooms.includes(goal) && !together) || (Intel.unsafe(goal) && !together) || sources.some((s) => (s.via ?? []).some((r) => Intel.unsafe(r)));
     if (unsafe) {
       if (creep.pos.roomName !== home) {
         const hub = this.colony.hub ?? this.view?.spawns[0]?.pos;
@@ -554,6 +567,11 @@ export class KeeperProcess extends ColonyChild {
     const sorties = (this.state.sortie ??= {}) as Record<string, number>;
     const kind = ((this.state.kinds ?? {}) as Record<string, string>)[room];
     const group = intel?.npc;
+    if (KeeperProcess.fort(room)) {
+      delete sorties[room];
+      lines.push(`An Invader stronghold of level ${intel?.coreLvl} stands in ${room}: its towers are more than hunters take on, so the room is left until the stronghold is gone.`);
+      return;
+    }
     if (!intel || !intel.dnpc || !group || !kind) {
       delete sorties[room];
       return;
