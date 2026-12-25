@@ -440,6 +440,17 @@ export class SimCreep implements SimObject {
     this.sim.attacks.push(`${this.name}>${target.name ?? "structure"}`);
     return C.OK;
   }
+  // Every creep that is not ours within 3 tiles: 10, 4 or 1 a part by distance.
+  rangedMassAttack(): number {
+    const parts = this.count("ranged_attack");
+    if (parts === 0) return C.ERR_INVALID_ARGS;
+    for (const other of this.sim.creeps) {
+      if (other.my === this.my || other.pos.roomName !== this.pos.roomName) continue;
+      const range = this.pos.getRangeTo(other);
+      if (range <= 3) other.hits -= parts * (range <= 1 ? 10 : range === 2 ? 4 : 1);
+    }
+    return C.OK;
+  }
   // Heals 12 a HEAL part beside it, 4 from up to 3 tiles.
   heal(target: SimCreep): number {
     if (this.count("heal") === 0) return C.ERR_INVALID_ARGS;

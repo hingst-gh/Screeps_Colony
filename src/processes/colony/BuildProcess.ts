@@ -60,7 +60,12 @@ export class BuildProcess extends ColonyChild {
       delete this.colony.spend;
       delete this.colony.wallLow;
     }
-    const rampartGoal = SiegePlan.rampartGoal(level, war, this.colony.raise === true);
+    // In peace, in a room open to every player (or soon): the higher
+    // goal from spare energy. One builder does it; nothing else waits.
+    const status = Game.map.getRoomStatus?.(room);
+    if (!war && SiegePlan.bracing(this.colony.brace === true, view.storage?.store[RESOURCE_ENERGY], SiegePlan.open(status?.status, status?.timestamp, Date.now()))) this.colony.brace = true;
+    else delete this.colony.brace;
+    const rampartGoal = SiegePlan.rampartGoal(level, war || this.colony.brace === true, war ? this.colony.raise === true : true);
     const weakRamparts = view.structures.filter((s) => s.structureType === STRUCTURE_RAMPART && s.hits < (war ? 1 : 0.8) * rampartGoal).length;
     // Roads and containers wear out; someone has to mend them.
     const worn = view.structures.filter(

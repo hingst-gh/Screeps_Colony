@@ -79,6 +79,7 @@ export class KeeperProcess extends ColonyChild {
         worked.some((s) => this.colony.spawn[`rminer:${s.id}`] !== undefined) ||
         ColonyStore.byRole(home, "remoteMiner").some((c) => c.memory.out === room);
       if (!crewed) lines.push(`${room}: no miner is ordered for it yet, so no hunter is either.`);
+      ((this.state.kinds ??= {}) as Record<string, string>)[room] = `hunter_${count}`;
       if (calm && !unsafe && crewed) {
         ColonyStore.request(home, {
           key: `hunter:${room}`,
@@ -149,7 +150,12 @@ export class KeeperProcess extends ColonyChild {
       }
       raid.w++;
       if (unsafe) raid.r++;
+      if (unsafe) this.sortie(room, hunters, capacity, calm, lines);
     }
+    const sorties = (this.state.sortie ??= {}) as Record<string, number>;
+    for (const room of Object.keys(sorties)) if (!raid.rooms[room] || !Intel.unsafe(room)) delete sorties[room];
+    const kinds = (this.state.kinds ??= {}) as Record<string, string>;
+    for (const room of Object.keys(kinds)) if (!raid.rooms[room]) delete kinds[room];
     KeeperWatch.uptime.set(home, KeeperPlan.uptime(raid.w, raid.r));
     if (raid.w > 0) {
       lines.push(
@@ -174,7 +180,8 @@ export class KeeperProcess extends ColonyChild {
     if (creep.spawning) return;
     const home = this.roomName;
     // Its room was given up: take another, or wait at home.
-    if (!creep.memory.out || !rooms.includes(creep.memory.out)) {
+    const raided = ((this.state.raid as { rooms?: Record<string, number> } | undefined)?.rooms ?? {}) as Record<string, number>;
+    if (!creep.memory.out || (!rooms.includes(creep.memory.out) && raided[creep.memory.out] === undefined)) {
       if (rooms.length > 0) creep.memory.out = rooms[0];
     }
     const goal = creep.memory.out;
@@ -207,12 +214,19 @@ export class KeeperProcess extends ColonyChild {
         return;
       }
     } else KeeperProcess.dropped.delete(creep.name);
-    const unsafe = !goal || !rooms.includes(goal) || Intel.unsafe(goal) || sources.some((s) => (s.via ?? []).some((r) => Intel.unsafe(r)));
+    // Several hunters going in together against a group too strong for one.
+    const together = goal !== undefined && ((this.state.sortie as Record<string, number> | undefined) ?? {})[goal] !== undefined && ((this.state.fights as Record<string, boolean> | undefined) ?? {})[creep.name] !== false;
+    const unsafe = !goal || (!rooms.includes(goal) && !together) || (Intel.unsafe(goal) && !together) || sources.some((s) => (s.via ?? []).some((r) => Intel.unsafe(r)));
     if (unsafe) {
       if (creep.pos.roomName !== home) {
         const hub = this.colony.hub ?? this.view?.spawns[0]?.pos;
         travel(home, goal && rooms.includes(goal) ? `armed Invaders were seen in ${goal}` : "no keeper room is worked", hub?.x, hub?.y);
       } else if (hurt && heals) creep.heal(creep);
+      else {
+        // Whole again at home: it counts for the next fight.
+        const fights = this.state.fights as Record<string, boolean> | undefined;
+        if (fights && fights[creep.name] === false) delete fights[creep.name];
+      }
       return;
     }
     if (creep.pos.roomName !== goal) {
@@ -304,9 +318,22 @@ export class KeeperProcess extends ColonyChild {
     const room = creep.pos.roomName;
     const live = (type: BodyPartConstant): boolean => creep.body.some((p) => p.type === type && p.hits > 0);
     const keepers = KeeperWatch.lairs(creep.room).flatMap((l) => (l.keeper ? [{ x: l.keeper.pos.x, y: l.keeper.pos.y }] : []));
-    const mate = ColonyStore.byRole(this.roomName, "hunter")
-      .filter((h) => h.name !== creep.name && !h.spawning && h.memory.out === creep.memory.out && h.pos.roomName === room)
-      .sort((a, b) => creep.pos.getRangeTo(a) - creep.pos.getRangeTo(b))[0] as Creep | undefined;
+    // The two with the most life left are the pair. An older one whose
+    // successors have both arrived steps back and leaves the fight to them.
+    const ranked = ColonyStore.byRole(this.roomName, "hunter")
+      .filter((h) => !h.spawning && h.memory.out === creep.memory.out && h.pos.roomName === room)
+      .sort((a, b) => (b.ticksToLive ?? CREEP_LIFE_TIME) - (a.ticksToLive ?? CREEP_LIFE_TIME) || a.name.localeCompare(b.name));
+    let team = ranked.slice(0, 2);
+    // A newcomer first walks to its mate; until the two stand together
+    // the old pair fights on, so nobody is left alone in a fight.
+    let joining = false;
+    if (ranked.length > 2 && team[0].pos.getRangeTo(team[1]) > 1) {
+      const old = ranked.slice(-2);
+      if (old.some((h) => h.name === creep.name)) team = old;
+      else joining = true;
+    }
+    const paired = team.some((h) => h.name === creep.name);
+    const mate = paired ? (team.find((h) => h.name !== creep.name) as Creep | undefined) : undefined;
     const share = (c: Creep): number => c.hits / c.hitsMax;
     let shot = false;
     const shoot = (keeper: Creep | undefined): void => {
@@ -331,8 +358,15 @@ export class KeeperProcess extends ColonyChild {
       else if (creep.pos.x < 2 || creep.pos.x > 47 || creep.pos.y < 2 || creep.pos.y > 47) creep.moveTo(new RoomPosition(25, 25, room), { reusePath: 5, range: 20 });
     };
     if (!mate) {
+      // Alone, or retired: out of every keeper's reach.
       mend();
       clear();
+      return;
+    }
+    if (joining) {
+      mend();
+      if (keepers.some((k) => KeeperWatch.range(creep.pos, k) < 3)) clear();
+      else if (creep.pos.getRangeTo(mate) > 1) creep.moveTo(mate, { reusePath: 0, range: 1 });
       return;
     }
     const lead = creep.name < mate.name;
@@ -342,6 +376,13 @@ export class KeeperProcess extends ColonyChild {
     shoot(keeper);
     mend();
     if (!target) return;
+    // Never nearer than shooting range to any live keeper, whatever the
+    // walk in hand: a path to the mate may lead past one.
+    if (keepers.some((k) => KeeperWatch.range(creep.pos, k) < 3)) {
+      const away = KeeperWatch.stepAway(creep, keepers, 3);
+      if (away) creep.move(away);
+      return;
+    }
     const together = creep.pos.getRangeTo(mate) <= 1;
     const whole = share(creep) >= Tuning.KEEPER_PAIR_READY && share(mate) >= Tuning.KEEPER_PAIR_READY;
     // Not into a fresh fight apart or hurt, and out of one when nearly dead.
@@ -504,6 +545,59 @@ export class KeeperProcess extends ColonyChild {
     else creep.harvest(mineral);
   }
 
+  // An Invader group in a keeper room that one hunter cannot clear:
+  // work out how many it takes, order them, and send them in together
+  // once that many are alive.
+  private sortie(room: string, hunters: Creep[], capacity: number, calm: boolean, lines: string[]): void {
+    const home = this.roomName;
+    const intel = Intel.of(room);
+    const sorties = (this.state.sortie ??= {}) as Record<string, number>;
+    const kind = ((this.state.kinds ?? {}) as Record<string, string>)[room];
+    const group = intel?.npc;
+    if (!intel || !intel.dnpc || !group || !kind) {
+      delete sorties[room];
+      return;
+    }
+    // Planned with the body the spawn makes now; an older, smaller
+    // hunter still alive is not counted among them.
+    const body = Bodies.build(kind as Parameters<typeof Bodies.build>[0], capacity) as BodyPartConstant[];
+    const mine = hunters.filter((h) => h.memory.out === room && !h.spawning && h.body.length >= body.length);
+    const need = body.length > 0 ? KeeperPlan.sortie(body, group) : 0;
+    const what = `${group.n} Invader ${group.n === 1 ? "creep" : "creeps"} in ${room} (${group.attack} ATTACK, ${group.ranged} RANGED_ATTACK, ${group.heal} HEAL parts at their boosted worth)`;
+    const reserve = this.view?.storage?.store[RESOURCE_ENERGY] ?? 0;
+    if (need === 0 || !calm || reserve < Tuning.KEEPER_SORTIE_MIN_ENERGY) {
+      delete sorties[room];
+      lines.push(
+        `${what}: ` +
+          (need === 0
+            ? `too strong for ${Tuning.KEEPER_SORTIE_MAX} hunters together, so the room waits until they die of age.`
+            : !calm
+              ? "no hunters are sent while the home room is under attack."
+              : `storage holds ${reserve} energy, under the ${Tuning.KEEPER_SORTIE_MIN_ENERGY} kept before more hunters are made.`),
+      );
+      return;
+    }
+    if (need > 1 || mine.length === 0) {
+      ColonyStore.request(home, {
+        key: `hunter:${room}`,
+        role: "hunter",
+        kind: kind as Parameters<typeof Bodies.build>[0],
+        // A smaller old hunter is alive but not one of them.
+        want: need + hunters.filter((h) => h.memory.out === room && h.body.length < body.length).length,
+        priority: Tuning.SPAWN_PRIORITY_HUNTER,
+        memory: { out: room },
+        fullOnly: true,
+        by: this.label,
+        reason: `clearing ${what}: ${need} ${need === 1 ? "hunter" : "hunters"} together`,
+      });
+    }
+    if (mine.length >= need) {
+      if (sorties[room] === undefined) this.decide(`${mine.length} ${mine.length === 1 ? "hunter goes" : "hunters go"} in together against ${what}`);
+      sorties[room] = need;
+    } else delete sorties[room];
+    lines.push(`${what}: ${need} ${need === 1 ? "hunter" : "hunters"} together can clear them; ${mine.length} alive${mine.length >= need ? ", going in" : ", waiting at home for the rest"}.`);
+  }
+
   // Fight the Invader creeps in the hunter's room, if there are any and
   // it can win. True when it is fighting.
   private repel(creep: Creep): boolean {
@@ -531,12 +625,21 @@ export class KeeperProcess extends ColonyChild {
     const room = creep.pos.roomName;
     // A pair is judged together.
     const side = [creep, ...ColonyStore.byRole(this.roomName, "hunter").filter((h) => h.name !== creep.name && !h.spawning && h.pos.roomName === room)];
-    const body = side.flatMap((c) => c.body.map((p) => p.type));
-    const hits = side.reduce((sum, c) => sum + c.hits, 0) - (side.length - 1) * Tuning.KEEPER_HITS_MARGIN;
+    // Several are judged by the smallest of them: each has to stand the
+    // whole group alone, and together they have to out-shoot its healing.
+    const least = side.reduce((a, c) => (c.body.length < a.body.length ? c : a), creep).body.map((p) => p.type);
+    const whole = side.every((c) => c.hits >= c.hitsMax * Tuning.KEEPER_PAIR_READY);
     // Decided once per group, at full strength or not at all: a fight
     // given up half way has only cost hits.
     if (fights[creep.name] === undefined || !fights[creep.name]) {
-      const can = KeeperPlan.repels(body, group, hits);
+      // Too hurt to begin: a hunter that left nearly dead is not counted
+      // back in on a companion's strength before it has mended.
+      if (creep.hits < Tuning.KEEPER_HITS_MARGIN) {
+        fights[creep.name] = false;
+        this.state.fights = fights;
+        return false;
+      }
+      const can = ((this.state.sortie as Record<string, number> | undefined) ?? {})[room] !== undefined || (side.length === 1 ? KeeperPlan.repels(least, group, creep.hits) : whole && KeeperPlan.sortie(least, group, side.length) > 0);
       if (fights[creep.name] !== can) this.decide(`${creep.name} ${can ? "takes on" : "leaves"} ${armed.length} Invader ${armed.length === 1 ? "creep" : "creeps"} in ${room} (${group.attack} ATTACK, ${group.ranged} RANGED_ATTACK, ${group.heal} HEAL parts at their boosted worth)${can ? "" : ": too strong for one hunter"}`);
       fights[creep.name] = can;
       this.state.fights = fights;

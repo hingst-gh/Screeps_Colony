@@ -506,7 +506,14 @@ How the bot works such a room:
   and clears them, healers first, keeping 3 tiles from any that strike
   and out of the keepers' reach; the room is safe again the tick the
   last one falls. Otherwise it goes home with the crews. The choice is
-  recorded in `explain("Keepers ROOM")`. An Invader stronghold in the
+  recorded in `explain("Keepers ROOM")`. For a group too strong for
+  one, the process works out how many hunters together would clear it
+  (`KeeperPlan.sortie`, at most 3): together they must out-shoot the
+  group's healing, and any one of them must stand the whole group
+  shooting at it alone. With 30,000 energy in storage it orders the
+  missing hunters, keeps them at home until that many are alive, and
+  sends them in together. A group beyond three hunters (two boosted
+  shooters with a boosted healer, say) is left to die of age. An Invader stronghold in the
   room shuts it.
 
 **The rooms in the middle of a sector** (three sources of 4,000, no
@@ -1238,6 +1245,13 @@ towers cannot hold (or no tower). `explain("Defense W24S27")` shows it.
   finished ramparts, sized against the strongest force seen this war.
   With no enemy in the room and storage under 2,000, no further
   defenders are made: the tower and the stock come first.
+- **Walls before the area opens.** In peace the ramparts also go to 3
+  times the usual goal once the room is open to every player, or will
+  be within 21 days (a novice or respawn area's walls come down on a
+  date the game's map gives), and storage holds 40,000 energy; it goes
+  on down to 25,000. One builder does it and nothing else waits for it.
+  Against a boosted squad only wall hits buy time. `explain("Walls
+  ROOM")` says when the higher goal is in force.
 - **A lookout stands next door at war.** A creep of one MOVE part waits
   just inside each neighbouring room the enemy has reserved, works in or
   kept fighting creeps in (never a room they own). It is ordered ahead
@@ -1683,6 +1697,7 @@ is removed once a live check has seen it work.
 | Haulers of up to 16 sets; hauler numbers from the real path | Spawn capacity 2,300 (level 6); the path measure from stage 2 | `explain("Spawn ROOM")` shows haulers of up to 48 parts and fewer of them; the hauler count changes little in an open room and rises where a wall stands between a source and the spawn | 0068 |
 | Ranged guards against a hostile player's raiders at outposts | A player marked Hostile has fighting creeps in a room where we dig | `explain("Guard ROOM")` says "fighting creeps of a hostile player ... ranged guard wanted"; the guard keeps three tiles off close fighters; harvesting resumes after the kill | 0070 |
 | A pair of hunters at level 6 | Level 6 with storage and 2,300 spawn energy, a keeper room on record that pays, and remote sources wanted | In `explain("Keepers ROOM")` the line "Two hunters of 16 parts for 2000 energy each fight side by side"; two `hunter` creeps standing next to each other 3 tiles from a keeper, neither dropping under half its hits; the kill count rising | 0083 |
+| Several hunters against a stronger Invader group | A keeper room is worked, an Invader group appears that one hunter leaves, and storage holds 30,000 energy | In `explain("Keepers ROOM")` the line "N hunters together can clear them; M alive, waiting at home for the rest", then the decision "N hunters go in together against ..." and "has cleared the Invader creeps"; no hunter lost | 0090 |
 | Raid share counted | A keeper room is worked | `explain("Keepers ROOM")` shows "Invaders kept the crews out for N of the M room-ticks counted"; after 20,000 room-ticks the keeper room line in `explain("Outposts ROOM")` names that percentage where it said 20% | 0084 |
 | Keeper room minerals | A keeper room is worked (level 7), an extractor stands on its mineral, storage holds 20,000 energy and under 100,000 of that mineral | In `explain("Keepers ROOM")` the line "mineral X at x,y ... dug by one miner" and "4 lairs to keep clear"; a `lairDigger` creep walking between storage and the mineral; that mineral rising in storage by about 500 a trip; the miner never hurt by a keeper | 0079 |
 | Hunter clears Invader groups | A keeper room is worked and Invader creeps appear in it (after about 100,000 energy dug there, with a stronghold in the sector) | In `explain("Keepers ROOM")` the decision "hunter_N takes on 2 Invader creeps ..." and then "has cleared the Invader creeps", with the crews back within a few ticks; or "leaves ... too strong for one hunter" and the hunter alive at home | 0076 |
@@ -1701,4 +1716,5 @@ is removed once a live check has seen it work.
 | Creeps walk out before a nuke lands; spawn held | A nuke lands in a room of ours within 300 ticks (spawn: 450) | The room empties of our creeps, `explain("Spawn ROOM")` says "a nuke lands here in N ticks", and they are back at work a few ticks after the landing | 0080 |
 | Remote sources counted by spawn time and CPU, up to 8 | Stage 2 with the spawn idle part of the time | `explain("Outposts ROOM")` says "N remote sources wanted: the income target asks for ..., the spawn's free time carries about ... crews"; more than two remote sources worked while the spawn stays under 70% busy | 0082 |
 | Safe mode before the rampart line falls | Threat level 3, no defender mix wins in the battle model, and a line rampart next to an attacker has under 15 ticks left at its measured loss | `explain("Defense ROOM")` and a game notification: "Safe mode activated: a rampart of the line falls in about N ticks and the battle model finds nothing that kills the force first" | 0087 |
+| Walls to 3 times the usual goal in peace | The room is open to every player or will be within 21 days, and storage holds 40,000 energy | `explain("Walls ROOM")` says "That is the higher goal: the room is open to every player, or will be within three weeks"; one builder raising ramparts | 0089 |
 | Thrift: fewer remote sources while CPU is short | The CPU bucket under 4,000 and lower than 100 ticks before | A log line "The CPU bucket is at N and falling: thrift level 1"; `thrift()` shows the level; `explain("Outposts ROOM")` wants one source fewer; the bucket recovers and the level comes off | 0081 |

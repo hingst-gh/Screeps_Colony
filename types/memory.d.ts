@@ -105,6 +105,7 @@ interface ColonyMemory {
   siege?: number; // an enemy force able to do damage is counted as present (seen here or next door lately); holds until this tick
   war?: number; // tick of the last check that found a hostile player who has attacked this room
   raise?: boolean; // at war: storage holds the defence stock, so walls may be raised past the usual goal
+  brace?: boolean; // in peace: the room is open to every player (or soon) and storage has energy to spare, so walls go to the higher goal
   wallLow?: boolean; // at war: some rampart is still under the war goal, so upgrading waits
   spend?: boolean; // at war: storage holds enough above the defence stock for upgrading
   outposts?: OutpostMemory;

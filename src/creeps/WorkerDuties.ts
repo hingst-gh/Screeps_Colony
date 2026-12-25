@@ -244,7 +244,8 @@ export class WorkerDuties {
               !view.isRetired(s.id),
           ),
         );
-        const goal = Tuning.RAMPART_HITS[controller?.level ?? 0] ?? 0;
+        // The higher goal in peace while the room is braced (BuildProcess).
+        const goal = (Tuning.RAMPART_HITS[controller?.level ?? 0] ?? 0) * (Memory.colonies?.[view.room.name]?.brace === true ? Tuning.WAR_RAMPART_FACTOR : 1);
         const step = Tuning.RAMPART_RAISE_STEP;
         const weak = view.structures
           .filter((s) => s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my && s.hits < 0.8 * goal)

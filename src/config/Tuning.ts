@@ -522,6 +522,14 @@ export const Tuning = {
   // At war (a player now hostile has attacked this room): ramparts are
   // raised to this many times their usual goal, before other building...
   WAR_RAMPART_FACTOR: 3,
+  // In peace the walls also go to the higher goal, from energy the room
+  // has to spare, once the room is open to every player or will be
+  // within this many days (a novice or respawn area's walls come down
+  // on a set date). Storage must hold the first amount to start and
+  // the second to go on. A boosted squad is slowed only by wall hits.
+  WALL_BRACE_LEAD_DAYS: 21,
+  WALL_BRACE_STOCK: 40000,
+  WALL_BRACE_FLOOR: 25000,
   // ...storage keeps this much energy for defenders, towers and repairs
   // before any goes to upgrading...
   WAR_STOCK_ENERGY: 15000,
@@ -1069,6 +1077,10 @@ export const Tuning = {
   // The share of the time a keeper room is worked: Invader groups there
   // are strong, and the crews wait at home until they are gone.
   KEEPER_RAID_UPTIME: 0.8,
+  // Against an Invader group too strong for one hunter, at most this
+  // many go together, and only with this much energy in storage.
+  KEEPER_SORTIE_MAX: 3,
+  KEEPER_SORTIE_MIN_ENERGY: 30000,
   // Once keeper rooms have been worked this many ticks, the share lost
   // to raids is taken from the count instead, within these bounds.
   KEEPER_RAID_MEASURE_TICKS: 20000,
