@@ -21,6 +21,9 @@ export interface LairState {
 // next one comes. Worked out once a tick per room, kept on the heap.
 export class KeeperWatch {
   private static seen = new Map<string, { at: number; lairs: LairState[] }>();
+  // Colony -> the share of time its keeper room crews were not kept
+  // home by Invaders, as the keeper process has counted it.
+  static uptime = new Map<string, number>();
 
   static forget(): void {
     KeeperWatch.seen.clear();

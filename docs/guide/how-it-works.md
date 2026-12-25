@@ -333,6 +333,13 @@ is still decided source by source, and a crew that does not fit the
 spawn's time is not ordered. `explain("Outposts ROOM")` gives the count
 and what set it.
 
+Income comes before optional spending. The free time is counted without
+the roaming upgraders that only spend energy nobody else is using: if
+they counted, a colony with spare energy would give up the remote
+sources that bring it in. And a remote source with creeps at work keeps
+ordering replacements even when time is short; only a source nobody
+works yet is refused for lack of spawn time.
+
 ### One colony per remote source
 
 With more than one colony, a remote source is worked by the nearer one.
@@ -451,8 +458,14 @@ How the bot works such a room:
   (`KeeperPlan.room`): the sources that would be worked, the hunter's
   cost for the whole room, and a fifth of the income taken off for the
   time Invader groups keep the crews at home (`KEEPER_RAID_UPTIME`, a
-  guess until measured). Every source of the room then competes with
-  that one return. `explain("Outposts ROOM")` shows the line "ROOM is a
+  guess). The Keepers process counts the ticks a worked keeper room is
+  unsafe; once 20,000 room-ticks are counted, the counted share is
+  used in place of the guess (never under 2 percent or over half), and
+  `explain("Keepers ROOM")` shows the count. Every source of the room
+  then competes with that one return. When other sources took some of
+  the places the room was judged with, the sources it did get have to
+  carry the hunter by themselves, or the room is left; `explain` says
+  so. `explain("Outposts ROOM")` shows the line "ROOM is a
   Source Keeper room: ...". With today's haulers of 800 capacity and no
   road, three sources about 50 tiles away return about twice their
   cost; at 100 tiles it is under the 1.5 the bot asks for.
@@ -727,6 +740,13 @@ A hauler's task at the link beside storage names an amount: it loads
 only what the controller's link has room for and takes out only what
 is beyond that. Without the amounts a large hauler filled the link,
 and the rest was carried back out again (change 0080).
+
+A pair of links delivers at most 776 energy once per cooldown, which
+is one tick per tile between them. Standard upgraders fed through
+links are therefore made only in the number the links can keep
+working (two of 15 WORK at 21 tiles). A standard upgrader takes
+energy and upgrades in the same tick, so its WORK parts do not stand
+still every fourth tick to fetch (change 0084).
 
 `explain("Links W24S27")` shows the plan, or what has been sent.
 
@@ -1655,6 +1675,7 @@ is removed once a live check has seen it work.
 | Haulers of up to 16 sets; hauler numbers from the real path | Spawn capacity 2,300 (level 6); the path measure from stage 2 | `explain("Spawn ROOM")` shows haulers of up to 48 parts and fewer of them; the hauler count changes little in an open room and rises where a wall stands between a source and the spawn | 0068 |
 | Ranged guards against a hostile player's raiders at outposts | A player marked Hostile has fighting creeps in a room where we dig | `explain("Guard ROOM")` says "fighting creeps of a hostile player ... ranged guard wanted"; the guard keeps three tiles off close fighters; harvesting resumes after the kill | 0070 |
 | A pair of hunters at level 6 | Level 6 with storage and 2,300 spawn energy, a keeper room on record that pays, and remote sources wanted | In `explain("Keepers ROOM")` the line "Two hunters of 16 parts for 2000 energy each fight side by side"; two `hunter` creeps standing next to each other 3 tiles from a keeper, neither dropping under half its hits; the kill count rising | 0083 |
+| Raid share counted | A keeper room is worked | `explain("Keepers ROOM")` shows "Invaders kept the crews out for N of the M room-ticks counted"; after 20,000 room-ticks the keeper room line in `explain("Outposts ROOM")` names that percentage where it said 20% | 0084 |
 | Keeper room minerals | A keeper room is worked (level 7), an extractor stands on its mineral, storage holds 20,000 energy and under 100,000 of that mineral | In `explain("Keepers ROOM")` the line "mineral X at x,y ... dug by one miner" and "4 lairs to keep clear"; a `lairDigger` creep walking between storage and the mineral; that mineral rising in storage by about 500 a trip; the miner never hurt by a keeper | 0079 |
 | Hunter clears Invader groups | A keeper room is worked and Invader creeps appear in it (after about 100,000 energy dug there, with a stronghold in the sector) | In `explain("Keepers ROOM")` the decision "hunter_N takes on 2 Invader creeps ..." and then "has cleared the Invader creeps", with the crews back within a few ticks; or "leaves ... too strong for one hunter" and the hunter alive at home | 0076 |
 | Center rooms get a larger miner | A room on record with sources of 4,000 and no lairs is chosen as a remote room, and the spawn holds 1,100 energy or more | The `remoteMiner` for that room has 7 or 8 WORK parts, and its source runs empty just before each refill | 0073 |
