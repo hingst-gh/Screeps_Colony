@@ -3,6 +3,15 @@
 Played 2026-12-25 with `test/combat/Assault.test.ts` (run it with
 `ASSAULT_OUT=<file> npx vitest run test/combat/Assault.test.ts`).
 
+> **Out of date in one place since siege change 88 (2026-12-25).** The
+> attacking squad now keeps its wreckers beside a healer on the way in.
+> Played again, the tables are the same except at level 4, peace walls,
+> no defenders yet: an unboosted four now breaks the wall in 78 ticks
+> and an unboosted seven in 51, losing nobody. With war walls both are
+> still turned away, and levels 5 and 6 hold as before. The sentence
+> under "What holds" about unboosted squads no longer holds for level 4
+> at peace walls.
+
 **Attacker.** The siege code's own squads, made in a level 8 room (12,900
 energy a creep), steered by the siege code's SquadBrain. T0 is without
 boosts, T1 to T3 are the three boost tiers. A squad withdraws when its

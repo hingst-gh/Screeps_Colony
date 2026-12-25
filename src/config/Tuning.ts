@@ -904,6 +904,9 @@ export const Tuning = {
   // by at least this much, or they are being fed as fast as they fire.
   SIEGE_DRAIN_CHECK_TICKS: 300,
   SIEGE_DRAIN_MIN_FALL: 300,
+  // Holding ground to shoot down defenders who came out: the creep they
+  // hit must last this many times longer than the kill is reckoned to take.
+  SIEGE_HOLD_MARGIN: 1.5,
   // Defenders met in a fight are counted at later looks for this long,
   // though none may be in sight then (about a day).
   SIEGE_MET_TICKS: 20000,

@@ -188,7 +188,7 @@ export class SquadBrain {
             const mended = prey.reduce((sum, f) => sum + SquadBrain.healingOn(battle.units.filter((u) => u.side === f.side), f), 0);
             const killTicks = dps > mended ? prey.reduce((sum, f) => sum + f.hits, 0) / (dps - mended) : Infinity;
             const rest = BattleSim.taken(judged, SquadBrain.threat(battle, judged, new Set(prey.map((f) => f.id))));
-            holds = rest <= healing && judged.hits / (taken - healing) > killTicks + 1;
+            holds = rest <= healing && judged.hits / (taken - healing) > killTicks * Tuning.SIEGE_HOLD_MARGIN + 1;
             // An estimate: healing we cannot see may keep them alive. So
             // the squad holds on this ground for a limited time only.
             state.held = holds ? (state.held ?? 0) + 1 : 0;
@@ -294,7 +294,13 @@ export class SquadBrain {
         else if (way && !state.done) {
           const to = wreckerSlot[w.id] ?? slot(w, way.stand);
           // Arrive as one block: never further ahead than the healers.
-          if (to && BattleSim.range(w, to) + 1 >= healersLag) go(w, order, to);
+          // And never a step ahead of every healer: the towers fire at
+          // whoever leads, and healing from a distance is a third. It
+          // waits for a healer that is close behind to come up.
+          const beside = healers.some((h) => BattleSim.range(w, h) <= 1);
+          const coming = healers.some((h) => BattleSim.range(w, h) <= 3);
+          const exposed = battle.towers.some((t) => t.side !== side && (t.energy ?? 10) >= 10);
+          if (to && BattleSim.range(w, to) + 1 >= healersLag && (beside || !coming || !exposed)) go(w, order, to);
         }
         if (wall !== undefined && wallTile && BattleSim.range(w, wallTile) <= 1 && !leaving) order.wreck = wall;
         orders.units[w.id] = order;
