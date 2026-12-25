@@ -79,7 +79,7 @@ export class OutpostsProcess extends ColonyChild {
     const keeperGate: true | string =
       hunter && lairMinerBody.length > 0 && view.storage
         ? true
-        : `it is a Source Keeper room, and ${hunter ? "the colony has no storage yet" : `the spawn cannot make a creep that beats a keeper with ${capacity} energy (it takes level 7)`}`;
+        : `it is a Source Keeper room, and ${hunter ? "the colony has no storage yet" : `the spawn cannot make a creep that beats a keeper with ${capacity} energy (it takes level 6, for a pair of them)`}`;
     // The rooms in the middle of a sector have no keepers, and their
     // sources hold as much as a keeper's. The miner for a reserved room
     // leaves a tenth of that in the ground, so they get the keeper room's
@@ -251,14 +251,14 @@ export class OutpostsProcess extends ColonyChild {
           const mine = candidates.slice(firstOfRoom);
           const order = roomEstimates.map((e, i) => ({ e, c: mine[i] })).sort((a, b) => b.e.ratio - a.e.ratio).slice(0, Math.max(1, wanted));
           const walk = RemotePlan.walk(Math.min(...order.map((o) => o.c.distance)), hunter.body, false);
-          const verdict = KeeperPlan.room(order.map((o) => o.e), { cost: hunter.cost, parts: hunter.body.length }, walk);
-          const spawnTicks = order.reduce((sum, o) => sum + (lairMinerBody.length + o.e.haulers * haulerBody.length) * CREEP_SPAWN_TIME, hunter.body.length * CREEP_SPAWN_TIME);
+          const verdict = KeeperPlan.room(order.map((o) => o.e), { cost: hunter.cost * hunter.count, parts: hunter.body.length * hunter.count }, walk);
+          const spawnTicks = order.reduce((sum, o) => sum + (lairMinerBody.length + o.e.haulers * haulerBody.length) * CREEP_SPAWN_TIME, hunter.body.length * hunter.count * CREEP_SPAWN_TIME);
           for (const c of mine) {
             c.pays = c.pays && verdict.ok;
             c.score = scarce === "time" ? verdict.net / spawnTicks : verdict.ratio;
           }
           verdicts.push(
-            `${room} is a Source Keeper room: its ${order.length} best ${order.length === 1 ? "source" : "sources"} with a hunter of ${hunter.cost} energy (${Math.round(verdict.hunting)} over a miner's life, counting the overlap) and a fifth of the income taken off for Invader raids return ${verdict.ratio.toFixed(1)} times the cost` +
+            `${room} is a Source Keeper room: its ${order.length} best ${order.length === 1 ? "source" : "sources"} with ${hunter.count === 2 ? "a pair of hunters" : "a hunter"} of ${hunter.cost * hunter.count} energy (${Math.round(verdict.hunting)} over a miner's life, counting the overlap) and a fifth of the income taken off for Invader raids return ${verdict.ratio.toFixed(1)} times the cost` +
               (verdict.ok ? "" : `, under the ${Tuning.REMOTE_MIN_RETURN} needed`),
           );
         }
