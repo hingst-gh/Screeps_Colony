@@ -1,3 +1,4 @@
+import { Tuning } from "../config/Tuning";
 import { Conduct } from "../conduct/Conduct";
 import { Intel } from "./Intel";
 
@@ -38,9 +39,17 @@ export class SafeRoute {
     const intel = Intel.of(room);
     if (!intel) return true;
     if (intel.lairs > 0) return false; // Source Keepers kill what walks by
-    // RULE: do not walk through a room another player owns.
-    if (intel.owner && intel.owner !== SafeRoute.me()) return false;
+    // RULE: do not walk through a room another player owns, unless it
+    // is a dead one: seen lately with no tower and no spawn, so nothing
+    // there shoots and nothing new is made.
+    if (intel.owner && intel.owner !== SafeRoute.me()) return SafeRoute.dead(intel);
     return true;
+  }
+
+  // An owned room nobody defends or rebuilds, by a note fresh enough to
+  // trust. Its owner's controller may still stand for days.
+  static dead(intel: RoomIntelMemory): boolean {
+    return intel.owner !== undefined && intel.lvl !== undefined && !intel.tw && !intel.sp && Game.time - intel.at <= Tuning.DEAD_ROOM_NOTE_AGE && !(intel.danger !== undefined && intel.danger > Game.time);
   }
 
   // What it costs a scout to cross a room, next to 1 for an empty one.
