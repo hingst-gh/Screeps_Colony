@@ -1,4 +1,4 @@
-# Change 77: digging the mineral in a keeper room
+# Change 79: digging the mineral in a keeper room
 
 Part of the Source Keeper room work Drenin asked for on 2026-12-24.
 
