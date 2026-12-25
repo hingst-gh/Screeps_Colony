@@ -1,4 +1,4 @@
-# Change 59: the buildings of levels 7 and 8, and upgrading at the limit
+# Change 60: the buildings of levels 7 and 8, and upgrading at the limit
 
 Built ahead on 2026-12-24, for the late-game economy. Nothing here runs
 before controller level 7.
