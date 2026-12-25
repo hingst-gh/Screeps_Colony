@@ -18,6 +18,9 @@ export interface HostileMark extends Mark {
   ranged?: number;
   work?: number;
   heal?: number;
+  claim?: number; // CLAIM parts: it can block safe mode at the controller
+  tough?: number; // hits held by boosted TOUGH parts
+  soak?: number; // share of damage they let through
   hits?: number; // health left; with it, towers know whether a shot kills
 }
 export interface TowerOptions {
@@ -65,11 +68,15 @@ export class TowerPlan {
       work: h.work ?? 0,
       heal: options.shielded ? 0 : h.heal ?? 0,
       hits: h.hits,
+      claim: h.claim ?? 0,
+      tough: h.tough,
+      soak: h.soak,
     }));
     const posts = towers.map((t) => ({ pos: t.pos, energy: t.energy }));
     const margin = Tuning.TOWER_EDGE_MARGIN;
     let enemy: Mark | undefined;
     let bestNet = 0;
+    let claimer = false;
     for (const candidate of attackers) {
       const net = ThreatModel.netTowerDamage(candidate, attackers, posts) + (options.support?.[candidate.id] ?? 0);
       // A shot that is healed straight away only burns energy, and that
@@ -89,7 +96,16 @@ export class TowerPlan {
         const toEdge = Math.min(x, y, 49 - x, 49 - y);
         if (net <= 0 || (candidate.hits ?? Infinity) / net > toEdge) continue;
       }
-      if (candidate.id === options.prefer) {
+      // RULE: an enemy with CLAIM parts dies first. One touch of our
+      // controller blocks safe mode for 1,000 ticks, and such a creep
+      // has few hits and nothing else to do here.
+      if ((candidate.claim ?? 0) > 0) {
+        enemy = candidate;
+        claimer = true;
+        bestNet = Infinity;
+      } else if (claimer) {
+        continue;
+      } else if (candidate.id === options.prefer) {
         enemy = candidate;
         bestNet = Infinity;
       } else if (net > bestNet) {

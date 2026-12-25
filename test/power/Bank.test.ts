@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Tuning } from "../../src/config/Tuning";
 import { BankProcess } from "../../src/processes/colony/BankProcess";
 import { DepositProcess } from "../../src/processes/colony/DepositProcess";
+import { ObserverProcess } from "../../src/processes/colony/ObserverProcess";
 import { PowerProcess } from "../../src/processes/colony/PowerProcess";
+import { SpawnChoice } from "../../src/colony/SpawnChoice";
 import { Thing, Pos, World } from "./world";
 
 const HIGHWAY = "W30S22";
@@ -81,7 +83,7 @@ describe("breaking a power bank", () => {
     expect(Memory.colonies!.W29S22.bank).toBeUndefined();
     expect(process.explain().join("\n")).toContain("league partner");
     note(world, bank, { p: 700 });
-    run(world, process, 3);
+    run(world, process, 25);
     expect(Memory.colonies!.W29S22.bank).toBeUndefined();
     expect(process.explain().join("\n")).toContain("energy each");
   });
@@ -99,6 +101,51 @@ describe("breaking a power bank", () => {
     expect(Memory.colonies!.W29S22.bank!.phase).toBe("over");
     expect(Memory.colonies!.W29S22.bank!.why).toContain("Stranger");
     expect(world.creeps.filter((c) => c.memory.role?.startsWith("bank")).length).toBe(0);
+  });
+
+  it("has the observer look again before a crew is sent on an old note, and keeps the highway rooms looked at", () => {
+    const { world, process } = setup();
+    const asked: string[] = [];
+    vi.spyOn(ObserverProcess, "ask").mockImplementation((room: string) => {
+      asked.push(room);
+      return true;
+    });
+    const bank = world.addBank(HIGHWAY, 20, 20, 5000);
+    note(world, bank);
+    Memory.intel![HIGHWAY].at = world.time - 1000;
+    run(world, process, 5);
+    expect(asked).toContain(HIGHWAY);
+    expect(Memory.colonies!.W29S22.bank).toBeUndefined();
+    expect(process.explain().join("\n")).toContain("the observer looks again");
+    // The look comes back: now the crew is sent.
+    note(world, bank);
+    run(world, process, 5);
+    expect(Memory.colonies!.W29S22.bank!.room).toBe(HIGHWAY);
+  });
+
+  it("is made by the spawn only at full size, and waits for the energy", () => {
+    const wish = (kind: "bankHealer" | "bankAttacker"): SpawnRequest => ({ key: kind, role: kind, kind, want: 1, priority: Tuning.SPAWN_PRIORITY_BANK, fullOnly: true, by: "Bank", reason: "test", tick: 1000 });
+    const waiting = SpawnChoice.pick([wish("bankHealer")], {}, 5000, 12900, 500);
+    expect(waiting.action).toBe("wait");
+    const made = SpawnChoice.pick([wish("bankHealer"), wish("bankAttacker")], { bankHealer: 1 }, 12900, 12900, 0);
+    expect(made.action).toBe("spawn");
+    if (made.action === "spawn") expect(made.body.filter((p) => p === "attack").length).toBe(20);
+  });
+
+  it("leaves a bank to another of our rooms that is nearer and able", () => {
+    const { world, process } = setup();
+    vi.spyOn(DepositProcess, "highways").mockImplementation((home: string) => new Map([[HIGHWAY, home === "W29S22" ? 2 : 1]]));
+    note(world, world.addBank(HIGHWAY, 20, 20, 5000));
+    Memory.colonies = { W31S22: { stage: 8, stageSince: 0, spawn: {}, threat: 0 } };
+    (Game.rooms as unknown as Record<string, unknown>).W31S22 = { name: "W31S22", controller: { my: true, level: 8 }, find: () => [] };
+    process.run();
+    expect(Memory.colonies!.W29S22.bank).toBeUndefined();
+    expect(process.explain().join("\n")).toContain("which is nearer");
+    // A young neighbour cannot work it: then it is ours.
+    (Game.rooms as unknown as Record<string, { controller: { level: number } }>).W31S22.controller.level = 6;
+    Game.time += 25;
+    process.run();
+    expect(Memory.colonies!.W29S22.bank!.room).toBe(HIGHWAY);
   });
 
   it("ends the job when the bank decays unbroken", () => {
@@ -150,5 +197,6 @@ describe("the power spawn", () => {
     process.run();
     expect(world.processed).toBe(0);
     expect(process.status()).toContain("under attack");
+    expect(PowerProcess.refusal({ spawn: true, power: 10, energy: 400, stored: 500000, threat: 0, bucket: 500 })).toContain("bucket");
   });
 });

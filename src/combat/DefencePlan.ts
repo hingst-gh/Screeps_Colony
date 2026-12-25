@@ -14,6 +14,8 @@ export interface Raider {
   work: number;
   heal: number;
   hits?: number;
+  tough?: number; // hits held by boosted TOUGH parts
+  soak?: number; // share of damage they let through
 }
 
 export interface DefenceChoice {
@@ -44,9 +46,11 @@ export class DefencePlan {
     const total = r.work + r.attack + r.ranged + r.heal;
     const power = Math.max(1, Math.ceil(total / 25));
     const n = (count: number): number => (count > 0 ? Math.max(1, Math.round(count / power)) : 0);
-    const front: Part[] = [...Array(n(r.work)).fill("work"), ...Array(n(r.attack)).fill("attack"), ...Array(n(r.ranged)).fill("ranged")];
-    const body: Part[] = [...front, ...Array(Math.max(1, front.length + n(r.heal))).fill("move"), ...Array(n(r.heal)).fill("heal")].slice(-50) as Part[];
-    return { id, side: 1, x, y, body, hits: Math.min(r.hits ?? Infinity, body.length * 100), power: power > 1 ? power : undefined };
+    // Boosted TOUGH parts go in front, where they take the damage first.
+    const shield: Part[] = (r.tough ?? 0) > 0 && (r.soak ?? 1) < 1 ? Array(Math.min(15, Math.ceil(r.tough! / 100))).fill("tough") : [];
+    const front: Part[] = [...shield, ...Array(n(r.work)).fill("work"), ...Array(n(r.attack)).fill("attack"), ...Array(n(r.ranged)).fill("ranged")];
+    const body: Part[] = [...front, ...Array(Math.max(1, Math.min(front.length - shield.length + n(r.heal), 50 - front.length - n(r.heal)))).fill("move"), ...Array(n(r.heal)).fill("heal")].slice(-50) as Part[];
+    return { id, side: 1, x, y, body, hits: Math.min(r.hits ?? Infinity, body.length * 100), power: power > 1 ? power : undefined, tough: shield.length > 0 ? r.soak : undefined };
   }
 
   // The modelled ground: a straight rampart line with the tower behind

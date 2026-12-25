@@ -1,4 +1,5 @@
 import { Tuning } from "../../config/Tuning";
+import { PowerTuning } from "../../power/PowerTuning";
 import { ColonyChild } from "./ColonyChild";
 
 // The resource itself, spelled out: the test world does not define it.
@@ -12,8 +13,9 @@ export class PowerProcess extends ColonyChild {
   static readonly TYPE = "power";
 
   // Why the power spawn stands still, or nothing when it should work.
-  static refusal(facts: { spawn: boolean; power: number; energy: number; stored: number; threat: number }): string | undefined {
+  static refusal(facts: { spawn: boolean; power: number; energy: number; stored: number; threat: number; bucket?: number }): string | undefined {
     if (!facts.spawn) return "no power spawn stands here (controller level 8)";
+    if ((facts.bucket ?? 10000) < PowerTuning.PROCESS_MIN_BUCKET) return `the CPU bucket is under ${PowerTuning.PROCESS_MIN_BUCKET}`;
     if (facts.threat >= 2) return "the room is under attack, and the energy is kept for defence";
     if (facts.stored < Tuning.POWER_PROCESS_MIN_ENERGY) return `storage holds under ${Tuning.POWER_PROCESS_MIN_ENERGY} energy`;
     if (facts.power < 1) return "the power spawn holds no power";
@@ -38,6 +40,7 @@ export class PowerProcess extends ColonyChild {
       energy: spawn.store[RESOURCE_ENERGY] ?? 0,
       stored,
       threat: this.colony.threat,
+      bucket: Game.cpu?.bucket,
     });
     const summary = why ?? "processing power";
     if (this.state.summary !== summary) this.decide(`Power: ${summary}`);

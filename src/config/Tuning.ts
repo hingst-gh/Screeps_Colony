@@ -112,6 +112,25 @@ export const Tuning = {
   // keep for their own compounds.
   NUKER_FILL_ABOVE: 150000,
   NUKER_GHODIUM_KEEP: 1000,
+  // The factory presses a mineral into bars when the room holds more
+  // than FACTORY_PRESS_ABOVE of it (bars take a fifth of the room), or
+  // already above the market's keep when bars sell for FACTORY_BAR_GAIN
+  // times the mineral in them. It opens bars again when labs hold less
+  // than FACTORY_UNPACK_BELOW of the mineral.
+  FACTORY_PRESS_ABOVE: 60000,
+  FACTORY_BAR_GAIN: 1.1,
+  FACTORY_UNPACK_BELOW: 1000,
+  // Energy above FACTORY_BATTERY_ABOVE in storage goes into batteries
+  // (a tenth of the room); they are opened again under
+  // FACTORY_BATTERY_BELOW.
+  FACTORY_BATTERY_ABOVE: 600000,
+  FACTORY_BATTERY_BELOW: 50000,
+  // A factory with a level keeps this much composite, crystal or liquid.
+  FACTORY_COMMONS_KEEP: 1000,
+  // What the factory made for storage is fetched once this much has
+  // gathered; energy only what it holds above FACTORY_ENERGY_KEEP.
+  FACTORY_CLEAR_AT: 500,
+  FACTORY_ENERGY_KEEP: 5000,
   // The factory is kept stocked for this many batches of what it makes.
   FACTORY_BATCHES: 5,
   // A keeper with fewer ticks left picks nothing up.
@@ -664,6 +683,16 @@ export const Tuning = {
   EXPAND_SCORE_PER_ROOM: 4,
   EXPAND_SCORE_ADJACENT: 5,
   EXPAND_SCORE_WORKED_SOURCE: 6,
+  // A mineral none of our rooms digs yet: boosts need all seven, and
+  // minerals sell for several times what energy does.
+  EXPAND_SCORE_NEW_MINERAL: 12,
+  // Each source in the rooms next door that nobody owns, reserves or
+  // works, up to EXPAND_REMOTES_COUNTED: over half of a grown colony's
+  // income is dug outside its own room.
+  EXPAND_SCORE_REMOTE: 3,
+  EXPAND_REMOTES_COUNTED: 4,
+  // A room our terminals cannot reach: the others cannot feed it.
+  EXPAND_SCORE_UNCONNECTED: 10,
   // A room within this many rooms of a room owned by a player at war
   // with us loses this much score for each room it is nearer.
   EXPAND_ENEMY_REACH: 5,
