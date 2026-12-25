@@ -1,4 +1,4 @@
-# Change 63: the market, with limits on prices and credits
+# Change 64: the market, with limits on prices and credits
 
 Built ahead on 2026-12-24. It needs a terminal (level 6), so nothing
 runs on the live colony yet. Credits at the time of writing: 0.

@@ -1179,8 +1179,8 @@ is removed once a live check has seen it work.
 
 | What | Runs when | Look for | Change note |
 |---|---|---|---|
-| Market: selling surplus | A terminal, and finished goods, bars over 2,000 or a base mineral over 20,000 in the room | "Sold N X at P" or "Placed a sell order" in `explain("Trade ROOM")`; no sale under 85% of the usual price once credits exist; `market()` totals rising | 0063 |
-| Market: buying for the labs | Three labs, credits above 10,000, a base mineral under 1,000 | "Bought N X at P ... for the labs" in the log; credits never under the reserve; nothing bought with `market("buy off")` | 0063 |
+| Market: selling surplus | A terminal, and finished goods, bars over 2,000 or a base mineral over 20,000 in the room | "Sold N X at P" or "Placed a sell order" in `explain("Trade ROOM")`; no sale under 85% of the usual price once credits exist; `market()` totals rising | 0064 |
+| Market: buying for the labs | Three labs, credits above 10,000, a base mineral under 1,000 | "Bought N X at P ... for the labs" in the log; credits never under the reserve; nothing bought with `market("buy off")` | 0064 |
 | Second and third spawn | Level 7 and level 8, storage standing | "Placed a spawn site ... spawn 2 of 2" in Build, on a free base tile near storage; once built, two creeps being made at once in `explain("Spawn ROOM")` | 0060 |
 | Power spawn and nuker | Level 8 and 100,000 energy in storage | A power spawn site near storage, then a nuker site; the keeper's moves "power for the power spawn" and "energy for the nuker" in `explain("Trade ROOM")`; the nuker line there; no launch without your command | 0060 |
 | Upgrading capped at level 8 | Level 8 | One upgrader wanted, no excess upgraders; "at most 15 energy a tick" in `explain("Upgrade ROOM")` | 0060 |
