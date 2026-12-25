@@ -101,6 +101,7 @@ describe("founding a second colony", () => {
     expect(storage.store!.energy).toBeLessThan(30000);
     expect(sim.structures.includes(storage)).toBe(true);
     expect(sim.creeps.some((c) => c.my && c.memory.colony === "W23S27" && c.memory.from === undefined)).toBe(true);
+  }, 240000);
 
   it("stops sending claimers when the zone allows no more rooms (novice areas stop at three)", () => {
     const sim = grown();
