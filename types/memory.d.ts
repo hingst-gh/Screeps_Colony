@@ -179,6 +179,7 @@ interface OutpostMemory {
   wanted: number; // how many remote sources the colony is looking for
   sources: RemoteSourceMemory[];
   reserve?: { [room: string]: ReserveMemory }; // rooms with worked sources, and whether reserving them pays
+  near?: { [sourceId: string]: number }; // tiles to each source that would pay from here, for our other colonies to compare
 }
 
 // Whether reserving an outpost room pays, and what the reserver needs to know.

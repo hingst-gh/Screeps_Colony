@@ -416,3 +416,30 @@ describe("ranking remote sources by forecast return", () => {
     expect(OutpostPlan.choose([c("a", 30, 2.0), c("corner", 60, 9)], 1, ["a"], ["a"]).map((s) => s.id)).toEqual(["a"]);
   });
 });
+
+describe("which of our colonies works a remote source", () => {
+  const free = true;
+  it("leaves a source to the colony that already works it", () => {
+    expect(OutpostPlan.leaveTo("A", 40, false, false, [{ colony: "B", works: 45, free }])).toBe("B");
+    expect(OutpostPlan.leaveTo("A", 40, false, false, [])).toBeUndefined();
+  });
+  it("takes it over only when clearly nearer, and never from a colony that built a road", () => {
+    expect(OutpostPlan.leaveTo("A", 20, false, false, [{ colony: "B", works: 60, free }])).toBeUndefined();
+    expect(OutpostPlan.leaveTo("A", 50, false, false, [{ colony: "B", works: 60, free }])).toBe("B");
+    expect(OutpostPlan.leaveTo("A", 20, false, false, [{ colony: "B", works: 60, kept: true, free }])).toBe("B");
+  });
+  it("gives up its own when a sister colony took it, unless this one has the road", () => {
+    expect(OutpostPlan.leaveTo("A", 60, true, false, [{ colony: "B", works: 20, free }])).toBe("B");
+    expect(OutpostPlan.leaveTo("B", 20, true, false, [{ colony: "A", works: 60, free }])).toBeUndefined();
+    expect(OutpostPlan.leaveTo("A", 60, true, true, [{ colony: "B", works: 20, free }])).toBeUndefined();
+    // The same distance: exactly one of the two keeps it.
+    expect(OutpostPlan.leaveTo("A", 30, true, false, [{ colony: "B", works: 30, free }])).toBeUndefined();
+    expect(OutpostPlan.leaveTo("B", 30, true, false, [{ colony: "A", works: 30, free }])).toBe("A");
+  });
+  it("leaves an unworked source to a clearly nearer colony that is looking for one", () => {
+    expect(OutpostPlan.leaveTo("A", 60, false, false, [{ colony: "B", near: 20, free }])).toBe("B");
+    expect(OutpostPlan.leaveTo("A", 60, false, false, [{ colony: "B", near: 20, free: false }])).toBeUndefined();
+    expect(OutpostPlan.leaveTo("A", 30, false, false, [{ colony: "B", near: 20, free }])).toBeUndefined();
+    expect(OutpostPlan.leaveTo("A", 60, true, true, [{ colony: "B", near: 20, free }])).toBeUndefined();
+  });
+});

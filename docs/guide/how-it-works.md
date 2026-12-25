@@ -322,6 +322,15 @@ pioneers collect it. Home haulers also empty source containers into the
 drop-off container when nobody else needs the energy, and take from it
 for the spawn, towers and upgraders.
 
+### One colony per remote source
+
+With more than one colony, a remote source is worked by the nearer one.
+A colony that already works a source keeps it unless another of ours is
+nearer by more than 15 tiles of walking (`REMOTE_SHIFT_MARGIN`), and
+always keeps it once it has started a road there. A source nobody works
+is left to a clearly nearer colony that is still looking for one.
+`explain("Outposts ROOM")` says "left to our colony X" for such a source.
+
 ### Reserving outpost rooms
 
 A source in a room nobody has reserved holds 1,500 energy each refill; in
@@ -1468,3 +1477,4 @@ is removed once a live check has seen it work.
 | Haulers of up to 16 sets; hauler numbers from the real path | Spawn capacity 2,300 (level 6); the path measure from stage 2 | `explain("Spawn ROOM")` shows haulers of up to 48 parts and fewer of them; the hauler count changes little in an open room and rises where a wall stands between a source and the spawn | 0068 |
 | Ranged guards against a hostile player's raiders at outposts | A player marked Hostile has fighting creeps in a room where we dig | `explain("Guard ROOM")` says "fighting creeps of a hostile player ... ranged guard wanted"; the guard keeps three tiles off close fighters; harvesting resumes after the kill | 0070 |
 | Safe modes from ghodium; level 8 rooms feed younger rooms | A keeper (level 6), 1,000 ghodium and fewer than 3 safe modes in stock; a level 8 room with over 300,000 energy and a younger room with a terminal | `explain("Trade ROOM")` shows "Safe modes in stock" and the move "1000 G from storage to controller", then the decision "Made a safe mode"; `explain("Share")` lists a 20,000 energy send to the younger room | 0069 |
+| One colony per remote source, the nearer one | We own two or more rooms within reach of the same source | `explain("Outposts ROOM")` of the farther colony says "left to our colony X"; no source has miners from two colonies | 0071 |

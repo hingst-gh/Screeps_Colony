@@ -72,6 +72,9 @@ describe("founding a second colony", () => {
     // The parent no longer harvests there.
     expect(sim.creeps.filter((c) => c.my && c.memory.colony === "W24S27" && c.memory.role === "remoteMiner" && c.memory.out === "W23S27").length).toBe(0);
     expect(Explain.explain(kernel, "Expansion")).toContain("W23S27");
+    // No remote source is worked by both colonies at once.
+    const worked = Object.values(Memory.colonies!).flatMap((c) => (c.outposts?.sources ?? []).map((x) => x.id));
+    expect(new Set(worked).size).toBe(worked.length);
   }, 240000);
 
   it("founds a colony in a room that still holds an earlier owner's spawn, extensions and full storage", () => {

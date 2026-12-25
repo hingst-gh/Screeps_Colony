@@ -184,6 +184,25 @@ export class OutpostsProcess extends ColonyChild {
           const distance = route
             ? route.tiles.length
             : Math.ceil(WorldPos.range(dropOff, { x: source.x, y: source.y, roomName: room }) * Tuning.HAUL_DETOUR);
+          // One colony of ours works a source: the nearer one.
+          const mineNow = current.find((c) => c.id === source.id);
+          const sister = OutpostPlan.leaveTo(
+            home,
+            distance,
+            !!mineNow,
+            !!mineNow?.road?.kept,
+            Object.keys(Memory.colonies ?? {})
+              .filter((name) => name !== home && Game.rooms[name]?.controller?.my)
+              .map((name) => {
+                const theirs = Memory.colonies![name].outposts;
+                const works = theirs?.sources.find((s) => s.id === source.id);
+                return { colony: name, works: works?.distance, kept: works?.road?.kept, near: theirs?.near?.[source.id], free: !!theirs && theirs.wanted > theirs.sources.length };
+              }),
+          );
+          if (sister) {
+            verdicts.push(`${room} source at ${source.x},${source.y}: about ${distance} tiles from here; left to our colony ${sister}, which works it or is nearer`);
+            continue;
+          }
           // Swamp on the way with no road on it slows every trip.
           const swamp = route ? route.tiles.filter((t) => t.swamp && !this.hasRoad(t)).length : 0;
           // Shared with another player's diggers: count only our part.
@@ -336,7 +355,9 @@ export class OutpostsProcess extends ColonyChild {
         }
       }
     }
-    this.colony.outposts = { wanted, sources, reserve };
+    const nearBy: { [id: string]: number } = {};
+    for (const c of candidates) if (c.pays) nearBy[c.id] = c.distance;
+    this.colony.outposts = { wanted, sources, reserve, near: nearBy };
     // A crew bound for a source beyond next door walks through the
     // rooms its route was measured through, there and back.
     for (const source of sources) {
