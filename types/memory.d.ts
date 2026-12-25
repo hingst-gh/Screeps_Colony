@@ -23,6 +23,9 @@ interface TaskMemory {
   x?: number; // for "mine" and "upgrade": the tile to stand on; for "park": the tile to wait near
   y?: number;
   n?: number; // for "harvest": ticks spent unable to reach a free tile beside the source
+  er?: string; // for "travel" through a room on the way: that room, and the tile of its edge to leave by
+  ex?: number;
+  ey?: number;
   by?: string; // label of the process that gave the task
   why?: string; // its reason, shown by why(creepName)
 }
