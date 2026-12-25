@@ -682,7 +682,7 @@ same pull request.
 
 ---
 
-Since change 95 a room held by a strong melee creep in its ramparts can
+Since change 96 a room held by a strong melee creep in its ramparts can
 be answered by shooting the wall down from two or three tiles away,
 where that creep cannot strike: ranged fighters and healers, no
 wreckers, a gap three tiles wide, every step on ground at least two
@@ -727,7 +727,7 @@ have, roughly in order of value:
 
 ---
 
-What shooting a wall from a distance (change 95) means for our own
+What shooting a wall from a distance (change 96) means for our own
 rooms: a melee defender in the
 ramparts does nothing against a squad that shoots from three tiles off.
 The answers are a tower that fires (the tactic is refused against one),

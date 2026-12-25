@@ -146,6 +146,67 @@ describe("siege entry scoring", () => {
   });
 });
 
+describe("siege: shooting a wall from out of reach", () => {
+  // A ring of ramparts from 26,26 to 38,34 with a spawn in the middle.
+  const ring = (hits: number): SiegeMap => {
+    const barriers: SiegeMap["barriers"] = [];
+    for (let x = 26; x <= 38; x++) for (let y = 26; y <= 34; y++) if (x === 26 || x === 38 || y === 26 || y === 34) barriers.push({ x, y, hits });
+    return { walkable: () => true, barriers, solid: [], towers: [], vital: [{ x: 32, y: 30, type: "spawn", hits: 5000 }], spawns: 1 } as SiegeMap;
+  };
+  const range = (a: { x: number; y: number }, b: { x: number; y: number }): number => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+  const k = (x: number, y: number): number => x * 50 + y;
+
+  it("safe ground stops two tiles short of every rampart, and the inside is not reached", () => {
+    const safe = EntryScore.safeGround(ring(60_000));
+    expect(safe.has(k(24, 30))).toBe(true);
+    expect(safe.has(k(25, 30))).toBe(false); // next to the ring
+    expect(safe.has(k(32, 29))).toBe(false); // inside, behind it
+  });
+
+  it("opens a gap wide enough to walk through out of reach, tile beside tile, before it turns to the spawn", () => {
+    let map = ring(60_000);
+    const near = { x: 1, y: 30 };
+    const targets: Array<{ x: number; y: number; open: boolean }> = [];
+    let at = near;
+    for (let n = 0; n < 8; n++) {
+      const next = EntryScore.shootNext(map, at, 3)!;
+      expect(next, `step ${n}`).toBeDefined();
+      // Every tile to shoot from is out of the ramparts' reach and in range.
+      expect(next.stand.length).toBe(3);
+      for (const t of next.stand) {
+        expect(range(t, next.target)).toBeLessThanOrEqual(3);
+        for (const b of map.barriers) expect(range(b, t), `${t.x},${t.y} against ${b.x},${b.y}`).toBeGreaterThanOrEqual(2);
+      }
+      for (const t of next.support) for (const b of map.barriers) expect(range(b, t)).toBeGreaterThanOrEqual(2);
+      targets.push({ ...next.target, open: next.open });
+      if (next.open) break;
+      map = { ...map, barriers: map.barriers.filter((b) => b.x !== next.target.x || b.y !== next.target.y) };
+      at = next.target;
+    }
+    const walls = targets.filter((t) => !t.open);
+    expect(targets[targets.length - 1]).toMatchObject({ x: 32, y: 30, open: true });
+    expect(walls.length).toBeGreaterThanOrEqual(3);
+    // One gap, not holes here and there.
+    for (let i = 1; i < walls.length; i++) expect(Math.min(...walls.slice(0, i).map((w) => range(w, walls[i])))).toBe(1);
+    // Through it, safe ground now reaches the inside.
+    expect(EntryScore.safeGround(map).has(k(30, 30))).toBe(true);
+  });
+
+  it("adds it all up beforehand", () => {
+    const all = EntryScore.shootTotal(ring(60_000), { x: 1, y: 30 }, 3)!;
+    expect(all.walls).toBeGreaterThanOrEqual(3);
+    expect(all.hits).toBe(all.walls * 60_000 + 5000);
+    expect(all.damage).toBe(0);
+  });
+
+  it("finds nothing where no ground is out of reach", () => {
+    const map = ring(60_000);
+    // Walls all over the room except a strip at the edge.
+    for (let x = 2; x <= 47; x += 2) for (let y = 2; y <= 47; y += 2) map.barriers.push({ x, y, hits: 1000 });
+    expect(EntryScore.shootTotal({ ...map, vital: [{ x: 32, y: 30, type: "spawn", hits: 5000 }] }, { x: 1, y: 30 }, 3)).toBeUndefined();
+  });
+});
+
 describe("siege target list", () => {
   beforeEach(() => {
     mockGame({ memory: { players: { Friend: { acts: [], ally: true, league: true }, Other: { acts: [] } }, intel: { W5N5: { at: 1, sources: [], lairs: 0, core: false, others: [], owner: "Friend" }, W6N6: { at: 1, sources: [], lairs: 0, core: false, others: [], owner: "Other" } } } }).setRooms([{ name: "W1N1", my: true }]);
