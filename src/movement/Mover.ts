@@ -1,4 +1,5 @@
 import { Tuning } from "../config/Tuning";
+import { KeeperWatch } from "../keepers/KeeperWatch";
 import { Footings } from "./Footing";
 import { RoomCosts } from "./RoomCosts";
 import { Standing } from "./Standing";
@@ -365,7 +366,9 @@ export class Mover {
         maxOps: Math.min(Tuning.MOVE_SEARCH_OPS * maxRooms, Tuning.MOVE_SEARCH_OPS_MAX),
         roomCallback: (roomName: string) => {
           const costs = detour && roomName === creep.pos.roomName ? RoomCosts.withCreeps(roomName, creep, inner) : RoomCosts.of(roomName, inner);
-          return costs ?? new PathFinder.CostMatrix();
+          // In a Source Keeper room the tiles a keeper reaches cost more
+          // (keepers/KeeperWatch.ts); any other room comes back as it is.
+          return KeeperWatch.priced(roomName, costs) ?? new PathFinder.CostMatrix();
         },
       },
     );

@@ -68,6 +68,18 @@ describe("sharing between our rooms", () => {
 
 describe("carrying out a send", () => {
   const order = { resource: "H", amount: 3000 };
+  it("has a level 8 room feed its spare energy to a room still growing", () => {
+    const F = { ...S, feedAbove: 300000, feedBelow: 300000, feedBatch: 20000 };
+    const sends = SharePlan.sends([room("Old", { energy: 500000, level: 8 }), room("Young", { energy: 120000, level: 6 }), room("Baby", { energy: 80000, level: 4 })], all, F);
+    expect(sends.map((x) => [x.from, x.to, x.resource, x.amount])).toEqual([["Old", "Baby", "energy", 20000]]);
+    // Not from a room that is not at level 8, not to an attacked room, not to a rich one, not when the giver is at its mark.
+    expect(SharePlan.sends([room("Old", { energy: 500000, level: 7 }), room("Young", { energy: 120000, level: 6 })], all, F)).toEqual([]);
+    expect(SharePlan.sends([room("Old", { energy: 500000, level: 8 }), room("Young", { energy: 120000, level: 6, attacked: true })], all, F).filter((x) => x.amount === 20000)).toEqual([]);
+    expect(SharePlan.sends([room("Old", { energy: 500000, level: 8 }), room("Young", { energy: 350000, level: 6 })], all, F)).toEqual([]);
+    expect(SharePlan.sends([room("Old", { energy: 250000, level: 8 }), room("Young", { energy: 120000, level: 6 })], all, F)).toEqual([]);
+    // Without the settings nothing changes.
+    expect(SharePlan.sends([room("Old", { energy: 500000, level: 8 }), room("Young", { energy: 120000, level: 6 })], all, S)).toEqual([]);
+  });
   it("has the keeper bring the goods, then the energy, then sends", () => {
     expect(SharePlan.step(order, { energy: 10000 }, { H: 20000, energy: 50000 }, 300, 0)).toEqual({ do: "stage", resource: "H", amount: 3000 });
     expect(SharePlan.step(order, { H: 3000, energy: 100 }, { energy: 50000 }, 300, 0)).toEqual({ do: "stage", resource: "energy", amount: 200 });

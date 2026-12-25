@@ -9,9 +9,11 @@ import { Lifecycle } from "../../creeps/Lifecycle";
 import { Duty, WorkerDuties } from "../../creeps/WorkerDuties";
 import { Matcher } from "../../hauling/Matcher";
 import { Candidate, OutpostPlan } from "../../outposts/OutpostPlan";
-import { RemotePlan, RoadChoice } from "../../outposts/RemotePlan";
+import { RemoteEstimate, RemotePlan, RoadChoice } from "../../outposts/RemotePlan";
 import { ReservePlan } from "../../outposts/ReservePlan";
 import { Route, Routes, RouteTile } from "../../outposts/Routes";
+import { KeeperPlan } from "../../keepers/KeeperPlan";
+import { KeeperWatch } from "../../keepers/KeeperWatch";
 import { Intel } from "../../world/Intel";
 import { RoomView } from "../../world/RoomView";
 import { SafeRoute } from "../../world/SafeRoute";
@@ -65,9 +67,20 @@ export class OutpostsProcess extends ColonyChild {
     const bigMinerBody = Bodies.build("reservedMiner", capacity);
     const reserverBody = Bodies.build("reserver", capacity);
     const before = this.colony.outposts?.reserve ?? {};
+    // Source Keeper rooms: the hunter this colony could make, the ticks
+    // of each refill its fight keeps a miner off the source, and the
+    // miner sized for that. No hunter, no keeper room.
+    const lairRoom = (room: string): boolean => (Intel.of(room)?.lairs ?? 0) > 0;
+    const hunter = KeeperPlan.hunter(capacity, Tuning.KEEPER_LAIRS_PLANNED);
+    const away = hunter ? KeeperPlan.away(hunter.duel) : 0;
+    const lairMinerBody = hunter ? KeeperPlan.miner(capacity, away) : [];
+    const keeperGate: true | string =
+      hunter && lairMinerBody.length > 0 && view.storage
+        ? true
+        : `it is a Source Keeper room, and ${hunter ? "the colony has no storage yet" : `the spawn cannot make a creep that beats a keeper with ${capacity} energy (it takes level 7)`}`;
     // A source is judged with the miner that fits what it holds now.
-    const minerFor = (_room: string, held: number): BodyPartConstant[] =>
-      held > SOURCE_ENERGY_NEUTRAL_CAPACITY ? bigMinerBody : minerBody;
+    const minerFor = (room: string, held: number): BodyPartConstant[] =>
+      lairRoom(room) ? lairMinerBody : held > SOURCE_ENERGY_NEUTRAL_CAPACITY ? bigMinerBody : minerBody;
     const haulerBody = Bodies.build("hauler", capacity);
     const roadHaulerBody = Bodies.build("roadHauler", capacity);
     const boxed = view.storage !== undefined || view.hubContainer !== undefined;
@@ -127,7 +140,7 @@ export class OutpostsProcess extends ColonyChild {
         if (!adjacent && intel && !intel.owner) watch.push(room);
         const refusal = (Memory.nogo ?? []).includes(room)
           ? "it is on the league's no-go list"
-          : OutpostPlan.refusal(intel, me, Game.time, inUse, enemies, allies.length > 0 ? { allies, agreed: (Memory.agreed ?? []).includes(room) } : undefined);
+          : OutpostPlan.refusal(intel, me, Game.time, inUse, enemies, allies.length > 0 ? { allies, agreed: (Memory.agreed ?? []).includes(room) } : undefined, keeperGate);
         // A room we leave to a league member though it would pay: kept
         // as a wish, so the owner can ask them for it.
         if (refusal?.startsWith("our ally") && intel && (adjacent || promising)) {
@@ -137,6 +150,9 @@ export class OutpostsProcess extends ColonyChild {
           verdicts.push(`${room}: not used, ${refusal}`);
           continue;
         }
+        const keepers = intel.lairs > 0;
+        const firstOfRoom = candidates.length;
+        const roomEstimates: RemoteEstimate[] = [];
         for (const source of intel.sources) {
           const used = current.some((c) => c.id === source.id);
           const direct = WorldPos.range(dropOff, { x: source.x, y: source.y, roomName: room });
@@ -173,16 +189,38 @@ export class OutpostsProcess extends ColonyChild {
           // Shared with another player's diggers: count only our part.
           const full = minerFor(room, source.capacity).filter((p) => p === "work").length;
           const theirs = source.p && !enemies.includes(source.p) ? source.o ?? 0 : 0;
-          const capacity = OutpostPlan.ourCapacity(source.capacity, full, theirs);
+          // Beside a keeper the miner stands clear for part of each
+          // refill, and the source gives what it digs in the rest.
+          const capacity = keepers ? KeeperPlan.yield(lairMinerBody, away) : OutpostPlan.ourCapacity(source.capacity, full, theirs);
           const miner = minerFor(room, capacity);
           const estimate = RemotePlan.estimate(distance, capacity, miner, haulerBody, { ...plain, swamp });
           const spawnTicks = (miner.length + estimate.haulers * haulerBody.length) * CREEP_SPAWN_TIME;
           const perSpawnTick = spawnTicks > 0 ? estimate.net / spawnTicks : 0;
           const score = scarce === "time" ? perSpawnTick : estimate.ratio;
           candidates.push({ room, ...source, capacity, shared: theirs > 0 ? source.p : undefined, distance, swamp, via: via.length > 0 ? via : undefined, pays: estimate.pays, score });
+          roomEstimates.push(estimate);
           verdicts.push(
             `${room} source at ${source.x},${source.y}: about ${distance} tiles from the drop-off point${via.length > 0 ? `, through ${via.join(" and ")}` : ""}${swamp > 0 ? `, ${swamp} of them swamp with no road` : ""}${theirs > 0 ? `. ${source.p} digs there too with ${theirs} WORK parts, so our part is ${capacity} of its ${source.capacity} energy, a tenth of what we dig set aside as a gift to them` : ""}. A miner and ${estimate.haulers} haulers cost ${estimate.crew}, upkeep of its container ${Math.round(estimate.upkeep)}, and they should bring home about ${Math.round(estimate.income)} in the miner's life, ${estimate.ratio.toFixed(1)} times that cost, a net ${perSpawnTick.toFixed(1)} energy per tick of spawn time` +
               (estimate.pays ? "" : `, under the ${Tuning.REMOTE_MIN_RETURN} needed`),
+          );
+        }
+        // A keeper room is judged whole: the sources that would be
+        // worked there, best first up to the number wanted, have to
+        // carry the hunter between them. Each then competes with that
+        // room's return, not its own.
+        if (keepers && hunter && candidates.length > firstOfRoom) {
+          const mine = candidates.slice(firstOfRoom);
+          const order = roomEstimates.map((e, i) => ({ e, c: mine[i] })).sort((a, b) => b.e.ratio - a.e.ratio).slice(0, Math.max(1, wanted));
+          const walk = RemotePlan.walk(Math.min(...order.map((o) => o.c.distance)), hunter.body, false);
+          const verdict = KeeperPlan.room(order.map((o) => o.e), { cost: hunter.cost, parts: hunter.body.length }, walk);
+          const spawnTicks = order.reduce((sum, o) => sum + (lairMinerBody.length + o.e.haulers * haulerBody.length) * CREEP_SPAWN_TIME, hunter.body.length * CREEP_SPAWN_TIME);
+          for (const c of mine) {
+            c.pays = c.pays && verdict.ok;
+            c.score = scarce === "time" ? verdict.net / spawnTicks : verdict.ratio;
+          }
+          verdicts.push(
+            `${room} is a Source Keeper room: its ${order.length} best ${order.length === 1 ? "source" : "sources"} with a hunter of ${hunter.cost} energy (${Math.round(verdict.hunting)} over a miner's life, counting the overlap) and a fifth of the income taken off for Invader raids return ${verdict.ratio.toFixed(1)} times the cost` +
+              (verdict.ok ? "" : `, under the ${Tuning.REMOTE_MIN_RETURN} needed`),
           );
         }
       }
@@ -264,7 +302,7 @@ export class OutpostsProcess extends ColonyChild {
     }
     for (const old of current) {
       if (sources.some((s) => s.id === old.id)) continue;
-      const refusal = OutpostPlan.refusal(Intel.of(old.room), spawn?.owner.username ?? "", Game.time, true);
+      const refusal = OutpostPlan.refusal(Intel.of(old.room), spawn?.owner.username ?? "", Game.time, true, [], undefined, keeperGate);
       this.decide(`Stopped harvesting the source at ${old.x},${old.y} in ${old.room}: ${refusal ?? "the colony no longer needs it or it no longer pays"}`);
     }
     // Reserving: for each room with a worked source, the extra energy its
@@ -357,12 +395,13 @@ export class OutpostsProcess extends ColonyChild {
       const where = `the source at ${source.x},${source.y} in ${source.room}, about ${source.distance} tiles away`;
       // The bigger miner as soon as the room is to be reserved, so it is
       // in place when the source starts holding more.
-      const big = reserve[source.room]?.ok || source.capacity > SOURCE_ENERGY_NEUTRAL_CAPACITY;
-      const minerBody = big ? bigMinerBody : smallMinerBody;
+      const lair = lairRoom(source.room);
+      const big = !lair && (reserve[source.room]?.ok || source.capacity > SOURCE_ENERGY_NEUTRAL_CAPACITY);
+      const minerBody = lair ? lairMinerBody : big ? bigMinerBody : smallMinerBody;
       ColonyStore.request(home, {
         key: `rminer:${source.id}`,
         role: "remoteMiner",
-        kind: big ? "reservedMiner" : "remoteMiner",
+        kind: lair ? `lairMiner_${away}` : big ? "reservedMiner" : "remoteMiner",
         want: 1,
         priority: Tuning.SPAWN_PRIORITY_REMOTE_MINER,
         memory: { src: source.id, out: source.room },
@@ -469,6 +508,30 @@ export class OutpostsProcess extends ColonyChild {
         goHome(source ? `armed enemies were seen in ${source.room}` : "its source was given up");
       }
       return;
+    }
+    // Beside a keeper's lair: stand clear before the keeper appears and
+    // while it lives. A loaded hauler takes what it has home instead.
+    if (source && here === source.room) {
+      const threats = KeeperWatch.threats(creep, source);
+      if (threats) {
+        if (role === "remoteHauler" && energy > 0) {
+          if (creep.memory.task?.t !== "travel" || creep.memory.task.room !== home) goHome("carrying energy home while the keeper is about");
+          return;
+        }
+        const edge = creep.pos.x === 0 || creep.pos.x === 49 || creep.pos.y === 0 || creep.pos.y === 49;
+        const step = KeeperWatch.stepAway(creep, threats);
+        // On the room's edge it first walks in, unless that is into reach.
+        if (step || !edge) {
+          delete creep.memory.task;
+          if (step) creep.move(step);
+          // Far off: come up to just outside its reach, to be at work
+          // soon after the keeper is dead.
+          else if (KeeperWatch.range(creep.pos, source) > Tuning.KEEPER_CLEAR_RANGE + 1) {
+            Mover.go(creep, new RoomPosition(source.x, source.y, source.room), Tuning.KEEPER_CLEAR_RANGE + 1, { maxRooms: 1 });
+          }
+          return;
+        }
+      }
     }
     // A miner at its source looks after the container under it: when its
     // one CARRY is full it builds the container, or mends it, and then

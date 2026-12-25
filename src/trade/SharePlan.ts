@@ -6,6 +6,7 @@ export interface ShareRoom {
   labs: number; // labs standing
   busy: boolean; // already has a send under way
   attacked: boolean; // enemies able to do damage are in the room
+  level?: number; // controller level
 }
 export interface ShareSend {
   from: string;
@@ -23,6 +24,9 @@ export interface ShareSettings {
   energyLow: number; // a room with less than this in storage is helped
   energyHigh: number; // a room gives energy only above this
   energyBatch: number;
+  feedAbove?: number; // a level 8 room gives energy above this to a room still growing
+  feedBelow?: number; // which takes it while it holds less than this
+  feedBatch?: number;
   compounds?: string[]; // boost compounds worth having in every room with a lab
   compoundWant?: number; // such a room wants this much of each (twice that under attack)
   compoundKeep?: number; // a room gives only what it holds above this
@@ -119,6 +123,22 @@ export class SharePlan {
     }
     // 4. Compounds for the other rooms with a lab.
     compounds(false);
+
+    // 5. A room at level 8 can put only 15 energy a tick into its own
+    //    controller. What it holds beyond a good stock goes to a room
+    //    still growing, the lowest level first, where every energy
+    //    upgraded counts in full.
+    if (s.feedAbove !== undefined && s.feedBelow !== undefined && (s.feedBatch ?? 0) > 0) {
+      const young = rooms.filter((r) => (r.level ?? 8) < 8 && !r.attacked && r.energy < s.feedBelow! && !sends.some((x) => x.to === r.room && x.resource === "energy")).sort((a, b) => (a.level ?? 0) - (b.level ?? 0) || a.energy - b.energy);
+      for (const child of young) {
+        const donor = rooms
+          .filter((r) => r !== child && (r.level ?? 0) >= 8 && !used.has(r.room) && !r.attacked && r.energy >= s.feedAbove! && connected(r.room, child.room))
+          .sort((a, b) => b.energy - a.energy)[0];
+        if (!donor) continue;
+        used.add(donor.room);
+        sends.push({ from: donor.room, to: child.room, resource: "energy", amount: s.feedBatch!, why: `${donor.room} is at level 8 with ${donor.energy} energy; ${child.room} (level ${child.level}) upgrades with it` });
+      }
+    }
     return sends;
   }
 

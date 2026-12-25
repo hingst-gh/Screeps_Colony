@@ -33,7 +33,9 @@ export class OutpostPlan {
   //   inUse: the colony already harvests there
   //   enemies: players at war with us or hostile now
   //   league: the owner's allies, and whether this room is one agreed as ours
-  static refusal(intel: RoomIntelMemory | undefined, me: string, now: number, inUse: boolean, enemies: string[] = [], league?: { allies: string[]; agreed: boolean }): string | undefined {
+  //   keeper: for a Source Keeper room: true when the colony can make a
+  //     hunter that keeps its lairs clear, otherwise why it cannot
+  static refusal(intel: RoomIntelMemory | undefined, me: string, now: number, inUse: boolean, enemies: string[] = [], league?: { allies: string[]; agreed: boolean }, keeper?: true | string): string | undefined {
     if (!intel) return "nobody has looked at it yet";
     // RULE: if an ally fights back, hold off for a while. No answer in
     // kind, and they stay an ally.
@@ -50,7 +52,7 @@ export class OutpostPlan {
     if (intel.owner === me) return "it is one of our own colonies";
     if (now - intel.at > 2 * Tuning.SCOUT_REFRESH_TICKS) return `it was last seen ${now - intel.at} ticks ago`;
     if (intel.reserver && intel.reserver !== me) return `${intel.reserver} has reserved it`;
-    if (intel.lairs > 0) return "it is a Source Keeper room, which the bot cannot work yet";
+    if (intel.lairs > 0 && keeper !== true) return keeper ?? "it is a Source Keeper room, and no hunter is planned for it";
     if (intel.core) return intel.coreLvl === 0 ? "an Invader core stands in it and holds its controller; a guard is sent to destroy it" : "an Invader stronghold stands in it";
     if (intel.sources.length === 0) return "it has no sources";
     if (intel.danger !== undefined && intel.danger > now) return `armed enemies were seen there; left alone until tick ${intel.danger}`;

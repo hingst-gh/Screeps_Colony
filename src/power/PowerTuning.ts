@@ -52,4 +52,8 @@ export const PowerTuning = {
   BANK_ENEMY_RANGE: 3,
   // Under attack an operator keeps this many tiles from armed enemies.
   OPERATOR_SAFE_RANGE: 4,
+  // OPERATE_FACTORY is kept on while the room holds this many of a good
+  // that a level 1 good is made from.
+  FACTORY_INPUT_MIN: 100,
+  FACTORY_INPUTS: ["wire", "cell", "alloy", "condensate"] as string[],
 } as const;
