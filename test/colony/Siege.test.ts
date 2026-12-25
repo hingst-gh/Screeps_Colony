@@ -94,7 +94,7 @@ describe("safe mode before it is too late", () => {
     const line = [24, 25, 26].map((y) => sim.addStructure("rampart", 33, y, 0));
     for (const r of line) r.hits = 30000;
     run(sim, kernel, 1);
-    Memory.colonies!.W24S27.wall = { ...(Memory.colonies!.W24S27.wall ?? {}), at: sim.time, t: [33 * 50 + 24, 33 * 50 + 25, 33 * 50 + 26] } as never;
+    Memory.colonies!.W24S27.wall = { at: 1, level: 3, t: [33 * 50 + 24, 33 * 50 + 25, 33 * 50 + 26] };
     // Far from the spawn and the tower: the old rule would wait.
     const wrecker = sim.addCreep("wrecker", [...Array(12).fill("work"), "move"], 34, 25, "Raider");
     wrecker.hitsMax = wrecker.hits = 100000;
@@ -104,7 +104,7 @@ describe("safe mode before it is too late", () => {
     }
     // The wall loses 600 hits a tick: 50 ticks left at first.
     for (let i = 0; i < 10; i++) {
-      Memory.colonies!.W24S27.wall = { ...(Memory.colonies!.W24S27.wall ?? {}), at: 1, t: [33 * 50 + 24, 33 * 50 + 25, 33 * 50 + 26] } as never;
+      Memory.colonies!.W24S27.wall = { at: 1, level: 3, t: [33 * 50 + 24, 33 * 50 + 25, 33 * 50 + 26] };
       line[1].hits -= 600;
       run(sim, kernel, 1);
     }
@@ -112,7 +112,7 @@ describe("safe mode before it is too late", () => {
     // Nearly through: under 15 ticks left.
     line[1].hits = 6000;
     for (let i = 0; i < 3 && !sim.controller.safeMode; i++) {
-      Memory.colonies!.W24S27.wall = { ...(Memory.colonies!.W24S27.wall ?? {}), at: 1, t: [33 * 50 + 24, 33 * 50 + 25, 33 * 50 + 26] } as never;
+      Memory.colonies!.W24S27.wall = { at: 1, level: 3, t: [33 * 50 + 24, 33 * 50 + 25, 33 * 50 + 26] };
       line[1].hits -= 600;
       run(sim, kernel, 1);
     }
