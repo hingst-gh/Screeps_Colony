@@ -283,6 +283,7 @@ interface Memory {
   market?: { reserve?: number; noBuy?: boolean; earned?: number; spent?: number; fees?: number }; // the owner's market settings (console: market) and running totals in credits
   operators?: { [name: string]: { home?: string } }; // our power creeps and the room each works in (processes/empire/OperatorProcess.ts)
   powerFactories?: string[]; // rooms whose factory an operator may give a level, which it keeps for good (console: powerFactory)
+  thrift?: { level: number; at: number; seen: number; bucket: number }; // what is given up while CPU is short (kernel/Thrift.ts)
   powerRooms?: string[]; // rooms where the owner lets operators switch power on (console: powerRoom)
   siege?: SiegeMemory; // rooms the owner has named for a siege (console: besiege, unsiege, sieges)
   walk?: "stock"; // the owner has switched walking back to the game's own moveTo (console: walking)
@@ -337,6 +338,8 @@ interface SiegeOpMemory {
   mode?: "drain" | "break" | "attrition" | "raid"; // "drain": healers empty the towers first; "break": the towers are empty, the wreckers follow
   budget?: number; // energy this siege may cost in all
   entry?: { x: number; y: number }; // where the squad came into the room: its way out
+  fed?: { last: number; at: number; then: number }; // "drain": energy in the towers last tick, and at an earlier tick to compare with
+  noDrain?: { at: number; until: number; why: string }; // a drain was tried there and did nothing: not again before `until`
   quiet?: number; // "drain": ticks running without a hit on us; "hold": ticks with nothing of the owner's to stop
   plan?: import("../src/siege/SquadBrain").SquadPlan;
   brain?: import("../src/siege/SquadBrain").SquadState;

@@ -77,6 +77,7 @@ const aim = (tower: SimStructure) => (a: SimCreep, b: SimCreep): number => {
   if (aimAt === "weakest") return a.hits - b.hits || near;
   return near;
 };
+const shots: unknown[] = [];
 let holdFire = false; // a defender who will not be drained
 let refill = false; // a defender whose haulers keep the tower fed
 // The game's border: a creep left standing on an exit tile changes rooms
@@ -128,13 +129,17 @@ function tick(kernel: Kernel, sim: Sim): void {
     tower.store!.energy -= 10;
     const range = tower.pos.getRangeTo(ours);
     hurt(ours, range <= 5 ? 600 : range >= 20 ? 150 : Math.round(600 - (450 * (range - 5)) / 15));
+    shots.push({ event: 1, objectId: tower.id, data: { targetId: ours.id } });
   }
+
   for (const b of blockedAt) if ((b.controller.upgradeBlocked ?? 0) > 0) b.controller.upgradeBlocked!--;
   for (const [creep, amount] of healed) creep.hits = Math.min(creep.hitsMax, creep.hits + amount);
   healed.clear();
   if (refill) for (const t of sim.structures) if (t.structureType === "tower" && t.pos.roomName === TARGET) t.store!.energy = Math.max(t.store!.energy, 500);
   for (const s of sim.energyHolders(HOME)) s.store!.energy = s.store!.getCapacity();
   sim.step();
+  // The room's event log of this tick, as the game gives it next tick.
+  (sim.remoteEvents as Record<string, unknown[]>)[TARGET] = shots.splice(0);
   // The border between the target and the room before it, as in the
   // game: a creep left standing on an exit tile changes rooms every tick.
   for (const c of border ? sim.creeps : []) {
@@ -378,6 +383,68 @@ describe("SiegeProcess: a defender who holds fire", () => {
     }
     expect(op()?.why, Explain.explain(kernel, "Siege")).toMatch(/hold their fire/);
     expect(sim.notifications.join("\n")).toMatch(/cannot be drained/);
+    expect(sim.structures.filter((x) => x.pos.roomName === TARGET && x.structureType === "tower")).toHaveLength(3);
+  });
+});
+
+describe("SiegeProcess: a room behind a ring of walls", () => {
+  afterEach(() => {
+    refill = false;
+  });
+  it("breaks one wall, goes through the hole to the tower and the spawn, and never has to pull back", () => {
+    const sim = world({ extensions: 100, spawns: 2 });
+    for (let x = 26; x <= 38; x++) for (let y = 26; y <= 34; y++) if (x === 26 || x === 38 || y === 26 || y === 34) sim.addStructure("constructedWall", x, y, 0, TARGET).hits = 300_000;
+    sim.addStructure("tower", 34, 30, 1000, TARGET);
+    refill = true; // the tower is kept fed
+    const kernel = boot(sim);
+    run(kernel, sim, 5);
+    Memory.siege = { targets: { [TARGET]: { goal: "threat", at: Game.time } } };
+    const walls = (): number => sim.structures.filter((x) => x.pos.roomName === TARGET && x.structureType === "constructedWall").length;
+    const before = walls();
+    const names = new Set<string>();
+    let alive = 0;
+    const took = run(kernel, sim, 6000, () => {
+      for (const c of siegeCreeps(sim)) if (c.body.length > 1) names.add(c.name);
+      if (op()?.state === "fight") alive = siegeCreeps(sim).filter((c) => c.body.length > 1).length;
+      return Memory.siege === undefined;
+    });
+    expect(took, Explain.explain(kernel, "Siege")).toBeLessThan(6000);
+    expect(sim.structures.some((x) => x.pos.roomName === TARGET && (x.structureType === "tower" || x.structureType === "spawn"))).toBe(false);
+    // One hole is enough: the second wall of the first plan is left alone.
+    expect(before - walls()).toBe(1);
+    expect(sim.notifications.join("\n")).not.toMatch(/pulled back|withdrew/);
+    expect(alive, "nobody was lost").toBe(names.size);
+  });
+});
+
+describe("SiegeProcess: a defender who feeds the towers", () => {
+  afterEach(() => {
+    refill = false;
+  });
+  it("does not mistake healed hits for held fire, and gives the drain up once the towers stay full", () => {
+    const sim = world({ tower: true, extensions: 100, spawns: 2 });
+    sim.addStructure("tower", 34, 32, 1000, TARGET);
+    sim.addStructure("tower", 36, 30, 1000, TARGET);
+    const kernel = boot(sim);
+    run(kernel, sim, 5);
+    Memory.siege = { targets: { [TARGET]: { goal: "threat", at: Game.time } } };
+    // Haulers the scout could not count fill each tower up every 25 ticks.
+    let posted = 0;
+    run(kernel, sim, 4000, () => {
+      if (Game.time % 25 === 0) for (const t of sim.structures) if (t.structureType === "tower" && t.pos.roomName === TARGET) t.store!.energy = 1000;
+      if (op()?.state === "fight" && op()?.fed) posted++;
+      return op()?.state === "leave" || (op()?.state === "wait" && op()?.mode === "drain");
+    });
+    const notes = sim.notifications.join("\n");
+    expect(notes).not.toMatch(/hold their fire/);
+    expect(notes, Explain.explain(kernel, "Siege")).toMatch(/refilled about as fast as they fire \(\d+ energy in them \d+ ticks ago, \d+ now\)/);
+    expect(posted).toBeGreaterThanOrEqual(300);
+    expect(posted).toBeLessThan(400);
+    // It is not tried again at the next look: no second set of healers.
+    const made = new Set(sim.notifications.filter((n) => /refilled about as fast/.test(n))).size;
+    run(kernel, sim, 4000, () => Memory.siege === undefined);
+    expect(new Set(sim.notifications.filter((n) => /refilled about as fast/.test(n))).size).toBe(made);
+    expect(Explain.explain(kernel, "Siege")).toMatch(/Draining was tried and given up at tick \d+: the towers were refilled as fast as they fired/);
     expect(sim.structures.filter((x) => x.pos.roomName === TARGET && x.structureType === "tower")).toHaveLength(3);
   });
 });
@@ -985,5 +1052,33 @@ describe("SiegeProcess.decide", () => {
     const d = SiegeProcess.decide(SiegeScan.scan(sim.roomOf(TARGET) as Room), 5600, 1000, 2);
     expect(d.go).toBe(false);
     expect(d.why).toMatch(/not possible|played ahead/);
+  });
+});
+
+// STRESS: not a test of behaviour; prints how sieges of walled rooms go.
+describe.runIf(!!process.env.STRESS)("stress", () => {
+  afterEach(() => { refill = false; aimAt = "nearest"; });
+  const cases: { name: string; ring: "wall" | "rampart"; hits: number; towers: number; ext: number; aim: "nearest" | "healers" | "weakest"; refill: boolean }[] = [];
+  for (const ring of ["wall", "rampart"] as const) for (const towers of [1, 2, 3]) for (const ext of [60, 100]) for (const aim of ["nearest", "weakest"] as const) cases.push({ name: `${ring} t${towers} e${ext} ${aim}`, ring, hits: 300_000, towers, ext, aim, refill: true });
+  it.each(cases)("$name", (k) => {
+    const sim = world({ extensions: k.ext, spawns: 2 });
+    for (let x = 26; x <= 38; x++) for (let y = 26; y <= 34; y++) if (x === 26 || x === 38 || y === 26 || y === 34) sim.addStructure(k.ring === "wall" ? "constructedWall" : "rampart", x, y, 0, TARGET).hits = k.hits;
+    const spots = [[34, 30], [32, 28], [32, 32]];
+    for (let i = 0; i < k.towers; i++) sim.addStructure("tower", spots[i][0], spots[i][1], 1000, TARGET);
+    refill = k.refill; aimAt = k.aim;
+    const kernel = boot(sim);
+    run(kernel, sim, 5);
+    Memory.siege = { targets: { [TARGET]: { goal: "threat", at: Game.time } } };
+    let made = 0; const names = new Set<string>(); const states: string[] = []; let whyWait = "";
+    const took = run(kernel, sim, 9000, () => {
+      for (const c of siegeCreeps(sim)) if (c.body.length > 1) names.add(c.name);
+      const o = op(); if (o && states[states.length - 1] !== `${o.state}${o.mode ? ":" + o.mode : ""}`) states.push(`${o.state}${o.mode ? ":" + o.mode : ""}`);
+      if (o?.state === "wait") whyWait = o.why;
+      made = names.size;
+      if (process.env.DBG === k.name && o?.state === "fight" && states.filter((x) => x.startsWith("fight")).length === 1) console.error(Game.time, JSON.stringify(o.plan?.ways), (o.brain as unknown as { behind?: number; formed?: boolean })?.behind, siegeCreeps(sim).filter((c) => c.body.length > 1).map((c) => `${c.body.some((p) => p.type === "work") ? "W" : c.body.some((p) => p.type === "ranged_attack") ? "R" : "H"}${c.pos.roomName === TARGET ? "" : "~"}${c.pos.x},${c.pos.y}:${c.hits}`).join(" "));
+      return Memory.siege === undefined || (o?.state === "wait" && Game.time > 600);
+    });
+    const won = !sim.structures.some((x) => x.pos.roomName === TARGET && (x.structureType === "tower" || x.structureType === "spawn"));
+    console.error(`STRESS ${k.name}: ${won ? "WON" : "no"} in ${took} made ${made} spent ${op()?.spent ?? "-"} states ${states.join(">").slice(0, 160)} ${won ? "" : whyWait.slice(0, 200)} | ${sim.notifications.filter((n) => /withdrew|pulled back|error/.test(n)).join(" | ").slice(0, 300)}`);
   });
 });

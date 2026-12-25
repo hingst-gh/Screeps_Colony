@@ -43,6 +43,13 @@ export class RoomCosts {
     return RoomCosts.kept.get(roomName)?.spawns ?? [];
   }
 
+  // Something solid was just ordered built here. The site exists from
+  // next tick, so the map is worked out afresh then.
+  static expire(roomName: string): void {
+    const kept = RoomCosts.kept.get(roomName);
+    if (kept) kept.at = Math.min(kept.at, Game.time + 1 - Tuning.MOVE_COSTS_KEEP_TICKS);
+  }
+
   // Look at the room again now, unless that was done moments ago.
   static refresh(roomName: string): void {
     const kept = RoomCosts.kept.get(roomName);

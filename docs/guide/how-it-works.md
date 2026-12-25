@@ -1346,6 +1346,35 @@ CPU limit plus the bucket, 500 at most). Within 8 CPU of it the
 remaining creeps keep their tasks and go first next tick, because a
 tick the game cuts off loses its Memory changes.
 
+### When CPU stays short: thrift
+
+Skipping processes only helps on a single long tick. Most CPU goes to the
+orders creeps give the game (0.2 each), and those depend on how many
+creeps there are. So a lasting shortage is answered by keeping fewer
+optional creeps (`src/kernel/Thrift.ts`):
+
+- Every 100 ticks the bucket is looked at. Under 4,000 **and lower than
+  at the last look**: one thrift level is added, at most one in 500 ticks
+  (at once when it is under 1,500), up to 4.
+- Each level takes one remote source off every colony, the worst one
+  first. Its crew is not replaced, and the extra upgraders that its
+  energy fed are no longer ordered. From level 1 no crews go to power
+  banks or deposits either.
+- Over 7,000 and not falling: one level comes off, at most one in 1,000
+  ticks.
+- A low bucket that is filling up again changes nothing. That is the
+  case right after a pixel was made.
+
+`thrift()` in the console shows the level. What thrift cannot do is give
+up a room: if the home rooms alone need more than the limit, the bucket
+stays empty. Expansion looks at the CPU account before claiming a room so
+that this does not come about.
+
+How the bot grows with rooms is measured by `test/empire` (several
+colonies in one simulated world): every colony adds about 16,000
+characters of Memory, 24 processes and its creeps' orders; nothing grows
+faster than the number of rooms.
+
 ### Where the CPU goes
 
 `cpu()` in the console shows the account (`src/kernel/CpuAccount.ts`):
@@ -1408,6 +1437,7 @@ stages()                       each colony's stage and aim
 usage()                        what the spawn's time and energy go to, per job
 usage("W24S27")                the same for one colony
 cpu()                          where the CPU goes: per colony, per kind of creep, and how many more colonies fit
+thrift()                       what is given up while the account is short of CPU, and when
 walking()                      how creeps walk and what it costs; walking("stock") falls back to the game's own moveTo
 players()                      every player on record, their stance and what they did
 ally("name")                   treat a player as cooperative
@@ -1617,4 +1647,5 @@ is removed once a live check has seen it work.
 | Goods moved between factories | Two rooms with terminals, one with a factory that has a level | `explain("Share")` shows a send of a bar or a good "…'s level N factory makes goods from …"; the receiving factory then makes its level's goods | 0076 |
 | Nuke watch: owner told, ramparts raised over key buildings | A nuke is on its way to a room of ours | A game notification with the landing tile and time; `explain("Nukes ROOM")` lists each rampart and its hits against the need; builders say "a nuke is coming" | 0078 |
 | Creeps walk out before a nuke lands; spawn held | A nuke lands in a room of ours within 300 ticks (spawn: 450) | The room empties of our creeps, `explain("Spawn ROOM")` says "a nuke lands here in N ticks", and they are back at work a few ticks after the landing | 0080 |
-| Remote sources counted by spawn time and CPU, up to 8 | Stage 2 with the spawn idle part of the time | `explain("Outposts ROOM")` says "N remote sources wanted: the income target asks for ..., the spawn's free time carries about ... crews"; more than two remote sources worked while the spawn stays under 70% busy | 0081 |
+| Remote sources counted by spawn time and CPU, up to 8 | Stage 2 with the spawn idle part of the time | `explain("Outposts ROOM")` says "N remote sources wanted: the income target asks for ..., the spawn's free time carries about ... crews"; more than two remote sources worked while the spawn stays under 70% busy | 0082 |
+| Thrift: fewer remote sources while CPU is short | The CPU bucket under 4,000 and lower than 100 ticks before | A log line "The CPU bucket is at N and falling: thrift level 1"; `thrift()` shows the level; `explain("Outposts ROOM")` wants one source fewer; the bucket recovers and the level comes off | 0081 |

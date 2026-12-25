@@ -32,7 +32,7 @@ export class SpawnProcess extends ColonyChild {
 
     // This colony's creeps, and those its spawn made for another colony
     // (settlers): they fill wishes here although they work elsewhere.
-    const creeps = Object.values(Game.creeps).filter((c) => c.memory.colony === room || c.memory.from === room);
+    const creeps = ColonyStore.made(room);
     // Emergency: nobody left who can bring energy to the spawn. Without
     // this wish the colony would wait forever for energy that never comes.
     // (Counted among all living creeps, including ones about to die of age.)
