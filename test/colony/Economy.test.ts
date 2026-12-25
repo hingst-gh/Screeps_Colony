@@ -306,7 +306,7 @@ describe("storage at controller level 4", () => {
     // Creeps take from it, and nothing is put in the container it replaced.
     expect(drawn).toBeGreaterThan(0);
     expect(refilledOld).toBe(0);
-    expect(Explain.explain(kernel, "Upgrade W24S27")).toContain(`${Tuning.EXCESS_RESERVE_ENERGY + Tuning.STORAGE_RESERVE_ENERGY} is kept as a reserve`);
+    expect(Explain.explain(kernel, "Upgrade W24S27")).toMatch(new RegExp(`(${Tuning.EXCESS_RESERVE_ENERGY + Tuning.STORAGE_RESERVE_ENERGY} is kept as a reserve|rising by ${Tuning.RESERVE_FILL_PER_TICK} a tick to ${Tuning.EXCESS_RESERVE_ENERGY + Tuning.STORAGE_RESERVE_ENERGY})`));
     expect(Explain.explain(kernel, "Stage W24S27")).toContain("Developing");
   }, 120000);
 });

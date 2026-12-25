@@ -270,6 +270,10 @@ export const Tuning = {
   // reserve before extra upgrading spends anything: enough to rebuild
   // the creeps and refill the tower after a bad raid.
   STORAGE_RESERVE_ENERGY: 10000,
+  // In quiet times the level kept back rises by this much a tick from
+  // what storage held, so the reserve fills from part of the income and
+  // the rest is upgraded (10,000 takes about 3,300 ticks).
+  RESERVE_FILL_PER_TICK: 3,
   // The defence reserve, by controller level: energy in storage that
   // ordinary work does not spend. Extra upgrading starts only above it;
   // builders and other workers stop drawing from storage at half of it
