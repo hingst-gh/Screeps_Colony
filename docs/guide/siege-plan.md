@@ -577,8 +577,9 @@ door, and walks in at that tick and not before. Healers with nobody of
 ours to heal heal the ally's creep in reach that is hurt most. A nuke
 seen in flight there, whoever's, clears every creep of ours out of the
 room 80 ticks before it lands, and they go back in afterwards. Not
-built: choosing a different entry from the ally's, bringing what the
-ally lacks, and withdrawing when the ally does.
+built: bringing what the ally lacks, and withdrawing when the ally
+does. Since change 67 the squad takes a different wall from the one the
+ally's creeps stand at.
 
 ---
 

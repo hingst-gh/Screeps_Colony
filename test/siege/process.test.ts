@@ -68,6 +68,15 @@ creepProto.attackController = function (this: SimCreep, c: { pos: SimPos; owner?
   return 0;
 };
 
+// Whom the target's towers shoot: the nearest of our creeps, or, for a
+// defender who knows what ends a siege, healers first, weakest first.
+let aimAt = (process.env.AIM ?? "nearest") as "nearest" | "healers" | "weakest";
+const aim = (tower: SimStructure) => (a: SimCreep, b: SimCreep): number => {
+  const near = tower.pos.getRangeTo(a) - tower.pos.getRangeTo(b);
+  if (aimAt === "healers") return count(b, "heal") - count(a, "heal") || near;
+  if (aimAt === "weakest") return a.hits - b.hits || near;
+  return near;
+};
 let holdFire = false; // a defender who will not be drained
 let refill = false; // a defender whose haulers keep the tower fed
 // The game's border: a creep left standing on an exit tile changes rooms
@@ -114,7 +123,7 @@ function tick(kernel: Kernel, sim: Sim): void {
   const present = new Set(sim.creeps.filter((c) => c.my && c.pos.roomName === TARGET).map((c) => c.name));
   kernel.tick();
   for (const tower of sim.structures.filter((s) => !holdFire && s.structureType === "tower" && s.pos.roomName === TARGET && s.store!.energy >= 10)) {
-    const ours = sim.creeps.filter((c) => c.my && c.pos.roomName === TARGET && present.has(c.name)).sort((a, b) => tower.pos.getRangeTo(a) - tower.pos.getRangeTo(b))[0];
+    const ours = sim.creeps.filter((c) => c.my && c.pos.roomName === TARGET && present.has(c.name)).sort(aim(tower))[0];
     if (!ours) continue;
     tower.store!.energy -= 10;
     const range = tower.pos.getRangeTo(ours);
@@ -211,7 +220,10 @@ describe("SiegeProcess: a siege from start to finish", () => {
     expect(kernel.lastTick.crashed).toBe(0);
   });
 
-  it("stands under one tower, breaks it and the spawn, and loses nobody", () => {
+  // Against a tower that shoots the nearest creep, one that shoots
+  // healers first, and one that shoots whoever is weakest.
+  it.each(["nearest", "healers", "weakest"] as const)("stands under one tower that aims at the %s, breaks it and the spawn, and loses nobody", (how) => {
+    aimAt = how;
     const sim = world({ tower: true, extensions: 100, spawns: 2 }); // 5,600 energy and two spawns, as at level 7
     const kernel = boot(sim);
     run(kernel, sim, 5);
@@ -232,6 +244,7 @@ describe("SiegeProcess: a siege from start to finish", () => {
     expect(most).toBeGreaterThanOrEqual(3);
     expect(fought).toBe(true);
     expect(sim.structures.some((x) => x.pos.roomName === TARGET && (x.structureType === "tower" || x.structureType === "spawn"))).toBe(false);
+    aimAt = "nearest";
     expect(lost).toBe(0);
     expect(kernel.lastTick.crashed).toBe(0);
   });
@@ -497,6 +510,30 @@ describe("SiegeProcess: a nuke of ours in flight", () => {
   });
 });
 
+describe("SiegeProcess: a joint siege, two walls", () => {
+  it("leaves the wall the ally stands at to the ally and breaks the other first", () => {
+    const sim = world();
+    const near = sim.structures.find((x) => x.structureType === "rampart" && x.pos.roomName === TARGET)!;
+    near.hits = 60_000;
+    sim.addStructure("spawn", 30, 40, 300, TARGET);
+    const far = sim.addStructure("rampart", 30, 40, 0, TARGET);
+    far.hits = 60_000;
+    const kernel = boot(sim);
+    run(kernel, sim, 5);
+    Conduct.league("Friend");
+    SiegeTargets.add(TARGET, "ally", "Friend");
+    const guest = sim.addCreep("friendWrecker", ["work", "move"], 29, 31, "Friend", TARGET);
+    let first = "";
+    run(kernel, sim, 4000, () => {
+      guest.ticksToLive = 1000;
+      if (!first && far.hits < 60_000) first = "far";
+      if (!first && near.hits < 60_000) first = "near";
+      return first !== "";
+    });
+    expect(first, Explain.explain(kernel, "Siege")).toBe("far");
+  });
+});
+
 describe("SiegeProcess: the goal claim, after the room is beaten", () => {
   const tuning = Tuning as unknown as Record<string, number>;
   const saved = { look: tuning.SIEGE_HOLD_LOOK_TICKS, retry: tuning.SIEGE_RETRY_TICKS };
@@ -592,9 +629,14 @@ describe("SiegeProcess: a joint siege with an ally", () => {
     });
     expect(op()?.why).toMatch(/joint siege with Friend starts at tick/);
     let early = false;
+    let mended = false;
     let best = guest.hits;
     const took = run(kernel, sim, 5000, () => {
       if (Game.time < start && sim.creeps.some((c) => c.my && c.body.length > 1 && c.pos.roomName === TARGET)) early = true;
+      // Hurt while waiting next door: mended there by the squad's healers.
+      const waiting = siegeCreeps(sim).filter((c) => c.pos.roomName === "W23S27" && c.body.some((p) => p.type === "work"));
+      if (Game.time === start - 100 && waiting[0]) waiting[0].hits -= 200;
+      if (Game.time === start - 40) mended = waiting.length > 0 && waiting.every((c) => c.hits === c.hitsMax);
       guest.ticksToLive = 1000; // the ally keeps its creep there
       best = Math.max(best, guest.hits);
       return Memory.siege === undefined;
@@ -602,6 +644,7 @@ describe("SiegeProcess: a joint siege with an ally", () => {
     expect(early).toBe(false);
     expect(took, Explain.explain(kernel, "Siege")).toBeLessThan(5000);
     expect(Game.time).toBeGreaterThan(start);
+    expect(mended, "a creep hurt while waiting next door was healed there").toBe(true);
     expect(best, "the ally's creep was healed").toBeGreaterThan(300);
     expect(sim.attacks.filter((x) => x.includes("friendWrecker"))).toHaveLength(0);
   });

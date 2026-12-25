@@ -797,6 +797,9 @@ export const Tuning = {
   // AVOID ticks, one where another player's creep hit ours after
   // ALLY_AVOID. The raiders leave a room when its guards have this share
   // of their strength.
+  // A squad's walk is taken as at least the scout's, times this: heavier
+  // bodies tire on swamp, which a scout of one MOVE never does.
+  SIEGE_WALK_MARGIN: 1.25,
   // Goal "claim": how often a beaten room is looked at while its
   // controller runs down, and how long a pair stays with nothing of the
   // owner's left to stop.
