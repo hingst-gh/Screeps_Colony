@@ -52,6 +52,28 @@ describe("EmpireProcess and ColonyProcess", () => {
     expect(Explain.explain(kernel, "Empire")).toContain("Stopped Colony W24S27 because the room is no longer ours");
   });
 
+  it("clears what Memory held about a lost room, but keeps the last one for respawn detection", () => {
+    const sim = world();
+    sim.addRoom("W23S27");
+    const second = sim.remoteControllers.get("W23S27")!;
+    second.my = true;
+    second.level = 1;
+    const kernel = new Kernel(registerAll(new ProcessRegistry()), "empire", "Empire");
+    advance(kernel, sim, 12);
+    expect(Object.keys(Memory.colonies!).sort()).toEqual(["W23S27", "W24S27"]);
+    // The second room falls while under attack.
+    Memory.colonies!.W23S27.threat = 3;
+    second.my = false;
+    second.level = 0;
+    advance(kernel, sim, 12);
+    expect(kernel.lastTick.crashed).toBe(0);
+    expect(Object.keys(Memory.colonies!)).toEqual(["W24S27"]);
+    // The last room falls too: its record stays.
+    sim.controller.my = false;
+    advance(kernel, sim, 12);
+    expect(Object.keys(Memory.colonies!)).toEqual(["W24S27"]);
+  });
+
   it("a colony runs with no empire process above it", () => {
     const sim = world();
     const alone = new Kernel(registerAll(new ProcessRegistry()), "colony", "Colony W24S27");

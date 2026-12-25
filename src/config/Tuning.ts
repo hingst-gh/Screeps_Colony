@@ -194,6 +194,10 @@ export const Tuning = {
   // --- Work ---------------------------------------------------------------
   // Below this many ticks to downgrade, saving the controller comes first.
   CONTROLLER_GUARD_TICKS: 5000,
+  // The game refuses safe mode once the downgrade timer is under half
+  // its full length minus 5,000 (upgrade/Downgrade.ts). The timer is
+  // topped up when it comes within this many ticks of that line.
+  SAFE_MODE_DOWNGRADE_MARGIN: 3000,
   // Piles smaller than this are not worth a trip.
   MIN_PICKUP: 50,
   // A partly full pioneer between two jobs stops for loose energy within
