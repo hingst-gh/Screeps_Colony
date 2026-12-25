@@ -67,7 +67,7 @@ export class LabBoosts {
   }
 
   // Take the boosts off again, which gives back half the compounds as
-  // a pile under the creep. The keeper does not collect those yet.
+  // a pile under the creep, which the keeper collects (TradeProcess).
   static unboost(creep: Creep): BoostAnswer {
     if (!creep.body.some((p) => p.boost !== undefined)) return "done";
     if ((creep.ticksToLive ?? CREEP_LIFE_TIME) < Tuning.LAB_UNBOOST_LAST_TICKS) return "failed";
