@@ -112,6 +112,8 @@ export class OutpostsProcess extends ColonyChild {
       dropOff ? Routes.between(dropOff, new RoomPosition(x, y, room), maxRooms) : null;
     const verdicts: string[] = [];
     const candidates: Candidate[] = [];
+    // The forecast of each keeper room source, by source id.
+    const lairEstimates = new Map<string, RemoteEstimate>();
     // Remote sources compete on what is scarce: energy while making
     // creeps eats more of the income than the spawn's plan is full, spawn
     // time otherwise.
@@ -238,6 +240,7 @@ export class OutpostsProcess extends ColonyChild {
           const score = scarce === "time" ? perSpawnTick : estimate.ratio;
           candidates.push({ room, ...source, capacity, shared: theirs > 0 ? source.p : undefined, distance, swamp, via: via.length > 0 ? via : undefined, pays: estimate.pays, score });
           roomEstimates.push(estimate);
+          if (keepers) lairEstimates.set(source.id, estimate);
           verdicts.push(
             `${room} source at ${source.x},${source.y}: about ${distance} tiles from the drop-off point${via.length > 0 ? `, through ${via.join(" and ")}` : ""}${swamp > 0 ? `, ${swamp} of them swamp with no road` : ""}${theirs > 0 ? `. ${source.p} digs there too with ${theirs} WORK parts, so our part is ${capacity} of its ${source.capacity} energy, a tenth of what we dig set aside as a gift to them` : ""}. A miner and ${estimate.haulers} haulers cost ${estimate.crew}, upkeep of its container ${Math.round(estimate.upkeep)}, and they should bring home about ${Math.round(estimate.income)} in the miner's life, ${estimate.ratio.toFixed(1)} times that cost, a net ${perSpawnTick.toFixed(1)} energy per tick of spawn time` +
               (estimate.pays ? "" : `, under the ${Tuning.REMOTE_MIN_RETURN} needed`),
@@ -251,14 +254,14 @@ export class OutpostsProcess extends ColonyChild {
           const mine = candidates.slice(firstOfRoom);
           const order = roomEstimates.map((e, i) => ({ e, c: mine[i] })).sort((a, b) => b.e.ratio - a.e.ratio).slice(0, Math.max(1, wanted));
           const walk = RemotePlan.walk(Math.min(...order.map((o) => o.c.distance)), hunter.body, false);
-          const verdict = KeeperPlan.room(order.map((o) => o.e), { cost: hunter.cost * hunter.count, parts: hunter.body.length * hunter.count }, walk);
+          const verdict = KeeperPlan.room(order.map((o) => o.e), { cost: hunter.cost * hunter.count, parts: hunter.body.length * hunter.count }, walk, KeeperWatch.uptime.get(home));
           const spawnTicks = order.reduce((sum, o) => sum + (lairMinerBody.length + o.e.haulers * haulerBody.length) * CREEP_SPAWN_TIME, hunter.body.length * hunter.count * CREEP_SPAWN_TIME);
           for (const c of mine) {
             c.pays = c.pays && verdict.ok;
             c.score = scarce === "time" ? verdict.net / spawnTicks : verdict.ratio;
           }
           verdicts.push(
-            `${room} is a Source Keeper room: its ${order.length} best ${order.length === 1 ? "source" : "sources"} with ${hunter.count === 2 ? "a pair of hunters" : "a hunter"} of ${hunter.cost * hunter.count} energy (${Math.round(verdict.hunting)} over a miner's life, counting the overlap) and a fifth of the income taken off for Invader raids return ${verdict.ratio.toFixed(1)} times the cost` +
+            `${room} is a Source Keeper room: its ${order.length} best ${order.length === 1 ? "source" : "sources"} with ${hunter.count === 2 ? "a pair of hunters" : "a hunter"} of ${hunter.cost * hunter.count} energy (${Math.round(verdict.hunting)} over a miner's life, counting the overlap) and ${Math.round(100 * (1 - (KeeperWatch.uptime.get(home) ?? Tuning.KEEPER_RAID_UPTIME)))}% of the income taken off for Invader raids return ${verdict.ratio.toFixed(1)} times the cost` +
               (verdict.ok ? "" : `, under the ${Tuning.REMOTE_MIN_RETURN} needed`),
           );
         }
@@ -274,7 +277,24 @@ export class OutpostsProcess extends ColonyChild {
     }
     // A source whose road has been started is not given up for a better one.
     const pinned = current.filter((s) => s.road?.kept).map((s) => s.id);
-    const chosen = OutpostPlan.choose(candidates, wanted, current.map((s) => s.id), pinned);
+    let chosen = OutpostPlan.choose(candidates, wanted, current.map((s) => s.id), pinned);
+    // A keeper room was judged with as many sources as are wanted. When
+    // other sources took some of those places, the ones it did get have
+    // to carry the hunter by themselves, or the room is left.
+    if (hunter) {
+      let dropped = false;
+      for (const room of new Set(chosen.filter((c) => lairRoom(c.room)).map((c) => c.room))) {
+        const got = chosen.filter((c) => c.room === room);
+        const estimates = got.map((c) => lairEstimates.get(c.id)).filter((e): e is RemoteEstimate => e !== undefined);
+        const walk = RemotePlan.walk(Math.min(...got.map((c) => c.distance)), hunter.body, false);
+        const verdict = KeeperPlan.room(estimates, { cost: hunter.cost * hunter.count, parts: hunter.body.length * hunter.count }, walk, KeeperWatch.uptime.get(home));
+        if (verdict.ok) continue;
+        for (const c of candidates) if (c.room === room) c.pays = false;
+        verdicts.push(`${room}: only ${got.length} of its sources would get a place, and ${got.length === 1 ? "it does" : "they do"} not carry the hunter (return ${verdict.ratio.toFixed(1)} times the cost), so the room is left.`);
+        dropped = true;
+      }
+      if (dropped) chosen = OutpostPlan.choose(candidates, wanted, current.map((s) => s.id), pinned);
+    }
     // For each chosen source: its return as it is worked, and whether a
     // road would keep that return up (gate 1). Building cost is left out
     // of the return; it only gives the payback time (gate 2).
