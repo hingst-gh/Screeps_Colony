@@ -57,8 +57,9 @@ export class Bodies {
     // Digs the mineral and carries the load home itself: sets of
     // 2 WORK, 1 CARRY and 2 MOVE (350 energy), up to 10 sets.
     // Carries between storage, terminal and factory, which stand side
-    // by side: 2 CARRY per MOVE, up to 8 sets (800 capacity).
-    if (kind === "keeper") return Bodies.repeat(["carry", "carry", "move"], Math.min(8, Math.floor(energy / 150)));
+    // by side: 2 CARRY per MOVE, up to 10 sets (1,000 capacity: the
+    // ghodium one safe mode costs, carried in one go).
+    if (kind === "keeper") return Bodies.repeat(["carry", "carry", "move"], Math.min(10, Math.floor(energy / 150)));
     // Walks rooms away, digs and carries home: sets of 3 WORK, 2 CARRY
     // and 5 MOVE (650 energy), so it keeps full speed off the roads.
     if (kind === "depositMiner") return Bodies.repeat(["work", "work", "work", "carry", "carry", "move", "move", "move", "move", "move"], Math.min(5, Math.floor(energy / 650)));

@@ -694,6 +694,11 @@ under attack is served first, up to 3,000, by rooms that then keep
 keeper brings the goods to its terminal. Nothing is bought, sold or
 sent to other players. Details: change note 0052.
 
+A room at level 8 can put only 15 energy a tick into its controller.
+When it holds over 300,000 energy it sends 20,000 at a time to a room
+of ours below level 8 that holds under 300,000 and is not under
+attack, the lowest level first (change NOTE_NO).
+
 ## Level 7: the factory, the keeper and selling
 
 At controller level 7 the factory is placed on another tile touching
@@ -733,6 +738,10 @@ order, and the last sale or why none was made.
   energy. The keeper loads it with power (when it holds under 20) and
   energy (when under 2,500) while storage holds 100,000. Processing the
   power is the Power process's job.
+- **Safe modes.** A room keeps 3 safe modes in stock. While it has
+  fewer, the labs make ghodium first and the keeper carries 1,000 of it
+  to the controller, which makes one more. This comes before the nuker
+  and is paused while enemies are in the room (change NOTE_NO).
 - **Nuker.** After the power spawn, also only from 100,000 in storage.
   The keeper fills it with ghodium the room holds above 1,000 and with
   energy storage holds above 150,000. It is kept loaded as a deterrent.
@@ -1438,3 +1447,4 @@ is removed once a live check has seen it work.
 | Enemy CLAIM creeps first; enemy TOUGH boosts counted | An enemy with CLAIM parts, or with boosted TOUGH parts, is in a room of ours | Towers and defenders all on the CLAIM creep; no tower fire on a creep whose TOUGH parts and healers undo it | 0066 |
 | Room scoring by mineral, free sources next door and terminal reach | A colony is ready to found another | `explain("Expansion")` lists "mineral X (new to us)" and "N free sources next door" beside each score | 0066 |
 | Haulers of up to 16 sets; hauler numbers from the real path | Spawn capacity 2,300 (level 6); the path measure from stage 2 | `explain("Spawn ROOM")` shows haulers of up to 48 parts and fewer of them; the hauler count changes little in an open room and rises where a wall stands between a source and the spawn | 0068 |
+| Safe modes from ghodium; level 8 rooms feed younger rooms | A keeper (level 6), 1,000 ghodium and fewer than 3 safe modes in stock; a level 8 room with over 300,000 energy and a younger room with a terminal | `explain("Trade ROOM")` shows "Safe modes in stock" and the move "1000 G from storage to controller", then the decision "Made a safe mode"; `explain("Share")` lists a 20,000 energy send to the younger room | NOTE_NO |

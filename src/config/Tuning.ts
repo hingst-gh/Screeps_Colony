@@ -111,6 +111,9 @@ export const Tuning = {
   // from what the room holds above NUKER_GHODIUM_KEEP, which the labs
   // keep for their own compounds.
   NUKER_FILL_ABOVE: 150000,
+  // Safe modes kept in stock at the controller, made from 1,000 ghodium
+  // each once the room has a keeper to carry it (level 6).
+  SAFE_MODE_STOCK: 3,
   NUKER_GHODIUM_KEEP: 1000,
   // The factory presses a mineral into bars when the room holds more
   // than FACTORY_PRESS_ABOVE of it (bars take a fifth of the room), or
@@ -133,8 +136,10 @@ export const Tuning = {
   FACTORY_ENERGY_KEEP: 5000,
   // The factory is kept stocked for this many batches of what it makes.
   FACTORY_BATCHES: 5,
-  // A keeper with fewer ticks left picks nothing up.
+  // A keeper with fewer ticks left picks nothing up, and with fewer
+  // than KEEPER_SAFE_MODE_TICKS it does not set out for the controller.
   KEEPER_LAST_TICKS: 30,
+  KEEPER_SAFE_MODE_TICKS: 150,
   // How often the terminal looks for a buyer.
   TRADE_SELL_INTERVAL: 25,
   // The market. A price is trusted once the game's history shows this
@@ -867,7 +872,7 @@ export const Tuning = {
   // minerals the rooms dig, in this order, each until the room holds
   // LAB_GOAL_AMOUNT of it; lower tiers are made on the way. Healing and
   // armour first (defence), then repair, ranged, dismantling and moves.
-  LAB_GOALS: ["XLHO2", "XGHO2", "XLH2O", "XKHO2", "XUH2O", "XZH2O", "XZHO2", "LHO2", "GHO2", "LH2O", "KHO2", "UH2O", "ZH2O", "ZHO2", "LO", "GO", "LH", "KO", "UH", "ZH", "ZO", "XGH2O", "GH2O", "GH"] as string[],
+  LAB_GOALS: ["G", "XLHO2", "XGHO2", "XLH2O", "XKHO2", "XUH2O", "XZH2O", "XZHO2", "LHO2", "GHO2", "LH2O", "KHO2", "UH2O", "ZH2O", "ZHO2", "LO", "GO", "LH", "KO", "UH", "ZH", "ZO", "XGH2O", "GH2O", "GH"] as string[],
   LAB_GOAL_AMOUNT: 3000,
   // A reaction is started only when the room holds this much of both
   // reagents; a feeder under LAB_FEEDER_LOW is topped up to LAB_BATCH;
@@ -894,6 +899,11 @@ export const Tuning = {
   SHARE_ENERGY_LOW: 20000,
   SHARE_ENERGY_HIGH: 150000,
   SHARE_ENERGY_BATCH: 10000,
+  // A level 8 room holding more than SHARE_FEED_ABOVE energy feeds a
+  // room below level 8 that holds less than SHARE_FEED_BELOW.
+  SHARE_FEED_ABOVE: 300000,
+  SHARE_FEED_BELOW: 300000,
+  SHARE_FEED_BATCH: 20000,
   // Boost compounds: a room with a lab wants this much of each (1,500
   // boosts one 50-part creep), twice that under attack; a room gives
   // what it holds above SHARE_COMPOUND_KEEP, and down to the want for a
