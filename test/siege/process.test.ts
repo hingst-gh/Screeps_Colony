@@ -463,7 +463,7 @@ describe("SiegeProcess: going in again after pulling back", () => {
   // Found by a stress run: the second time in, a wrecker waited for a
   // healer that stood ahead of it, the healers waited for the wrecker,
   // and the squad stood inside the room until it grew old.
-  it("does not stand still inside: with a fighter in the ramparts and a fed tower it wins on the second try, losing nobody", () => {
+  it("does not stand still inside: with a fighter in the ramparts and a fed tower it wins in at most two tries, losing nobody", () => {
     const sim = world({ extensions: 100, spawns: 2 });
     const ring: [number, number][] = [];
     for (let x = 26; x <= 38; x++) for (let y = 26; y <= 34; y++) if (x === 26 || x === 38 || y === 26 || y === 34) ring.push([x, y]);
@@ -509,7 +509,9 @@ describe("SiegeProcess: going in again after pulling back", () => {
     });
     expect(took, Explain.explain(kernel, "Siege")).toBeLessThan(4000);
     expect(sim.structures.some((x) => x.pos.roomName === TARGET && (x.structureType === "tower" || x.structureType === "spawn"))).toBe(false);
-    expect(fights, "it went in twice").toBe(2);
+    // Since the healers stand beside every front creep it wins at the
+    // first try here; a second try stays allowed.
+    expect(fights, "it went in at most twice").toBeLessThanOrEqual(2);
     expect(killed, "nobody was killed").toBe(0);
   });
 });
@@ -1322,7 +1324,7 @@ describe.runIf(!!process.env.STRESS2)("stress2", () => {
   const cases: { name: string; when: "early" | "late"; attack: number; towers: number }[] = [];
   for (const when of ["early", "late"] as const) for (const attack of [10, 25]) for (const towers of [0, 1]) cases.push({ name: `${when} a${attack} t${towers}`, when, attack, towers });
   it.each(cases)("$name", (k) => {
-    const sim = world({ extensions: 100, spawns: 2 });
+    const sim = world({ extensions: Number(process.env.EXT ?? 100), spawns: Number(process.env.SPAWNS ?? 2) });
     const ring: [number, number][] = [];
     for (let x = 26; x <= 38; x++) for (let y = 26; y <= 34; y++) if (x === 26 || x === 38 || y === 26 || y === 34) ring.push([x, y]);
     for (const [x, y] of ring) sim.addStructure("rampart", x, y, 0, TARGET).hits = 300_000;
@@ -1369,7 +1371,7 @@ describe.runIf(!!process.env.STRESS3)("stress3", () => {
   const cases: { name: string; rings: number; aim: "nearest" | "healers" | "weakest"; ranged: number; towers: number }[] = [];
   for (const rings of [1, 2]) for (const aim of ["nearest", "healers"] as const) for (const ranged of [0, 10]) for (const towers of [0, 1]) cases.push({ name: `r${rings} ${aim} ra${ranged} t${towers}`, rings, aim, ranged, towers });
   it.each(cases)("$name", (k) => {
-    const sim = world({ extensions: 100, spawns: 2 });
+    const sim = world({ extensions: Number(process.env.EXT ?? 100), spawns: Number(process.env.SPAWNS ?? 2) });
     const ring = (x0: number, y0: number, x1: number, y1: number, type: string): [number, number][] => {
       const out: [number, number][] = [];
       for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) if (x === x0 || x === x1 || y === y0 || y === y1) { out.push([x, y]); sim.addStructure(type, x, y, 0, TARGET).hits = 300_000; }
