@@ -309,6 +309,8 @@ export class Mover {
     if (!tiles) {
       tiles = new Set<string>();
       for (const c of Game.rooms[roomName]?.find(FIND_CREEPS) ?? []) if (!c.my) tiles.add(Mover.tile(c.pos));
+      // Power creeps, ours included, walk by the game's own moveTo.
+      for (const c of Game.rooms[roomName]?.find(FIND_POWER_CREEPS) ?? []) tiles.add(Mover.tile(c.pos));
       others.set(roomName, tiles);
     }
     return tiles;

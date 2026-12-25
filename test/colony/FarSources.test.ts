@@ -100,7 +100,9 @@ describe("a creep on the edge of a room it is only crossing", () => {
     // It never went back into the room it came from.
     const firstOut = seen.findIndex((s) => s.startsWith("W23S27"));
     expect(seen.slice(firstOut).some((s) => s.startsWith("W24S27"))).toBe(false);
-    // The way out of the room between was found once and kept.
-    expect(seen.some((s) => s === "W23S27:25,49")).toBe(true);
+    // The way out of the room between was found once and kept. A step
+    // onto an exit tile carries the creep across in the same tick (as in
+    // the game), so it is next seen on the far side.
+    expect(seen.some((s) => s === "W23S28:25,0")).toBe(true);
   });
 });

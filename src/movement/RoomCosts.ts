@@ -53,6 +53,7 @@ export class RoomCosts {
     for (const other of room.find(FIND_CREEPS)) {
       if (other.id !== except.id) costs.set(other.pos.x, other.pos.y, 255);
     }
+    for (const other of room.find(FIND_POWER_CREEPS)) costs.set(other.pos.x, other.pos.y, 255);
     return costs;
   }
 
