@@ -664,6 +664,16 @@ export const Tuning = {
   EXPAND_SCORE_PER_ROOM: 4,
   EXPAND_SCORE_ADJACENT: 5,
   EXPAND_SCORE_WORKED_SOURCE: 6,
+  // A mineral none of our rooms digs yet: boosts need all seven, and
+  // minerals sell for several times what energy does.
+  EXPAND_SCORE_NEW_MINERAL: 12,
+  // Each source in the rooms next door that nobody owns, reserves or
+  // works, up to EXPAND_REMOTES_COUNTED: over half of a grown colony's
+  // income is dug outside its own room.
+  EXPAND_SCORE_REMOTE: 3,
+  EXPAND_REMOTES_COUNTED: 4,
+  // A room our terminals cannot reach: the others cannot feed it.
+  EXPAND_SCORE_UNCONNECTED: 10,
   // A room within this many rooms of a room owned by a player at war
   // with us loses this much score for each room it is nearer.
   EXPAND_ENEMY_REACH: 5,

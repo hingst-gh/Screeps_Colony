@@ -95,6 +95,24 @@ describe("choosing between rooms", () => {
     expect(two).toBeGreaterThan(worked);
     expect(worked).toBeGreaterThan(one);
   });
+  it("adds for a mineral we do not dig yet and for free sources next door, and takes off for a room our terminals cannot reach", () => {
+    const plain = ExpansionPlan.score(intel(), context());
+    expect(ExpansionPlan.score(intel({ min: "H" }), context({ minerals: ["Z"] }))).toBeGreaterThan(plain);
+    expect(ExpansionPlan.score(intel({ min: "Z" }), context({ minerals: ["Z"] }))).toBe(plain);
+    expect(ExpansionPlan.score(intel(), context({ remotes: 3 }))).toBeGreaterThan(plain);
+    // No more than four are counted: a colony cannot work them all early on.
+    expect(ExpansionPlan.score(intel(), context({ remotes: 9 }))).toBe(ExpansionPlan.score(intel(), context({ remotes: 4 })));
+    expect(ExpansionPlan.score(intel(), context({ connected: false }))).toBeLessThan(plain);
+    // A second source still outweighs a new mineral.
+    expect(ExpansionPlan.score(intel(), context())).toBeGreaterThan(ExpansionPlan.score(intel({ sources: intel().sources.slice(0, 1), min: "H" }), context({ minerals: [] })));
+  });
+  it("counts as free only sources in unowned, unreserved rooms that no other player digs", () => {
+    const room = (over: Partial<RoomIntelMemory> = {}): RoomIntelMemory => ({ ...intel(), ...over });
+    expect(ExpansionPlan.freeRemotes([room(), undefined], "me")).toBe(room().sources.length);
+    expect(ExpansionPlan.freeRemotes([room({ owner: "X" }), room({ reserver: "X" }), room({ lairs: 4 })], "me")).toBe(0);
+    expect(ExpansionPlan.freeRemotes([room({ reserver: "me" })], "me")).toBe(room().sources.length);
+    expect(ExpansionPlan.freeRemotes([room({ sources: room().sources.map((s, i) => (i === 0 ? { ...s, p: "X" } : s)) })], "me")).toBe(room().sources.length - 1);
+  });
   it("takes the best score, the nearer room on a tie", () => {
     const best = ExpansionPlan.best([
       { room: "B", parent: "A", score: 30, distance: 2 },
