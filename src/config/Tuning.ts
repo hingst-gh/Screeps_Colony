@@ -882,6 +882,10 @@ export const Tuning = {
   // (four creep lives: a crew that died and is rebuilt slowly is still
   // theirs).
   LEAGUE_WORK_MEMORY: 6000,
+  // A league member's fighters seen in a room mask it this long: guards
+  // posted there mean the room is in use; an army passing by is gone
+  // well before.
+  LEAGUE_GUARD_MEMORY: 1500,
   // In a room the league agreed is ours, a player outside the league
   // counts as working there only this long after last being seen: one
   // creep's life. Their claim to it ended with the agreement.

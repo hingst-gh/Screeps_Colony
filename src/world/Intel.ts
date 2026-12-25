@@ -96,9 +96,13 @@ export class Intel {
     // a league member's miners left no trace, and the room looked free
     // (seen live: no note of Psyche's crew in a room it had worked for
     // days).
-    for (const creep of view.allied) {
+    const guards = new Set<string>();
+        for (const creep of view.allied) {
       players.add(creep.owner.username);
       if (creep.body.some((p) => p.type === WORK || p.type === CLAIM)) users.add(creep.owner.username);
+      // Their fighters too: guards posted in a room say it is in use,
+      // also in the ticks when no miner of theirs is there.
+      if (creep.body.some((p) => p.type === ATTACK || p.type === RANGED_ATTACK || p.type === HEAL)) guards.add(creep.owner.username);
     }
 
     const controller = room.controller;
@@ -134,6 +138,10 @@ export class Intel {
     const holder = controller?.reservation?.username;
     if (holder && holder !== Object.values(Game.spawns)[0]?.owner.username && !Rules.isNpcEnemy(holder)) seen[holder] = Game.time;
     if (Object.keys(seen).length > 0) intel.seen = seen;
+    const post: { [player: string]: number } = {};
+    for (const [player, tick] of Object.entries(old?.post ?? {})) if (Game.time - tick <= Tuning.LEAGUE_GUARD_MEMORY) post[player] = tick;
+    for (const player of guards) post[player] = Game.time;
+    if (Object.keys(post).length > 0) intel.post = post;
     const deposits = room.find(FIND_DEPOSITS);
     if (deposits.length > 0) {
       intel.dep = deposits.map((d) => ({ id: d.id, x: d.pos.x, y: d.pos.y, type: d.depositType, cd: d.lastCooldown, until: Game.time + d.ticksToDecay }));
