@@ -818,6 +818,72 @@ holds under 150,000 energy or the room is under attack, because 5,000
 power costs 250,000 energy to process. `explain("Power ROOM")` shows the
 account power level and how far the next one is.
 
+## Power creeps (operators)
+
+An account power level (1,000 power processed for the first, 4,000 in
+all for the second, 9,000 for the third: 1,000 times the level squared)
+pays for one power creep, or one level of one. A power creep does not
+die of an attack for good and needs no energy: it lives 5,000 ticks,
+renews itself at the power spawn, and uses powers on its room. The only
+kind is the operator.
+
+**What the bot never does on its own.** Creating a power creep and
+choosing a power spend an account power level. A choice can only be
+taken back by deleting the whole creep, which takes 24 hours. So the bot
+works out the next step and you type it:
+
+```
+power()                              where the account stands, each operator, the next step
+powerDo("create Operator1")          create a power creep (spends one level)
+powerDo("upgrade Operator1 GENERATE_OPS")   give it a power (spends one level)
+powerRoom("W29S22")                  let operators work in that room
+unpowerRoom("W29S22")                keep them out again
+powerOrder()                         the whole order of powers, with reasons
+```
+
+`powerRoom` is a step of yours as well, because the first operator in a
+room switches power on at its controller. That cannot be switched off,
+and it lets other players' power creeps use their powers in that room
+too. Without it an operator stays out of the world.
+
+**The order of powers** (`UPGRADE_ORDER` in `src/power/OperatorPlan.ts`)
+is for an empire that wants a strong economy and a strong defence and
+attacks nobody. Ops come first, because every other power is paid in
+ops: one use of GENERATE_OPS at level 1 makes 1 op every 50 ticks, while
+speeding a spawn costs 100.
+
+| Levels | Powers taken | Why |
+|---|---|---|
+| 1 to 3 | GENERATE_OPS, OPERATE_EXTENSION, GENERATE_OPS | Ops, and the cheapest help there is: 2 ops fill a fifth of all extensions from storage |
+| 4 to 7 | OPERATE_TOWER, OPERATE_SPAWN, OPERATE_EXTENSION, FORTIFY | The defence: towers 10% harder, faster spawning, a rampart that takes no damage |
+| 8 to 10 | GENERATE_OPS, OPERATE_EXTENSION, OPERATE_LAB | Enough ops to run the costly powers; more compound from the labs |
+| 11 to 15 | REGEN_SOURCE four times, OPERATE_TOWER | More energy from every source for no ops (opens at creep level 10) |
+| 16 to 25 | The same powers raised, and OPERATE_STORAGE | |
+
+No power that attacks another player (the DISRUPT ones) is in the order.
+The first operator is raised to level 8 before `power()` suggests a
+second one for another room with a power spawn.
+
+**At work** (`Operators`, `src/processes/empire/OperatorProcess.ts`). An
+operator is spawned at its home room's power spawn, renews its life
+there below 600 ticks, switches power on, and then each tick uses at
+most one power:
+
+1. GENERATE_OPS whenever it is ready.
+2. Under attack, everything goes to the defence: FORTIFY on the weakest
+   rampart with an attacker in reach, OPERATE_TOWER on each tower,
+   OPERATE_SPAWN on a busy spawn, OPERATE_EXTENSION when spawn energy is
+   under half.
+3. In peace 100 ops are kept back for the next attack. With the rest:
+   REGEN_SOURCE on each source, OPERATE_EXTENSION when spawn energy is
+   under half, OPERATE_SPAWN when three or more creeps wait to be made,
+   OPERATE_STORAGE when storage is 95% full, OPERATE_LAB on a lab that
+   is reacting, OPERATE_POWER on a loaded power spawn when ops are
+   plentiful.
+
+Spare ops go into storage and are fetched back when it runs low.
+`explain("Operators")` says what each operator is doing.
+
 ## Pixels
 
 When the CPU bucket is full (10,000) the bot turns it into a pixel,
@@ -1069,6 +1135,9 @@ players()                      every player on record, their stance and what the
 ally("name")                   treat a player as cooperative
 unally("name")                 back to neutral
 forgive("name")                clear a player's hostility now
+power()                        account power level, our power creeps, the next step
+powerDo("create Operator1")    create a power creep, or powerDo("upgrade NAME POWER")
+powerRoom("W24S27")            let operators switch power on in a room (unpowerRoom undoes the permission)
 tree()                         everything running
 tree("W24S27")                 only lines whose name contains this
 explain("Colony W24S27")       what one process is doing and why
@@ -1199,6 +1268,7 @@ is removed once a live check has seen it work.
 |---|---|---|---|
 | Market: selling surplus | A terminal, and finished goods, bars over 2,000 or a base mineral over 20,000 in the room | "Sold N X at P" or "Placed a sell order" in `explain("Trade ROOM")`; no sale under 85% of the usual price once credits exist; `market()` totals rising | 0064 |
 | Market: buying for the labs | Three labs, credits above 10,000, a base mineral under 1,000 | "Bought N X at P ... for the labs" in the log; credits never under the reserve; nothing bought with `market("buy off")` | 0064 |
+| Power creeps | You have an account power level, have typed the `powerDo` steps from `power()`, and opened a room with `powerRoom` | `explain("Operators")` showing the operator spawned at the power spawn, "switching power on", then "making ops"; its ops rising; extensions refilled in one go when spawn energy is low | 0065 |
 | Second and third spawn | Level 7 and level 8, storage standing | "Placed a spawn site ... spawn 2 of 2" in Build, on a free base tile near storage; once built, two creeps being made at once in `explain("Spawn ROOM")` | 0060 |
 | Power spawn and nuker | Level 8 and 100,000 energy in storage | A power spawn site near storage, then a nuker site; the keeper's moves "power for the power spawn" and "energy for the nuker" in `explain("Trade ROOM")`; the nuker line there; no launch without your command | 0060 |
 | Upgrading capped at level 8 | Level 8 | One upgrader wanted, no excess upgraders; "at most 15 energy a tick" in `explain("Upgrade ROOM")` | 0060 |
