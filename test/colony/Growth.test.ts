@@ -73,6 +73,36 @@ describe("founding a second colony", () => {
     expect(Explain.explain(kernel, "Expansion")).toContain("W23S27");
   }, 240000);
 
+  it("founds a colony in a room that still holds an earlier owner's spawn, extensions and full storage", () => {
+    const sim = grown();
+    sim.fatigue = true;
+    sim.gcl = 2;
+    const former = (type: string, x: number, y: number, energy: number) => {
+      const s = sim.addStructure(type, x, y, energy, "W23S27");
+      s.my = false;
+      s.owner = { username: "Former" };
+      return s;
+    };
+    // The game allows one spawn below level 7 and counts theirs.
+    const spawn = former("spawn", 25, 25, 300);
+    former("rampart", 25, 25, 0);
+    former("extension", 26, 26, 50);
+    const storage = former("storage", 23, 24, 30000);
+    const kernel = newKernel();
+    let spawnAt = 0;
+    run(sim, kernel, 5000, () => {
+      if (!spawnAt && sim.structures.some((s) => s.structureType === "spawn" && s.pos.roomName === "W23S27" && s.my !== false)) spawnAt = sim.time;
+    });
+    expect(sim.owns("W23S27")).toBe(true);
+    // Their spawn took the one slot: it was removed, and ours stands.
+    expect(sim.structures.includes(spawn)).toBe(false);
+    expect(spawnAt).toBeGreaterThan(0);
+    // What their storage held was put to use, and it still stands: no slot of ours is taken at this level.
+    expect(storage.store!.energy).toBeLessThan(30000);
+    expect(sim.structures.includes(storage)).toBe(true);
+    expect(sim.creeps.some((c) => c.my && c.memory.colony === "W23S27" && c.memory.from === undefined)).toBe(true);
+  }, 240000);
+
   it("looks two rooms out and takes the better room there, leaving alone one a neighbour owns", () => {
     const sim = new Sim("W24S27");
     sim.addStructure("spawn", 30, 25, 300);

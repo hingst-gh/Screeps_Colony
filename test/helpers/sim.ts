@@ -90,6 +90,7 @@ const C = {
   CONTROLLER_RESERVE_MAX: 5000,
   BODYPART_COST: { work: 100, carry: 50, move: 50, attack: 80, ranged_attack: 150, heal: 250, tough: 10, claim: 600 },
   CONTROLLER_STRUCTURES: {
+    spawn: { 0: 0, 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 7: 2, 8: 3 },
     extension: { 0: 0, 1: 0, 2: 5, 3: 10, 4: 20, 5: 30, 6: 40, 7: 50, 8: 60 },
     tower: { 0: 0, 1: 0, 2: 0, 3: 1, 4: 1, 5: 2, 6: 2, 7: 3, 8: 6 },
     storage: { 0: 0, 1: 0, 2: 0, 3: 0, 4: 1, 5: 1, 6: 1, 7: 1, 8: 1 },
@@ -821,7 +822,7 @@ export class Sim {
     return [...this.creeps, ...this.structures, ...this.sites, ...this.piles.filter((p) => p.amount > 0), ...this.sources, this.controller, ...([...this.remoteControllers.values()] as unknown as SimObject[])];
   }
   energyHolders(room = this.roomName): SimStructure[] {
-    return this.structures.filter((s) => (s.structureType === "spawn" || s.structureType === "extension") && s.pos.roomName === room);
+    return this.structures.filter((s) => (s.structureType === "spawn" || s.structureType === "extension") && s.pos.roomName === room && s.my !== false);
   }
   spend(cost: number, room = this.roomName): void {
     for (const s of this.energyHolders(room)) {
