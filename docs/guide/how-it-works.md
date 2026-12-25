@@ -742,7 +742,8 @@ the colony walks to a room next door (one nobody else owns, when there
 is one) and waits there; creeps already outside do not go back in. The
 spawn starts nothing new from 450 ticks before. Five ticks after the
 landing they go back to work by themselves. The 300 ticks are for the
-heavy creeps with one MOVE part, which take up to 15 ticks a tile.
+heavy creeps with one MOVE part, which take up to 15 ticks a tile
+(the larger upgraders of note 0084 carry two MOVE and are no slower).
 
 ## Level 6: labs and boosts
 
@@ -1631,6 +1632,8 @@ is removed once a live check has seen it work.
 | Defence compounds kept loaded in labs while on alert | Labs with at least two output labs, a fighting compound in stock (600 or more), and an enemy about or a war | `explain("Labs ROOM")` says "Kept loaded for defenders while on alert"; a new defender is boosted within a few ticks of leaving the spawn | 0072 |
 | No new room while CPU is short; Source Keeper room and highway nearby in the room score | Two or more rooms allowed by GCL; the CPU account has settled | `explain("Expansion")` lists "a Source Keeper room next door" or "N rooms from a highway" beside a candidate, and says "the CPU measured leaves no room for another colony" when that stops it | 0073 |
 | Towers shoot a hostile player's power creep first | A power creep of a player marked Hostile is in a room of ours with a tower | Every tower fires on it ahead of other targets; a power that shuts down a spawn, tower, source or terminal of ours shows as a hostile act in `players()` | 0074 |
+| Larger upgraders below level 8 | A controller container or link stands and the spawn holds 1,800 energy or more (level 5 with all extensions) | One standing upgrader with more than 15 WORK and two MOVE; "wants" in `explain("Upgrade ROOM")` lower than before for the same budget; at level 8 still 15 WORK | 0084 |
+| Road behind the rampart line | Level 4, storage standing, a rampart line planned, every other road built | Road sites on the tiles just inside the line, nearest the base first; "the one behind the rampart line" in Build's road text | 0084 |
 | Towers placed where they cover the rampart line best | A tower is allowed and not yet sited (first at level 3) | The tower site is not simply the nearest free tile to the spawn but, of the 16 nearest within 5 tiles, the one nearest the weakest stretch of the line (or of the exits before a line is planned) | 0077 |
 | Upgraders hand their boost back | A boosted upgrader near the end of its life, labs standing, no enemies | "handed its boost back at the labs" in Upgrade's log; "so far" rising in `explain("Upgrade ROOM")`; the keeper picks up the pile by the labs | 0075 |
 | Goods moved between factories | Two rooms with terminals, one with a factory that has a level | `explain("Share")` shows a send of a bar or a good "…'s level N factory makes goods from …"; the receiving factory then makes its level's goods | 0076 |

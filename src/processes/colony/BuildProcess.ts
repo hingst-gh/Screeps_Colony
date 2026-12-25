@@ -547,6 +547,10 @@ export class BuildProcess extends ColonyChild {
   // source and to the controller. A few sites at a time, growing outward
   // from the centre. Roads toward remote sources are decided and laid by
   // the Outposts process, on what they do to each source's return.
+  // The road tiles behind each room's rampart line, worked out once per
+  // line and kept in working memory only.
+  private static readonly behind = new Map<string, { n: number; sum: number; tiles: Array<{ x: number; y: number }> }>();
+
   private planRoads(view: RoomView, anchor: StructureSpawn, taken: Set<string>): void {
     const room = view.room;
     const roadSites = room.find(FIND_CONSTRUCTION_SITES).filter((s) => s.structureType === STRUCTURE_ROAD);
@@ -566,6 +570,23 @@ export class BuildProcess extends ColonyChild {
         .map((step) => ({ x: step.x, y: step.y })),
     );
 
+    // Last of all, a road behind the rampart line, once storage stands:
+    // defenders and menders then reach any stretch of the wall at full
+    // speed. It comes after every other road and never before the line.
+    const line = this.colony.wall?.t;
+    if (line && line.length > 0 && view.storage && (room.controller?.level ?? 0) >= Tuning.WALL_ROAD_FROM_LEVEL) {
+      const sum = line.reduce((a, b) => a + b, 0);
+      let behind = BuildProcess.behind.get(room.name);
+      if (!behind || behind.n !== line.length || behind.sum !== sum) {
+        const terrain = room.getTerrain();
+        const inside = SiegePlan.inside({ x: anchor.pos.x, y: anchor.pos.y }, new Set(line), (x, y) => terrain.get(x, y) !== TERRAIN_MASK_WALL);
+        behind = { n: line.length, sum, tiles: RoadPlan.behindLine(line, inside, { x: centre.x, y: centre.y }) };
+        BuildProcess.behind.set(room.name, behind);
+      }
+      routes.push(behind.tiles);
+      this.state.wallRoad = behind.tiles.length;
+    } else delete this.state.wallRoad;
+
     const have = new Set<string>();
     for (const s of view.structures) if (s.structureType === STRUCTURE_ROAD) have.add(`${s.pos.x},${s.pos.y}`);
     for (const s of roadSites) have.add(`${s.pos.x},${s.pos.y}`);
@@ -578,7 +599,7 @@ export class BuildProcess extends ColonyChild {
     if (placed > 0) this.decide(`Placed ${placed} road sites; ${missing - placed} tiles of the planned roads are still to come`);
     this.state.roads =
       missing === 0
-        ? `All ${routes.length} planned roads are built or under construction.`
+        ? `All ${routes.length} planned roads are built or under construction${this.state.wallRoad ? `, the one behind the rampart line (${this.state.wallRoad} tiles) among them` : ""}.`
         : `${missing} road tiles still to build on ${routes.length} routes, at most ${Tuning.ROAD_SITES_MAX} sites at a time.`;
   }
 
