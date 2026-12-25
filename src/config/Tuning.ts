@@ -969,7 +969,7 @@ export const Tuning = {
   // most this many more creeps, for which it waits this long. Its creeps
   // must have this much life left beyond the walk.
   SIEGE_REGROUPS: 1,
-  SIEGE_REGROUP_EXTRA: 4,
+  SIEGE_REGROUP_EXTRA: 6,
   SIEGE_REGROUP_WAIT: 300,
   SIEGE_REGROUP_MIN_LIFE: 400,
   // Ranged fighters in one squad at most: one for each of the

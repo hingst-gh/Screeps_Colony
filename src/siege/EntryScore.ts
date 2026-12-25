@@ -144,9 +144,23 @@ export class EntryScore {
       // distance only, at a third.
       const towerRange = (k: number): number => Math.min(99, ...map.towers.map((t) => range(t, { x: Math.floor(k / 50), y: k % 50 })));
       const frontRange = Math.min(...stand.map(towerRange));
-      const healTiles = outsideNear(front)
-        .filter((k) => !stand.includes(k) && towerRange(k) >= frontRange)
-        .sort((p, q) => dmg(p) - dmg(q));
+      // Beside all the front creeps, not only the worst placed one: a
+      // defender strikes the front creep with the fewest healers next to
+      // it, and healing from two tiles off is a third. Tiles are taken
+      // in the order that keeps the least covered front creep covered.
+      const tileOf = (k: number): Tile => ({ x: Math.floor(k / 50), y: k % 50 });
+      const pool = [...new Set(stand.flatMap((k) => outsideNear(tileOf(k))))].filter((k) => !stand.includes(k) && towerRange(k) >= frontRange);
+      const cover = new Map<number, number>(stand.map((k) => [k, 0]));
+      const touches = (k: number): number[] => stand.filter((st) => range(tileOf(st), tileOf(k)) === 1);
+      const healTiles: number[] = [];
+      while (pool.length > 0) {
+        const least = Math.min(...cover.values());
+        const score = (k: number): number => (touches(k).some((st) => cover.get(st) === least) ? 1e6 : 0) + touches(k).length * 1e4 - dmg(k);
+        pool.sort((p, q) => score(q) - score(p));
+        const pick = pool.shift()!;
+        healTiles.push(pick);
+        for (const st of touches(pick)) cover.set(st, cover.get(st)! + 1);
+      }
       const used = healTiles.slice(0, 3);
       const healerDamage = used.length > 0 ? dmg(used[used.length - 1]) : dmg(frontKey);
 
