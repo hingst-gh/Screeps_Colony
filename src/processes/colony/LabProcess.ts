@@ -1,4 +1,6 @@
 import { Tuning } from "../../config/Tuning";
+import { Conduct } from "../../conduct/Conduct";
+import { DefenceBoosts } from "../../labs/DefenceBoosts";
 import { LabBoosts } from "../../labs/LabBoosts";
 import { LabDesk } from "../../labs/LabDesk";
 import { LabPlan } from "../../labs/LabPlan";
@@ -28,6 +30,14 @@ export class LabProcess extends ColonyChild {
     }
     delete this.state.note;
     const { roles, states } = desk;
+    // On alert the best fighting compounds are kept in labs, ready.
+    const alert = colony.threat >= 1 || Conduct.atWar().length > 0;
+    const keep = alert ? DefenceBoosts.standby(desk.stock, Math.min(Tuning.LAB_STANDBY_LABS, Math.max(0, roles.outputs.length - 1))) : {};
+    if (Object.keys(keep).length > 0) {
+      if (!colony.standby) this.decide(`Keeping ${Object.keys(keep).join(" and ")} loaded in the labs for defenders: ${colony.threat >= 1 ? "an enemy is about" : "we are at war with a player"}`);
+      colony.standby = keep;
+    } else delete colony.standby;
+    this.state.standby = Object.keys(keep);
     this.state.labs = states.length;
     this.state.boosting = Object.entries(desk.boosts).map(([, b]) => `${b.amount} ${b.compound}`);
     if (!roles.feeders) {
@@ -89,6 +99,7 @@ export class LabProcess extends ColonyChild {
     return [
       head,
       `${this.state.labs ?? 0} labs. ${this.state.making ? `Making ${this.state.making}.` : "Making nothing."} ${this.state.why ?? ""} Made so far: ${this.state.made ?? 0}.`,
+      ((this.state.standby as string[] | undefined) ?? []).length > 0 ? `Kept loaded for defenders while on alert: ${(this.state.standby as string[]).join(", ")} (${Tuning.LAB_STANDBY_AMOUNT} each).` : "Not on alert: no compound is kept loaded for defenders.",
       boosting.length > 0 ? `Labs set aside to boost creeps: ${boosting.join(", ")}. A request is given up after ${Tuning.LAB_BOOST_HOLD_TICKS} ticks.` : "No creep is waiting for a boost.",
       `Goals, in order, each up to ${Tuning.LAB_GOAL_AMOUNT}: ${Tuning.LAB_GOALS.join(", ")}.`,
     ];

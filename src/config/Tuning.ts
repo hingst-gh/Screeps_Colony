@@ -627,6 +627,13 @@ export const Tuning = {
   // that already works it keeps it unless another is nearer by more than
   // this many tiles, so a source is not passed back and forth.
   REMOTE_SHIFT_MARGIN: 15,
+  // On alert (an enemy about, or at war with a player) labs are kept
+  // loaded with the room's best fighting compounds, so a new defender is
+  // boosted at once instead of waiting for the keeper. This much of each
+  // (30 boosts one part), in at most this many labs; one output lab is
+  // always left to make compounds.
+  LAB_STANDBY_AMOUNT: 600,
+  LAB_STANDBY_LABS: 2,
   GUARDS_MAX: 2,
   // Raiders of a player who has attacked us, seen in a room where we dig
   // within this many ticks, are answered with ranged guards. After that
