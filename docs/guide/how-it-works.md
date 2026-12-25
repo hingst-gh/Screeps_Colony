@@ -1216,6 +1216,11 @@ with the others in view and gives the move orders.
   it stays, and is not asked again for 25 ticks. Our own creeps could ask
   it to move; a league member's creep passing through cannot, and a
   spawn with every tile around it taken cannot put out a creep.
+- **Borders.** A path may cross a border on a slant, but the game
+  carries a creep straight across, so it can arrive one tile beside its
+  path. It then picks the path up at the first tile inside the room, and
+  it never stands on an exit tile waiting: with nothing better it takes
+  one step into the room.
 - **No order that cannot succeed.** Each move order costs 0.2 CPU
   whether the creep moves or not. A creep whose tile ahead is taken this
   tick is given none.
@@ -1261,6 +1266,11 @@ Three refinements:
   ever promoted to critical.
 
 Inside a level, whoever has waited longest goes first.
+
+The creep runner also watches the game's hard limit for one tick (the
+CPU limit plus the bucket, 500 at most). Within 8 CPU of it the
+remaining creeps keep their tasks and go first next tick, because a
+tick the game cuts off loses its Memory changes.
 
 ### Where the CPU goes
 
