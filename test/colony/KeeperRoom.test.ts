@@ -147,5 +147,54 @@ describe("a Source Keeper room next door", () => {
     // The miner is the keeper room's kind, and the room competes as a whole.
     expect(sim.creeps.some((c) => c.my && c.memory.role === "remoteMiner" && c.body.filter((p) => p.type === "work").length >= 9)).toBe(true);
     expect(told).toContain("is a Source Keeper room: its 3 best sources with a hunter");
+
+    // A small Invader group walks in: a shooter and a healer, as the
+    // game sends them to a keeper room. The hunter clears them itself.
+    const invaders = (): SimCreep[] => sim.creeps.filter((c) => c.owner.username === "Invader" && c.hits > 0);
+    const raid = (ticks: number): void => {
+      for (let i = 0; i < ticks && invaders().length > 0; i++) {
+        run(1);
+        const ours = sim.creeps.filter((c) => c.my && !c.spawning && c.pos.roomName === KEEPER_ROOM);
+        for (const inv of invaders()) {
+          const count = (type: string): number => inv.body.filter((p) => p.type === type && p.hits > 0).reduce((n, p) => n + ((p as { boost?: string }).boost ? 4 : 1), 0);
+          const prey = [...ours].sort((x, y) => inv.pos.getRangeTo(x) - inv.pos.getRangeTo(y))[0];
+          if (count("heal") > 0) {
+            const hurt = invaders().filter((o) => o.hits < o.hitsMax && inv.pos.getRangeTo(o) <= 3).sort((x, y) => x.hits - y.hits)[0];
+            if (hurt) hurt.hits = Math.min(hurt.hitsMax, hurt.hits + count("heal") * (inv.pos.getRangeTo(hurt) <= 1 ? 12 : 4));
+            const lead = invaders().find((o) => o !== inv);
+            if (lead && inv.pos.getRangeTo(lead) > 1) inv.pos = new SimPos(inv.pos.x + Math.sign(lead.pos.x - inv.pos.x), inv.pos.y + Math.sign(lead.pos.y - inv.pos.y), KEEPER_ROOM);
+            continue;
+          }
+          if (!prey) continue;
+          if (inv.pos.getRangeTo(prey) <= 3) prey.hits -= count("ranged_attack") * 10;
+          else inv.pos = new SimPos(inv.pos.x + Math.sign(prey.pos.x - inv.pos.x), inv.pos.y + Math.sign(prey.pos.y - inv.pos.y), KEEPER_ROOM);
+        }
+        sim.creeps = sim.creeps.filter((c) => c.owner.username !== "Invader" || c.hits > 0);
+      }
+    };
+    const small = { ranged: ["tough", "tough", "move", "move", "move", "move", "ranged_attack", "ranged_attack", "ranged_attack", "move"], healer: ["move", "move", "move", "move", "heal", "heal", "heal", "heal", "heal", "move"] };
+    const hunterNow = (): SimCreep | undefined => sim.creeps.find((c) => c.my && c.memory.role === "hunter" && c.pos.roomName === KEEPER_ROOM && c.hits > 0);
+    expect(hunterNow()).toBeDefined();
+    sim.addCreep("invader_a", small.ranged, 25, 2, "Invader", KEEPER_ROOM);
+    sim.addCreep("invader_b", small.healer, 26, 2, "Invader", KEEPER_ROOM);
+    raid(400);
+    run(3);
+    expect(invaders().length).toBe(0);
+    expect(Explain.explain(kernel, "Keepers W24S27")).toContain("takes on 2 Invader creeps");
+    expect(Explain.explain(kernel, "Keepers W24S27")).toContain("has cleared the Invader creeps");
+    expect(hunterNow()).toBeDefined();
+
+    // A boosted group is too much for one hunter: it leaves alive.
+    run(100);
+    const before = hunterNow();
+    expect(before).toBeDefined();
+    for (const [name, parts, x] of [["invader_c", small.ranged, 24], ["invader_d", small.ranged, 25], ["invader_e", small.healer, 26]] as Array<[string, string[], number]>) {
+      const inv = sim.addCreep(name, parts, x, 2, "Invader", KEEPER_ROOM);
+      for (const part of inv.body) if (part.type === "ranged_attack" || part.type === "heal") (part as { boost?: string }).boost = part.type === "heal" ? "XLHO2" : "XKHO2";
+    }
+    raid(150);
+    expect(Explain.explain(kernel, "Keepers W24S27")).toContain("leaves 3 Invader creeps");
+    expect(sim.creeps.some((c) => c.name === before!.name && c.hits > 0)).toBe(true);
+    expect(sim.creeps.some((c) => c.name === before!.name && c.pos.roomName === KEEPER_ROOM)).toBe(false);
   }, 120000);
 });

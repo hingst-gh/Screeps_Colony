@@ -465,8 +465,16 @@ How the bot works such a room:
   source where they can, and wider round a live keeper
   (`KeeperWatch.priced`, used by the walking code).
 - **Invaders.** Keepers themselves do not mark the room as unsafe.
-  Invader creeps do, and then the crews and the hunter go home, as from
-  any outpost. An Invader stronghold in the room shuts it.
+  Invader creeps do, and then the crews go home, as from any outpost.
+  The game sends two to five small Invader creeps to a keeper room,
+  shooters and healers, each boosted half the time. The hunter counts
+  their parts at their boosted worth (`KeeperPlan.repels`): if it
+  out-shoots their healing and would keep its margin of hits, it stays
+  and clears them, healers first, keeping 3 tiles from any that strike
+  and out of the keepers' reach; the room is safe again the tick the
+  last one falls. Otherwise it goes home with the crews. The choice is
+  recorded in `explain("Keepers ROOM")`. An Invader stronghold in the
+  room shuts it.
 
 **The rooms in the middle of a sector** (three sources of 4,000, no
 keepers, no controller) are scored like any other room. Their sources
@@ -1518,6 +1526,7 @@ is removed once a live check has seen it work.
 | Room scoring by mineral, free sources next door and terminal reach | A colony is ready to found another | `explain("Expansion")` lists "mineral X (new to us)" and "N free sources next door" beside each score | 0066 |
 | Haulers of up to 16 sets; hauler numbers from the real path | Spawn capacity 2,300 (level 6); the path measure from stage 2 | `explain("Spawn ROOM")` shows haulers of up to 48 parts and fewer of them; the hauler count changes little in an open room and rises where a wall stands between a source and the spawn | 0068 |
 | Ranged guards against a hostile player's raiders at outposts | A player marked Hostile has fighting creeps in a room where we dig | `explain("Guard ROOM")` says "fighting creeps of a hostile player ... ranged guard wanted"; the guard keeps three tiles off close fighters; harvesting resumes after the kill | 0070 |
+| Hunter clears Invader groups | A keeper room is worked and Invader creeps appear in it (after about 100,000 energy dug there, with a stronghold in the sector) | In `explain("Keepers ROOM")` the decision "hunter_N takes on 2 Invader creeps ..." and then "has cleared the Invader creeps", with the crews back within a few ticks; or "leaves ... too strong for one hunter" and the hunter alive at home | 0074 |
 | Center rooms get a larger miner | A room on record with sources of 4,000 and no lairs is chosen as a remote room, and the spawn holds 1,100 energy or more | The `remoteMiner` for that room has 7 or 8 WORK parts, and its source runs empty just before each refill | 0073 |
 | Safe modes from ghodium; level 8 rooms feed younger rooms | A keeper (level 6), 1,000 ghodium and fewer than 3 safe modes in stock; a level 8 room with over 300,000 energy and a younger room with a terminal | `explain("Trade ROOM")` shows "Safe modes in stock" and the move "1000 G from storage to controller", then the decision "Made a safe mode"; `explain("Share")` lists a 20,000 energy send to the younger room | 0069 |
 | One colony per remote source, the nearer one | We own two or more rooms within reach of the same source | `explain("Outposts ROOM")` of the farther colony says "left to our colony X"; no source has miners from two colonies | 0071 |

@@ -4,6 +4,9 @@ import { Lifecycle } from "../../creeps/Lifecycle";
 import { HunterPart, KeeperPlan } from "../../keepers/KeeperPlan";
 import { KeeperWatch, LairState } from "../../keepers/KeeperWatch";
 import { Intel } from "../../world/Intel";
+import { Boosts } from "../../combat/Boosts";
+import { Rules } from "../../conduct/Rules";
+import { GuardPlan } from "../../defense/GuardPlan";
 import { ColonyChild } from "./ColonyChild";
 
 // Keeps the lairs clear in Source Keeper rooms the colony harvests.
@@ -19,6 +22,8 @@ import { ColonyChild } from "./ColonyChild";
 // creep that beats a keeper (level 7).
 export class KeeperProcess extends ColonyChild {
   static readonly TYPE = "keepers";
+  // Hunter name -> tick its room went off the list while it stood there.
+  private static dropped = new Map<string, number>();
 
   run(): void {
     const view = this.view;
@@ -87,6 +92,8 @@ export class KeeperProcess extends ColonyChild {
     }
 
     for (const creep of hunters) this.direct(creep, rooms);
+    const fights = this.state.fights as Record<string, boolean> | undefined;
+    if (fights) for (const name of Object.keys(fights)) if (!Game.creeps[name]) delete fights[name];
 
     this.state.lines = lines;
     this.state.rooms = rooms.length;
@@ -111,6 +118,26 @@ export class KeeperProcess extends ColonyChild {
       }
     };
     const sources = (this.colony.outposts?.sources ?? []).filter((s) => s.room === goal);
+    // Invader creeps in its room: it clears them itself when it can, so
+    // the crews are back in a few ticks and not when the Invaders die of
+    // age. A group too strong for it sends it home with the crews.
+    // (The room may be off the list for the moment: a raid takes it off.)
+    if (goal && creep.pos.roomName === goal && (Intel.of(goal)?.lairs ?? 0) > 0 && this.repel(creep)) return;
+    // Off the list but quiet, and the hunter is there: the room usually
+    // comes back within a few ticks of a raid's end, so it waits a while
+    // out of every keeper's reach before it walks home.
+    if (goal && !rooms.includes(goal) && creep.pos.roomName === goal && !Intel.unsafe(goal)) {
+      const since = KeeperProcess.dropped.get(creep.name) ?? Game.time;
+      KeeperProcess.dropped.set(creep.name, since);
+      if (Game.time - since <= Tuning.KEEPER_RELIST_WAIT_TICKS) {
+        delete creep.memory.task;
+        if (hurt && heals) creep.heal(creep);
+        const keepers = KeeperWatch.lairs(creep.room).flatMap((l) => (l.keeper ? [l.keeper.pos] : []));
+        const away = KeeperWatch.stepAway(creep, keepers, Tuning.KEEPER_CLEAR_RANGE);
+        if (away) creep.move(away);
+        return;
+      }
+    } else KeeperProcess.dropped.delete(creep.name);
     const unsafe = !goal || !rooms.includes(goal) || Intel.unsafe(goal) || sources.some((s) => (s.via ?? []).some((r) => Intel.unsafe(r)));
     if (unsafe) {
       if (creep.pos.roomName !== home) {
@@ -176,6 +203,76 @@ export class KeeperProcess extends ColonyChild {
       const away = KeeperWatch.stepAway(creep, [keeper.pos], 3);
       if (away) creep.move(away);
     }
+  }
+
+  // Fight the Invader creeps in the hunter's room, if there are any and
+  // it can win. True when it is fighting.
+  private repel(creep: Creep): boolean {
+    const raiders = creep.room.find(FIND_HOSTILE_CREEPS).filter((h) => h.owner.username === Rules.INVADER);
+    const parts = (c: Creep, type: BodyPartConstant): number => Boosts.parts(c.body, type);
+    const armed = raiders.filter((h) => parts(h, ATTACK) + parts(h, RANGED_ATTACK) + parts(h, HEAL) > 0);
+    const fights = (this.state.fights as Record<string, boolean> | undefined) ?? {};
+    // Seen empty of them, the room is safe again at once.
+    Intel.observe(creep.room);
+    if (armed.length === 0) {
+      if (fights[creep.name] !== undefined) {
+        if (fights[creep.name]) this.decide(`${creep.name} has cleared the Invader creeps out of ${creep.pos.roomName}`);
+        delete fights[creep.name];
+        this.state.fights = fights;
+      }
+      return false;
+    }
+    const group = { attack: 0, ranged: 0, heal: 0, hits: 0 };
+    for (const h of armed) {
+      group.attack += parts(h, ATTACK);
+      group.ranged += parts(h, RANGED_ATTACK);
+      group.heal += parts(h, HEAL);
+      group.hits += h.hits;
+    }
+    const body = creep.body.map((p) => p.type);
+    const room = creep.pos.roomName;
+    // Decided once per group, at full strength or not at all: a fight
+    // given up half way has only cost hits.
+    if (fights[creep.name] === undefined || !fights[creep.name]) {
+      const can = KeeperPlan.repels(body, group, creep.hits);
+      if (fights[creep.name] !== can) this.decide(`${creep.name} ${can ? "takes on" : "leaves"} ${armed.length} Invader ${armed.length === 1 ? "creep" : "creeps"} in ${room} (${group.attack} ATTACK, ${group.ranged} RANGED_ATTACK, ${group.heal} HEAL parts at their boosted worth)${can ? "" : ": too strong for one hunter"}`);
+      fights[creep.name] = can;
+      this.state.fights = fights;
+      if (!can) return false;
+    }
+    // Nearly dead after all: out, and mend at home.
+    if (creep.hits < Tuning.KEEPER_HITS_MARGIN / 2) {
+      fights[creep.name] = false;
+      return false;
+    }
+    delete creep.memory.task;
+    const live = (type: BodyPartConstant): boolean => creep.body.some((p) => p.type === type && p.hits > 0);
+    const target = GuardPlan.pick(armed.map((h) => ({ creep: h, heal: parts(h, HEAL), range: creep.pos.getRangeTo(h) })))!.creep;
+    const range = creep.pos.getRangeTo(target);
+    const near = armed.filter((h) => creep.pos.getRangeTo(h) <= 3).length;
+    if (live(ATTACK)) {
+      if (range <= 1) creep.attack(target);
+      else {
+        if (creep.hits < creep.hitsMax && live(HEAL)) creep.heal(creep);
+        creep.moveTo(target, { reusePath: 0, range: 1 });
+      }
+      if (range <= 3 && live(RANGED_ATTACK)) creep.rangedAttack(target);
+      return true;
+    }
+    if (creep.hits < creep.hitsMax && live(HEAL)) creep.heal(creep);
+    if (live(RANGED_ATTACK)) {
+      if (near >= 3) creep.rangedMassAttack();
+      else if (range <= 3) creep.rangedAttack(target);
+    }
+    // Keep 3 tiles from those that strike, and out of every keeper's reach.
+    const keepers = KeeperWatch.lairs(creep.room).flatMap((l) => (l.keeper ? [l.keeper.pos] : []));
+    const strikers = armed.filter((h) => parts(h, ATTACK) > 0 && creep.pos.getRangeTo(h) < 3).map((h) => h.pos);
+    const tooNear = [...strikers, ...keepers.filter((k) => creep.pos.getRangeTo(k) <= 3)];
+    if (tooNear.length > 0) {
+      const away = KeeperWatch.stepAway(creep, [...strikers, ...keepers], 4);
+      if (away) creep.move(away);
+    } else if (range > 3) creep.moveTo(target, { reusePath: 0, range: 3 });
+    return true;
   }
 
   // With nothing to fight and nothing of its own to mend, heal a hurt

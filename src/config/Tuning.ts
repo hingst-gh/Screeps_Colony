@@ -994,6 +994,11 @@ export const Tuning = {
   // The share of the time a keeper room is worked: Invader groups there
   // are strong, and the crews wait at home until they are gone.
   KEEPER_RAID_UPTIME: 0.8,
+  // Ticks a hunter spends closing in on Invader creeps before its shots count.
+  KEEPER_RAID_APPROACH_TICKS: 10,
+  // Ticks a hunter waits in a keeper room that went off the list of
+  // worked rooms (a raid does that) for it to come back.
+  KEEPER_RELIST_WAIT_TICKS: 100,
   // A keeper room is judged with a hunter able to keep this many lairs
   // clear: its three sources. The mineral's lair is left alone.
   KEEPER_LAIRS_PLANNED: 3,

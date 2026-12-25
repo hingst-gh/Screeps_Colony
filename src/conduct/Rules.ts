@@ -24,6 +24,7 @@ const NEVER_FOUGHT = ["Screeps"];
 export class Rules {
   // The owner name of the game's Source Keepers.
   static readonly KEEPER = "Source Keeper";
+  static readonly INVADER = "Invader";
 
   static isNpcEnemy(owner: string): boolean {
     return ALWAYS_FOUGHT.includes(owner);
