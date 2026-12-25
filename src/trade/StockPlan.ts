@@ -1,7 +1,7 @@
 import { Tuning } from "../config/Tuning";
 import { FactoryPlan, Recipe, Stock } from "./FactoryPlan";
 
-export type Place = "storage" | "terminal" | "factory" | "powerSpawn" | "nuker";
+export type Place = "storage" | "terminal" | "factory" | "powerSpawn" | "nuker" | "controller";
 export interface StockJob {
   from: Place;
   to: Place;
@@ -17,6 +17,9 @@ export interface StockState {
   making?: { product: string; recipe: Recipe };
   // Energy the terminal must hold for a send that is being prepared.
   holdEnergy?: number;
+  // The controller holds fewer safe modes than the colony wants in
+  // stock: 1,000 ghodium, carried to it, makes one more.
+  safeMode?: boolean;
   // Things in the factory that a factory makes (not deposit resources).
   made?: string[];
   // What is sold rather than used: taken from the factory to the terminal.
@@ -36,6 +39,12 @@ export class StockPlan {
     const { storage, terminal, factory, making } = state;
     const has = (stock: Stock | undefined, resource: string): number => stock?.[resource] ?? 0;
 
+    // 0. A safe mode: 1,000 ghodium to the controller in one load. The
+    //    best use ghodium has, so before everything else.
+    if (state.safeMode && storage) {
+      if (has(storage, "G") >= 1000) jobs.push({ from: "storage", to: "controller", resource: "G", amount: 1000, why: "1,000 ghodium at the controller makes one more safe mode" });
+      else if (terminal && has(storage, "G") + has(terminal, "G") >= 1000) jobs.push({ from: "terminal", to: "storage", resource: "G", amount: has(terminal, "G"), why: "gathering 1,000 ghodium for a safe mode" });
+    }
     // 1. Finished goods leave the factory for the terminal, to be sold.
     const finished = state.finished ?? FactoryPlan.GOODS;
     if (factory && terminal) {
@@ -109,9 +118,9 @@ export class StockPlan {
     }
     // 7. The nuker, last of all: ghodium the labs do not need, and
     //    energy from what storage holds above a high mark. It is kept
-    //    loaded; nothing here fires it.
+    //    loaded; nothing here fires it. Safe modes get ghodium first.
     const nuker = state.nuker;
-    if (nuker && storage) {
+    if (nuker && storage && !state.safeMode) {
       const g = has(storage, "G") + has(terminal, "G") - Tuning.NUKER_GHODIUM_KEEP;
       if (nuker.ghodium > 0 && g > 0) {
         const from: Place = has(storage, "G") > 0 ? "storage" : "terminal";

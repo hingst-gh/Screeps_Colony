@@ -155,7 +155,12 @@ export class TradeProcess extends ColonyChild {
     // A send to another of our rooms, ordered by the Share process.
     const order = this.share(terminal, stores.terminal, stores.storage);
     // Labs first: a creep may be waiting for its boost.
+    // Safe modes in stock: made from ghodium, in peace.
+    const ctrl = view.room.controller;
+    const safeMode = ctrl !== undefined && (ctrl.safeModeAvailable ?? 0) < Tuning.SAFE_MODE_STOCK && this.colony.threat < 2;
+    this.state.safe = ctrl ? `Safe modes in stock: ${ctrl.safeModeAvailable ?? 0} of the ${Tuning.SAFE_MODE_STOCK} wanted. 1,000 ghodium carried to the controller makes one; the room holds ${(stores.storage?.G ?? 0) + (stores.terminal?.G ?? 0)}.` : "";
     const late = {
+      safeMode,
       powerSpawn: powerSpawn ? { stock: stockOf(powerSpawn) ?? {}, power: powerSpawn.store.getFreeCapacity(RESOURCE_POWER) ?? 0, energy: powerSpawn.store.getFreeCapacity(RESOURCE_ENERGY) ?? 0 } : undefined,
       nuker: nuker ? { energy: nuker.store.getFreeCapacity(RESOURCE_ENERGY) ?? 0, ghodium: nuker.store.getFreeCapacity(RESOURCE_GHODIUM) ?? 0 } : undefined,
     };
@@ -187,7 +192,7 @@ export class TradeProcess extends ColonyChild {
     } else {
       ColonyStore.withdraw(room, "keeper");
     }
-    const fixed: Record<Place, Holder | undefined> = { storage, terminal, factory, powerSpawn, nuker };
+    const fixed: Record<Place, Holder | undefined> = { storage, terminal, factory, powerSpawn, nuker, controller: undefined };
     const labs = new Map<string, StructureLab>((desk?.labs ?? []).map((lab) => [`lab:${lab.id}`, lab]));
     const places = (name: string): Holder | undefined => labs.get(name) ?? fixed[name as Place];
     for (const creep of keepers) if (!creep.spawning) this.keep(creep, jobs, places);
@@ -197,6 +202,33 @@ export class TradeProcess extends ColonyChild {
       if (Game.time % Tuning.TRADE_SELL_INTERVAL === 0) this.sell(terminal, surplus);
       else if (Game.time % Tuning.MARKET_BUY_INTERVAL === 1) this.buy(terminal, desk?.stock ?? held, desk?.labs.length ?? 0);
     }
+  }
+
+  // Carry 1,000 ghodium to the controller and turn it into a safe mode.
+  private makeSafeMode(creep: Creep, from: Holder | undefined): void {
+    const controller = creep.room.controller;
+    const held = creep.store[RESOURCE_GHODIUM] ?? 0;
+    if (!controller?.my) {
+      delete creep.memory.job;
+      return;
+    }
+    if (held >= 1000) {
+      const result = creep.generateSafeMode(controller);
+      if (result === ERR_NOT_IN_RANGE) Mover.go(creep, controller, 1);
+      else {
+        if (result === OK) this.decide(`Made a safe mode from 1,000 ghodium: ${(controller.safeModeAvailable ?? 0) + 1} now in stock`);
+        delete creep.memory.job;
+      }
+      return;
+    }
+    // Empty-handed and young enough for the walk there.
+    if (!from || creep.store.getUsedCapacity() > 0 || (creep.ticksToLive ?? CREEP_LIFE_TIME) < Tuning.KEEPER_SAFE_MODE_TICKS || ((from.store as StoreDefinition)[RESOURCE_GHODIUM] ?? 0) < 1000) {
+      delete creep.memory.job;
+      return;
+    }
+    const result = creep.withdraw(from, RESOURCE_GHODIUM, 1000);
+    if (result === ERR_NOT_IN_RANGE) Mover.go(creep, from, 1);
+    else if (result !== OK) delete creep.memory.job;
   }
 
   // The orders other players have up for a resource, of one kind, that
@@ -310,10 +342,12 @@ export class TradeProcess extends ColonyChild {
       return;
     }
     if (!job) {
-      const next = jobs[0];
+      // A safe mode's ghodium goes in one load; a small keeper leaves it.
+      const next = jobs.find((j) => j.to !== "controller" || creep.store.getCapacity() >= 1000);
       if (!next) return;
       job = creep.memory.job = { f: next.from, t: next.to, r: next.resource, n: next.amount };
     }
+    if (job.t === "controller") return this.makeSafeMode(creep, places(job.f));
     const from = places(job.f);
     const to = places(job.t);
     const resource = job.r as ResourceConstant;
@@ -426,6 +460,7 @@ export class TradeProcess extends ColonyChild {
     for (const job of jobs) lines.push(`  ${job}`);
     if (this.state.share) lines.push(this.state.share as string);
     if (this.state.nuker) lines.push(this.state.nuker as string);
+    if (this.state.safe) lines.push(this.state.safe as string);
     lines.push(`Sold so far: ${this.state.sold ?? 0} units for ${this.state.credits ?? 0} credits.`);
     const notes = Object.values((this.state.market as Record<string, string> | undefined) ?? {});
     for (const note of notes) lines.push(`  ${note}`);
