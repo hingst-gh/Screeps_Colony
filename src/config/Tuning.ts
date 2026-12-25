@@ -694,12 +694,18 @@ export const Tuning = {
   // AVOID ticks, one where another player's creep hit ours after
   // ALLY_AVOID. The raiders leave a room when its guards have this share
   // of their strength.
+  // Whether a siege that cannot be fought at the room raids its
+  // outposts meanwhile.
+  SIEGE_RAID_FALLBACK: true,
   SIEGE_RAID_CREEPS: 2,
   SIEGE_RAID_RANGE: 2,
   SIEGE_RAID_REVISIT: 300,
   SIEGE_RAID_AVOID: 300,
   SIEGE_RAID_ALLY_AVOID: 5000,
   SIEGE_RAID_GUARD_SHARE: 0.8,
+  // The first group waits just inside the room for its last creep at
+  // most this long before it advances.
+  SIEGE_FORM_UP_TICKS: 40,
   // Nukes. The squad for a room with a nuke of ours in flight is made
   // this many ticks (plus the walk) before the landing, and waits next
   // door until it has landed. From this much stored energy the defender

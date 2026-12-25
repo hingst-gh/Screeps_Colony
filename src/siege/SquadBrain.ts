@@ -196,7 +196,22 @@ export class SquadBrain {
       const wall = way && battle.ramparts[way.wall] ? way.wall : undefined;
       const wallTile = wall !== undefined ? tileOf(wall) : undefined;
 
-      // Healers first, so the wreckers know how far behind they are.
+      // The wreckers lead and take the fire: nobody else may be nearer
+      // to its place than the furthest wrecker is to its own. Their
+      // tiles are claimed first.
+      const wreckerSlot: Record<string, Tile | undefined> = {};
+      let wreckersLag = 0;
+      if (way && !state.done && !leaving) {
+        for (const w of wreckers) {
+          if (state.resting[w.id] || w.hits < w.body.length * 100 * Tuning.SIEGE_SWAP_BELOW) continue;
+          wreckerSlot[w.id] = slot(w, way.stand);
+          const to = wreckerSlot[w.id];
+          if (to) wreckersLag = Math.max(wreckersLag, BattleSim.range(w, to));
+        }
+      }
+      const behind = (u: Unit, to: Tile | undefined): boolean => !to || leaving || BattleSim.range(u, to) >= wreckersLag;
+
+      // Healers next, so the wreckers know how far behind they are.
       const healerSlot: Record<string, Tile | undefined> = {};
       let healersLag = 0;
       // The support tiles that touch most front tiles are used first, so
@@ -216,7 +231,7 @@ export class SquadBrain {
         else if (w.hits >= full * Tuning.SIEGE_SWAP_BACK) delete state.resting[w.id];
         if (leaving || state.resting[w.id]) go(w, order, plan.retreat);
         else if (way && !state.done) {
-          const to = slot(w, way.stand);
+          const to = wreckerSlot[w.id] ?? slot(w, way.stand);
           // Arrive as one block: never further ahead than the healers.
           if (to && BattleSim.range(w, to) + 1 >= healersLag) go(w, order, to);
         }
@@ -248,7 +263,7 @@ export class SquadBrain {
       // Healers keep their place. A hurt creep that runs is not followed.
       for (const h of healers) {
         const order: Order = {};
-        go(h, order, healerSlot[h.id]);
+        if (behind(h, healerSlot[h.id])) go(h, order, healerSlot[h.id]);
         give(h, order);
         orders.units[h.id] = order;
       }
@@ -282,7 +297,10 @@ export class SquadBrain {
           if (place) claimed.add(place.x * 50 + place.y);
           else place = slot(s, way.support);
         }
-        if (place) go(s, order, place);
+        if (place && behind(s, place)) go(s, order, place);
+        else if (place) {
+          /* waits for the wreckers */
+        }
         else if (wallTile && BattleSim.range(s, wallTile) > 3) go(s, order, wallTile);
         const open = foes.filter((f) => BattleSim.range(s, f) <= 3 && battle.ramparts[f.x * 50 + f.y]?.side !== f.side).sort((a, b) => a.hits - b.hits)[0];
         // A blocker or defender in the open near our wall, just out of
