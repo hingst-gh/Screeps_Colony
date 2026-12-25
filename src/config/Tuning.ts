@@ -427,8 +427,19 @@ export const Tuning = {
   REMOTE_HAULER_LEAVE_AT: 0.5,
   // After armed enemies are seen in an outpost, it is left alone this long.
   REMOTE_AVOID_TICKS: 500,
-  // After a hostile player's armed creeps, or an attack on ours: longer.
-  REMOTE_AVOID_PLAYER_TICKS: 3000,
+  // After a hostile player's armed creeps, or an attack on ours: longer,
+  // because a raider may only have stepped over the border. This is
+  // the fallback: a scout is sent at once to look at the room and the
+  // rooms next to it, and the room reopens as soon as all are seen
+  // clear (ScoutProcess, "check"). The time only runs out when no scout
+  // gets through.
+  REMOTE_AVOID_PLAYER_TICKS: 750,
+  // A room closed again within this long of its last closure is raided
+  // by someone who steps in and out: the scout then looks twice round
+  // before the crew goes back.
+  REMOTE_RAID_REPEAT_TICKS: 1500,
+  // How long the scouts remember a room the colony dug in.
+  CHECK_DUG_MEMORY: 5000,
   // A neighbouring room is looked at again when what is known is this old,
   // and what is known is not trusted at all beyond twice that.
   SCOUT_REFRESH_TICKS: 3000,

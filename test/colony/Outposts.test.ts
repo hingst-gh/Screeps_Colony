@@ -164,6 +164,87 @@ describe("a colony whose room has one source", () => {
   }, 60000);
 });
 
+describe("an Invader that hits a harvester and is then killed", () => {
+  it("closes the room only while it is there: its attack is not a player's", () => {
+    const sim = oneSourceRoom();
+    const kernel = newKernel();
+    run(sim, kernel, 1200);
+    const victim = sim.creeps.find((c) => c.my && c.memory.role === "remoteMiner" && c.pos.roomName === "W23S27")!;
+    const invader = sim.addCreep("invader1", ["attack", "move"], victim.pos.x, victim.pos.y + 1, "Invader", "W23S27");
+    sim.remoteEvents.W23S27 = [{ event: 1, objectId: invader.id, data: { targetId: victim.id } }];
+    kernel.tick();
+    sim.step();
+    expect(Memory.intel!.W23S27.danger).toBeGreaterThan(sim.time);
+    expect(Memory.intel!.W23S27.dnpc).toBe(true);
+    expect(Memory.intel!.W23S27.danger! - sim.time).toBeLessThanOrEqual(Tuning.REMOTE_AVOID_TICKS);
+    // Killed while one of ours still sees the room: open again at once.
+    invader.hits = 0;
+    sim.remoteEvents.W23S27 = [];
+    // Well inside the waiting time: whoever of ours sees the room next
+    // (the crew still there, or the scout sent to look) reopens it.
+    let open = false;
+    for (let i = 0; i < 150 && !open; i++) {
+      run(sim, kernel, 1);
+      open = Memory.intel!.W23S27.danger === undefined;
+    }
+    expect(open).toBe(true);
+    expect(Conduct.stanceOf("Invader")).not.toBe("hostile");
+  }, 60000);
+});
+
+describe("a closed remote room is looked at by a scout and reopened when clear", () => {
+  const crewThere = (sim: Sim): boolean => sim.creeps.some((c) => c.my && (c.memory.role === "remoteMiner" || c.memory.role === "remoteHauler") && c.pos.roomName === "W23S27");
+
+  it("goes back soon after an Invader that nobody saw die, without waiting the time out", () => {
+    const sim = oneSourceRoom();
+    const kernel = newKernel();
+    run(sim, kernel, 1200);
+    const invader = sim.addCreep("invader1", ["attack", "move"], 25, 25, "Invader", "W23S27");
+    invader.hitsMax = invader.hits = 100000;
+    run(sim, kernel, 60);
+    expect(Memory.intel!.W23S27.danger).toBeGreaterThan(sim.time);
+    // It dies of age with none of ours there to see it.
+    invader.hits = 0;
+    const from = sim.time;
+    let open = 0;
+    for (let i = 0; i < 300 && !open; i++) {
+      run(sim, kernel, 1);
+      if (Memory.intel!.W23S27.danger === undefined) open = sim.time;
+    }
+    expect(sim.spawned.some((n) => n.startsWith("scout"))).toBe(true);
+    expect(open).toBeGreaterThan(0);
+    expect(open - from).toBeLessThan(Tuning.REMOTE_AVOID_TICKS / 2);
+    expect(Explain.explain(kernel, "Scout W24S27")).toContain("W23S27 is open again");
+    run(sim, kernel, 300);
+    expect(crewThere(sim)).toBe(true);
+  }, 60000);
+
+  it("stays out while a hostile player's raider is seen, and reopens once the room and those next to it are clear", () => {
+    const sim = oneSourceRoom();
+    const kernel = newKernel();
+    run(sim, kernel, 1200);
+    Conduct.record("Neighbor", "W24S27", "attacked a creep", "creep");
+    const raider = sim.addCreep("raider", ["ranged_attack", "move"], 40, 40, "Neighbor", "W23S27");
+    raider.hitsMax = raider.hits = 100000;
+    run(sim, kernel, 250);
+    // Seen by the scout: still closed, and the crew stays home.
+    expect(Memory.intel!.W23S27.danger).toBeGreaterThan(sim.time);
+    expect(crewThere(sim)).toBe(false);
+    expect(Explain.explain(kernel, "Scout W24S27")).toContain("W23S27");
+    raider.hits = 0;
+    const from = sim.time;
+    let open = 0;
+    for (let i = 0; i < 700 && !open; i++) {
+      run(sim, kernel, 1);
+      if (Memory.intel!.W23S27.danger === undefined) open = sim.time;
+    }
+    expect(open).toBeGreaterThan(0);
+    expect(open - from).toBeLessThan(Tuning.REMOTE_AVOID_PLAYER_TICKS);
+    run(sim, kernel, 300);
+    expect(crewThere(sim)).toBe(true);
+  }, 60000);
+});
+
 describe("a remote source's container and road", () => {
   it("has the miner build and mend a container under it, and haulers collect from it", () => {
     const sim = oneSourceRoom();

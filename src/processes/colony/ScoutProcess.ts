@@ -1,6 +1,7 @@
 import { Conduct } from "../../conduct/Conduct";
 import { ColonyStore } from "../../colony/ColonyStore";
 import { Tuning } from "../../config/Tuning";
+import { Rules } from "../../conduct/Rules";
 import { Intel } from "../../world/Intel";
 import { ExpansionPlan } from "../../expansion/ExpansionPlan";
 import { SafeRoute } from "../../world/SafeRoute";
@@ -118,7 +119,7 @@ export class ScoutProcess extends ColonyChild {
     // The wide sweep: every room within reach, looked at now and then.
     const level = this.room.controller?.level ?? 0;
     const sweeping = level >= Tuning.SWEEP_FROM_LEVEL && !this.colony.threat;
-    const walkers = ColonyStore.byRole(home, "scout").filter((c) => !c.memory.req?.startsWith("lookout:"));
+    const walkers = ColonyStore.byRole(home, "scout").filter((c) => !c.memory.req?.startsWith("lookout:") && !c.memory.req?.startsWith("check:"));
     // Going through the whole list is only needed when a scout wants
     // its next room, or now and then to see whether one should be made.
     const count = this.state.far as number | undefined;
@@ -206,6 +207,8 @@ export class ScoutProcess extends ColonyChild {
       }
     }
 
+    this.checkClosed(home);
+
     const legs = ((this.state.legs as Record<string, { room: string; at: number }> | undefined) ??= {});
     for (const name of Object.keys(legs)) if (!Game.creeps[name]) delete legs[name];
     const me = Object.values(Game.spawns ?? {})[0]?.owner.username;
@@ -248,6 +251,127 @@ export class ScoutProcess extends ColonyChild {
     }
   }
 
+  // A room where the colony digs was closed because armed enemies were
+  // seen. Nobody of ours is there now, so nothing would tell us it is
+  // safe again. One scout (a single MOVE part) goes at once, ahead of
+  // new harvesters: each closed tick costs income. Invader creeps do
+  // not leave a room, so one look at the room itself is enough. A
+  // player's raider may only have stepped over the border: then the
+  // rooms next to it are looked at too. All seen clear: the room is
+  // open again at once. Enemies seen: the scout keeps its distance,
+  // and the round starts again when they are gone. A scout that is
+  // shot counts as enemies seen. A room closed again soon after its
+  // last closure gets two rounds, so a raider stepping in and out does
+  // not send full crews back and forth.
+  private checkClosed(home: string): void {
+    const dug = ((this.state.dug as Record<string, number> | undefined) ??= {});
+    for (const s of this.colony.outposts?.sources ?? []) for (const r of [s.room, ...(s.via ?? [])]) if (r !== home) dug[r] = Game.time;
+    for (const r of Object.keys(dug)) if (Game.time - dug[r] > Tuning.CHECK_DUG_MEMORY) delete dug[r];
+    const checks = ((this.state.checks as Record<string, { seen: Record<string, number>; round: number; had?: boolean; lost?: number; leg?: { room: string; at: number } }> | undefined) ??= {});
+    const shut = ((this.state.shut as Record<string, { n: number; at: number }> | undefined) ??= {});
+    const closed = Object.keys(dug).filter((r) => Intel.unsafe(r)).sort();
+    const scouts = ColonyStore.byRole(home, "scout").filter((c) => c.memory.req?.startsWith("check:"));
+    for (const r of Object.keys(checks)) {
+      if (closed.includes(r)) continue;
+      // Open again by another road (a guard saw it clear, or the time ran out).
+      delete checks[r];
+      for (const c of scouts) if (c.memory.req === `check:${r}`) c.memory.req = "scout";
+      this.decide(`${r} is open again: seen clear of armed enemies`);
+    }
+    const lines: string[] = [];
+    const status = (name: string): string | undefined => Game.map.getRoomStatus?.(name)?.status;
+    for (const r of closed) {
+      if (!checks[r]) {
+        const last = shut[r];
+        shut[r] = { n: last && Game.time - last.at < Tuning.REMOTE_RAID_REPEAT_TICKS ? last.n + 1 : 1, at: Game.time };
+        checks[r] = { seen: {}, round: 0 };
+      }
+      const check = checks[r];
+      shut[r].at = Game.time;
+      const rounds = shut[r].n >= 2 ? 2 : 1;
+      const note = Intel.of(r);
+      const scout = scouts.find((c) => c.memory.req === `check:${r}`);
+      if (!scout) {
+        if (check.had) {
+          // It was sent and is gone: shot. Enemies are there.
+          check.had = false;
+          check.lost = Game.time;
+          check.seen = {};
+          check.round = 0;
+          if (note) {
+            note.danger = Math.max(note.danger ?? 0, Game.time + Tuning.REMOTE_AVOID_PLAYER_TICKS);
+            delete note.dnpc;
+          }
+          this.decide(`The scout sent to see whether ${r} is clear was lost: enemies are still there`);
+        }
+        lines.push(`${r} is closed for armed enemies; a scout is ${check.lost !== undefined && Game.time - check.lost < Tuning.LOOKOUT_RETRY_TICKS ? "sent again shortly (the last was lost)" : "being made to see whether it is clear"}.`);
+        if (check.lost !== undefined && Game.time - check.lost < Tuning.LOOKOUT_RETRY_TICKS) continue;
+        ColonyStore.request(home, {
+          key: `check:${r}`,
+          role: "scout",
+          kind: "scout",
+          want: 1,
+          // Ahead of new harvesters and of defenders: 50 energy, 3 ticks.
+          priority: Tuning.SPAWN_PRIORITY_DEFENDER + 3,
+          by: this.label,
+          reason: `${r}, where we dig, is closed for armed enemies: looking whether it is clear`,
+        });
+        continue;
+      }
+      check.had = true;
+      if (scout.spawning) continue;
+      const list = note?.dnpc
+        ? [r]
+        : [r, ...Object.values((Game.map.describeExits(r) as Record<string, string> | null) ?? {}).filter((n) => n !== home && status(n) === status(home) && !Game.rooms[n]?.controller?.my).sort()];
+      const here = scout.pos.roomName;
+      if (!scout.room.controller?.my) Intel.observe(scout.room);
+      if (list.includes(here)) {
+        // In the room itself Invaders count too; next door only a
+        // hostile player's fighters, who can cross the border.
+        const armed = scout.room.find(FIND_HOSTILE_CREEPS).filter((h) => {
+          if (!h.body.some((b) => b.type === "attack" || b.type === "ranged_attack")) return false;
+          const owner = h.owner.username;
+          return Rules.isNpcEnemy(owner) ? here === r : Conduct.isHostile(owner);
+        });
+        if (armed.length > 0) {
+          check.seen = {};
+          check.round = 0;
+          delete check.leg;
+          lines.push(`${r} stays closed: the scout sees ${armed.length} armed ${armed.length === 1 ? "creep" : "creeps"} in ${here}.`);
+          if (armed.some((h) => scout.pos.getRangeTo(h) <= Tuning.LOOKOUT_FLEE_RANGE)) {
+            scout.memory.task = { t: "travel", id: "", room: home, by: this.label, why: `stepping back from armed creeps in ${here}` };
+          }
+          continue;
+        }
+        check.seen[here] = Game.time;
+      }
+      // A room it cannot get into does not hold the reopening up.
+      if (check.leg && check.seen[check.leg.room] === undefined && Game.time - check.leg.at > Tuning.SCOUT_LEG_TICKS) check.seen[check.leg.room] = Game.time;
+      let next = list.find((n) => check.seen[n] === undefined);
+      if (!next) {
+        check.round++;
+        if (check.round >= rounds) {
+          if (note) {
+            delete note.danger;
+            delete note.dnpc;
+          }
+          delete checks[r];
+          scout.memory.req = "scout";
+          delete scout.memory.task;
+          this.decide(`${r} is open again: a scout saw it${list.length > 1 ? ` and ${list.length - 1} rooms next to it` : ""} clear of armed enemies${rounds > 1 ? ", twice round" : ""}`);
+          continue;
+        }
+        check.seen = {};
+        next = list.find((n) => n !== here) ?? list[0];
+      }
+      lines.push(`${r} is closed for armed enemies; a scout is looking at ${list.join(", ")} (${Object.keys(check.seen).length} of ${list.length} seen clear${rounds > 1 ? `, round ${check.round + 1} of 2` : ""}).`);
+      if (!check.leg || check.leg.room !== next) check.leg = { room: next, at: Game.time };
+      if (scout.memory.task?.room !== next && here !== next) scout.memory.task = { t: "travel", id: "", room: next, by: this.label, why: `looking whether ${next} is clear, so ${r} can be used again` };
+      else if (here === next && !scout.memory.task) delete check.leg;
+    }
+    this.state.checking = lines;
+  }
+
   override status(): string {
     const stale = (this.state.stale as string[] | undefined) ?? [];
     const far = (this.state.far as number | undefined) ?? 0;
@@ -260,7 +384,7 @@ export class ScoutProcess extends ColonyChild {
     const stale = (this.state.stale as string[] | undefined) ?? [];
     const watch = (this.state.watch as string[] | undefined) ?? [];
     const far = (this.state.far as number | undefined) ?? 0;
-    const lines: string[] = [];
+    const lines: string[] = [...((this.state.checking as string[] | undefined) ?? [])];
     if (watch.length > 0) lines.push(`At war: a lookout of one MOVE part is kept in ${watch.join(", ")}, so a force gathering there is seen before it arrives.`);
     if (this.state.looking) {
       lines.push(
