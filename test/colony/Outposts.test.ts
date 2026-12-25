@@ -397,3 +397,22 @@ describe("surplus remote crew", () => {
     expect(Explain.explain(kernel, "Outposts W24S27")).toMatch(/Took .* apart at the spawn \(surplus/);
   }, 120000);
 });
+
+describe("a room a league member works, outside the agreed rooms", () => {
+  it("is noted with their workers and left to them, also after their miner stepped away from the source", () => {
+    const sim = new Sim("W24S27", { schema: Tuning.SCHEMA_VERSION, agreed: ["W24S27"] });
+    sim.addStructure("spawn", 30, 25, 300);
+    sim.addSource(20, 20);
+    sim.addRoom("W23S27", {});
+    sim.addSource(10, 25, "W23S27");
+    // Their miner stands well away from the source, as when an Invader drove it off.
+    sim.addCreep("theirs", ["work", "work", "move"], 30, 30, "Friend", "W23S27");
+    const kernel = newKernel();
+    run(sim, kernel, 3);
+    Conduct.league("Friend");
+    run(sim, kernel, 900);
+    expect(Memory.intel!.W23S27.seen?.Friend).toBeGreaterThan(0);
+    expect(Memory.colonies!.W24S27.outposts!.sources).toEqual([]);
+    expect(Explain.explain(kernel, "Outposts W24S27")).toContain("masked for our ally Friend");
+  }, 60000);
+});
