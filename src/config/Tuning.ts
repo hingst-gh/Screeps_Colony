@@ -608,6 +608,16 @@ export const Tuning = {
   // next door. At most this many are sent against one group; a group
   // they could not beat is waited out instead.
   GUARDS_MAX: 2,
+  // Raiders of a player who has attacked us, seen in a room where we dig
+  // within this many ticks, are answered with ranged guards. After that
+  // long without a sighting the guards are no longer replaced.
+  GUARD_RAID_MEMORY: 1500,
+  // A room counts as one where we dig for this long after the last source
+  // there was given up, so that raiders who drove us out are still answered.
+  GUARD_DUG_MEMORY: 5000,
+  // A ranged guard keeps at least this far from an enemy that can strike
+  // in close combat.
+  GUARD_KITE_RANGE: 3,
   // A fight is taken when the damage expected is under this share of the
   // guards' health.
   GUARD_MARGIN: 0.7,

@@ -383,6 +383,16 @@ rooms that have sources. It never fights other players.
 - Guards are made ahead of remote crews, and not at all while the home
   room is under attack or before stage 2.
 
+- **A hostile player's raiders.** In a room where we dig, or dug until
+  5,000 ticks ago, the fighting creeps of a player who has attacked us
+  before are answered too. These guards are ranged only (RANGED_ATTACK
+  and MOVE in equal numbers): they shoot from three tiles and step back
+  from anything that can strike in close combat. They are ordered while
+  the raiders were seen within 1,500 ticks and no enemy is inside the
+  home room, and at most two go; a group two could not beat is waited
+  out. A Neutral player's fighters, an ally's or a league partner's are
+  never fired on.
+
 `explain("Guard W24S27")` shows what is known next door and what was
 ordered or why not.
 
@@ -1410,3 +1420,4 @@ is removed once a live check has seen it work.
 | Enemy CLAIM creeps first; enemy TOUGH boosts counted | An enemy with CLAIM parts, or with boosted TOUGH parts, is in a room of ours | Towers and defenders all on the CLAIM creep; no tower fire on a creep whose TOUGH parts and healers undo it | 0066 |
 | Room scoring by mineral, free sources next door and terminal reach | A colony is ready to found another | `explain("Expansion")` lists "mineral X (new to us)" and "N free sources next door" beside each score | 0066 |
 | Haulers of up to 16 sets; hauler numbers from the real path | Spawn capacity 2,300 (level 6); the path measure from stage 2 | `explain("Spawn ROOM")` shows haulers of up to 48 parts and fewer of them; the hauler count changes little in an open room and rises where a wall stands between a source and the spawn | 0068 |
+| Ranged guards against a hostile player's raiders at outposts | A player marked Hostile has fighting creeps in a room where we dig | `explain("Guard ROOM")` says "fighting creeps of a hostile player ... ranged guard wanted"; the guard keeps three tiles off close fighters; harvesting resumes after the kill | 0070 |

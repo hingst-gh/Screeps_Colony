@@ -1,5 +1,6 @@
 import { ColonyStore } from "../../colony/ColonyStore";
 import { Rules } from "../../conduct/Rules";
+import { Conduct } from "../../conduct/Conduct";
 import { Tuning } from "../../config/Tuning";
 import { Bodies } from "../../creeps/Bodies";
 import { GuardPlan } from "../../defense/GuardPlan";
@@ -12,6 +13,7 @@ interface GuardJob {
   room: string;
   want: number;
   why: string;
+  kind: "guard" | "archer";
 }
 
 // Keeps the rooms next door workable. When armed Invader creeps or a weak
@@ -20,8 +22,12 @@ interface GuardJob {
 // there and has them fight. Without this, harvesters wait at home until
 // the Invaders die of age, and a core shuts a room for good.
 //
-// Guards only ever fight the game's own Invaders. Other players are
-// Conduct's and Defense's business.
+// Guards fight the game's own Invaders, and in a room where we dig also
+// the fighting creeps of a player who has attacked us before (Conduct
+// calls them Hostile). They never fire on anyone else: a Neutral
+// player's army, an ally's or a league partner's is left alone. Against
+// players the guards are ranged and keep their distance, because raiders
+// do the same and a close fighter never reaches them.
 export class GuardProcess extends ColonyChild {
   static readonly TYPE = "guard";
 
@@ -30,33 +36,56 @@ export class GuardProcess extends ColonyChild {
     if (!view) return;
     const home = this.roomName;
     const body = Bodies.build("guard", view.room.energyCapacityAvailable);
+    const archer = Bodies.build("archer", view.room.energyCapacityAvailable);
     const lines: string[] = [];
     const jobs: GuardJob[] = [];
 
     // The rooms next door, and any room further off where we dig.
     const worked = (this.colony.outposts?.sources ?? []).map((s) => s.room);
-    for (const room of [...new Set([...ScoutProcess.neighbours(home), ...worked])]) {
+    // Raiders make the colony give up a source at once, so the rooms it
+    // dug in until lately count as well.
+    const dug = (this.state.dug as { [room: string]: number } | undefined) ?? {};
+    for (const room of worked) dug[room] = Game.time;
+    for (const room of Object.keys(dug)) if (Game.time - dug[room] > Tuning.GUARD_DUG_MEMORY) delete dug[room];
+    this.state.dug = dug;
+    for (const room of [...new Set([...ScoutProcess.neighbours(home), ...Object.keys(dug)])]) {
       const intel = Intel.of(room);
       if (!intel || intel.owner || intel.lairs > 0 || intel.sources.length === 0) continue;
       const group = intel.npc && Intel.unsafe(room) ? intel.npc : undefined;
       const core = intel.core && intel.coreLvl === 0;
+      // A Hostile player's fighters where we dig, seen lately.
+      const arm = dug[room] !== undefined && intel.arm && Game.time - intel.arm.at <= Tuning.GUARD_RAID_MEMORY ? intel.arm : undefined;
+      if (arm && !group) {
+        const raid = { n: arm.n, attack: arm.a, ranged: arm.r, heal: arm.h, hits: arm.hp ?? arm.n * 1000 };
+        // Close fighters cannot reach a guard that keeps its distance.
+        const want = GuardPlan.needed({ ...raid, attack: 0 }, archer);
+        const what = `${arm.n} fighting ${arm.n === 1 ? "creep" : "creeps"} of a hostile player (${arm.a} ATTACK, ${arm.r} RANGED_ATTACK, ${arm.h} HEAL parts) seen where we dig`;
+        if (want > 0) jobs.push({ room, want, why: `${what} in ${room}`, kind: "archer" });
+        else lines.push(`${room}: ${what}. Too strong for ${Tuning.GUARDS_MAX} ranged guards of ${archer.length} parts, so harvesters stay away until they are gone.`);
+        continue;
+      }
       if (group) {
         const want = GuardPlan.needed(group, body);
         const what = `${group.n} armed Invader ${group.n === 1 ? "creep" : "creeps"} (${group.attack} ATTACK, ${group.ranged} RANGED_ATTACK, ${group.heal} HEAL parts)`;
-        if (want > 0) jobs.push({ room, want, why: `${what} in ${room}` });
+        if (want > 0) jobs.push({ room, want, why: `${what} in ${room}`, kind: "guard" });
         else lines.push(`${room}: ${what}. Too strong for ${Tuning.GUARDS_MAX} guards of ${body.length} parts, so harvesters wait at home until they are gone.`);
       } else if (core) {
-        jobs.push({ room, want: 1, why: `an Invader core in ${room} holds its controller` });
+        jobs.push({ room, want: 1, why: `an Invader core in ${room} holds its controller`, kind: "guard" });
       }
     }
 
     // Home comes first: no guards are made while the room itself is under attack.
-    const calm = this.colony.threat < 2;
+    // A hostile player's fighters next door raise the home room's alarm
+    // by themselves, so for them "under attack" means enemies inside it.
+    const quiet = this.colony.threat < 2;
+    const empty = !view.hostiles.some((h) => Rules.isNpcEnemy(h.owner.username) || Conduct.isHostile(h.owner.username));
+    const calmFor = (job: GuardJob): boolean => quiet || (job.kind === "archer" && empty);
     const able = body.length > 0 && this.stage >= 2;
     for (const key of Object.keys(ColonyStore.of(home).spawn)) {
-      if (key.startsWith("guard:") && !(calm && able && jobs.some((j) => `guard:${j.room}` === key))) ColonyStore.withdraw(home, key);
+      if (key.startsWith("guard:") && !(able && jobs.some((j) => `guard:${j.room}` === key && calmFor(j)))) ColonyStore.withdraw(home, key);
     }
     for (const job of jobs) {
+      const calm = calmFor(job);
       if (!calm || !able) {
         lines.push(`${job.room}: ${job.why}. No guard is made ${calm ? "until the spawn can make one" : "while the home room is under attack"}.`);
         continue;
@@ -64,14 +93,14 @@ export class GuardProcess extends ColonyChild {
       ColonyStore.request(home, {
         key: `guard:${job.room}`,
         role: "guard",
-        kind: "guard",
+        kind: job.kind,
         want: job.want,
         priority: Tuning.SPAWN_PRIORITY_GUARD,
         memory: { out: job.room },
         by: this.label,
         reason: job.why,
       });
-      lines.push(`${job.room}: ${job.why}. ${job.want} ${job.want === 1 ? "guard" : "guards"} of ${body.length} parts wanted.`);
+      lines.push(`${job.room}: ${job.why}. ${job.want} ${job.kind === "archer" ? "ranged " : ""}${job.want === 1 ? "guard" : "guards"} of ${(job.kind === "archer" ? archer : body).length} parts wanted.`);
       if (this.state[`told:${job.room}`] !== job.why) this.decide(`Ordered ${job.want} ${job.want === 1 ? "guard" : "guards"}: ${job.why}`);
     }
     for (const key of Object.keys(this.state)) if (key.startsWith("told:")) delete this.state[key];
@@ -107,7 +136,7 @@ export class GuardProcess extends ColonyChild {
     const view = RoomView.of(creep.room);
     const parts = (c: Creep, type: BodyPartConstant): number => c.body.filter((p) => p.type === type && p.hits > 0).length;
     const enemies = view.hostiles
-      .filter((h) => Rules.isNpcEnemy(h.owner.username))
+      .filter((h) => Rules.isNpcEnemy(h.owner.username) || (Conduct.isHostile(h.owner.username) && (parts(h, ATTACK) + parts(h, RANGED_ATTACK) + parts(h, HEAL) > 0 || (parts(h, WORK) >= 5 && parts(h, CARRY) === 0))))
       .map((h) => ({ creep: h, heal: parts(h, HEAL), range: creep.pos.getRangeTo(h) }));
     const enemy = GuardPlan.pick(enemies)?.creep;
     const core = enemy
@@ -118,8 +147,25 @@ export class GuardProcess extends ColonyChild {
     delete creep.memory.task;
     const range = creep.pos.getRangeTo(target);
     if (range <= 3 && parts(creep, RANGED_ATTACK) > 0) creep.rangedAttack(target);
-    if (range <= 1) creep.attack(target);
-    else creep.moveTo(target, { reusePath: 3, range: 1 });
+    if (parts(creep, ATTACK) > 0) {
+      if (range <= 1) creep.attack(target);
+      else creep.moveTo(target, { reusePath: 3, range: 1 });
+      return;
+    }
+    // Ranged only: shoot from three tiles, and step back from anything
+    // that can strike in close combat before it is beside us.
+    const striker = enemies
+      .filter((e) => parts(e.creep, ATTACK) > 0 && e.range < Tuning.GUARD_KITE_RANGE)
+      .sort((a, b) => a.range - b.range)[0]?.creep;
+    if (striker) {
+      const clamp = (v: number): number => Math.max(2, Math.min(47, v));
+      const away = new RoomPosition(
+        clamp(creep.pos.x + Math.sign(creep.pos.x - striker.pos.x || 1) * 5),
+        clamp(creep.pos.y + Math.sign(creep.pos.y - striker.pos.y || 1) * 5),
+        creep.pos.roomName,
+      );
+      creep.moveTo(away, { reusePath: 0, range: 1 });
+    } else if (range > 3) creep.moveTo(target, { reusePath: 3, range: 3 });
   }
 
   override status(): string {
@@ -131,8 +177,8 @@ export class GuardProcess extends ColonyChild {
   explain(): string[] {
     const lines = (this.state.lines as string[] | undefined) ?? [];
     return [
-      "Clears the game's Invader creeps and weak Invader cores out of neighbouring rooms with sources, so harvesting there can go on. Never fights other players.",
-      ...(lines.length > 0 ? lines : ["No Invaders are known in the rooms next door."]),
+      "Clears the game's Invader creeps and weak Invader cores out of neighbouring rooms with sources, and answers raiders of a player who has attacked us in rooms where we dig. Never fires on a Neutral player, an ally or a league partner.",
+      ...(lines.length > 0 ? lines : ["No Invaders or raiders are known in the rooms next door."]),
     ];
   }
 }

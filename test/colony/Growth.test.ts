@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { Conduct } from "../../src/conduct/Conduct";
 import { Tuning } from "../../src/config/Tuning";
 import { CreepRunner } from "../../src/creeps/CreepRunner";
 import { Explain } from "../../src/kernel/Explain";
@@ -173,6 +174,27 @@ describe("Invaders in a room the colony harvests", () => {
     expect(Object.keys(Memory.colonies!.W24S27.spawn).some((k) => k.startsWith("guard:"))).toBe(false);
     expect(sim.creeps.some((c) => c.my && c.memory.role === "remoteMiner" && c.pos.roomName === "W23S27")).toBe(true);
   }, 120000);
+
+  it("sends ranged guards against a hostile player's raider where we dig, and none against a Neutral player's fighter", () => {
+    for (const hostile of [true, false]) {
+      const sim = grown();
+      const kernel = newKernel();
+      run(sim, kernel, 1200);
+      if (hostile) Conduct.record("Raider", "W24S27", "attacked a creep", "creep");
+      const raider = sim.addCreep("raider1", ["attack", "attack", "ranged_attack", "move", "move", "move"], 25, 25, "Raider", "W23S27");
+      raider.hitsMax = raider.hits = 600;
+      const before = sim.spawned.filter((n) => n.startsWith("guard")).length;
+      let killed = false;
+      // The home room arms itself first, so the guard comes late.
+      run(sim, kernel, hostile ? 2000 : 500, () => {
+        if (!sim.creeps.includes(raider)) killed = true;
+      });
+      const guards = sim.spawned.filter((n) => n.startsWith("guard")).length - before;
+      expect(guards > 0).toBe(hostile);
+      expect(killed).toBe(hostile);
+      if (hostile) expect(Explain.explain(kernel, "Guard W24S27")).toContain("hostile player");
+    }
+  }, 240000);
 
   it("waits out a group too strong for its guards", () => {
     const sim = grown();
