@@ -349,3 +349,32 @@ describe("a remote miner whose source was given up", () => {
     expect(arrived).toBe(true);
   }, 120000);
 });
+
+describe("remote haulers after sources changed", () => {
+  it("moves a hauler from a source with too many to one with too few", () => {
+    const sim = oneSourceRoom();
+    const kernel = newKernel();
+    let skewed = 0;
+    let evened = 0;
+    let alive: string[] = [];
+    run(sim, kernel, 5000, () => {
+      const sources = Memory.colonies?.W24S27?.outposts?.sources ?? [];
+      const haulers = sim.creeps.filter((c) => c.my && c.memory.role === "remoteHauler" && c.memory.req?.startsWith("rhaul:"));
+      const on = (id: string): SimCreep[] => haulers.filter((c) => c.memory.src === id);
+      if (!skewed && sim.time > 2500 && sources.length === 2 && on(sources[0].id).length >= 1 && on(sources[1].id).length >= 1) {
+        // As after a source left and rejoined the plan: all on one source.
+        for (const c of on(sources[1].id)) {
+          c.memory.src = sources[0].id;
+          c.memory.out = sources[0].room;
+          c.memory.req = `rhaul:${sources[0].id}`;
+        }
+        skewed = sim.time;
+        alive = haulers.map((c) => c.name);
+      }
+      if (skewed && !evened && sim.time > skewed && sim.time < skewed + 300 && sources.length === 2 && on(sources[1].id).some((c) => alive.includes(c.name))) evened = sim.time;
+    });
+    expect(skewed).toBeGreaterThan(0);
+    // One of the haulers that were alive then went over, not a new one.
+    expect(evened).toBeGreaterThan(0);
+  }, 120000);
+});

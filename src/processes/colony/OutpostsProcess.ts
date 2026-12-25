@@ -528,6 +528,27 @@ export class OutpostsProcess extends ColonyChild {
       }
       creep.memory.had = carried;
     }
+    // A source with more haulers than it should have lends one to a
+    // source with fewer: an empty one at home, about to set out. Seen
+    // live: five on one source, none on another with 2,000 on the ground,
+    // after sources left and rejoined the plan.
+    const carriers = haulers.filter((c) => !c.memory.retired);
+    const on = (id: string): number => carriers.filter((c) => c.memory.src === id).length;
+    const worked = sources.filter((x) => calm && !staffing.find((w) => w.id === x.id)?.wait);
+    const short = worked.filter((x) => on(x.id) < x.haulers).sort((a, b) => on(a.id) - a.haulers - (on(b.id) - b.haulers))[0];
+    if (short) {
+      const spare = carriers.find((c) => {
+        const from = worked.find((x) => x.id === c.memory.src);
+        return c.memory.req?.startsWith("rhaul:") === true && from !== undefined && from.id !== short.id && on(from.id) > from.haulers && !c.spawning && c.room.name === home && c.store.getUsedCapacity() === 0;
+      });
+      if (spare) {
+        this.decide(`Moved hauler ${spare.name} to the source at ${short.x},${short.y} in ${short.room}, which had ${on(short.id)} of ${short.haulers} haulers`);
+        spare.memory.src = short.id;
+        spare.memory.out = short.room;
+        spare.memory.req = `rhaul:${short.id}`;
+        delete spare.memory.task;
+      }
+    }
     for (const creep of haulers) this.pave(creep);
     for (const creep of [...miners, ...haulers]) this.direct(creep, view, sources, boxed);
 
