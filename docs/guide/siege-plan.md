@@ -615,6 +615,11 @@ Built so far (see `changes/`):
   level 4, 420,000 from level 8. Hastening it with CLAIM costs about
   2.2 energy for each tick taken off, so it is not done. Every level
   lost also takes away the room's safe modes. Not seen live.
+- Defenders counted, and a charge at the healers shot down: change 71.
+  The scout counts the owner's fighting creeps and builders; sizing,
+  the number of ranged fighters and the play-ahead use them; the stop
+  rule holds while creeps in the open are being shot down. Not seen
+  live.
 - Blocking safe mode: change 64. Where the room has a safe mode in hand
   and a tile next to its controller can be walked to from outside, one
   creep with CLAIM is made once the squad is complete, goes in behind
