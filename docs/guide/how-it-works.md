@@ -455,7 +455,7 @@ How the bot works such a room:
   for the room, and directs it: to a live keeper first, otherwise to
   the lair whose keeper comes next. Before a fight it mends until it
   would end the fight with its margin. It leaves the mineral's lair
-  alone. `explain("Keepers ROOM")` shows each lair's state and the
+  alone unless the mineral is dug (below). `explain("Keepers ROOM")` shows each lair's state and the
   number of keepers killed.
 - **Miners and haulers** are the Outposts process's, with one rule
   added: a creep bound for a source keeps 5 tiles from the source, the
