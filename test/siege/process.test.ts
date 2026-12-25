@@ -698,6 +698,44 @@ describe("SiegeProcess: a joint siege with an ally", () => {
   });
 });
 
+describe("SiegeProcess: an error in the siege code", () => {
+  it("calls the squad home, recycles it, tells the owner and takes the room off the list", () => {
+    const sim = world({ tower: true });
+    sim.structures.find((x) => x.structureType === "rampart" && x.pos.roomName === TARGET)!.hits = 900_000;
+    const kernel = boot(sim);
+    run(kernel, sim, 5);
+    Memory.siege = { targets: { [TARGET]: { goal: "threat", at: Game.time } } };
+    const real = SiegeScan.scan;
+    let broke = 0;
+    let inside = 0;
+    try {
+      const took = run(kernel, sim, 6000, () => {
+        const there = sim.creeps.filter((c) => c.my && c.memory.siege === TARGET && c.pos.roomName === TARGET && c.body.length > 1).length;
+        if (!broke && op()?.state === "fight" && there >= 3) {
+          broke = Game.time;
+          inside = there;
+          (SiegeScan as unknown as { scan: () => never }).scan = () => {
+            throw new Error("made up for the test");
+          };
+        }
+        return Memory.siege === undefined;
+      });
+      expect(broke).toBeGreaterThan(0);
+      expect(inside).toBeGreaterThanOrEqual(3);
+      expect(took, Explain.explain(kernel, "Siege")).toBeLessThan(6000);
+    } finally {
+      (SiegeScan as unknown as { scan: typeof real }).scan = real;
+    }
+    const notes = sim.notifications.filter((n) => /stopped by an error in the siege code/.test(n));
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toMatch(/made up for the test/);
+    expect(siegeCreeps(sim)).toHaveLength(0);
+    expect(Memory.siege).toBeUndefined();
+    // The rest of the colony went on: the kernel did not lose the process.
+    expect(Explain.explain(kernel, "Siege")).toMatch(/No siege is running/);
+  });
+});
+
 describe("SiegeProcess: a joint siege the ally leaves", () => {
   it("comes home whole and takes the room off the list once the ally's creeps are gone", () => {
     const sim = world({ tower: true });
