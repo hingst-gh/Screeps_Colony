@@ -336,7 +336,7 @@ export class ExpansionProcess extends Process {
         });
       }
       ColonyStore.of(young.name).minersSent = sent;
-      lines.push(`${from.parent} keeps ${settlers} settlers and a miner per source in ${young.name} until it has a spawn and ${Tuning.STAGE2_CAPACITY} spawn capacity.`);
+      lines.push(`${best.parent === from.parent ? `${from.parent} keeps ${settlers} settlers and a miner per source` : `${best.parent} keeps ${settlers} settlers and ${from.parent} a miner per source`} in ${young.name} until it has a spawn and ${Tuning.STAGE2_CAPACITY} spawn capacity.`);
     }
 
     // 2. A room to claim, while the account may own another.
