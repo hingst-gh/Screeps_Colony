@@ -181,8 +181,25 @@ the extension makes every later creep bigger. Once its miner is digging,
 its haulers are no longer held back. The rule is `OutpostPlan.staffing`, and
 `explain("Outposts <room>")` says which source is waiting and why.
 
-**Which rooms.** Only rooms that share an exit with the colony's room, and
-only after a scout has looked. A room is not used when:
+**Which rooms.** Every room a scout has looked at, next door or not.
+Every source in them is scored by the same return, and the best returns
+win. A source in a corner room, or two rooms off, is taken ahead of one
+next door when it returns more. The return falls with every tile of the
+walk, and that is the only limit: a room so far off that a full source
+at its nearest tile would not pay is not looked into. For a room beyond
+next door the walking route must exist and must not cross a room our
+crews keep out of (another player's room, Source Keepers); the crew
+then walks through the rooms the route was measured through, and comes
+home when armed enemies are seen in any of them. While remote sources
+are wanted, scouts keep the corner rooms and every promising room
+further off looked at every 3,000 ticks. Guards are sent to a room
+further off where we dig, as to a room next door.
+
+A source in use gives way to one not in use only when the new one's
+forecast return is 1.3 times better. Its crew walks over. A source
+whose road has been started is never given up this way.
+
+A room is not used when:
 
 - another player owns it or has reserved it;
 - it is a Source Keeper room or holds an Invader stronghold;
@@ -984,6 +1001,7 @@ is removed once a live check has seen it work.
 
 | What | Runs when | Look for | Change note |
 |---|---|---|---|
+| Remote sources beyond next door | Remote sources are wanted and a source further off returns more than one next door, or a place is free | In `explain("Outposts ROOM")` a line for a room that shares no exit with ours, "through ROOM"; its miner and haulers walking through that room; a switch of source only at 1.3 times the return | 0058 |
 | Observer | Level 8 with storage standing | An observer site near the spawn; once built, `explain("Observer ROOM")` counting rooms looked at, rooms far beyond scout reach appearing in `explain("Intel")`, and no scout made for rooms within 7 | 0057 |
 | Scouts crossing a league room, and leaving it | The sweep reaches a room behind a league member's room | The scout walking through, the room behind on record, and the scout not left standing in the member's room | 0057 |
 | Sharing between our rooms | Two of our rooms have a terminal and storage | "sends ... to ..." in `explain("Share")`; in the sending room's Trade the keeper bringing the goods to the terminal, then "Sent"; the mineral arriving in the other terminal | 0052 |

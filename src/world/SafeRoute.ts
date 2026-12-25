@@ -8,8 +8,20 @@ export class SafeRoute {
   private static cache = new Map<string, { next: string | undefined; at: number }>();
   private static readonly KEEP_TICKS = 100;
 
+  // Ways chosen by whoever planned a trip: a remote source's crew walks
+  // through the rooms its route was measured through, not through
+  // whichever the game's own choice of rooms would pick.
+  private static pins = new Map<string, { next: string; at: number }>();
+
   static forget(): void {
     SafeRoute.cache.clear();
+    SafeRoute.pins.clear();
+  }
+
+  // Say which room to walk into first on the way from one room to
+  // another. Holds for a few ticks; whoever wants it kept says it again.
+  static pin(from: string, to: string, next: string): void {
+    SafeRoute.pins.set(`${from}>${to}`, { next, at: Game.time });
   }
 
   private static me(): string {
@@ -52,6 +64,8 @@ export class SafeRoute {
   //   scout: an unarmed scout is walking; see scoutCost
   static next(from: string, to: string, scout = false): string | undefined {
     if (from === to) return undefined;
+    const pin = scout ? undefined : SafeRoute.pins.get(`${from}>${to}`);
+    if (pin && Game.time - pin.at < 20 && SafeRoute.passable(from, pin.next)) return pin.next;
     const key = `${from}>${to}${scout ? "s" : ""}`;
     const kept = SafeRoute.cache.get(key);
     if (kept && Game.time - kept.at < SafeRoute.KEEP_TICKS) return kept.next;

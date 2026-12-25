@@ -3,6 +3,7 @@ import { ColonyStore } from "../../colony/ColonyStore";
 import { Tuning } from "../../config/Tuning";
 import { Intel } from "../../world/Intel";
 import { ExpansionPlan } from "../../expansion/ExpansionPlan";
+import { SafeRoute } from "../../world/SafeRoute";
 import { WorldPos } from "../../world/WorldPos";
 import { ExpansionProcess } from "../empire/ExpansionProcess";
 import { ObserverProcess } from "./ObserverProcess";
@@ -27,10 +28,32 @@ export class ScoutProcess extends ColonyChild {
       .sort();
   }
 
+  // Rooms beyond next door that a colony's Outposts process found
+  // promising for remote sources: kept looked at like the rooms next door.
+  private static watched = new Map<string, { at: number; rooms: string[] }>();
+
+  static watch(home: string, rooms: string[]): void {
+    ScoutProcess.watched.set(home, { at: Game.time, rooms });
+  }
+
+  // Rooms two steps away, through a neighbour our creeps may cross.
+  static secondRing(home: string): string[] {
+    const status = (name: string): string | undefined => Game.map.getRoomStatus?.(name)?.status;
+    const first = ScoutProcess.neighbours(home);
+    const found = new Set<string>();
+    for (const room of first) {
+      if (!SafeRoute.passable(home, room)) continue;
+      const exits = Game.map.describeExits(room) as Record<string, string> | null;
+      for (const next of Object.values(exits ?? {})) if (next !== home && !first.includes(next) && status(next) === status(home)) found.add(next);
+    }
+    return [...found].sort();
+  }
+
   private static reachKept = new Map<string, { at: number; rooms: string[] }>();
 
   static forget(): void {
     ScoutProcess.reachKept.clear();
+    ScoutProcess.watched.clear();
   }
 
   // Every room within SWEEP_RANGE rooms that the game lets a creep walk
@@ -71,8 +94,14 @@ export class ScoutProcess extends ColonyChild {
     // While the empire wants another room, scouts also look further out.
     // And, once the colony works deposits, into the highway rooms near it.
     const wider = [...ExpansionProcess.scoutRooms(home), ...DepositProcess.scoutRooms(home)];
-    const looking = (this.colony.outposts?.wanted ?? 0) > 0 || wider.length > 0;
-    const rooms = [...new Set([...ScoutProcess.neighbours(home), ...wider])].sort();
+    const remotes = (this.colony.outposts?.wanted ?? 0) > 0;
+    const looking = remotes || wider.length > 0;
+    // While remote sources are wanted: the corner rooms too, and any
+    // room further off where a source could pay. A source there can
+    // beat one next door, and only a room seen lately is used.
+    const watched = ScoutProcess.watched.get(home);
+    const beyond = remotes ? [...ScoutProcess.secondRing(home), ...(watched && Game.time - watched.at < 100 ? watched.rooms : [])] : [];
+    const rooms = [...new Set([...ScoutProcess.neighbours(home), ...wider, ...beyond])].sort();
     const enemies = Conduct.atWar();
     // When a scout was last sent to each room. One that died on the way
     // left no note, and the room is not tried again at once.

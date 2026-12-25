@@ -33,7 +33,9 @@ export class GuardProcess extends ColonyChild {
     const lines: string[] = [];
     const jobs: GuardJob[] = [];
 
-    for (const room of ScoutProcess.neighbours(home)) {
+    // The rooms next door, and any room further off where we dig.
+    const worked = (this.colony.outposts?.sources ?? []).map((s) => s.room);
+    for (const room of [...new Set([...ScoutProcess.neighbours(home), ...worked])]) {
       const intel = Intel.of(room);
       if (!intel || intel.owner || intel.lairs > 0 || intel.sources.length === 0) continue;
       const group = intel.npc && Intel.unsafe(room) ? intel.npc : undefined;

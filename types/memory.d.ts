@@ -132,6 +132,7 @@ interface RemoteSourceMemory {
   road?: RemoteRoadMemory;
   swamp?: number; // tiles of its route that are swamp with no road on them
   shared?: string; // another player digs at it too; capacity above is then our share
+  via?: string[]; // rooms its crew walks through on the way, for a source further off than next door
 }
 
 // What the bot worked out about a road to one remote source.

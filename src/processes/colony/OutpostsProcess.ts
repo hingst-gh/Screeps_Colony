@@ -13,6 +13,7 @@ import { ReservePlan } from "../../outposts/ReservePlan";
 import { Route, Routes, RouteTile } from "../../outposts/Routes";
 import { Intel } from "../../world/Intel";
 import { RoomView } from "../../world/RoomView";
+import { SafeRoute } from "../../world/SafeRoute";
 import { WorldPos } from "../../world/WorldPos";
 import { ColonyChild } from "./ColonyChild";
 import { ScoutProcess } from "./ScoutProcess";
@@ -73,8 +74,8 @@ export class OutpostsProcess extends ColonyChild {
     const dropOff = hub && spawn ? new RoomPosition(hub.x, hub.y, home) : spawn?.pos;
     // The return a source is judged on: a container under the miner, no road.
     const plain = { boxed, container: true };
-    const routeTo = (room: string, x: number, y: number): Route | null =>
-      dropOff ? Routes.between(dropOff, new RoomPosition(x, y, room)) : null;
+    const routeTo = (room: string, x: number, y: number, maxRooms?: number): Route | null =>
+      dropOff ? Routes.between(dropOff, new RoomPosition(x, y, room), maxRooms) : null;
     const verdicts: string[] = [];
     const candidates: Candidate[] = [];
     // Remote sources compete on what is scarce: energy while making
@@ -91,24 +92,78 @@ export class OutpostsProcess extends ColonyChild {
       const me = spawn.owner.username;
       const enemies = [...new Set([...Conduct.atWar(), ...Object.keys(Memory.players ?? {}).filter((p) => Conduct.isHostile(p))])];
       const allies = Conduct.leaguers();
-      for (const room of ScoutProcess.neighbours(home)) {
+      // Every room on record is a candidate, next door or not: the
+      // forecast return decides, and it falls with every tile of the
+      // walk. The only limit is that same sum: a room so far off that a
+      // full source at the nearest possible tile would not pay is not
+      // looked into further.
+      const near = ScoutProcess.neighbours(home);
+      const status = (name: string): string | undefined => Game.map.getRoomStatus?.(name)?.status;
+      let reachTiles = 0;
+      for (let d = 50; d <= 600; d += 50) {
+        if (!RemotePlan.estimate(d, SOURCE_ENERGY_CAPACITY, bigMinerBody, haulerBody, plain).pays) break;
+        reachTiles = d;
+      }
+      this.state.reach = reachTiles;
+      const apart = (room: string): number => WorldPos.roomsApart(home, room);
+      const rooms = [...new Set([...near, ...Object.keys(Intel.all())])]
+        .filter((room) => room !== home && (near.includes(room) || ((apart(room) - 1) * 50 < reachTiles && status(room) === status(home))))
+        .sort((x, y) => Number(near.includes(y)) - Number(near.includes(x)) || apart(x) - apart(y) || x.localeCompare(y));
+      // Rooms beyond next door worth a scout's regular visit: one of
+      // their sources could pay.
+      const watch: string[] = [];
+      this.state.watch = watch;
+      let searches = Tuning.REMOTE_ROUTE_SEARCHES;
+      for (const room of rooms) {
+        const adjacent = near.includes(room);
         const intel = Intel.of(room);
         const inUse = current.some((s) => s.room === room);
+        // The best this room could do: its nearest source, as the crow flies.
+        const promising =
+          !!intel &&
+          intel.sources.some((source) => RemotePlan.estimate(WorldPos.range(dropOff, { x: source.x, y: source.y, roomName: room }), source.capacity, minerFor(room, source.capacity), haulerBody, plain).pays);
+        if (!adjacent && !inUse && !promising) continue;
+        if (!adjacent && intel && !intel.owner) watch.push(room);
         const refusal = (Memory.nogo ?? []).includes(room)
           ? "it is on the league's no-go list"
           : OutpostPlan.refusal(intel, me, Game.time, inUse, enemies, allies.length > 0 ? { allies, agreed: (Memory.agreed ?? []).includes(room) } : undefined);
-        // A room next door that we leave to a league member: kept as a
-        // wish, so the owner can ask them for it.
-        if (refusal?.startsWith("our ally") && intel) {
-          (Memory.wanted ??= {})[room] = { at: Game.time, why: `to harvest from ${home}: next door, ${intel.sources.length} source${intel.sources.length === 1 ? "" : "s"}; ${refusal}` };
+        // A room we leave to a league member though it would pay: kept
+        // as a wish, so the owner can ask them for it.
+        if (refusal?.startsWith("our ally") && intel && (adjacent || promising)) {
+          (Memory.wanted ??= {})[room] = { at: Game.time, why: `to harvest from ${home}: ${adjacent ? "next door" : `${apart(room)} rooms away`}, ${intel.sources.length} source${intel.sources.length === 1 ? "" : "s"}; ${refusal}` };
         }
         if (refusal || !intel) {
           verdicts.push(`${room}: not used, ${refusal}`);
           continue;
         }
         for (const source of intel.sources) {
+          const used = current.some((c) => c.id === source.id);
+          const direct = WorldPos.range(dropOff, { x: source.x, y: source.y, roomName: room });
+          let via: string[] = [];
+          if (!adjacent) {
+            if (!used && !RemotePlan.estimate(direct, source.capacity, minerFor(room, source.capacity), haulerBody, plain).pays) continue;
+            // Finding the way through several rooms costs CPU: a few a
+            // tick, and each is remembered for 500 ticks.
+            const there = new RoomPosition(source.x, source.y, room);
+            if (!used && !Routes.known(dropOff, there) && searches-- <= 0) {
+              verdicts.push(`${room} source at ${source.x},${source.y}: could pay as the crow flies (${direct} tiles); the walking route is being worked out`);
+              continue;
+            }
+          }
           // The real walking route when one is found; a rough guess if not.
-          const route = routeTo(room, source.x, source.y);
+          const route = routeTo(room, source.x, source.y, adjacent ? undefined : 2 * apart(room) + 2);
+          if (!adjacent) {
+            if (!route) {
+              verdicts.push(`${room} source at ${source.x},${source.y}: not used, no walking route to it was found`);
+              continue;
+            }
+            via = [...new Set(route.tiles.map((t) => t.roomName))].filter((r) => r !== home && r !== room);
+            const shut = via.find((r) => !SafeRoute.passable(home, r));
+            if (shut) {
+              verdicts.push(`${room} source at ${source.x},${source.y}: not used, the way there crosses ${shut}, which our crews do not walk through`);
+              continue;
+            }
+          }
           const distance = route
             ? route.tiles.length
             : Math.ceil(WorldPos.range(dropOff, { x: source.x, y: source.y, roomName: room }) * Tuning.HAUL_DETOUR);
@@ -123,16 +178,25 @@ export class OutpostsProcess extends ColonyChild {
           const spawnTicks = (miner.length + estimate.haulers * haulerBody.length) * CREEP_SPAWN_TIME;
           const perSpawnTick = spawnTicks > 0 ? estimate.net / spawnTicks : 0;
           const score = scarce === "time" ? perSpawnTick : estimate.ratio;
-          candidates.push({ room, ...source, capacity, shared: theirs > 0 ? source.p : undefined, distance, swamp, pays: estimate.pays, score });
+          candidates.push({ room, ...source, capacity, shared: theirs > 0 ? source.p : undefined, distance, swamp, via: via.length > 0 ? via : undefined, pays: estimate.pays, score });
           verdicts.push(
-            `${room} source at ${source.x},${source.y}: about ${distance} tiles from the drop-off point${swamp > 0 ? `, ${swamp} of them swamp with no road` : ""}${theirs > 0 ? `. ${source.p} digs there too with ${theirs} WORK parts, so our part is ${capacity} of its ${source.capacity} energy, a tenth of what we dig set aside as a gift to them` : ""}. A miner and ${estimate.haulers} haulers cost ${estimate.crew}, upkeep of its container ${Math.round(estimate.upkeep)}, and they should bring home about ${Math.round(estimate.income)} in the miner's life, ${estimate.ratio.toFixed(1)} times that cost, a net ${perSpawnTick.toFixed(1)} energy per tick of spawn time` +
+            `${room} source at ${source.x},${source.y}: about ${distance} tiles from the drop-off point${via.length > 0 ? `, through ${via.join(" and ")}` : ""}${swamp > 0 ? `, ${swamp} of them swamp with no road` : ""}${theirs > 0 ? `. ${source.p} digs there too with ${theirs} WORK parts, so our part is ${capacity} of its ${source.capacity} energy, a tenth of what we dig set aside as a gift to them` : ""}. A miner and ${estimate.haulers} haulers cost ${estimate.crew}, upkeep of its container ${Math.round(estimate.upkeep)}, and they should bring home about ${Math.round(estimate.income)} in the miner's life, ${estimate.ratio.toFixed(1)} times that cost, a net ${perSpawnTick.toFixed(1)} energy per tick of spawn time` +
               (estimate.pays ? "" : `, under the ${Tuning.REMOTE_MIN_RETURN} needed`),
           );
         }
       }
     }
 
-    const chosen = OutpostPlan.choose(candidates, wanted, current.map((s) => s.id));
+    // Scouts keep the promising rooms beyond next door looked at.
+    if (wanted > 0 && spawn && dropOff) ScoutProcess.watch(home, this.state.watch as string[] | undefined ?? []);
+    if (verdicts.length > Tuning.REMOTE_VERDICT_LINES) {
+      const more = verdicts.length - Tuning.REMOTE_VERDICT_LINES;
+      verdicts.length = Tuning.REMOTE_VERDICT_LINES;
+      verdicts.push(`...and ${more} more sources or rooms further off.`);
+    }
+    // A source whose road has been started is not given up for a better one.
+    const pinned = current.filter((s) => s.road?.kept).map((s) => s.id);
+    const chosen = OutpostPlan.choose(candidates, wanted, current.map((s) => s.id), pinned);
     // For each chosen source: its return as it is worked, and whether a
     // road would keep that return up (gate 1). Building cost is left out
     // of the return; it only gives the payback time (gate 2).
@@ -150,10 +214,11 @@ export class OutpostsProcess extends ColonyChild {
         distance: c.distance,
         swamp: c.swamp,
         shared: c.shared,
+        via: c.via,
         haulers: without.haulers,
         ratio: Math.round(without.ratio * 10) / 10,
       };
-      const route = routeTo(c.room, c.x, c.y);
+      const route = routeTo(c.room, c.x, c.y, c.via ? 2 * WorldPos.roomsApart(home, c.room) + 2 : undefined);
       if (!route) return memory;
       // Nothing can be built on a room's edge tiles.
       // Nor on a tile that holds another structure.
@@ -233,6 +298,18 @@ export class OutpostsProcess extends ColonyChild {
       }
     }
     this.colony.outposts = { wanted, sources, reserve };
+    // A crew bound for a source beyond next door walks through the
+    // rooms its route was measured through, there and back.
+    for (const source of sources) {
+      if (!source.via || source.via.length === 0) continue;
+      const way = [home, ...source.via, source.room];
+      for (let i = 0; i < way.length - 1; i++) {
+        for (let j = i + 2; j < way.length; j++) {
+          SafeRoute.pin(way[i], way[j], way[i + 1]);
+          SafeRoute.pin(way[j], way[i], way[j - 1]);
+        }
+      }
+    }
 
     // Wishes: a miner and its haulers per source, unless the home room
     // itself is under attack. The miner comes first: haulers without one
@@ -361,7 +438,8 @@ export class OutpostsProcess extends ColonyChild {
       creep.memory.out = source.room;
       creep.memory.req = `${role === "remoteMiner" ? "rminer" : "rhaul"}:${source.id}`;
     }
-    const unsafe = !source || Intel.unsafe(source.room);
+    // Danger at the source, or in a room on the way to it.
+    const unsafe = !source || Intel.unsafe(source.room) || (source.via ?? []).some((r) => Intel.unsafe(r));
     const here = creep.pos.roomName;
     const energy = creep.store[RESOURCE_ENERGY];
     const task = (t: TaskMemory): void => {
