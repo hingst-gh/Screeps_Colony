@@ -11,6 +11,10 @@ const TIER: Record<string, number> = {
 };
 const KIND: Record<string, Part> = { attack: "attack", ranged_attack: "ranged", heal: "heal", work: "work", move: "move", tough: "tough" };
 
+const STEP_OF: Record<number, [number, number]> = { 1: [0, -1], 2: [1, -1], 3: [1, 0], 4: [1, 1], 5: [0, 1], 6: [-1, 1], 7: [-1, 0], 8: [-1, -1] };
+// Directions as the game numbers them, from 1 at the top, clockwise.
+const STEP: Record<string, DirectionConstant> = { "0,-1": 1, "1,-1": 2, "1,0": 3, "1,1": 4, "0,1": 5, "-1,1": 6, "-1,0": 7, "-1,-1": 8 };
+
 export class SiegeAdapter {
   // A creep as the battle model sees it. Boosts become a multiplier for
   // each kind of part (the average, where only some parts are boosted).
@@ -68,7 +72,7 @@ export class SiegeAdapter {
   }
 
   // Carries out one creep's order. Returns what it did, for the log.
-  static apply(creep: Creep, order: Order | undefined): string[] {
+  static apply(creep: Creep, order: Order | undefined, safe?: Set<number>, ctx?: { squad: Creep[]; orders: Orders; swapped: Set<string> }): string[] {
     const did: string[] = [];
     if (!order) return did;
     const room = creep.room;
@@ -128,13 +132,98 @@ export class SiegeAdapter {
       // A fresh path every tick near the goal, where others stand in the
       // way; a kept one on the long walk across the room, to save CPU.
       const far = Math.max(Math.abs(x - creep.pos.x), Math.abs(y - creep.pos.y)) > 6;
-      creep.moveTo(new RoomPosition(x, y, room.name), { reusePath: far ? 3 : 0, range: 0, maxRooms: 1 });
+      const step = safe ? SiegeAdapter.safeStep(creep, { x, y }, safe) : undefined;
+      if (step !== undefined && step <= 0) {
+        // On safe ground with the way blocked for now. One of the squad
+        // standing still on the next tile changes places with it: the
+        // safe ground is often one tile wide. Else it waits.
+        const dir = -step as DirectionConstant;
+        const [dx, dy] = STEP_OF[dir] ?? [0, 0];
+        const mate = dir && ctx ? ctx.squad.find((c) => c.id !== creep.id && c.pos.x === creep.pos.x + dx && c.pos.y === creep.pos.y + dy) : undefined;
+        const still = mate && !ctx!.swapped.has(mate.id) && !ctx!.swapped.has(creep.id) && SiegeAdapter.rests(mate, ctx!.orders.units[mate.id]);
+        if (mate && still) {
+          creep.move(dir);
+          mate.move((((dir + 3) % 8) + 1) as DirectionConstant);
+          ctx!.swapped.add(mate.id);
+          ctx!.swapped.add(creep.id);
+          did.push("move");
+        }
+      } else if (step) creep.move(step as DirectionConstant);
+      else creep.moveTo(new RoomPosition(x, y, room.name), { reusePath: far ? 3 : 0, range: 0, maxRooms: 1 });
       did.push("move");
     }
     return did;
   }
 
-  static applyAll(squad: Creep[], orders: Orders): void {
-    for (const creep of squad) SiegeAdapter.apply(creep, orders.units[creep.id]);
+  // `safe`: the tiles a squad that shoots from a distance may walk on
+  // (EntryScore.safeGround). Its creeps then keep to those tiles.
+  static applyAll(squad: Creep[], orders: Orders, safe?: Set<number>): void {
+    const ctx = { squad, orders, swapped: new Set<string>() };
+    for (const creep of squad) {
+      // One that changed places this tick has moved already.
+      if (ctx.swapped.has(creep.id)) SiegeAdapter.apply(creep, { ...orders.units[creep.id], move: undefined }, safe, ctx);
+      else SiegeAdapter.apply(creep, orders.units[creep.id], safe, ctx);
+    }
+  }
+
+  // Whether a creep is told to stay where it is this tick.
+  private static rests(creep: Creep, order: Order | undefined): boolean {
+    return !order?.move || (order.move.x === creep.pos.x && order.move.y === creep.pos.y);
+  }
+
+  // The next step toward a tile over safe ground only, as a direction.
+  // Other creeps are walked around where there is room; where one stands
+  // in the only way, the direction comes back negative (wait, or change
+  // places). 0: on safe ground with no way at all. Undefined: no safe
+  // way and not on safe ground itself, so the caller walks as usual.
+  static safeStep(creep: Creep, to: { x: number; y: number }, safe: Set<number>): number | undefined {
+    const taken = new Set<number>();
+    for (const c of creep.room.find(FIND_CREEPS)) if (c.id !== creep.id) taken.add(c.pos.x * 50 + c.pos.y);
+    const goal = to.x * 50 + to.y;
+    const here = creep.pos.x * 50 + creep.pos.y;
+    const flood = (around: boolean): Map<number, number> => {
+      const dist = new Map<number, number>([[goal, 0]]);
+      const queue = [goal];
+      for (let head = 0; head < queue.length && !dist.has(here); head++) {
+        const k = queue[head];
+        const x = Math.floor(k / 50);
+        const y = k % 50;
+        for (let dx = -1; dx <= 1; dx++) {
+          for (let dy = -1; dy <= 1; dy++) {
+            const nx = x + dx;
+            const ny = y + dy;
+            const nk = nx * 50 + ny;
+            if ((dx === 0 && dy === 0) || nx < 0 || ny < 0 || nx > 49 || ny > 49 || dist.has(nk)) continue;
+            if (nk !== here && (!safe.has(nk) || (around && taken.has(nk)))) continue;
+            dist.set(nk, dist.get(k)! + 1);
+            queue.push(nk);
+          }
+        }
+      }
+      return dist;
+    };
+    for (const around of [true, false]) {
+      const dist = flood(around);
+      const mine = dist.get(here);
+      if (mine === undefined) continue;
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          const nk = (creep.pos.x + dx) * 50 + creep.pos.y + dy;
+          if ((dx === 0 && dy === 0) || dist.get(nk) !== mine - 1 || taken.has(nk)) continue;
+          return STEP[`${dx},${dy}`];
+        }
+      }
+      // A way exists, with another creep on its next tile.
+      if (!around) {
+        for (let dx = -1; dx <= 1; dx++) {
+          for (let dy = -1; dy <= 1; dy++) {
+            const nk = (creep.pos.x + dx) * 50 + creep.pos.y + dy;
+            if ((dx !== 0 || dy !== 0) && dist.get(nk) === mine - 1) return -STEP[`${dx},${dy}`];
+          }
+        }
+        return 0;
+      }
+    }
+    return safe.has(here) ? 0 : undefined;
   }
 }
