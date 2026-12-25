@@ -215,7 +215,7 @@ A room is not used when:
 - it is a Source Keeper room or holds an Invader stronghold;
 - a player who has attacked you works there (the bot does not move in
   on them; where it already harvests it stays);
-- armed enemies were seen there in the last 500 ticks;
+- armed enemies were seen there and no creep of ours has seen it clear since;
 - it does not pay. Your rule: worked with a container under the miner
   and no road, the energy expected home over the miner's life must be at
   least 1.5 times the cost of the miner and haulers plus the container's
@@ -384,10 +384,29 @@ each room, its return and the ticks left.
 
 **When it gets dangerous.** An armed Invader, or an armed creep of a
 player who is Hostile, sends the miner and haulers in that room home at
-once. After a Hostile player's creeps the room is left alone for 500
-ticks from the last sighting. After Invaders it is safe again as soon as
-one of your creeps sees it empty of them. An attack on one of your creeps
-there is a hostile act like any other.
+once. The room then stays closed only until it is seen clear, and the
+colony goes and looks: a scout of one MOVE part is made at once, ahead
+of new harvesters, since every closed tick costs income.
+
+- **Invaders** are passing events, not a lasting threat. They do not
+  leave a room, so one look at the room is enough: seen empty of them,
+  it is open again at once. An Invader hitting one of your creeps is not
+  a player's attack and adds no waiting time.
+- **A Hostile player's fighters** may only have stepped over the border.
+  The scout looks at the room and at each room next to it that can be
+  entered. All seen clear: open again at once. Fighters seen: the scout
+  keeps 5 tiles away, the room stays closed, and the round starts again
+  when they are gone. A scout that is shot counts as enemies seen, and
+  another is sent after 100 ticks.
+- A room closed again within 1,500 ticks of its last closure gets two
+  rounds before the crew goes back, so a raider stepping in and out does
+  not send full crews back and forth.
+- If no scout gets through, the room opens by itself 500 ticks after
+  the last Invader sighting or 750 after a player's fighters.
+
+`explain("Scout ROOM")` says which rooms are closed, what the scout has
+seen clear so far, and when a room was opened again. An attack by a
+player on one of your creeps there is a hostile act like any other.
 
 ### Guarding the rooms next door
 
@@ -1722,4 +1741,5 @@ is removed once a live check has seen it work.
 | Remote sources counted by spawn time and CPU, up to 8 | Stage 2 with the spawn idle part of the time | `explain("Outposts ROOM")` says "N remote sources wanted: the income target asks for ..., the spawn's free time carries about ... crews"; more than two remote sources worked while the spawn stays under 70% busy | 0082 |
 | Safe mode before the rampart line falls | Threat level 3, no defender mix wins in the battle model, and a line rampart next to an attacker has under 15 ticks left at its measured loss | `explain("Defense ROOM")` and a game notification: "Safe mode activated: a rampart of the line falls in about N ticks and the battle model finds nothing that kills the force first" | 0087 |
 | Walls to 3 times the usual goal in peace | The room is open to every player or will be within 21 days, and storage holds 40,000 energy | `explain("Walls ROOM")` says "That is the higher goal: the room is open to every player, or will be within three weeks"; one builder raising ramparts | 0089 |
+| Closed remote room looked at by a scout and reopened | Armed enemies seen in a room where the colony digs | `explain("Scout ROOM")`: "ROOM is closed for armed enemies; a scout is looking at ..." and then "ROOM is open again: a scout saw it and N rooms next to it clear"; the crew goes back within a few hundred ticks, not 3,000 | 0094 |
 | Thrift: fewer remote sources while CPU is short | The CPU bucket under 4,000 and lower than 100 ticks before | A log line "The CPU bucket is at N and falling: thrift level 1"; `thrift()` shows the level; `explain("Outposts ROOM")` wants one source fewer; the bucket recovers and the level comes off | 0081 |

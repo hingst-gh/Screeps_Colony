@@ -81,7 +81,11 @@ export class Intel {
       }
     }
     // An attack on our creeps here is a hostile act like any other.
+    // Only a player's: an Invader or a Source Keeper that hit one of
+    // ours is no player, and it closes the room only while it is seen
+    // here (above). Invaders are passing events, not a lasting threat.
     for (const act of EventReader.hostileActs(room, false)) {
+      if (Rules.isNpcEnemy(act.player) || Rules.isProtectedNpc(act.player) || act.player === Rules.KEEPER) continue;
       Conduct.record(act.player, room.name, act.what, act.kind);
       danger = true;
       byPlayer = true;
