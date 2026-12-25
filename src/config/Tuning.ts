@@ -722,6 +722,11 @@ export const Tuning = {
   // AVOID ticks, one where another player's creep hit ours after
   // ALLY_AVOID. The raiders leave a room when its guards have this share
   // of their strength.
+  // Goal "claim": how often a beaten room is looked at while its
+  // controller runs down, and how long a pair stays with nothing of the
+  // owner's left to stop.
+  SIEGE_HOLD_LOOK_TICKS: 1500,
+  SIEGE_HOLD_QUIET_TICKS: 50,
   // How long before anybody's nuke lands in a besieged room our creeps
   // leave it. The walk out is at most 50 tiles.
   SIEGE_NUKE_CLEAR_TICKS: 80,

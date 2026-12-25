@@ -82,7 +82,7 @@ const TARGET = "W22S27";
 function world(opts: { tower?: boolean; stored?: number; owner?: string; extensions?: number; spawns?: number; sources?: number } = {}): Sim {
   const sim = new Sim(HOME);
   const g = globalThis as unknown as Record<string, unknown>;
-  for (const [k, v] of Object.entries({ STRUCTURE_WALL: "constructedWall", STRUCTURE_TERMINAL: "terminal", STRUCTURE_NUKER: "nuker", STRUCTURE_LAB: "lab", FIND_POWER_CREEPS: 121, FIND_HOSTILE_POWER_CREEPS: 9121, FIND_MY_STRUCTURES: 9108, FIND_MINERALS: 116, FIND_NUKES: 117, RESOURCE_GHODIUM: "G" })) g[k] ??= v;
+  for (const [k, v] of Object.entries({ STRUCTURE_WALL: "constructedWall", STRUCTURE_TERMINAL: "terminal", STRUCTURE_NUKER: "nuker", STRUCTURE_LAB: "lab", FIND_POWER_CREEPS: 121, FIND_HOSTILE_POWER_CREEPS: 9121, FIND_MY_STRUCTURES: 9108, FIND_MINERALS: 116, FIND_NUKES: 117, FIND_HOSTILE_CONSTRUCTION_SITES: 9115, CONTROLLER_DOWNGRADE: { 1: 20000, 2: 10000, 3: 20000, 4: 40000, 5: 80000, 6: 120000, 7: 150000, 8: 200000 }, RESOURCE_GHODIUM: "G" })) g[k] ??= v;
   sim.controller.level = 4;
   sim.addStructure("spawn", 25, 25, 300);
   for (let i = 0; i < (opts.extensions ?? 20); i++) sim.addStructure("extension", 15 + (i % 10), 30 + Math.floor(i / 10), 50);
@@ -494,6 +494,51 @@ describe("SiegeProcess: a nuke of ours in flight", () => {
     expect(sim.structures.some((x) => x.pos.roomName === TARGET && x.structureType === "spawn")).toBe(false);
     expect(Game.time).toBeGreaterThan(at);
     expect(early).toBe(false);
+  });
+});
+
+describe("SiegeProcess: the goal claim, after the room is beaten", () => {
+  const tuning = Tuning as unknown as Record<string, number>;
+  const saved = { look: tuning.SIEGE_HOLD_LOOK_TICKS, retry: tuning.SIEGE_RETRY_TICKS };
+  beforeEach(() => {
+    tuning.SIEGE_HOLD_LOOK_TICKS = 200;
+    tuning.SIEGE_RETRY_TICKS = 200;
+  });
+  afterEach(() => {
+    tuning.SIEGE_HOLD_LOOK_TICKS = saved.look;
+    tuning.SIEGE_RETRY_TICKS = saved.retry;
+  });
+
+  it("keeps watch, stops a rebuilder with a pair, and says when the controller is free", () => {
+    const sim = world();
+    const kernel = boot(sim);
+    run(kernel, sim, 5);
+    SiegeTargets.add(TARGET, "claim");
+    const gone = (): boolean => !sim.structures.some((x) => x.structureType === "spawn" && x.pos.roomName === TARGET);
+    expect(run(kernel, sim, 3000, gone)).toBeLessThan(3000);
+    // Beaten, but still on the list: the squad goes home and the room is watched.
+    run(kernel, sim, 1500, () => op()?.state === "wait" && /beaten/.test(op()!.why));
+    expect(op()?.why, Explain.explain(kernel, "Siege")).toMatch(/beaten: no tower or spawn. Level 3; .* free in about 35000 ticks/);
+    expect(SiegeTargets.has(TARGET)).toBe(true);
+    expect(siegeCreeps(sim).filter((c) => c.body.length > 1)).toHaveLength(0);
+    // The owner sends a builder: a pair comes and kills it, and goes home.
+    const builder = sim.addCreep("foeBuilder", ["work", "carry", "move", "move"], 30, 31, "Foe", TARGET);
+    run(kernel, sim, 1500, () => {
+      builder.ticksToLive = 1000;
+      return builder.hits <= 0 || !sim.creeps.includes(builder);
+    });
+    expect(sim.attacks.some((x) => x.endsWith(">foeBuilder")), Explain.explain(kernel, "Siege")).toBe(true);
+    expect(sim.notifications.join("\n")).toMatch(/Foe is rebuilding there/);
+    run(kernel, sim, 1500, () => op()?.state === "wait" && siegeCreeps(sim).filter((c) => c.body.length > 1).length === 0);
+    expect(op()?.state).toBe("wait");
+    // The controller falls to level 0: told, and off the list.
+    const c = sim.remoteControllers.get(TARGET)!;
+    c.owner = undefined;
+    c.level = 0;
+    run(kernel, sim, 1500, () => Memory.siege === undefined);
+    expect(Memory.siege).toBeUndefined();
+    expect(sim.notifications.join("\n")).toMatch(/its controller is free/);
+    expect(kernel.lastTick.crashed).toBe(0);
   });
 });
 

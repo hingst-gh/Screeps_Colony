@@ -7,6 +7,7 @@ import { Arsenal, Tier } from "./Arsenal";
 import { Attrition } from "./Attrition";
 import { Drain } from "./Drain";
 import { Entry, EntryScore } from "./EntryScore";
+import { Hold } from "./Hold";
 import { NukeChoice } from "./NukeChoice";
 import { Raid } from "./Raid";
 import { SiegeAdapter } from "./SiegeAdapter";
@@ -281,6 +282,7 @@ export class SiegeProcess extends Process {
 
     const raiders = all.filter((c) => /:raid$/.test(c.memory.req ?? ""));
     if ((SiegeTargets.all()[room]?.goal === "outposts" && op.state !== "leave" && op.state !== "wait") || (op.mode === "raid" && op.state === "raid")) return this.raid(room, op, home, raiders, all);
+    if (op.state === "hold") return this.hold(room, op, home, raiders);
     if (op.state === "attrit") return this.attrit(room, op, home, bouncers);
     if (op.attr) {
       ColonyStore.withdraw(home, `siege:${room}:probe`);
@@ -373,6 +375,7 @@ export class SiegeProcess extends Process {
   // boosts; else drain the towers standing; else wear them down from
   // the border; else wait.
   private choose(room: string, op: Op, home: string, facts: SiegeFacts): void {
+    if (SiegeTargets.all()[room]?.goal === "claim" && facts.safeMode === 0 && !facts.map.vital.some((v) => v.type === STRUCTURE_TOWER || v.type === STRUCTURE_SPAWN)) return this.watch(room, op, home);
     const energy = Game.rooms[home]?.energyCapacityAvailable ?? 0;
     delete op.block;
     this.planBlock(room, op, home);
@@ -608,6 +611,89 @@ export class SiegeProcess extends Process {
       } else if (range > 3) c.moveTo(target, { range: 3, maxRooms: 1 });
     }
     if (op.why.indexOf(at) < 0) this.set(room, op, "raid", `raiding ${at}: ${foes.length} of ${owner}'s creeps there. ${owner} has lost or spent about ${r.theirs} energy, we ${op.spent}`);
+  }
+
+  // Goal "claim", the room beaten and in sight (Hold.ts): is it free,
+  // is its owner rebuilding, or is there nothing to do but wait?
+  private watch(room: string, op: Op, home: string): void {
+    const seen = Game.rooms[room];
+    const c = seen?.controller;
+    if (!seen || !c) return this.set(room, op, "scout", "looking again");
+    if (!c.owner) {
+      this.tell(room, op, `the room has no owner any more: its controller is free${c.reservation ? `, though reserved by ${c.reservation.username}` : ""}. It is off the siege list; claiming it is your decision.`);
+      delete Memory.siege!.targets[room];
+      return this.set(room, op, "leave", "the goal is met: the controller is free");
+    }
+    const owner = c.owner.username;
+    const builders = seen.find(FIND_HOSTILE_CREEPS).filter((x) => x.owner.username === owner);
+    const sites = seen.find(FIND_HOSTILE_CONSTRUCTION_SITES).filter((x) => x.owner.username === owner);
+    const free = Math.round(Hold.ticksToFree(c.level, c.ticksToDowngrade ?? 0));
+    const energy = Game.rooms[home]?.energyCapacityAvailable ?? 0;
+    const budget = op.budget ?? (op.cost ?? 0) * Tuning.SIEGE_BUDGET_SQUADS;
+    if ((builders.length > 0 || sites.length > 0) && energy >= 500 && (budget === 0 || op.spent < budget) && !this.spare(home)) {
+      this.tell(room, op, `${owner} is rebuilding there (${builders.length} creep(s), ${sites.length} building site(s)). A pair goes back to stop it.`);
+      op.quiet = 0;
+      return this.set(room, op, "hold", `${owner} is rebuilding: ${builders.length} creep(s), ${sites.length} site(s)`);
+    }
+    op.retry = Game.time + Tuning.SIEGE_HOLD_LOOK_TICKS;
+    this.set(room, op, "wait", `beaten: no tower or spawn. Level ${c.level}; with nobody upgrading, its controller is free in about ${free} ticks. Looking again at tick ${op.retry}`);
+  }
+
+  // A pair in the beaten room: the owner's creeps are shot, one target
+  // at a time, and its building sites walked over, which removes them.
+  private hold(room: string, op: Op, home: string, pair: Creep[]): void {
+    const key = `siege:${room}:raid`;
+    ColonyStore.withdraw(home, `siege:${room}:scout`);
+    if (ColonyStore.of(home).threat >= 2) return this.set(room, op, "leave", `${home} is under attack and comes first`);
+    const seen = Game.rooms[room];
+    const c = seen?.controller;
+    if (seen && c && !c.owner) return this.watch(room, op, home);
+    // A tower or spawn standing again, or safe mode: judged afresh.
+    if (seen && Game.time % 10 === 0) {
+      const facts = SiegeScan.scan(seen);
+      if (facts.safeMode > 0 || facts.map.vital.some((v) => v.type === STRUCTURE_TOWER || v.type === STRUCTURE_SPAWN)) {
+        ColonyStore.withdraw(home, key);
+        return this.set(room, op, "scout", "a tower or spawn stands there again, or safe mode runs");
+      }
+    }
+    const done = (op.quiet ?? 0) >= Tuning.SIEGE_HOLD_QUIET_TICKS;
+    if (done || this.spare(home)) ColonyStore.withdraw(home, key);
+    else ColonyStore.request(home, { key, role: "siege", kind: "siegeRaid", want: Tuning.SIEGE_RAID_CREEPS, priority: Tuning.SIEGE_SPAWN_PRIORITY, fullOnly: true, memory: { siege: room }, by: this.label, reason: `stopping the rebuilding of ${room}, named by the owner` });
+    if (done) {
+      this.goHome(room, op, pair);
+      if (pair.length === 0) {
+        op.retry = Game.time + Tuning.SIEGE_HOLD_LOOK_TICKS;
+        this.set(room, op, "wait", `nothing is being rebuilt there now. Looking again at tick ${op.retry}`);
+      }
+      return;
+    }
+    const here = pair.filter((x) => x.pos.roomName === room);
+    for (const x of pair) if (x.pos.roomName !== room) this.send(x, room, `stopping the rebuilding of ${room}`);
+    if (!seen || !c || here.length === 0) return;
+    const owner = c.owner!.username;
+    const foes = seen.find(FIND_HOSTILE_CREEPS).filter((x) => x.owner.username === owner);
+    const sites = seen.find(FIND_HOSTILE_CONSTRUCTION_SITES).filter((x) => x.owner.username === owner);
+    op.quiet = foes.length + sites.length === 0 ? (op.quiet ?? 0) + 1 : 0;
+    for (const x of here) {
+      delete x.memory.task;
+      if (x.hits < x.hitsMax && x.body.some((p) => p.type === HEAL && p.hits > 0)) x.heal(x);
+      const target = Raid.pick(x, foes);
+      if (target) {
+        const range = x.pos.getRangeTo(target);
+        if (range <= 3) x.rangedAttack(target);
+        // Kept at three tiles from anything that can hit back.
+        if (range > 3) x.moveTo(target, { range: 3, maxRooms: 1 });
+        else if (range < 3 && Raid.armed(target)) {
+          const terrain = seen.getTerrain();
+          const step = Raid.away(x.pos, [target.pos], (px, py) => terrain.get(px, py) === TERRAIN_MASK_WALL);
+          if (step) x.move(step as DirectionConstant);
+        }
+        continue;
+      }
+      const site = [...sites].sort((p, q) => x.pos.getRangeTo(p) - x.pos.getRangeTo(q))[0];
+      if (site) x.moveTo(site, { range: 0, maxRooms: 1 });
+      else if (x.pos.x < 2 || x.pos.x > 47 || x.pos.y < 2 || x.pos.y > 47) x.moveTo(new RoomPosition(25, 25, room), { range: 20, maxRooms: 1 });
+    }
   }
 
   // War of attrition. A probe of TOUGH shows whether the towers fire at
@@ -914,6 +1000,10 @@ export class SiegeProcess extends Process {
     // taken before any further wall.
     const goalLeft = facts.map.vital.filter((v) => v.type === STRUCTURE_TOWER || v.type === STRUCTURE_SPAWN);
     if (goalLeft.length === 0) {
+      if (SiegeTargets.all()[room]?.goal === "claim") {
+        this.tell(room, op, "its towers and spawns are gone. The squad is coming home, and the room is watched until its controller is free.");
+        return this.set(room, op, "leave", "no tower or spawn is left; watching the room until its controller is free");
+      }
       this.tell(room, op, "its towers and spawns are gone. The squad is coming home.");
       delete Memory.siege!.targets[room];
       return this.set(room, op, "leave", "the goal is met: no tower or spawn is left");
