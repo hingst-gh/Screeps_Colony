@@ -936,6 +936,10 @@ export const Tuning = {
   // Settlers a parent keeps in a young colony until it stands on its own
   // (a spawn and stage-2 capacity).
   SETTLERS: 3,
+  // Settlers leave for a room before it is ours once its claimer has
+  // this share of the way behind it: they arrive soon after the claim,
+  // and little is lost if the claimer never gets that far.
+  SETTLERS_AHEAD_SHARE: 0.5,
   // A spawn is placed where at least this many tiles are open all round.
   SPAWN_SPOT_CLEARANCE: 3,
 

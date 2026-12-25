@@ -13,6 +13,9 @@ export class Adoption {
     let adopted = 0;
     for (const creep of Object.values(Game.creeps)) {
       if (creep.memory.colony && Game.rooms[creep.memory.colony]?.controller?.my) continue;
+      // Settlers sent ahead to a room whose claimer is on its way belong
+      // to that room already (processes/empire/ExpansionProcess.ts).
+      if (creep.memory.colony !== undefined && creep.memory.colony === Memory.expansion?.target?.room) continue;
       if (onlyIn && creep.room.name !== onlyIn) continue;
       // Its own room if we own it, otherwise the nearest room we do own.
       const home = ownedRooms.includes(creep.room.name)
