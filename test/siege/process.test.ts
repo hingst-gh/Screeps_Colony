@@ -270,7 +270,6 @@ describe("SiegeProcess: a siege from start to finish", () => {
     run(kernel, sim, 3000, () => {
       // Never made before the squad is complete: CLAIM lives 600 ticks.
       if (op()?.state !== "fight" && op()?.state !== "march") early += siegeCreeps(sim).filter((c) => c.body.some((p) => p.type === "claim")).length;
-      if (process.env.DBG && Game.time % 20 === 0) console.error(Game.time, op()?.state, JSON.stringify(op()?.block), op()?.formed, op()?.since, siegeCreeps(sim).filter((c) => c.body.some((p) => p.type === "claim")).map((c) => `${c.pos.roomName}:${c.pos.x},${c.pos.y}`).join(" "));
       return blockedAt.length > 0 || Memory.siege === undefined;
     });
     expect(blockedAt, Explain.explain(kernel, "Siege")).toHaveLength(1);
@@ -417,6 +416,41 @@ describe("SiegeProcess: a room behind a ring of walls", () => {
     expect(sim.structures.some((x) => x.pos.roomName === TARGET && (x.structureType === "tower" || x.structureType === "spawn"))).toBe(false);
     // One hole is enough: the second wall of the first plan is left alone.
     expect(before - walls()).toBe(1);
+    expect(sim.notifications.join("\n")).not.toMatch(/pulled back|withdrew/);
+    expect(alive, "nobody was lost").toBe(names.size);
+  });
+});
+
+describe("SiegeProcess: a room behind two rings of wall", () => {
+  afterEach(() => {
+    refill = false;
+  });
+  it("breaks one tile of each ring, walks through both holes, and never has to pull back", () => {
+    const sim = world({ extensions: 100, spawns: 2 });
+    const ring = (x0: number, y0: number, x1: number, y1: number, type: string): void => {
+      for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) if (x === x0 || x === x1 || y === y0 || y === y1) sim.addStructure(type, x, y, 0, TARGET).hits = 300_000;
+    };
+    ring(27, 27, 37, 33, "rampart");
+    ring(24, 24, 40, 36, "constructedWall");
+    sim.addStructure("tower", 34, 30, 1000, TARGET);
+    refill = true; // the tower is kept fed
+    const kernel = boot(sim);
+    run(kernel, sim, 5);
+    Memory.siege = { targets: { [TARGET]: { goal: "threat", at: Game.time } } };
+    const count = (type: string): number => sim.structures.filter((x) => x.pos.roomName === TARGET && x.structureType === type).length;
+    const before = { outer: count("constructedWall"), inner: count("rampart") };
+    const names = new Set<string>();
+    let alive = 0;
+    const took = run(kernel, sim, 6000, () => {
+      for (const c of siegeCreeps(sim)) if (c.body.length > 1) names.add(c.name);
+      if (op()?.state === "fight") alive = siegeCreeps(sim).filter((c) => c.body.length > 1).length;
+      return Memory.siege === undefined;
+    });
+    expect(took, Explain.explain(kernel, "Siege")).toBeLessThan(6000);
+    expect(sim.structures.some((x) => x.pos.roomName === TARGET && (x.structureType === "tower" || x.structureType === "spawn"))).toBe(false);
+    expect(before.outer - count("constructedWall"), "one tile of the outer ring").toBe(1);
+    // The spawn's own rampart is the second one that goes.
+    expect(before.inner - count("rampart"), "one tile of the inner ring, and the spawn's cover").toBe(2);
     expect(sim.notifications.join("\n")).not.toMatch(/pulled back|withdrew/);
     expect(alive, "nobody was lost").toBe(names.size);
   });
@@ -661,7 +695,6 @@ describe("SiegeProcess: pulling back and going in again", () => {
         const near = sim.creeps.filter((c) => c.my && c.pos.roomName === TARGET && c.pos.getRangeTo(foe!) <= 1).sort((a, b) => a.hits - b.hits)[0];
         if (near) hurt(near, 25 * 30);
       }
-      if (process.env.DBG && Game.time % 25 === 0 && foe) console.error(Game.time, o?.state, o?.why?.slice(0, 90), JSON.stringify(o?.squad), "foe", sim.creeps.includes(foe) ? foe.hits : "dead", siegeCreeps(sim).filter((c) => c.body.length > 1).map((c) => `${c.pos.roomName.slice(1, 3)}:${c.hits}/${c.hitsMax}`).join(" "));
       return Memory.siege === undefined;
     });
     expect(sim.notifications.join("\n"), Explain.explain(kernel, "Siege")).toMatch(/the squad pulled back: .* goes in again/);
@@ -1129,7 +1162,6 @@ describe.runIf(!!process.env.STRESS)("stress", () => {
       const o = op(); if (o && states[states.length - 1] !== `${o.state}${o.mode ? ":" + o.mode : ""}`) states.push(`${o.state}${o.mode ? ":" + o.mode : ""}`);
       if (o?.state === "wait") whyWait = o.why;
       made = names.size;
-      if (process.env.DBG === k.name && o?.state === "fight" && states.filter((x) => x.startsWith("fight")).length === 1) console.error(Game.time, JSON.stringify(o.plan?.ways), (o.brain as unknown as { behind?: number; formed?: boolean })?.behind, siegeCreeps(sim).filter((c) => c.body.length > 1).map((c) => `${c.body.some((p) => p.type === "work") ? "W" : c.body.some((p) => p.type === "ranged_attack") ? "R" : "H"}${c.pos.roomName === TARGET ? "" : "~"}${c.pos.x},${c.pos.y}:${c.hits}`).join(" "));
       return Memory.siege === undefined || (o?.state === "wait" && Game.time > 600);
     });
     const won = !sim.structures.some((x) => x.pos.roomName === TARGET && (x.structureType === "tower" || x.structureType === "spawn"));
@@ -1175,8 +1207,6 @@ describe.runIf(!!process.env.STRESS2)("stress2", () => {
         const hit = inside.filter((c) => c.pos.getRangeTo(foe!) <= 1).sort((a, b) => a.hits - b.hits)[0];
         if (hit) hurt(hit, k.attack * 30);
       }
-      if (process.env.TRACE && Game.time >= Number(process.env.TRACE) && Game.time < Number(process.env.TRACE) + 30) console.error(Game.time, o?.state, (o?.brain as unknown as { retreating?: string })?.retreating?.slice(0, 20), foe ? `F${foe.pos.x},${foe.pos.y}` : "", mine.map((c) => `${c.body.some((p) => p.type === "work") ? "W" : c.body.some((p) => p.type === "ranged_attack") ? "R" : "H"}${c.pos.roomName === TARGET ? "" : "~"}${c.pos.x},${c.pos.y}:${c.hits}${c.hits < c.hitsMax ? `[f${c.fatigue} t=${c.memory.task?.t ?? "-"} ${c.name}]` : ""}`).join(" "));
-      for (const [n, r] of where) if (!mine.some((c) => c.name === n)) { if (r !== HOME) { lost++; if (process.env.DBG) console.error('LOSS', Game.time, n, r, o?.state, o?.mode, o?.why?.slice(0, 120), JSON.stringify(o?.squad)); } where.delete(n); }
       for (const c of mine) where.set(c.name, c.pos.roomName);
       if (foe && !sim.creeps.includes(foe) && k.when === "late") { foe = undefined; } // it comes out again next time
       if (o?.state === "wait") waits.add(o.since);
@@ -1184,5 +1214,51 @@ describe.runIf(!!process.env.STRESS2)("stress2", () => {
     });
     const won = !sim.structures.some((x) => x.pos.roomName === TARGET && (x.structureType === "tower" || x.structureType === "spawn"));
     console.error(`STRESS2 ${k.name}: ${won ? "WON" : "no"} in ${took} made ${names.size} LOST ${lost} spent ${op()?.spent ?? "-"} states ${states.join(">").slice(0, 120)} | ${won ? "" : last.slice(0, 260)} | ${sim.notifications.filter((n) => /withdrew|pulled back|error/.test(n)).map((n) => n.slice(16, 200)).join(" | ").slice(0, 420)}`);
+  });
+});
+
+// STRESS 3: two rings of wall, the tower aiming at healers, a ranged
+// defender in the inner ring. Prints; asserts nothing.
+describe.runIf(!!process.env.STRESS3)("stress3", () => {
+  afterEach(() => { refill = false; aimAt = "nearest"; });
+  const cases: { name: string; rings: number; aim: "nearest" | "healers" | "weakest"; ranged: number; towers: number }[] = [];
+  for (const rings of [1, 2]) for (const aim of ["nearest", "healers"] as const) for (const ranged of [0, 10]) for (const towers of [0, 1]) cases.push({ name: `r${rings} ${aim} ra${ranged} t${towers}`, rings, aim, ranged, towers });
+  it.each(cases)("$name", (k) => {
+    const sim = world({ extensions: 100, spawns: 2 });
+    const ring = (x0: number, y0: number, x1: number, y1: number, type: string): [number, number][] => {
+      const out: [number, number][] = [];
+      for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) if (x === x0 || x === x1 || y === y0 || y === y1) { out.push([x, y]); sim.addStructure(type, x, y, 0, TARGET).hits = 300_000; }
+      return out;
+    };
+    const inner = ring(27, 27, 37, 33, "rampart");
+    if (k.rings === 2) ring(24, 24, 40, 36, "constructedWall");
+    if (k.towers) sim.addStructure("tower", 34, 30, 1000, TARGET);
+    refill = true; aimAt = k.aim;
+    const kernel = boot(sim);
+    run(kernel, sim, 5);
+    Memory.siege = { targets: { [TARGET]: { goal: "threat", at: Game.time } } };
+    const foe = k.ranged ? sim.addCreep("foeArcher", [...Array<string>(k.ranged).fill("ranged_attack"), ...Array<string>(k.ranged).fill("move")], 27, 30, "Foe", TARGET) : undefined;
+    const names = new Set<string>(); const states: string[] = []; let lost = 0; let last = "";
+    const where = new Map<string, string>(); const waits = new Set<number>();
+    const took = run(kernel, sim, 12000, () => {
+      const mine = siegeCreeps(sim).filter((c) => c.body.length > 1);
+      for (const c of mine) names.add(c.name);
+      const o = op(); if (o && states[states.length - 1] !== o.state) states.push(o.state);
+      if (o) last = o.why;
+      const inside = mine.filter((c) => c.pos.roomName === TARGET);
+      if (foe && sim.creeps.includes(foe)) {
+        foe.ticksToLive = 1000;
+        const tiles = inner.filter(([x, y]) => sim.structures.some((st) => st.structureType === "rampart" && st.pos.roomName === TARGET && st.pos.x === x && st.pos.y === y));
+        const near = tiles.map(([x, y]) => ({ x, y, d: Math.min(99, ...inside.map((c) => Math.max(Math.abs(c.pos.x - x), Math.abs(c.pos.y - y)))) })).sort((a, b) => a.d - b.d)[0];
+        if (near && near.d <= 8) foe.pos = new SimPos(near.x, near.y, TARGET);
+        const hit = inside.filter((c) => c.pos.getRangeTo(foe) <= 3).sort((a, b) => a.hits - b.hits)[0];
+        if (hit) hurt(hit, k.ranged * 10);
+      }
+      for (const c of mine) where.set(c.name, c.pos.roomName);
+      if (o?.state === "wait") waits.add(o.since);
+      return Memory.siege === undefined || waits.size >= 1;
+    });
+    const won = !sim.structures.some((x) => x.pos.roomName === TARGET && (x.structureType === "tower" || x.structureType === "spawn"));
+    console.error(`STRESS3 ${k.name}: ${won ? "WON" : "no"} in ${took} made ${names.size} LOST ${lost} spent ${op()?.spent ?? "-"} states ${states.join(">").slice(0, 120)} | ${won ? "" : last.slice(0, 230)} | ${sim.notifications.filter((n) => /withdrew|pulled back|error/.test(n)).map((n) => n.slice(16, 170)).join(" | ").slice(0, 380)}`);
   });
 });
