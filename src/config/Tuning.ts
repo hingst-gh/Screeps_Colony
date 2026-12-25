@@ -275,6 +275,49 @@ export const Tuning = {
   // is ours once they are gone, so it is looked at this many times less
   // often than a free room, to notice soon when it falls empty.
   SCOUT_PROMISED_ROOM_FACTOR: 2,
+  // Rooms a league member or ally owns: a quick look this many times
+  // less often than a free room. Their towers leave our scout alone.
+  SCOUT_ALLY_ROOM_FACTOR: 2,
+  // A scout that has not reached its room after this many ticks, plus
+  // SCOUT_LEG_PER_ROOM for each room of distance, is given another.
+  SCOUT_LEG_TICKS: 150,
+  SCOUT_LEG_PER_ROOM: 75,
+
+  // --- The wide sweep -------------------------------------------------------
+  // Beyond the rooms the colony has a use for, one scout walks every
+  // room this many rooms out that the game lets us into, whoever owns
+  // it. 50 energy for 1,500 ticks of walking: the cheapest knowledge
+  // there is.
+  SWEEP_RANGE: 5,
+  // Each such room is looked at again when its note is this old.
+  SWEEP_REFRESH_TICKS: 20000,
+  // Not before this controller level, and never while the colony is
+  // under threat: the first hundred ticks belong to miners.
+  SWEEP_FROM_LEVEL: 2,
+  // Behind miners, haulers, builders and remote crews; ahead of
+  // upgraders, whose wish is rarely all met: 3 ticks of spawn time in
+  // 1,500 would otherwise never come.
+  SPAWN_PRIORITY_SWEEP: 44,
+  // How often the colony counts the rooms still to look at when no
+  // scout is waiting for one.
+  SWEEP_CHECK_TICKS: 25,
+  // The list of rooms within reach is worked out again this often.
+  SWEEP_LIST_TICKS: 1000,
+  // A note nobody has refreshed for this long is thrown away.
+  INTEL_FORGET_TICKS: 150000,
+  // How many changes (a room changing hands, a new level) are kept
+  // for explain("Intel").
+  INTEL_LOG_MAX: 40,
+
+  // --- Observers (controller level 8) -------------------------------------
+  // An observer looks at one room a tick, up to 10 rooms away, without
+  // a creep and across zone walls. Ours looks at a room every
+  // OBSERVE_EVERY ticks, the longest-unseen first, out to OBSERVE_RANGE:
+  // 225 rooms in 2,250 ticks, for one intent in ten ticks.
+  OBSERVE_RANGE: 7,
+  OBSERVE_EVERY: 10,
+  // A room the observer could not see (off the map) is left alone this long.
+  OBSERVE_BLIND_TICKS: 50000,
   // A creep sent to a tile in another room has arrived within this range.
   TRAVEL_ARRIVE_RANGE: 3,
   // How often the bot notes down what it sees in rooms it does not own.

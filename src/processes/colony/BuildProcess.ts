@@ -405,6 +405,13 @@ export class BuildProcess extends ColonyChild {
         const spot = Placement.coreSpots(view.storage.pos, hub, isFree)[0] ?? Placement.extensionSpots(anchor.pos, isFree, 1)[0];
         if (spot) place(spot.x, spot.y, STRUCTURE_FACTORY, "the factory: turns the mineral and deposit resources into goods to sell");
       }
+      // Level 8: the observer. It works from any tile, so it takes
+      // the next free one by the base, inside the walls.
+      const observers = (CONTROLLER_STRUCTURES as Record<string, Record<number, number>>)["observer"]?.[level] ?? 0;
+      if (observers > 0 && !built("observer")) {
+        const spot = Placement.extensionSpots(anchor.pos, isFree, 1)[0];
+        if (spot) place(spot.x, spot.y, "observer" as BuildableStructureConstant, "the observer: looks into rooms up to ten away without sending a creep");
+      }
       const mineral = room.find(FIND_MINERALS)[0];
       if (mineral && (CONTROLLER_STRUCTURES[STRUCTURE_EXTRACTOR][level] ?? 0) > 0 && !built(STRUCTURE_EXTRACTOR)) {
         place(mineral.pos.x, mineral.pos.y, STRUCTURE_EXTRACTOR, `the mineral (${mineral.mineralType}) can be dug from level ${level}`);

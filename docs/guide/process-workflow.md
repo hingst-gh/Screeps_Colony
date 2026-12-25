@@ -26,6 +26,7 @@ flowchart TD
   C --> UP[Upgrade<br/>normal]
   C --> ST[Stage<br/>normal, every 10 ticks]
   C --> SC[Scout<br/>low]
+  C --> OB[Observer<br/>low, from level 8]
   C --> OP[Outposts<br/>normal]
   C --> RS[Reserve<br/>normal]
   C --> GU[Guard<br/>high]
@@ -40,11 +41,12 @@ flowchart TD
 | Empire | the kernel, on the first tick | critical | every 10 ticks | Start a Colony for each owned room, stop it when the room is lost. Send stray creeps outside owned rooms to the nearest colony. |
 | Colony ROOM | Empire | critical | every tick | Keep the room's processes below running; adopt stray creeps in the room. |
 | Conduct | Empire | low | every 10 ticks | Count each visiting player's peaceful time in owned rooms; make them cooperative when they have earned it. |
-| Intel | Empire | low | every 10 ticks | Note what is visible in rooms we do not own. |
+| Intel | Empire | low | every 10 ticks | Note what is visible in rooms we do not own; drop notes older than 150,000 ticks. |
 | Habits | Empire | low | every tick | Tallies how the fighting creeps of players who attacked us behave near ours (stand, close in, back off, run when hurt). Fights are played ahead with that record. |
 | Expansion | Empire | low | every tick | While the account may own another room: choose it, order and direct the claimer, order settlers for young colonies. |
 | Share | Empire | low | every 100 ticks | With two or more terminals: order sends of base minerals and energy between our rooms; each room's Trade carries its order out. |
-| Scout ROOM | Colony | low | every tick | Send one cheap creep to look at neighbouring rooms not seen recently; two rooms out while a new room is wanted. |
+| Scout ROOM | Colony | low | every tick | Send one cheap creep to look at the rooms the colony has a use for, then, from level 2, round every room within 5 (the wide sweep). No room is left out; risky ones are looked at seldom. |
+| Observer ROOM | Colony | low | every tick once an observer stands, else every 100 | Point the observer at the room within 7 not seen for longest, every 10 ticks, and note what it shows. Rooms asked for by other code come first. |
 | Outposts ROOM | Colony | normal | every tick | Choose remote sources, order and direct remote miners and haulers, call them home from danger. |
 | Reserve ROOM | Colony | normal | every tick | Order a reserver when a planned room's reservation runs low; direct reservers. |
 | Guard ROOM | Colony | high | every tick | Order guards against Invader creeps and weak Invader cores next door; direct their fight. |

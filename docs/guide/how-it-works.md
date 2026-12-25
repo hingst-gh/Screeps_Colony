@@ -56,7 +56,8 @@ All are in `src/processes/colony/`. Each name in the tree ends with the room.
 | Hauling | Sizes the hauler fleet and gives each hauler a contract: take energy from here to there. Energy is collected only when a recipient needs it; haulers with nothing to move wait in the room's waiting area. | Miners never walk, so something must carry. Reservations stop two haulers chasing the same pile. |
 | Build | Places construction sites (source containers, a controller container, extensions, towers) and directs builders. Covers the spawn, towers and storage with ramparts, and from level 3 the tiles beside the controller, so no enemy can stand there to block safe mode. Keeps the walls and buildings an earlier owner left, and removes one only when walking round it would cost more than 20 tiles. | Placement is separate from doing, so layouts can improve later without touching creeps. |
 | Upgrade | Keeps the controller upgrading: standard upgraders that stand still by the controller, as many as the budget and the standing room allow, and roaming excess upgraders for what is left. | Surplus becomes progress instead of sitting in containers. |
-| Scout | While the colony is looking for sources next door, keeps one 50-energy creep visiting neighbouring rooms whose notes are missing or over 3,000 ticks old. | A room nobody has looked at is never used. Rooms another player owns are visited ten times less often. |
+| Scout | Keeps one 50-energy creep (a single MOVE part) looking at rooms. First the rooms the colony has a use for (next door, rooms that could be claimed, highway rooms), each again after 3,000 ticks. Then the wide sweep: from controller level 2, every room within 5 rooms that the game lets us walk to, each again after 20,000 ticks. No room is left out: a league member's or ally's room is looked at every 6,000 ticks, any other player's room every 30,000, since their towers may shoot the scout. See "Scouting and what is recorded" below. | A room nobody has looked at is never used, and a neighbour five rooms off who is never seen arrives as a surprise. A look costs 50 energy at worst. |
+| Observer | At level 8 the colony builds an observer. Every 10 ticks it looks at the room within 7 rooms that has gone unseen longest (224 rooms in about 2,240 ticks). It sees across zone walls and into any room. Scouts are no longer sent to rooms it covers. | The same knowledge without a creep, and of rooms no creep can reach. |
 | Outposts | Decides how many remote sources the colony should have, picks them from the scout's notes, keeps a miner and haulers on each, and pulls them home when armed enemies appear. See "Harvesting other rooms" below. | A room with one source cannot grow on that alone. |
 | Reserve | Keeps the rooms the colony harvests in reserved when the Outposts process has worked out that it pays, by ordering a reserver each time the reservation runs low. See "Reserving outpost rooms" below. | A reserved room's sources hold twice as much. |
 | Defense | Reads the event log for hostile acts, watches for staging, rates the threat, directs towers, moves workers away from attackers, orders and directs defenders, uses safe mode as a last resort. | Asks the conduct rules before any shot. |
@@ -75,7 +76,7 @@ All are in `src/processes/colony/`. Each name in the tree ends with the room.
 | Matcher | `src/hauling/Matcher.ts` | The rule for which pickup and which delivery a hauler takes. |
 | Placement | `src/layout/Placement.ts` | Where extensions, towers and containers go. |
 | Conduct | `src/conduct/Rules.ts`, `Conduct.ts`, `HostileActs.ts` | The rules toward other players, the record of each player, and reading hostile acts from the game's log. |
-| Intel | `src/world/Intel.ts`, `src/processes/empire/IntelProcess.ts` | Notes on every room the bot has seen and does not own: sources, owner, reservation, Source Keepers, other players' creeps, danger. |
+| Intel | `src/world/Intel.ts`, `src/processes/empire/IntelProcess.ts` | Notes on every room the bot has seen and does not own: sources, mineral, owner with level, towers, spawns, stored energy and safe mode, reservation, Source Keepers, power banks, deposits, portals, other players' creeps, danger. A short list of changes (a room changing hands, a new level). Notes not refreshed for 150,000 ticks are dropped. |
 | Outpost rules | `src/outposts/OutpostPlan.ts`, `RemotePlan.ts` | Which rooms may be harvested and why not, how many remote sources are wanted, and the arithmetic of whether a harvester pays for itself. |
 | Tower plan | `src/defense/TowerPlan.ts` | What each tower does this tick. |
 | Stages | `src/config/Stages.ts` | The stage definitions. |
@@ -117,6 +118,7 @@ most important unfilled wish:
 | 57 | 1 scout | The colony wants remote sources and a neighbouring room has not been seen recently |
 | 46 | remote miner, one per remote source | A remote source is in use and the home room is not under attack |
 | 45 | remote haulers, per remote source | The same |
+| 44 | 1 scout for the wide sweep | Level 2 or more, no threat, no scout alive, and a room within 5 has not been seen for 20,000 ticks |
 | 40 | standard upgraders | Stage 2: as many as the upgrading budget calls for, up to the tiles in reach of both the controller and its container |
 | 30 | excess upgraders | Stage 2: only for budget the standard ones have no room for, up to 6 creeps |
 
@@ -361,6 +363,64 @@ ordered or why not.
 `explain("Outposts W24S27")` shows how many sources it wants and why, and
 for every neighbouring room either the trip estimate or the reason it is
 not used. `explain("Intel")` lists everything known about other rooms.
+
+## Scouting and what is recorded
+
+Knowing who lives where is the cheapest advantage there is: one MOVE
+part costs 50 energy and walks 1,500 tiles in its life, swamp or not.
+
+**Who looks.** One scout per colony, plus anything of ours that happens
+to be in a room, plus the observer from level 8.
+
+**Where.** In this order:
+
+1. Rooms the colony has a use for: next door (for remote sources), rooms
+   that could be claimed while a new room is wanted, highway rooms once
+   deposits are worked. Looked at again after 3,000 ticks.
+2. The wide sweep: every room within 5 rooms that can be walked to
+   without crossing a zone wall. Looked at again after 20,000 ticks,
+   nearest first, so the scout walks a round. It starts at controller
+   level 2 and pauses while the colony is under threat.
+
+**No room is off limits for a look.** What changes is how often and by
+which way:
+
+| Room | Looked at every | On the way elsewhere |
+|---|---|---|
+| Free, or reserved | 3,000 ticks (20,000 in the sweep) | walked through |
+| Owned by a league member or ally | 6,000 (20,000 in the sweep) | walked through, but a slightly longer way round is preferred |
+| Owned by another player, or armed players were met there | 30,000 | only when the way round is 8 rooms longer |
+| An agreed room still owned by a player outside the league | 6,000 | as above |
+| Source Keeper room | as a free room | only when the way round is 8 rooms longer |
+| Behind a zone wall | never by creep; by observer from level 8 | never |
+
+A scout that dies on the way leaves no note. The room is then tried
+again only after the same wait, so a room that kills scouts costs 50
+energy per wait, not 50 energy per minute. A room a scout cannot get
+into is given up after 150 ticks plus 75 per room of distance. With
+nothing left to look at, a scout does not stand about in a room
+somebody else holds: it walks home.
+
+Looking is all this allows. Which rooms may be claimed or harvested is
+decided by the league rules as before, and only scouts cross rooms a
+player owns; every other creep still keeps out.
+
+**What is written down per room.** Sources and digging spots, the
+mineral, the controller's place, the owner with controller level,
+towers, spawns, energy in storage and terminal (in thousands) and the
+tick safe mode ends, the reserver, Source Keeper lairs, Invader cores,
+power banks, deposits, portals, other players' creeps and working
+creeps, and armed hostile creeps.
+
+**What it is used for.** Remote sources, claims, deposits, guards and
+safe routes are chosen from these notes. `explain("Intel")` now opens
+with every player seen and the rooms they own with levels and towers,
+then the latest changes (a room claimed, lost, a new level, safe mode
+switched on, a power bank appearing), then the list of rooms.
+
+**Cost.** About 60 notes for a range of 5; at roughly 200 characters
+each that is 12 KB of Memory. The colony counts the rooms still to look
+at only every 25 ticks, or when a scout needs its next room.
 
 ## Founding new colonies
 
@@ -801,7 +861,9 @@ tree()                         everything running
 tree("W24S27")                 only lines whose name contains this
 explain("Colony W24S27")       what one process is doing and why
 explain("Outposts W24S27")     which rooms it harvests, and why not the others
-explain("Intel")               what is known about rooms you do not own
+explain("Intel")               players seen and their rooms, latest changes, every room on record
+explain("Scout W24S27")        which rooms still wait for a look, near and in the wide sweep
+explain("Observer W24S27")     what the observer is doing (from level 8)
 explain("Expansion")           which room is next, the scores, who sends settlers
 explain("Guard W24S27")        Invaders next door and the guards sent
 explain("Links W24S27")        the link plan and what was sent
@@ -922,6 +984,8 @@ is removed once a live check has seen it work.
 
 | What | Runs when | Look for | Change note |
 |---|---|---|---|
+| Observer | Level 8 with storage standing | An observer site near the spawn; once built, `explain("Observer ROOM")` counting rooms looked at, rooms far beyond scout reach appearing in `explain("Intel")`, and no scout made for rooms within 7 | 0057 |
+| Scouts crossing a league room, and leaving it | The sweep reaches a room behind a league member's room | The scout walking through, the room behind on record, and the scout not left standing in the member's room | 0057 |
 | Sharing between our rooms | Two of our rooms have a terminal and storage | "sends ... to ..." in `explain("Share")`; in the sending room's Trade the keeper bringing the goods to the terminal, then "Sent"; the mineral arriving in the other terminal | 0052 |
 | Standing reserver and the faster upgrade budget | Level 3 (800 energy), a room next door mined by us alone | One reserver standing at that room's controller, replaced before it dies; the source there holds 3,000; unused energy in Upgrade stays under about 3,000 | 0055 |
 | Boosted defenders | A room with labs and boost compounds is attacked | A new defender walking to the lab block first; "boosting" above 0 in Defense's state; its parts boosted; not away from the wall longer than 80 ticks | 0054 |

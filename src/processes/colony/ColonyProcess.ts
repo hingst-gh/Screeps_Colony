@@ -22,6 +22,7 @@ export class ColonyProcess extends ColonyChild {
     ["build", "Build", "normal"],
     ["upgrade", "Upgrade", "normal"],
     ["scout", "Scout", "low"],
+    ["observer", "Observer", "low"],
     ["outposts", "Outposts", "normal"],
     ["reserve", "Reserve", "normal"],
     ["guard", "Guard", "high"],

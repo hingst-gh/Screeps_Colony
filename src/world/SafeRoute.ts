@@ -1,3 +1,4 @@
+import { Conduct } from "../conduct/Conduct";
 import { Intel } from "./Intel";
 
 // Which rooms creeps walk through on the way to a room further off than
@@ -30,15 +31,32 @@ export class SafeRoute {
     return true;
   }
 
+  // What it costs a scout to cross a room, next to 1 for an empty one.
+  // No room is closed to a creep of one MOVE part that is there to look:
+  // it loses 50 energy at worst. It still goes round where it can: far
+  // round a room whose towers or keepers may shoot it, a little round
+  // a friend's room, where it is safe but adds to their traffic.
+  static scoutCost(from: string, room: string): number {
+    const status = (name: string): string | undefined => Game.map.getRoomStatus?.(name)?.status;
+    if (status(from) !== status(room)) return Infinity;
+    const intel = Intel.of(room);
+    if (!intel) return 1;
+    if (Intel.unsafe(room)) return 12;
+    if (intel.owner && intel.owner !== SafeRoute.me()) return Conduct.stanceOf(intel.owner) === "cooperative" ? 2 : 8;
+    if (intel.lairs > 0) return 8;
+    return 1;
+  }
+
   // The next room to walk into on the way from one room to another, or
   // nothing when there is no safe way (the caller then walks straight).
-  static next(from: string, to: string): string | undefined {
+  //   scout: an unarmed scout is walking; see scoutCost
+  static next(from: string, to: string, scout = false): string | undefined {
     if (from === to) return undefined;
-    const key = `${from}>${to}`;
+    const key = `${from}>${to}${scout ? "s" : ""}`;
     const kept = SafeRoute.cache.get(key);
     if (kept && Game.time - kept.at < SafeRoute.KEEP_TICKS) return kept.next;
     const route = Game.map.findRoute(from, to, {
-      routeCallback: (room: string) => (room === to || SafeRoute.passable(from, room) ? (Intel.unsafe(room) ? 5 : 1) : Infinity),
+      routeCallback: (room: string) => (room === to ? 1 : scout ? SafeRoute.scoutCost(from, room) : SafeRoute.passable(from, room) ? (Intel.unsafe(room) ? 5 : 1) : Infinity),
     });
     const next = Array.isArray(route) && route.length > 0 ? route[0].room : undefined;
     SafeRoute.cache.set(key, { next, at: Game.time });

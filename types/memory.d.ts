@@ -181,6 +181,21 @@ interface RoomIntelMemory {
   danger?: number; // avoid the room until this tick: armed enemies were seen
   arm?: { at: number; n: number; d: number; a: number; r: number; w: number; h: number }; // hostile players' fighting creeps seen there: tick, count, dangerous, ATTACK, RANGED, WORK, HEAL parts
   dep?: Array<{ id: string; x: number; y: number; type: string; cd: number; until: number }>; // deposits seen there
+  lvl?: number; // controller level, when a player owns the room
+  safe?: number; // safe mode runs until this tick
+  tw?: number; // towers standing
+  sp?: number; // spawns standing
+  en?: number; // energy in storage and terminal, in thousands
+  min?: string; // the room's mineral
+  pb?: { x: number; y: number; p: number; until: number }; // a power bank: where, how much power, the tick it decays
+  port?: boolean; // a portal stands here
+}
+
+// One change the scouts noticed between two looks at a room.
+interface IntelChange {
+  t: number; // tick
+  r: string; // room
+  w: string; // what changed, in words
 }
 
 interface HostileActRecord {
@@ -225,6 +240,7 @@ interface Memory {
   colonies?: { [room: string]: ColonyMemory };
   players?: { [name: string]: PlayerMemory };
   intel?: { [room: string]: RoomIntelMemory };
+  intelLog?: IntelChange[]; // the latest changes seen in other players' rooms (world/Intel.ts)
   expansion?: ExpansionMemory;
   nogo?: string[]; // rooms the league keeps for itself: never claimed or harvested (console: nogo, unnogo)
   wanted?: { [room: string]: { at: number; why: string } }; // rooms outside the agreed list the bot would like, for the owner to ask the league about

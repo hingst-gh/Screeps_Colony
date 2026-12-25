@@ -11,6 +11,9 @@
 
 import { Routes } from "../../src/outposts/Routes";
 import { RoomView } from "../../src/world/RoomView";
+import { SafeRoute } from "../../src/world/SafeRoute";
+import { ScoutProcess } from "../../src/processes/colony/ScoutProcess";
+import { ObserverProcess } from "../../src/processes/colony/ObserverProcess";
 
 const C = {
   OK: 0,
@@ -95,10 +98,11 @@ const C = {
     extractor: { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 1, 7: 1, 8: 1 },
     factory: { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 1, 8: 1 },
     lab: { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 3, 7: 6, 8: 10 },
+    observer: { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 8: 1 },
   },
 };
 const LEVEL_PROGRESS: Record<number, number> = { 1: 200, 2: 45000, 3: 135000, 4: 405000 };
-const SITE_COST: Record<string, number> = { extension: 3000, container: 5000, tower: 5000, spawn: 15000, road: 300, rampart: 1, storage: 30000, link: 5000, terminal: 100000, extractor: 5000, factory: 100000, lab: 50000 };
+const SITE_COST: Record<string, number> = { extension: 3000, container: 5000, tower: 5000, spawn: 15000, road: 300, rampart: 1, storage: 30000, link: 5000, terminal: 100000, extractor: 5000, factory: 100000, lab: 50000, observer: 8000 };
 const STORE_CAPACITY: Record<string, number> = { spawn: 300, extension: 50, tower: 1000, container: 2000, storage: 1000000, link: 800, lab: 2000 };
 const HITS: Record<string, number> = { spawn: 5000, extension: 1000, tower: 3000, container: 250000, road: 5000, storage: 10000, invaderCore: 100000 };
 
@@ -440,6 +444,13 @@ export class SimStructure implements SimObject {
     this.cooldown = this.pos.getRangeTo(target);
     return C.OK;
   }
+  // An observer shows one room on the next tick. A name that is not on
+  // the map is refused.
+  observeRoom(name: string): number {
+    if (!this.sim.rooms.has(name)) return -10;
+    this.sim.observing.add(name);
+    return C.OK;
+  }
   shots: string[] = [];
   constructor(private sim: Sim, public pos: SimPos, public structureType: string) {
     this.id = sim.nextId(structureType);
@@ -585,6 +596,9 @@ export class Sim {
     Sim.current = this;
     RoomView.forgetTerrain();
     Routes.forget();
+    SafeRoute.forget();
+    ScoutProcess.forget();
+    ObserverProcess.forget();
     const sim = this;
     this.controller = new SimController(this, new SimPos(40, 10, roomName));
     this.room = this.makeRoom(roomName, this.controller) as Sim["room"];
@@ -759,6 +773,7 @@ export class Sim {
     const names = new Set<string>([this.roomName]);
     for (const [name, controller] of this.remoteControllers) if (controller.my) names.add(name);
     for (const c of this.creeps) if (c.my && !c.spawning && this.rooms.has(c.pos.roomName)) names.add(c.pos.roomName);
+    for (const name of this.observed) names.add(name);
     return [...names];
   }
   private static grid(name: string): { x: number; y: number } {
@@ -840,8 +855,13 @@ export class Sim {
   }
 
   // Advance the world one tick, after the bot has run.
+  // Rooms an observer was pointed at this tick, and those it shows now.
+  observing = new Set<string>();
+  observed = new Set<string>();
   step(): void {
     this.time++;
+    this.observed = this.observing;
+    this.observing = new Set<string>();
     // The real server turns Memory into text after every tick and parses it
     // afresh before the next, so no object taken from Memory survives a tick.
     (globalThis as unknown as { Memory: unknown }).Memory = JSON.parse(JSON.stringify((globalThis as unknown as { Memory: unknown }).Memory));
