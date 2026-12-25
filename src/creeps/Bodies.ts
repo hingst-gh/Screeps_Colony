@@ -2,7 +2,7 @@ import { Arsenal } from "../siege/Arsenal";
 import { Tuning } from "../config/Tuning";
 import { KeeperPlan } from "../keepers/KeeperPlan";
 
-export type BodyKind = "worker" | "miner" | "hauler" | "roadHauler" | "upgrader" | "defender" | "archer" | "remoteMiner" | "reservedMiner" | "reserver" | "claimer" | "guard" | "scout" | "mineralMiner" | "keeper" | "depositMiner" | KeeperBodyKind | BankBodyKind | SiegeBodyKind;
+export type BodyKind = "worker" | "miner" | "linkMiner" | "hauler" | "roadHauler" | "upgrader" | "defender" | "archer" | "remoteMiner" | "reservedMiner" | "reserver" | "claimer" | "guard" | "scout" | "mineralMiner" | "keeper" | "depositMiner" | KeeperBodyKind | BankBodyKind | SiegeBodyKind;
 
 const COST: Record<string, number> = { work: 100, carry: 50, move: 50, attack: 80, ranged_attack: 150, heal: 250, tough: 10, claim: 600 };
 
@@ -28,6 +28,7 @@ export class Bodies {
     if (kind === "guard") return 130;
     if (kind === "archer") return 200;
     if (kind === "mineralMiner") return 350;
+    if (kind === "linkMiner") return 800;
     if (kind === "keeper") return 150;
     if (kind === "depositMiner") return 650;
     if (kind === "bankAttacker") return 430;
@@ -48,6 +49,7 @@ export class Bodies {
     if (kind.startsWith("hunter")) return KeeperPlan.hunter(energy, Number(kind.split("_")[1]) || 4)?.body ?? [];
     if (kind.startsWith("lairMiner")) return KeeperPlan.miner(energy, Number(kind.split("_")[1]) || 0);
     if (kind === "miner") return Bodies.miner(energy);
+    if (kind === "linkMiner") return Bodies.linkMiner(energy);
     if (kind === "upgrader") return Bodies.upgrader(energy);
     if (kind === "defender") return Bodies.defender(energy);
     if (kind === "archer") return Bodies.archer(energy);
@@ -140,6 +142,15 @@ export class Bodies {
     const works = Math.min(most, Math.floor((energy - 50) / 100));
     const moves = energy >= works * 100 + 150 ? 3 : 1;
     return [...Bodies.repeat(["work"], works), ...Bodies.repeat(["move"], moves)];
+  }
+
+  // A miner beside a link: the same WORK parts, and two CARRY so that
+  // what it digs can be handed to the link. What does not fit still
+  // falls into the container underneath.
+  private static linkMiner(energy: number): BodyPartConstant[] {
+    const most = Math.ceil(5 * Tuning.MINING_OVERSHOOT);
+    const works = Math.min(most, Math.floor((energy - 250) / 100));
+    return [...Bodies.repeat(["work"], works), "carry", "carry", ...Bodies.repeat(["move"], 3)];
   }
 
   // Two CARRY per MOVE: full speed on roads, half speed loaded on plains,

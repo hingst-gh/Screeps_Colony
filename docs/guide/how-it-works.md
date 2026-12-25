@@ -620,6 +620,23 @@ carrying to the controller, the Links process sends 400 or more at a
 time, and standard upgraders stand around the controller's link and
 draw from it. The container by the controller is then left to wear out.
 
+### Links at the sources
+
+A source 15 steps or more from storage gets a link too, on a free tile
+touching its miner's tile (the container). Its miner is then built with
+two CARRY parts and hands over what it digs; what does not fit still
+falls into the container, and haulers fetch that as before. The source's
+link sends to the controller's link while that has room, and otherwise
+to the link beside storage, which haulers empty into storage.
+
+Because other links now send to the controller as well, haulers load the
+link beside storage only with what the controller's link has room for.
+
+The game allows 2 links at level 5, 3 at 6, 4 at 7 and 6 at 8. The link
+beside storage is always first. The others are built in the order of
+what they save: steps from storage times the energy through them each
+tick (10 for a source, 15 for the controller).
+
 `explain("Links W24S27")` shows the plan, or what has been sent.
 
 ## Level 6: terminal and the mineral
@@ -672,11 +689,7 @@ storage, so storage, terminal and factory stand side by side.
   needs for five batches, and energy into the terminal (10,000, taken
   only from what storage holds above 30,000). It is ordered only while
   there is something to move.
-- **Selling.** Every 25 ticks the terminal looks for buy orders for the
-  goods it holds, among the orders it can reach through the terminal
-  nodes. It takes the highest price, then the cheapest to reach, and
-  sells as much as the order takes and its energy can pay for. It never
-  buys and never places orders.
+- **Selling.** See "The market" below.
 
 `explain("Trade ROOM")` lists what is being made, the keeper's moves in
 order, and the last sale or why none was made.
@@ -702,6 +715,38 @@ order, and the last sale or why none was made.
   and no excess upgraders are made. It still raises the account level.
   Energy beyond that goes to walls, nuker, power, other rooms and the
   market.
+
+## The market
+
+From level 6 the terminal trades with other players. `market()` in the
+console shows the limits and totals; `explain("Trade ROOM")` shows what
+each room is doing about each thing it sells or wants.
+
+- **The usual price.** For each resource the bot reads the game's
+  14-day price history and takes the middle one of the daily averages.
+  One day of odd trades does not move it. With fewer than 5 days or
+  under 1,000 units traded there is no usual price, and then nothing is
+  bought and only finished goods are sold.
+- **What is for sale.** Finished goods entirely, bars above 2,000, a
+  base mineral above 20,000 in the room, 5,000 of a kind at a time.
+  Boost compounds, power, ghodium and energy are never sold.
+- **How it sells.** To a buy order only at 85% of the usual price or
+  better, after the energy the send costs (counted at the usual price
+  of energy). Otherwise it places its own sell order at the usual
+  price and lowers it 5% every 5,000 ticks unsold, never under 85%.
+  The game charges 5% of an order's value; one order's fee uses at
+  most a fifth of our credits. With no credits at all it takes a buy
+  order at half the usual price or better, to get started, and stops
+  doing so once 10,000 credits are earned.
+- **What it buys.** Only base minerals a room's labs hold less than
+  1,000 of, which the room does not dig and no other room of ours can
+  send. Only from sell orders at 115% of the usual price or less,
+  energy for the send counted in. Never with credits at or under the
+  reserve of 10,000, and one purchase uses at most a fifth of the
+  credits above it. Not while the room is under attack.
+  `market("buy off")` stops all buying; `market("reserve", N)` sets
+  the reserve.
+- It places no buy orders and makes no trades for resale.
 
 ## Deposits in the highway rooms
 
@@ -1152,6 +1197,8 @@ is removed once a live check has seen it work.
 
 | What | Runs when | Look for | Change note |
 |---|---|---|---|
+| Market: selling surplus | A terminal, and finished goods, bars over 2,000 or a base mineral over 20,000 in the room | "Sold N X at P" or "Placed a sell order" in `explain("Trade ROOM")`; no sale under 85% of the usual price once credits exist; `market()` totals rising | 0064 |
+| Market: buying for the labs | Three labs, credits above 10,000, a base mineral under 1,000 | "Bought N X at P ... for the labs" in the log; credits never under the reserve; nothing bought with `market("buy off")` | 0064 |
 | Second and third spawn | Level 7 and level 8, storage standing | "Placed a spawn site ... spawn 2 of 2" in Build, on a free base tile near storage; once built, two creeps being made at once in `explain("Spawn ROOM")` | 0060 |
 | Power spawn and nuker | Level 8 and 100,000 energy in storage | A power spawn site near storage, then a nuker site; the keeper's moves "power for the power spawn" and "energy for the nuker" in `explain("Trade ROOM")`; the nuker line there; no launch without your command | 0060 |
 | Upgrading capped at level 8 | Level 8 | One upgrader wanted, no excess upgraders; "at most 15 energy a tick" in `explain("Upgrade ROOM")` | 0060 |
@@ -1189,3 +1236,4 @@ is removed once a live check has seen it work.
 | Siege: blocking safe mode | A besieged room with a safe mode in hand and a controller that can be walked up to | One creep with CLAIM made after the squad is complete; a notification "its safe mode is blocked for 1000 ticks" | 0064 |
 | Siege: joint start and nukes in flight | `besiege("ROOM", "ally", "NAME", TICK)`; any nuke seen in a besieged room | "the joint siege with NAME starts at tick N" or "a nuke lands in ROOM at tick N: waiting next door" in `explain("Siege")` | 0064 |
 | More builders for unused energy; extensions before ramparts in quiet times | Before storage, with sites waiting and over 1,500 energy unused in containers; any time no enemy is about | Builders rise above 2 (at most 5) only then; at level 3 the new extensions are finished before the rampart line | 0059 |
+| Links at far sources | Level 5 with storage, a source 15 or more steps from storage | `explain("Links ROOM")` lists the source with its link tile; its next miner has 2 CARRY; "from sources to the controller" and "to storage" count up; fewer haulers walk to that source | 0063 |

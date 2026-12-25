@@ -118,6 +118,43 @@ export const Tuning = {
   KEEPER_LAST_TICKS: 30,
   // How often the terminal looks for a buyer.
   TRADE_SELL_INTERVAL: 25,
+  // The market. A price is trusted once the game's history shows this
+  // many days of trade and this much traded; it is read again every
+  // MARKET_GUIDE_TICKS.
+  MARKET_MIN_DAYS: 5,
+  MARKET_MIN_VOLUME: 1000,
+  MARKET_GUIDE_TICKS: 1000,
+  // Selling: to a buy order only at this share of the usual price,
+  MARKET_SELL_FLOOR: 0.85,
+  // or at this share while we hold fewer credits than the reserve and
+  // cannot pay the fee of a sell order.
+  MARKET_BOOT_FLOOR: 0.5,
+  // Our own sell orders start at the usual price and drop by a step for
+  // every MARKET_ASK_TICKS they stand unsold, down to the floor. The
+  // game takes MARKET_ORDER_FEE of an order's value when it is placed;
+  // one order's fee uses at most MARKET_FEE_SHARE of our credits.
+  MARKET_ASK: 1,
+  MARKET_ASK_STEP: 0.05,
+  MARKET_ASK_TICKS: 5000,
+  MARKET_ORDER_FEE: 0.05,
+  MARKET_FEE_SHARE: 0.2,
+  // What is for sale: a base mineral above MARKET_MINERAL_KEEP in the
+  // room, a bar above MARKET_BAR_KEEP, finished goods entirely; at most
+  // MARKET_BATCH of one kind at a time.
+  MARKET_MINERAL_KEEP: 20000,
+  MARKET_BAR_KEEP: 2000,
+  MARKET_BATCH: 5000,
+  // Buying: only base minerals a room's labs are short of (under
+  // MARKET_BUY_BELOW, bought up to MARKET_BUY_TO), only at this share
+  // of the usual price or less, never with credits under the reserve,
+  // and one purchase uses at most MARKET_BUY_SHARE of the credits above
+  // it. Looked at every MARKET_BUY_INTERVAL ticks.
+  MARKET_BUY_CEILING: 1.15,
+  MARKET_CREDIT_RESERVE: 10000,
+  MARKET_BUY_SHARE: 0.2,
+  MARKET_BUY_BELOW: 1000,
+  MARKET_BUY_TO: 3000,
+  MARKET_BUY_INTERVAL: 200,
   // The mineral is dug only while storage holds at least this much energy,
   MINERAL_MIN_ENERGY: 20000,
   // and until the colony holds this much of it.
@@ -583,6 +620,15 @@ export const Tuning = {
   // of what it carries per step of distance (its body, over its life, for
   // the trip there and back). So a link pays from about 15 steps.
   LINK_MIN_DISTANCE: 15,
+  // Which links are built first when the level allows fewer than are
+  // worth having: the saving of a link grows with the distance and with
+  // the energy that goes through it each tick. A source gives 10; the
+  // controller takes about this much.
+  LINK_CONTROLLER_FLOW: 15,
+  LINK_SOURCE_FLOW: 10,
+  // The link beside storage is emptied into storage once it holds this
+  // much that the controller's link will not take.
+  LINK_UNLOAD_MIN: 200,
   // A link sends when it holds at least this much and the other has room for it.
   LINK_SEND_MIN: 400,
 

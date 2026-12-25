@@ -1,7 +1,7 @@
 import { ColonyStore } from "../../colony/ColonyStore";
 import { Tuning } from "../../config/Tuning";
 import { FactoryPlan, Recipe, Stock } from "../../trade/FactoryPlan";
-import { MarketPlan } from "../../trade/MarketPlan";
+import { Guide, MarketPlan, MarketSettings, Surplus } from "../../trade/MarketPlan";
 import { SharePlan } from "../../trade/SharePlan";
 import { Place, StockPlan } from "../../trade/StockPlan";
 import { LabDesk } from "../../labs/LabDesk";
@@ -17,9 +17,61 @@ type Move = { from: string; to: string; resource: string; amount: number; why: s
 // - Keeps one keeper, a small carrier that moves resources between
 //   storage, the terminal and the factory.
 // - Sells finished goods from the terminal to the best buy order it can
-//   reach. It never buys and never places orders.
+//   reach, and surplus minerals and bars at a fair price or better.
+// - Buys base minerals the labs are short of, within the limits in
+//   trade/MarketPlan.ts.
 export class TradeProcess extends ColonyChild {
   static readonly TYPE = "trade";
+  private static guides = new Map<string, { at: number; guide?: Guide }>();
+
+  static settings(): MarketSettings {
+    return {
+      floor: Tuning.MARKET_SELL_FLOOR,
+      bootFloor: Tuning.MARKET_BOOT_FLOOR,
+      ceiling: Tuning.MARKET_BUY_CEILING,
+      ask: Tuning.MARKET_ASK,
+      askStep: Tuning.MARKET_ASK_STEP,
+      askTicks: Tuning.MARKET_ASK_TICKS,
+      fee: Tuning.MARKET_ORDER_FEE,
+      feeShare: Tuning.MARKET_FEE_SHARE,
+      reserve: Memory.market?.reserve ?? Tuning.MARKET_CREDIT_RESERVE,
+      buyShare: Tuning.MARKET_BUY_SHARE,
+      minDays: Tuning.MARKET_MIN_DAYS,
+      minVolume: Tuning.MARKET_MIN_VOLUME,
+    };
+  }
+
+  // The usual price of a resource, from the game's history of the last
+  // two weeks. Read rarely: it changes once a day.
+  static guideFor(resource: string): Guide | undefined {
+    const cached = TradeProcess.guides.get(resource);
+    if (cached && Game.time - cached.at < Tuning.MARKET_GUIDE_TICKS && Game.time >= cached.at) return cached.guide;
+    const read = (Game.market as unknown as { getHistory?: (r: string) => unknown }).getHistory;
+    const history = typeof read === "function" ? read.call(Game.market, resource) : undefined;
+    const guide = Array.isArray(history) ? MarketPlan.guide(history as Array<{ volume: number; avgPrice: number }>, Tuning.MARKET_MIN_DAYS, Tuning.MARKET_MIN_VOLUME) : undefined;
+    TradeProcess.guides.set(resource, { at: Game.time, guide });
+    return guide;
+  }
+
+  // For the console: the market settings and totals.
+  static describe(): string {
+    const m = Memory.market ?? {};
+    const credits = Math.floor(Game.market?.credits ?? 0);
+    const s = TradeProcess.settings();
+    return [
+      `Credits: ${credits}. Earned by the bot's sales: ${Math.round(m.earned ?? 0)}; spent on purchases: ${Math.round(m.spent ?? 0)}; order fees: ${Math.round(m.fees ?? 0)}.`,
+      `Buying is ${m.noBuy ? "off" : "on"}: only base minerals the labs are short of, at no more than ${Math.round(s.ceiling * 100)}% of the usual price, never with credits under the reserve of ${s.reserve}, and one purchase uses at most ${Math.round(s.buyShare * 100)}% of the credits above it.`,
+      `Selling: surplus goes to a buy order at ${Math.round(s.floor * 100)}% of the usual price or better; otherwise a sell order at the usual price, lowered ${Math.round(s.askStep * 100)}% every ${s.askTicks} ticks, never under ${Math.round(s.floor * 100)}%.`,
+      'market("buy off") and market("buy on") switch buying; market("reserve", 50000) sets the reserve. explain("Trade ROOM") shows each room\'s trades.',
+    ].join("\n");
+  }
+  static command(word?: string, value?: number): string {
+    const m = (Memory.market ??= {});
+    if (word === "buy off") m.noBuy = true;
+    else if (word === "buy on") delete m.noBuy;
+    else if (word === "reserve" && typeof value === "number" && value >= 0) m.reserve = value;
+    return TradeProcess.describe();
+  }
 
   run(): void {
     const view = this.view;
@@ -68,7 +120,13 @@ export class TradeProcess extends ColonyChild {
       nuker: nuker ? { energy: nuker.store.getFreeCapacity(RESOURCE_ENERGY) ?? 0, ghodium: nuker.store.getFreeCapacity(RESOURCE_GHODIUM) ?? 0 } : undefined,
     };
     this.state.nuker = nuker ? `The nuker holds ${nuker.store[RESOURCE_ENERGY] ?? 0} of ${NUKER_ENERGY_CAPACITY} energy and ${nuker.store[RESOURCE_GHODIUM] ?? 0} of ${NUKER_GHODIUM_CAPACITY} ghodium. It is kept loaded and fired only on the owner's command.` : "";
-    const jobs: Move[] = [...(desk?.jobs ?? []), ...(order.job ? [order.job] : []), ...StockPlan.jobs({ ...stores, making, holdEnergy: order.hold, ...late })];
+    // What the room has too much of, to be sold.
+    const held: Stock = {};
+    for (const part of [stores.storage, stores.terminal]) for (const [r, n] of Object.entries(part ?? {})) held[r] = (held[r] ?? 0) + n;
+    const surplus = terminal
+      ? MarketPlan.surplus(held, { minerals: Tuning.SHARE_MINERALS, mineralKeep: Tuning.MARKET_MINERAL_KEEP, barKeep: Tuning.MARKET_BAR_KEEP, goods: FactoryPlan.GOODS, batch: Tuning.MARKET_BATCH })
+      : [];
+    const jobs: Move[] = [...(desk?.jobs ?? []), ...(order.job ? [order.job] : []), ...StockPlan.jobs({ ...stores, making, holdEnergy: order.hold, selling: surplus, ...late })];
     // Energy sent to a room under attack must reach storage, and its
     // defenders wait at the labs: the keeper works then too.
     const relief = this.colony.threat >= 2 && (this.colony.boosts !== undefined || jobs.some((j) => j.from === "terminal" && j.to === "storage" && j.resource === "energy"));
@@ -93,7 +151,61 @@ export class TradeProcess extends ColonyChild {
     for (const creep of keepers) if (!creep.spawning) this.keep(creep, jobs, places);
     this.state.jobs = jobs.map((j) => `${j.amount} ${j.resource} from ${j.from} to ${j.to}: ${j.why}`);
 
-    if (terminal && terminal.cooldown === 0 && Game.time % Tuning.TRADE_SELL_INTERVAL === 0) this.sell(terminal);
+    if (terminal && terminal.cooldown === 0 && typeof Game.market !== "undefined") {
+      if (Game.time % Tuning.TRADE_SELL_INTERVAL === 0) this.sell(terminal, surplus);
+      else if (Game.time % Tuning.MARKET_BUY_INTERVAL === 1) this.buy(terminal, desk?.stock ?? held, desk?.labs.length ?? 0);
+    }
+  }
+
+  // The orders other players have up for a resource, of one kind, that
+  // this terminal can reach through the terminal nodes. Ours left out.
+  private orders(type: string, resource: string): Array<{ id: string; price: number; amount: number; roomName?: string }> {
+    const list = Game.market.getAllOrders as unknown as (filter: object, roomName?: string) => Order[];
+    const ours = Game.market.orders ?? {};
+    return list({ type, resourceType: resource }, this.roomName)
+      .filter((o) => !ours[o.id])
+      .map((o) => ({ id: o.id, price: o.price, amount: o.amount, roomName: o.roomName }));
+  }
+
+  private tally(field: "earned" | "spent" | "fees", credits: number): void {
+    const m = (Memory.market ??= {});
+    m[field] = Math.round(((m[field] ?? 0) + credits) * 1000) / 1000;
+  }
+
+  // Buy one base mineral the labs are short of, if the price is right.
+  private buy(terminal: StructureTerminal, stock: Stock, labs: number): void {
+    const room = this.roomName;
+    const s = TradeProcess.settings();
+    const credits = Game.market.credits ?? 0;
+    const note = (text: string): void => {
+      this.state.buying = text;
+    };
+    if (Memory.market?.noBuy) return note('Buying is switched off (market("buy on") switches it on).');
+    if (labs < 3) return note("Nothing is bought: the room has no working set of labs.");
+    if (this.colony.threat >= 2) return note("Nothing is bought while the room is under attack.");
+    const budget = MarketPlan.budget(credits, s);
+    if (budget <= 0) return note(`Nothing is bought: ${Math.floor(credits)} credits, and ${s.reserve} are kept as a reserve.`);
+    const dug = this.view?.room.find(FIND_MINERALS)[0]?.mineralType as string | undefined;
+    // Another of our rooms can spare it: sharing brings it for nothing.
+    const spare = (mineral: string): boolean =>
+      Object.values(Game.rooms).some((r) => r.name !== room && r.controller?.my && ((r.storage?.store[mineral as ResourceConstant] ?? 0) + (r.terminal?.store[mineral as ResourceConstant] ?? 0)) > Tuning.SHARE_MINERAL_KEEP);
+    const short = Tuning.SHARE_MINERALS.filter((m) => m !== dug && (stock[m] ?? 0) < Tuning.MARKET_BUY_BELOW && !spare(m)).sort((a, b) => (stock[a] ?? 0) - (stock[b] ?? 0));
+    if (short.length === 0) return note("Nothing to buy: the labs hold enough of every base mineral, or another of our rooms can send it.");
+    const turn = ((this.state.buyTurn as number | undefined) ?? 0) % short.length;
+    this.state.buyTurn = turn + 1;
+    const mineral = short[turn];
+    const guide = TradeProcess.guideFor(mineral);
+    if (!guide) return note(`${mineral} is wanted by the labs, but too little of it is traded to know a fair price, so none is bought.`);
+    const energyPrice = TradeProcess.guideFor("energy")?.price ?? 0;
+    const most = guide.price * s.ceiling;
+    const deal = MarketPlan.bestBuy(this.orders(ORDER_SELL, mineral), Tuning.MARKET_BUY_TO - (stock[mineral] ?? 0), terminal.store[RESOURCE_ENERGY], (amount, to) => Game.market.calcTransactionCost(amount, room, to), most, energyPrice, budget);
+    if (!deal) return note(`${mineral} is wanted by the labs (${stock[mineral] ?? 0} held), but nothing in reach is offered at ${MarketPlan.round(most)} or less (usual price ${MarketPlan.round(guide.price)}), within ${Math.floor(budget)} credits.`);
+    const result = Game.market.deal(deal.id, deal.amount, room);
+    if (result === OK) {
+      this.tally("spent", deal.amount * deal.price);
+      this.decide(`Bought ${deal.amount} ${mineral} at ${deal.price} from ${deal.room} for the labs (usual price ${MarketPlan.round(guide.price)}; ${deal.energy} energy to fetch it)`);
+      note(`Bought ${deal.amount} ${mineral} at ${deal.price} at tick ${Game.time}.`);
+    } else note(`A purchase of ${deal.amount} ${mineral} from ${deal.room} was refused (code ${result}) at tick ${Game.time}.`);
   }
 
   // Carry out the order to send something to another of our rooms: have
@@ -178,38 +290,69 @@ export class TradeProcess extends ColonyChild {
     else if (result !== OK) delete creep.memory.job;
   }
 
-  // Sell one kind of finished goods to the best buy order in reach.
-  private sell(terminal: StructureTerminal): void {
+  // Look at one thing the room has to sell, in turn: take a buy order
+  // that pays enough, or keep our own sell order for it.
+  private sell(terminal: StructureTerminal, surplus: Surplus[]): void {
     const room = this.roomName;
-    const energy = terminal.store[RESOURCE_ENERGY];
-    for (const good of FactoryPlan.GOODS) {
-      const have = terminal.store[good as ResourceConstant];
-      if (have <= 0) continue;
-      // With a room named, only orders this terminal can reach through
-      // the terminal nodes are listed.
-      const list = Game.market.getAllOrders as unknown as (filter: object, roomName?: string) => Order[];
-      const orders = list({ type: ORDER_BUY, resourceType: good }, room);
-      const sale = MarketPlan.bestSale(
-        orders.map((o) => ({ id: o.id, price: o.price, amount: o.amount, roomName: o.roomName })),
-        have,
-        energy,
-        (amount, to) => Game.market.calcTransactionCost(amount, room, to),
-      );
-      if (!sale) {
-        this.state.sale = `No buy order for ${good} in reach at tick ${Game.time} (${orders.length} listed, ${energy} energy in the terminal).`;
-        continue;
-      }
+    const mine = Object.values(Game.market.orders ?? {}).filter((o) => o.roomName === room && o.type === ORDER_SELL);
+    const names = [...new Set([...surplus.map((x) => x.resource), ...mine.map((o) => o.resourceType as string)])];
+    const notes: Record<string, string> = {};
+    const before = (this.state.market as Record<string, string> | undefined) ?? {};
+    for (const name of names) if (before[name]) notes[name] = before[name];
+    this.state.market = notes;
+    if (names.length === 0) return;
+    const turn = ((this.state.turn as number | undefined) ?? 0) % names.length;
+    this.state.turn = turn + 1;
+    const resource = names[turn];
+    const item = surplus.find((x) => x.resource === resource);
+    const own = mine.find((o) => o.resourceType === resource);
+    const s = TradeProcess.settings();
+    const amount = Math.min(item?.amount ?? 0, terminal.store[resource as ResourceConstant] ?? 0);
+    const step = MarketPlan.sell(
+      {
+        resource,
+        amount,
+        good: item?.good ?? FactoryPlan.GOODS.includes(resource),
+        guide: TradeProcess.guideFor(resource),
+        orders: amount > 0 ? this.orders(ORDER_BUY, resource) : [],
+        mine: own ? { id: own.id, price: own.price, remaining: own.remainingAmount, created: own.created } : undefined,
+        credits: Game.market.credits ?? 0,
+        energy: terminal.store[RESOURCE_ENERGY],
+        energyPrice: TradeProcess.guideFor("energy")?.price ?? 0,
+        now: Game.time,
+        cost: (n, to) => Game.market.calcTransactionCost(n, room, to),
+      },
+      s,
+    );
+    if (step.do === "deal") {
+      const sale = step.sale;
       const result = Game.market.deal(sale.id, sale.amount, room);
       if (result === OK) {
         this.state.sold = ((this.state.sold as number | undefined) ?? 0) + sale.amount;
         this.state.credits = Math.round((((this.state.credits as number | undefined) ?? 0) + sale.amount * sale.price) * 1000) / 1000;
-        this.state.sale = `Sold ${sale.amount} ${good} at ${sale.price} to an order in ${sale.room} at tick ${Game.time}, for ${sale.energy} energy.`;
-        this.decide(this.state.sale as string);
-      } else {
-        this.state.sale = `A deal for ${sale.amount} ${good} with ${sale.room} was refused (code ${result}) at tick ${Game.time}.`;
+        this.tally("earned", sale.amount * sale.price);
+        notes[resource] = `Sold ${sale.amount} ${resource} at ${sale.price} to an order in ${sale.room} at tick ${Game.time}, for ${sale.energy} energy (${step.why}).`;
+        this.decide(notes[resource]);
+      } else notes[resource] = `A deal for ${sale.amount} ${resource} with ${sale.room} was refused (code ${result}) at tick ${Game.time}.`;
+    } else if (step.do === "order") {
+      const result = Game.market.createOrder({ type: ORDER_SELL, resourceType: resource as MarketResourceConstant, price: step.price, totalAmount: step.amount, roomName: room });
+      if (result === OK) {
+        this.tally("fees", step.fee);
+        notes[resource] = `Placed a sell order for ${step.amount} ${resource} at ${step.price} at tick ${Game.time} (${step.why}; fee ${MarketPlan.round(step.fee)}).`;
+        this.decide(notes[resource]);
+      } else notes[resource] = `A sell order for ${step.amount} ${resource} was refused (code ${result}) at tick ${Game.time}.`;
+    } else if (step.do === "reprice") {
+      if (Game.market.changeOrderPrice(step.id, step.price) === OK) {
+        notes[resource] = `Lowered our sell order for ${resource} to ${step.price} at tick ${Game.time} (${step.why}).`;
+        this.decide(notes[resource]);
       }
-      return;
+    } else if (step.do === "cancel") {
+      Game.market.cancelOrder(step.id);
+      notes[resource] = `Removed our sell order for ${resource}: sold out.`;
+    } else {
+      notes[resource] = `${resource}: ${step.why} (tick ${Game.time}).`;
     }
+    this.state.sale = notes[resource];
   }
 
   override status(): string {
@@ -230,8 +373,12 @@ export class TradeProcess extends ColonyChild {
     for (const job of jobs) lines.push(`  ${job}`);
     if (this.state.share) lines.push(this.state.share as string);
     if (this.state.nuker) lines.push(this.state.nuker as string);
-    lines.push(`Sold so far: ${this.state.sold ?? 0} goods for ${this.state.credits ?? 0} credits. ${this.state.sale ?? "No sale tried yet."}`);
-    lines.push(`It only sells finished goods to buy orders it can reach, checked every ${Tuning.TRADE_SELL_INTERVAL} ticks. It never buys and places no orders.`);
+    lines.push(`Sold so far: ${this.state.sold ?? 0} units for ${this.state.credits ?? 0} credits.`);
+    const notes = Object.values((this.state.market as Record<string, string> | undefined) ?? {});
+    for (const note of notes) lines.push(`  ${note}`);
+    if (notes.length === 0) lines.push("  Nothing for sale: finished goods, bars above " + Tuning.MARKET_BAR_KEEP + " and base minerals above " + Tuning.MARKET_MINERAL_KEEP + " would be.");
+    if (this.state.buying) lines.push(this.state.buying as string);
+    lines.push('One thing is looked at every ' + Tuning.TRADE_SELL_INTERVAL + ' ticks. The limits on prices and credits: market().');
     return lines;
   }
 }
