@@ -90,6 +90,14 @@ const C = {
   SOURCE_ENERGY_KEEPER_CAPACITY: 4000,
   ENERGY_REGEN_TIME: 300,
   HARVEST_POWER: 2,
+  TOP: 1,
+  TOP_RIGHT: 2,
+  RIGHT: 3,
+  BOTTOM_RIGHT: 4,
+  BOTTOM: 5,
+  BOTTOM_LEFT: 6,
+  LEFT: 7,
+  TOP_LEFT: 8,
   CONTROLLER_RESERVE_MAX: 5000,
   BODYPART_COST: { work: 100, carry: 50, move: 50, attack: 80, ranged_attack: 150, heal: 250, tough: 10, claim: 600 },
   CONTROLLER_STRUCTURES: {
@@ -107,7 +115,7 @@ const C = {
 const LEVEL_PROGRESS: Record<number, number> = { 1: 200, 2: 45000, 3: 135000, 4: 405000 };
 const SITE_COST: Record<string, number> = { extension: 3000, container: 5000, tower: 5000, spawn: 15000, road: 300, rampart: 1, storage: 30000, link: 5000, terminal: 100000, extractor: 5000, factory: 100000, lab: 50000, observer: 8000 };
 const STORE_CAPACITY: Record<string, number> = { spawn: 300, extension: 50, tower: 1000, container: 2000, storage: 1000000, link: 800, lab: 2000 };
-const HITS: Record<string, number> = { spawn: 5000, extension: 1000, tower: 3000, container: 250000, road: 5000, storage: 10000, invaderCore: 100000 };
+const HITS: Record<string, number> = { spawn: 5000, extension: 1000, tower: 3000, container: 250000, road: 5000, storage: 10000, invaderCore: 100000, keeperLair: 1000000 };
 
 export class SimPos {
   constructor(
@@ -309,6 +317,19 @@ export class SimCreep implements SimObject {
     this.sim.attacks.push(`${this.name}>${target.name ?? "structure"}`);
     return C.OK;
   }
+  // Heals 12 a HEAL part beside it, 4 from up to 3 tiles.
+  heal(target: SimCreep): number {
+    if (this.count("heal") === 0) return C.ERR_INVALID_ARGS;
+    if (!this.pos.isNearTo(target) && target !== this) return C.ERR_NOT_IN_RANGE;
+    target.hits = Math.min(target.hitsMax, target.hits + this.count("heal") * 12);
+    return C.OK;
+  }
+  rangedHeal(target: SimCreep): number {
+    if (this.count("heal") === 0) return C.ERR_INVALID_ARGS;
+    if (this.pos.getRangeTo(target) > 3) return C.ERR_NOT_IN_RANGE;
+    target.hits = Math.min(target.hitsMax, target.hits + this.count("heal") * 4);
+    return C.OK;
+  }
   signController(controller: SimController, text: string): number {
     if (!this.pos.isNearTo(controller)) return C.ERR_NOT_IN_RANGE;
     controller.sign = { username: "me", text };
@@ -436,6 +457,12 @@ export class SimStructure implements SimObject {
   name?: string;
   spawning: { name: string; remainingTime: number } | null = null;
   level?: number; // of an Invader core
+  ticksToSpawn?: number; // of a keeper lair; a test plays the keepers
+  // Give a spawn or extension the capacity it has at a higher level.
+  enlarge(capacity: number, energy = capacity): void {
+    this.store = makeStore(capacity);
+    this.store.energy = energy;
+  }
   cooldown = 0; // of a link
   // A link sends energy to another, losing 3%, then rests one tick per tile of distance.
   transferEnergy(target: SimStructure, amount: number): number {

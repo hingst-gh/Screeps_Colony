@@ -250,6 +250,6 @@ export class KeeperPlan {
     const full = body.length * 100;
     if (hits >= full) return true;
     const duel = KeeperPlan.duel(body, close);
-    return duel.wins && duel.left - (full - hits) >= Tuning.KEEPER_HITS_MARGIN / 2;
+    return duel.wins && duel.left - (full - hits) >= Tuning.KEEPER_HITS_MARGIN;
   }
 }

@@ -1,3 +1,4 @@
+import { KeeperWatch } from "../keepers/KeeperWatch";
 import { SafeRoute } from "../world/SafeRoute";
 import { Tuning } from "../config/Tuning";
 import { Logger } from "../kernel/Logger";
@@ -6,6 +7,10 @@ type Outcome = "done" | "busy";
 
 // Carries out every creep's current task. Processes decide what a creep
 // should do and write a task into its memory; this class does the doing.
+//
+// Every route it searches goes round the reach of a live Source Keeper
+// where it can (KeeperWatch.costs); that only does anything in a room
+// with lairs.
 //
 // It runs every tick after the processes, whatever the CPU situation, so
 // creeps keep working on their last orders even on a tick when the deciding
@@ -32,7 +37,7 @@ export class CreepRunner {
       if (task.x === undefined || task.y === undefined) return "done";
       const spot = new RoomPosition(task.x, task.y, creep.memory.colony ?? creep.pos.roomName);
       if (creep.pos.roomName === spot.roomName && creep.pos.getRangeTo(spot) <= Tuning.PARKING_RANGE) return "done";
-      creep.moveTo(spot, { reusePath: 20, range: Tuning.PARKING_RANGE });
+      creep.moveTo(spot, { costCallback: KeeperWatch.costsFor(creep.pos.roomName), reusePath: 20, range: Tuning.PARKING_RANGE });
       return "busy";
     }
     if (task.t === "travel") {
@@ -51,8 +56,8 @@ export class CreepRunner {
       // The search is held to this room and the next one. Left free, it
       // can pick a way round through a third room, step out toward it,
       // and be sent straight back: a creep bouncing on the border.
-      if (via && via !== task.room) creep.moveTo(new RoomPosition(25, 25, via), { reusePath: 20, range: 20, maxRooms: 2 });
-      else creep.moveTo(goal, { reusePath: 20, range: 1, maxRooms: p.roomName === task.room ? 1 : 2 });
+      if (via && via !== task.room) creep.moveTo(new RoomPosition(25, 25, via), { costCallback: KeeperWatch.costsFor(p.roomName, via), reusePath: 20, range: 20, maxRooms: 2 });
+      else creep.moveTo(goal, { costCallback: KeeperWatch.costsFor(p.roomName, task.room), reusePath: 20, range: 1, maxRooms: p.roomName === task.room ? 1 : 2 });
       return "busy";
     }
     if (task.t === "drop") {
@@ -65,7 +70,7 @@ export class CreepRunner {
         creep.drop(RESOURCE_ENERGY);
         return "done";
       }
-      creep.moveTo(spot, { reusePath: 10, range: 0 });
+      creep.moveTo(spot, { costCallback: KeeperWatch.costsFor(creep.pos.roomName), reusePath: 10, range: 0 });
       return "busy";
     }
     const target = Game.getObjectById(task.id as Id<_HasId>) as unknown;
@@ -99,7 +104,7 @@ export class CreepRunner {
           const blocked = spot.lookFor(LOOK_CREEPS).length > 0;
           // Stand on the container when it is free; otherwise dig from wherever fits.
           if (!blocked) {
-            creep.moveTo(spot, { reusePath: 10 });
+            creep.moveTo(spot, { costCallback: KeeperWatch.costsFor(creep.pos.roomName), reusePath: 10 });
             if (creep.pos.isNearTo(source)) creep.harvest(source);
             return "busy";
           }
@@ -140,7 +145,7 @@ export class CreepRunner {
           if (creep.pos.x !== task.x || creep.pos.y !== task.y) {
             const spot = new RoomPosition(task.x, task.y, controller.pos.roomName);
             if (spot.lookFor(LOOK_CREEPS).length === 0) {
-              creep.moveTo(spot, { reusePath: 10 });
+              creep.moveTo(spot, { costCallback: KeeperWatch.costsFor(creep.pos.roomName), reusePath: 10 });
               creep.upgradeController(controller);
               return "busy";
             }
@@ -151,7 +156,7 @@ export class CreepRunner {
         // Signing needs the creep right beside it, so walk the last steps.
         if (controller.sign?.text !== Tuning.CONTROLLER_SIGN && creep.signController(controller, Tuning.CONTROLLER_SIGN) === ERR_NOT_IN_RANGE) {
           creep.upgradeController(controller);
-          creep.moveTo(controller.pos, { reusePath: 10, range: 1 });
+          creep.moveTo(controller.pos, { costCallback: KeeperWatch.costsFor(creep.pos.roomName), reusePath: 10, range: 1 });
           return "busy";
         }
         return CreepRunner.act(creep, creep.upgradeController(controller), controller, 3, "busy");
@@ -181,7 +186,7 @@ export class CreepRunner {
           clamp(creep.pos.y + Math.sign(creep.pos.y - threat.pos.y || 1) * 6),
           creep.pos.roomName,
         );
-        creep.moveTo(away, { reusePath: 0 });
+        creep.moveTo(away, { costCallback: KeeperWatch.costsFor(creep.pos.roomName), reusePath: 0 });
         return "busy";
       }
       default:
@@ -199,7 +204,7 @@ export class CreepRunner {
     afterSuccess: Outcome,
   ): Outcome {
     if (result === ERR_NOT_IN_RANGE) {
-      creep.moveTo(target.pos, { reusePath: 10, range });
+      creep.moveTo(target.pos, { costCallback: KeeperWatch.costsFor(creep.pos.roomName), reusePath: 10, range });
       return "busy";
     }
     if (result === OK) return afterSuccess;

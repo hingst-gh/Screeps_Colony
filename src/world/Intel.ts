@@ -38,6 +38,10 @@ export class Intel {
     for (const creep of view.hostiles) {
       const owner = creep.owner.username;
       if (Rules.isProtectedNpc(owner)) continue;
+      // A Source Keeper belongs to its lair and never leaves its source:
+      // the lairs are on record, and the keeper process deals with it.
+      // It is not the kind of danger that calls a crew home.
+      if (owner === Rules.KEEPER) continue;
       const armed = Rules.offensiveParts(creep.body.map((p) => p.type)) > 0;
       if (Rules.isNpcEnemy(owner)) {
         if (armed) danger = true;
