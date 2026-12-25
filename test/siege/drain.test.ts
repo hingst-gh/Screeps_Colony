@@ -11,7 +11,7 @@ import { SquadBrain } from "../../src/siege/SquadBrain";
 function facts(towers: number, stored: number, sources = 2): SiegeFacts {
   const at = [{ x: 25, y: 25 }, { x: 26, y: 25 }, { x: 25, y: 26 }, { x: 26, y: 26 }, { x: 24, y: 25 }, { x: 25, y: 24 }].slice(0, towers);
   const map: SiegeMap = { walkable: () => true, barriers: [], solid: at.map((t) => ({ ...t })), towers: at, vital: at.map((t) => ({ ...t, type: "tower", hits: 3000 })), spawns: 0 };
-  return { room: "W1N1", owner: "Other", level: 7, map, towerEnergy: towers * 1000, stored, sources, safeMode: 0, safeModes: 0, safeModeCooldown: 0, controllerOpen: false, powerOn: false, powerCreeps: 0, strongest: 0, weakest: 0 };
+  return { room: "W1N1", owner: "Other", level: 7, map, towerEnergy: towers * 1000, stored, sources, safeMode: 0, safeModes: 0, safeModeCooldown: 0, controllerOpen: false, powerOn: false, powerCreeps: 0, defenders: [], builders: 0, strongest: 0, weakest: 0 };
 }
 
 describe("Drain.plan", () => {

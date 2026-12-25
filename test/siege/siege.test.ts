@@ -57,6 +57,21 @@ describe("siege force sizing", () => {
     expect(s.healing).toBeGreaterThanOrEqual(600 * 1.25);
     expect(ForceSizing.healing(s.healers - 1, 2, 216)).toBeGreaterThanOrEqual(600);
   });
+  it("brings a ranged fighter for every two fighting defenders seen, five at most", () => {
+    const size = (defenders: number): number => ForceSizing.size({ ...base, arsenal: Arsenal.of(5600, 0), damage: 0, healerDamage: 0, defenders }).ranged;
+    expect(size(0)).toBe(1);
+    expect(size(5)).toBe(3);
+    expect(size(20)).toBe(5);
+  });
+  it("brings the ranged fighters to shoot down the two strongest melee defenders in 12 ticks, or does not go", () => {
+    const size = (sortie: number) => ForceSizing.size({ ...base, arsenal: Arsenal.of(5600, 0), damage: 0, healerDamage: 0, defenders: 2, sortie });
+    // Two creeps of 20 ATTACK and 20 MOVE: 8,000 hits, against 200 a tick a fighter.
+    expect(size(8000).ranged).toBe(4);
+    expect(size(8000).ok).toBe(true);
+    const big = size(20000);
+    expect(big.ok).toBe(false);
+    expect(big.reasons.join(" ")).toMatch(/cannot be shot down/);
+  });
   it("refuses a fed level 8 room without boosts and accepts it with them", () => {
     const plain = ForceSizing.size({ ...base, arsenal: Arsenal.of(12900, 0), damage: 3600, healerDamage: 3000 });
     expect(plain.ok).toBe(false);
@@ -172,7 +187,7 @@ import { SiegeScan } from "../../src/siege/SiegeScan";
 
 function fakeRoom(name: string, my: boolean, owner: string): Room {
   const g = globalThis as unknown as Record<string, unknown>;
-  Object.assign(g, { TERRAIN_MASK_WALL: 1, FIND_STRUCTURES: 107, FIND_SOURCES: 105, FIND_MINERALS: 116, FIND_POWER_CREEPS: 121, RESOURCE_ENERGY: "energy", STRUCTURE_RAMPART: "rampart", STRUCTURE_WALL: "constructedWall", STRUCTURE_ROAD: "road", STRUCTURE_CONTAINER: "container", STRUCTURE_TOWER: "tower", STRUCTURE_SPAWN: "spawn", STRUCTURE_STORAGE: "storage", STRUCTURE_TERMINAL: "terminal" });
+  Object.assign(g, { TERRAIN_MASK_WALL: 1, FIND_STRUCTURES: 107, FIND_SOURCES: 105, FIND_MINERALS: 116, FIND_POWER_CREEPS: 121, FIND_HOSTILE_CREEPS: 103, CARRY: "carry", RESOURCE_ENERGY: "energy", STRUCTURE_RAMPART: "rampart", STRUCTURE_WALL: "constructedWall", STRUCTURE_ROAD: "road", STRUCTURE_CONTAINER: "container", STRUCTURE_TOWER: "tower", STRUCTURE_SPAWN: "spawn", STRUCTURE_STORAGE: "storage", STRUCTURE_TERMINAL: "terminal" });
   const structures: unknown[] = box(() => 2_000_000).barriers.map((b) => ({ structureType: "rampart", pos: { x: b.x, y: b.y }, hits: b.hits, isPublic: false, my }));
   structures.push({ structureType: "tower", pos: { x: 22, y: 25 }, hits: 3000, store: { getUsedCapacity: () => 700 } });
   structures.push({ structureType: "spawn", pos: { x: 25, y: 25 }, hits: 5000 });

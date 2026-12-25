@@ -848,6 +848,12 @@ export const Tuning = {
   // AVOID ticks, one where another player's creep hit ours after
   // ALLY_AVOID. The raiders leave a room when its guards have this share
   // of their strength.
+  // Ranged fighters in one squad at most: one for each of the
+  // defender's spawns, or for every two of its fighting creeps seen.
+  SIEGE_MAX_RANGED: 5,
+  // Ticks in which the squad's ranged fighters must be able to shoot
+  // down the defender's two strongest melee creeps.
+  SIEGE_SORTIE_TICKS: 12,
   // A squad's walk is taken as at least the scout's, times this: heavier
   // bodies tire on swamp, which a scout of one MOVE never does.
   SIEGE_WALK_MARGIN: 1.25,
