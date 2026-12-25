@@ -456,6 +456,64 @@ describe("SiegeProcess: a room behind two rings of wall", () => {
   });
 });
 
+describe("SiegeProcess: going in again after pulling back", () => {
+  afterEach(() => {
+    refill = false;
+  });
+  // Found by a stress run: the second time in, a wrecker waited for a
+  // healer that stood ahead of it, the healers waited for the wrecker,
+  // and the squad stood inside the room until it grew old.
+  it("does not stand still inside: with a fighter in the ramparts and a fed tower it wins on the second try, losing nobody", () => {
+    const sim = world({ extensions: 100, spawns: 2 });
+    const ring: [number, number][] = [];
+    for (let x = 26; x <= 38; x++) for (let y = 26; y <= 34; y++) if (x === 26 || x === 38 || y === 26 || y === 34) ring.push([x, y]);
+    for (const [x, y] of ring) sim.addStructure("rampart", x, y, 0, TARGET).hits = 300_000;
+    sim.addStructure("tower", 34, 30, 1000, TARGET);
+    refill = true;
+    const kernel = boot(sim);
+    run(kernel, sim, 5);
+    Memory.siege = { targets: { [TARGET]: { goal: "threat", at: Game.time } } };
+    const body = [...Array<string>(10).fill("attack"), ...Array<string>(10).fill("move")];
+    let foe: SimCreep | undefined;
+    let fights = 0;
+    let state = "";
+    let killed = 0;
+    const seen = new Map<string, { room: string; life: number }>();
+    const took = run(kernel, sim, 4000, () => {
+      const mine = siegeCreeps(sim).filter((c) => c.body.length > 1);
+      for (const [name, was] of seen) {
+        if (mine.some((c) => c.name === name)) continue;
+        // Gone inside the target room with life left: killed.
+        if (was.room === TARGET && was.life > 2) killed++;
+        seen.delete(name);
+      }
+      for (const c of mine) seen.set(c.name, { room: c.pos.roomName, life: c.ticksToLive ?? 1500 });
+      const o = op();
+      if (o && o.state !== state) {
+        state = o.state;
+        if (state === "fight") fights++;
+      }
+      const inside = mine.filter((c) => c.pos.roomName === TARGET);
+      const tiles = ring.filter(([x, y]) => sim.structures.some((st) => st.structureType === "rampart" && st.pos.roomName === TARGET && st.pos.x === x && st.pos.y === y));
+      const atWall = inside.some((w) => w.body.some((p) => p.type === "work") && tiles.some(([x, y]) => Math.max(Math.abs(w.pos.x - x), Math.abs(w.pos.y - y)) <= 1));
+      // The fighter comes out of hiding when the wreckers reach the wall.
+      if (!foe && Game.time > 100 && atWall) foe = sim.addCreep("foeGuard", body, 30, 28, "Foe", TARGET);
+      if (foe && sim.creeps.includes(foe)) {
+        foe.ticksToLive = 1000;
+        const near = tiles.map(([x, y]) => ({ x, y, d: Math.min(99, ...inside.map((c) => Math.max(Math.abs(c.pos.x - x), Math.abs(c.pos.y - y)))) })).sort((p, q) => p.d - q.d)[0];
+        if (near && near.d <= 6) foe.pos = new SimPos(near.x, near.y, TARGET);
+        const hit = inside.filter((c) => c.pos.getRangeTo(foe!) <= 1).sort((p, q) => p.hits - q.hits)[0];
+        if (hit) hurt(hit, 300);
+      } else if (foe) foe = undefined;
+      return Memory.siege === undefined;
+    });
+    expect(took, Explain.explain(kernel, "Siege")).toBeLessThan(4000);
+    expect(sim.structures.some((x) => x.pos.roomName === TARGET && (x.structureType === "tower" || x.structureType === "spawn"))).toBe(false);
+    expect(fights, "it went in twice").toBe(2);
+    expect(killed, "nobody was killed").toBe(0);
+  });
+});
+
 describe("SiegeProcess: a defender who shows its fighter only at the wall", () => {
   it("is met once: the next look counts the fighter though it is out of sight, and sends no second squad into it", () => {
     const sim = world({ extensions: 100, spawns: 2 });
