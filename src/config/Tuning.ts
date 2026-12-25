@@ -823,6 +823,9 @@ export const Tuning = {
   // unless the hold has lasted this long: an Invader passes (it lives
   // 1,500 ticks), a siege does not.
   EXPAND_HOLD_FREES_AFTER: 3000,
+  // A young colony orders no miner for a source while its parent has
+  // said within this many ticks that it sends one.
+  MINER_SENT_TICKS: 50,
   EXPAND_PARENT_LEVEL: 3,
   EXPAND_PARENT_CAPACITY: 800,
   // How many rooms away from a colony a new room may be, and how far

@@ -1,3 +1,4 @@
+import { MiningPlan } from "../../mining/MiningPlan";
 import { ColonyStore } from "../../colony/ColonyStore";
 import { Mover } from "../../movement/Mover";
 import { Bodies } from "../../creeps/Bodies";
@@ -197,7 +198,16 @@ export class ExpansionProcess extends Process {
       // the digging spots and leave most of a source in the ground; a
       // miner stays on the spot and they carry what it digs.
       const there = Game.rooms[young.name];
+      const sent: Record<string, number> = {};
+      const ownWork = Bodies.build("miner", young.capacity).filter((p) => p === "work").length;
       for (const source of there ? RoomView.of(there).sources : []) {
+        // One of the two orders a source's miners, never both: the young
+        // colony itself where its own small miners on the free tiles
+        // dig all the source refills, the parent everywhere else. Both
+        // ordering put six miners on two sources (seen live), and the
+        // ones crowded out wandered over the border.
+        if (young.spawns > 0 && RoomView.of(there).spotsAt(source) * ownWork >= MiningPlan.BREAK_EVEN_WORK) continue;
+        sent[source.id] = Game.time;
         const minerKey = `miner:${source.id}`;
         settling.set(`${from.parent}|${minerKey}`, from.parent);
         ColonyStore.request(from.parent, {
@@ -213,6 +223,7 @@ export class ExpansionProcess extends Process {
           reason: `${young.name} cannot make a full miner yet; one on each source lets the settlers carry instead of taking turns digging`,
         });
       }
+      ColonyStore.of(young.name).minersSent = sent;
       lines.push(`${from.parent} keeps ${Tuning.SETTLERS} settlers and a miner per source in ${young.name} until it has a spawn and ${Tuning.STAGE2_CAPACITY} spawn capacity.`);
     }
 
