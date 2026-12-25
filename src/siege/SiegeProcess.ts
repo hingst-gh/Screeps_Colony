@@ -43,7 +43,7 @@ export class SiegeProcess extends Process {
 
   // Decides, from what the scout saw, whether to go and with what.
   // Pure: used by the process and by tests.
-  static decide(facts: SiegeFacts, energyCapacity: number, workingTicks: number, spawns = 1, tier: Tier = 0): { go: boolean; why: string; squad?: Op["squad"]; cost?: number; best?: Entry; alternative?: Entry } {
+  static decide(facts: SiegeFacts, energyCapacity: number, workingTicks: number, spawns = 1, tier: Tier = 0, moreRanged = 0): { go: boolean; why: string; squad?: Op["squad"]; cost?: number; best?: Entry; alternative?: Entry } {
     if (facts.safeMode > 0) return { go: false, why: `safe mode runs there for ${facts.safeMode} more ticks` };
     const arsenal = Arsenal.of(energyCapacity, tier);
     const { best, alternative } = EntryScore.choose(EntryScore.entries(facts.map, arsenal, workingTicks));
@@ -52,7 +52,7 @@ export class SiegeProcess extends Process {
     const s = best.sizing;
     if (s.waves > Tuning.SIEGE_BUDGET_SQUADS) return { go: false, why: `the wall would take ${s.waves} waves, more than the ${Tuning.SIEGE_BUDGET_SQUADS} a siege may cost` };
     // One spare healer goes with the squad.
-    const squad = { w: s.wreckers, h: s.healers + 1, r: s.ranged };
+    const squad = { w: s.wreckers, h: s.healers + 1, r: Math.min(Math.max(s.ranged, Tuning.SIEGE_MAX_RANGED), s.ranged + moreRanged) };
     // The squad leaves together, so the first creep made waits for the
     // last. With too few spawns it would be old before the walk begins.
     const parts = squad.w * Arsenal.parts_(arsenal.wrecker).length + squad.h * Arsenal.parts_(arsenal.healer).length + squad.r * Arsenal.parts_(arsenal.ranged).length;
@@ -358,10 +358,24 @@ export class SiegeProcess extends Process {
 
     if (op.state === "march") {
       const stage = op.stage ?? home;
-      for (const c of fighters) this.send(c, stage, `meeting in ${stage} before ${room}`);
+      // A squad pulling back walks out as it fights: together, healing.
+      for (const c of op.regroup ? this.cover(room, op, fighters) : fighters) this.send(c, stage, `meeting in ${stage} before ${room}`);
       this.guard(room, fighters);
+      if (op.regroup) this.wishes(room, op, !this.spare(home));
       if (fighters.length === 0) this.set(room, op, "leave", "no creep of the squad is left");
       else if (fighters.every((c) => c.pos.roomName === stage && !c.memory.task)) {
+        if (op.regroup) {
+          const want = (op.squad?.w ?? 0) + (op.squad?.h ?? 0) + (op.squad?.r ?? 0);
+          const healed = fighters.every((c) => c.hits === c.hitsMax);
+          if (!healed || (fighters.length < want && Game.time - op.since < Tuning.SIEGE_REGROUP_WAIT)) {
+            op.why = healed ? `healed; waiting next door for ${want - fighters.length} more creep(s)` : "healing next door before going in again";
+            return;
+          }
+          delete op.regroup;
+          delete op.plan;
+          delete op.brain;
+          delete op.entry;
+        }
         // The creep that blocks the safe mode is made now, the squad being
         // complete, and the squad gives it a little time to catch up.
         const blocker = this.block(room, op, home, all);
@@ -1136,9 +1150,46 @@ export class SiegeProcess extends Process {
       }
     }
     if (op.brain!.retreating) {
-      this.tell(room, op, `the squad withdrew: ${op.brain!.retreating}.`);
-      this.set(room, op, "leave", op.brain!.retreating);
+      const why = op.brain!.retreating;
+      const again = this.regroup(room, op, home, facts, fighters);
+      if (again) {
+        this.tell(room, op, `the squad pulled back: ${why}. ${again}`);
+        this.set(room, op, "march", `pulled back to heal next door: ${why}`);
+      } else {
+        this.tell(room, op, `the squad withdrew: ${why}.`);
+        this.set(room, op, "leave", why);
+      }
     }
+  }
+
+  // A squad that had to pull back is not sent home at once. With what
+  // the fight showed (the defenders are in the facts now) the room is
+  // judged again. If it can still be done with this squad and a few more
+  // creeps, the squad heals next door, is joined by them and goes back
+  // in. Once for each siege; else it goes home as before.
+  private regroup(room: string, op: Op, home: string, facts: SiegeFacts, fighters: Creep[]): string | undefined {
+    if ((op.regroups ?? 0) >= Tuning.SIEGE_REGROUPS || op.mode === "drain") return undefined;
+    const need = this.travelTicks(home, room) + Tuning.SIEGE_REGROUP_MIN_LIFE;
+    const young = fighters.filter((c) => (c.ticksToLive ?? 0) >= need);
+    if (young.length < fighters.length * 0.7) return undefined;
+    const energy = Game.rooms[home]?.energyCapacityAvailable ?? 0;
+    const spawns = Object.values(Game.spawns).filter((sp) => sp.pos.roomName === home).length;
+    // What the sizing asks for may not be enough against what came out
+    // to meet the squad: more ranged fighters are tried, one at a time.
+    let d = SiegeProcess.decide(facts, energy, Tuning.SIEGE_REGROUP_MIN_LIFE, spawns, (op.tier ?? 0) as Tier);
+    for (let n = 1; !d.go && n <= Tuning.SIEGE_REGROUP_EXTRA && facts.safeMode <= 0; n++) d = SiegeProcess.decide(facts, energy, Tuning.SIEGE_REGROUP_MIN_LIFE, spawns, (op.tier ?? 0) as Tier, n);
+    if (!d.go || !d.squad || !op.squad) return undefined;
+    const role = (c: Creep): "w" | "h" | "r" => (c.body.some((p) => p.type === WORK) ? "w" : c.body.some((p) => p.type === RANGED_ATTACK) ? "r" : "h");
+    const have = { w: 0, h: 0, r: 0 };
+    for (const c of young) have[role(c)]++;
+    const more = Math.max(0, d.squad.w - have.w) + Math.max(0, d.squad.h - have.h) + Math.max(0, d.squad.r - have.r);
+    if (more > Tuning.SIEGE_REGROUP_EXTRA) return undefined;
+    const budget = op.budget ?? (op.cost ?? 0) * Tuning.SIEGE_BUDGET_SQUADS;
+    if (more > 0 && (op.spent >= budget || this.spare(home))) return undefined;
+    op.squad = { w: Math.max(op.squad.w, d.squad.w), h: Math.max(op.squad.h, d.squad.h), r: Math.max(op.squad.r, d.squad.r) };
+    op.regroups = (op.regroups ?? 0) + 1;
+    op.regroup = true;
+    return more > 0 ? `It heals next door, is joined by ${more} more creep(s) and goes in again.` : "It heals next door and goes in again.";
   }
 
   override status(): string {

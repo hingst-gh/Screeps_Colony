@@ -32,6 +32,7 @@ export interface SquadState {
   tick: number;
   way: number; // index into plan.ways
   behind: number; // ticks running with healing below damage
+  held?: number; // ticks running that the squad stayed to shoot down defenders in the open
   run?: number; // ticks running the same creep was hit
   retreating?: string; // why the squad is leaving
   done?: boolean; // the wall is broken
@@ -183,7 +184,11 @@ export class SquadBrain {
             const killTicks = dps > mended ? prey.reduce((sum, f) => sum + f.hits, 0) / (dps - mended) : Infinity;
             const rest = BattleSim.taken(judged, SquadBrain.threat(battle, judged, new Set(prey.map((f) => f.id))));
             holds = rest <= healing && judged.hits / (taken - healing) > killTicks + 1;
-          }
+            // An estimate: healing we cannot see may keep them alive. So
+            // the squad holds on this ground for a limited time only.
+            state.held = holds ? (state.held ?? 0) + 1 : 0;
+            if (state.held > Math.max(Tuning.SIEGE_SORTIE_TICKS, Math.ceil(killTicks * 2))) holds = false;
+          } else state.held = 0;
           // Counted only while the defender really is hitting us.
           state.behind = worst > 0 && healing < taken && !holds ? state.behind + 1 : 0;
           if (state.behind >= Tuning.SIEGE_BEHIND_TICKS) state.retreating = `healing has been below the ${Math.round(taken)} damage a tick for ${state.behind} ticks`;

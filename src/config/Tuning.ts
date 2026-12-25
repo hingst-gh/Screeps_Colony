@@ -865,6 +865,14 @@ export const Tuning = {
   // AVOID ticks, one where another player's creep hit ours after
   // ALLY_AVOID. The raiders leave a room when its guards have this share
   // of their strength.
+  // A squad that pulls back heals next door and goes in again, this
+  // often in one siege, if the room can still be taken with it and at
+  // most this many more creeps, for which it waits this long. Its creeps
+  // must have this much life left beyond the walk.
+  SIEGE_REGROUPS: 1,
+  SIEGE_REGROUP_EXTRA: 4,
+  SIEGE_REGROUP_WAIT: 300,
+  SIEGE_REGROUP_MIN_LIFE: 400,
   // Ranged fighters in one squad at most: one for each of the
   // defender's spawns, or for every two of its fighting creeps seen.
   SIEGE_MAX_RANGED: 5,
