@@ -798,6 +798,9 @@ order, and the last sale or why none was made.
   and at level 8 XGH2O (2). At level 8 that is the only way past the
   game's 15 a tick. The labs make these three after the fighting
   compounds. This runs from level 6, wherever labs stand.
+  At the end of its life a boosted upgrader walks back to the labs and
+  has the boost taken off, which returns half the compound as a pile;
+  the keeper carries it to storage (change 0075).
 - **Upgrading at level 8.** The game takes at most 15 energy a tick
   from a room at level 8. So one standard upgrader (15 WORK) is kept
   and no excess upgraders are made. It still raises the account level.
@@ -1224,6 +1227,11 @@ with the others in view and gives the move orders.
   it stays, and is not asked again for 25 ticks. Our own creeps could ask
   it to move; a league member's creep passing through cannot, and a
   spawn with every tile around it taken cannot put out a creep.
+- **Borders.** A path may cross a border on a slant, but the game
+  carries a creep straight across, so it can arrive one tile beside its
+  path. It then picks the path up at the first tile inside the room, and
+  it never stands on an exit tile waiting: with nothing better it takes
+  one step into the room.
 - **No order that cannot succeed.** Each move order costs 0.2 CPU
   whether the creep moves or not. A creep whose tile ahead is taken this
   tick is given none.
@@ -1269,6 +1277,11 @@ Three refinements:
   ever promoted to critical.
 
 Inside a level, whoever has waited longest goes first.
+
+The creep runner also watches the game's hard limit for one tick (the
+CPU limit plus the bucket, 500 at most). Within 8 CPU of it the
+remaining creeps keep their tasks and go first next tick, because a
+tick the game cuts off loses its Memory changes.
 
 ### Where the CPU goes
 
@@ -1533,3 +1546,4 @@ is removed once a live check has seen it work.
 | Defence compounds kept loaded in labs while on alert | Labs with at least two output labs, a fighting compound in stock (600 or more), and an enemy about or a war | `explain("Labs ROOM")` says "Kept loaded for defenders while on alert"; a new defender is boosted within a few ticks of leaving the spawn | 0072 |
 | No new room while CPU is short; Source Keeper room and highway nearby in the room score | Two or more rooms allowed by GCL; the CPU account has settled | `explain("Expansion")` lists "a Source Keeper room next door" or "N rooms from a highway" beside a candidate, and says "the CPU measured leaves no room for another colony" when that stops it | 0073 |
 | Towers shoot a hostile player's power creep first | A power creep of a player marked Hostile is in a room of ours with a tower | Every tower fires on it ahead of other targets; a power that shuts down a spawn, tower, source or terminal of ours shows as a hostile act in `players()` | 0074 |
+| Upgraders hand their boost back | A boosted upgrader near the end of its life, labs standing, no enemies | "handed its boost back at the labs" in Upgrade's log; "so far" rising in `explain("Upgrade ROOM")`; the keeper picks up the pile by the labs | 0075 |

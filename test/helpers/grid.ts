@@ -299,8 +299,14 @@ export class Grid {
       }
       const nexts: GridPos[] = [];
       const over = this.across(node.p);
-      // From an exit tile the only way on is across (or back inside).
-      if (over && allowed.has(over.roomName)) nexts.push(over);
+      // From an exit tile the way on is across. The game's search works on
+      // one big map, so it may plan a slanting step over the border; the
+      // creep is carried straight across all the same (see tick()).
+      if (over && allowed.has(over.roomName)) {
+        nexts.push(over);
+        const alongX = over.x === 0 || over.x === 49;
+        for (const d of [-1, 1]) nexts.push(alongX ? new GridPos(over.x, over.y + d, over.roomName) : new GridPos(over.x + d, over.y, over.roomName));
+      }
       for (const [dx, dy] of OFFSETS) {
         const x = node.p.x + dx;
         const y = node.p.y + dy;
@@ -369,10 +375,15 @@ export class Grid {
     for (const name of wish.keys()) succeeds(name);
     for (const c of this.creeps) {
       if (verdict.get(c.name)) {
+        const from = c.pos;
         c.pos = wish.get(c.name)!;
         const weight = c.body.filter((p) => p.type !== "move" && p.type !== "carry").length + Math.min(c.count("carry"), Math.ceil(c.carried / 50));
         const road = this.structures.some((s) => s.structureType === "road" && s.pos.isEqualTo(c.pos));
-        c.fatigue += weight * (road ? 1 : this.cell(c.pos.roomName, c.pos.x, c.pos.y) === 2 ? 10 : 2);
+        const edge = (p: GridPos): boolean => p.x === 0 || p.x === 49 || p.y === 0 || p.y === 49;
+        // As in the game: a step onto an exit tile tires nobody, so a
+        // creep arrives in the next room able to walk on.
+        if (edge(c.pos) && !edge(from)) c.fatigue = 0;
+        else c.fatigue += weight * (road ? 1 : this.cell(c.pos.roomName, c.pos.x, c.pos.y) === 2 ? 10 : 2);
       }
       c.fatigue = Math.max(0, c.fatigue - 2 * c.count("move"));
       // A creep on an exit tile is carried across, moved or not.

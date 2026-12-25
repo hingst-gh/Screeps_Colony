@@ -22,6 +22,11 @@ export const Tuning = {
   PIXEL_SETTLE_TICKS: 100,
   TIGHT_FACTOR: 0.7,
   FULL_BONUS: 0.15,
+  // The creep runner stops handing out work this much CPU before the
+  // game would stop the bot (limit plus bucket), and says so at most
+  // this often.
+  CPU_TICK_RESERVE: 8,
+  CPU_CUT_WARN_TICKS: 100,
   // The CPU account (cpu() in the console): weight of the newest tick in
   // its averages, ticks before it says how many more colonies fit, and
   // the share of the limit that estimate keeps free.
@@ -145,6 +150,8 @@ export const Tuning = {
   // A keeper with fewer ticks left picks nothing up, and with fewer
   // than KEEPER_SAFE_MODE_TICKS it does not set out for the controller.
   KEEPER_LAST_TICKS: 30,
+  // A pile of compound by the labs smaller than this is left to fade.
+  KEEPER_PILE_MIN: 30,
   KEEPER_SAFE_MODE_TICKS: 150,
   // How often the terminal looks for a buyer.
   TRADE_SELL_INTERVAL: 25,
@@ -969,6 +976,9 @@ export const Tuning = {
   // A standard upgrader younger than this is boosted when the room
   // holds the compound; an older one is not worth it.
   UPGRADE_BOOST_MIN_LIFE: 1300,
+  // A boosted upgrader sets out for the labs to hand the boost back
+  // when its life left is twice the distance plus this many ticks.
+  UPGRADE_UNBOOST_MARGIN: 40,
   // An order that could not be sent within this many ticks is dropped.
   SHARE_ORDER_TICKS: 1000,
   // A room's own defenders are boosted while it is under attack, if

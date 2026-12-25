@@ -229,7 +229,7 @@ export class Mover {
       trip.stuck = stayed ? trip.stuck + 1 : 0;
       // Found no way through a moment ago: stand and wait a little
       // rather than search and order a step every tick.
-      if (stayed && trip.rest !== undefined && trip.rest > Game.time) {
+      if (stayed && trip.rest !== undefined && trip.rest > Game.time && !Mover.onEdge(here)) {
         trip.tick = Game.time;
         Mover.stats.waits++;
         return undefined;
@@ -237,17 +237,29 @@ export class Mover {
     } else {
       trip = Mover.plan(want, false);
     }
+    const planned = trip !== kept;
     let next = Mover.ahead(trip, here);
-    // On an exit tile with the path leading across: the game carries the
-    // creep over by itself.
-    const over = trip.path[trip.i];
-    if (!next && over && over.roomName !== here.roomName && (here.x === 0 || here.x === 49 || here.y === 0 || here.y === 49)) {
+    // On an exit tile, with the path's next tile just across the border
+    // and leading on from there: the game carries the creep over by
+    // itself. (A path that comes straight back into this room is one
+    // the creep has already been carried along; that is not this case.)
+    const crossing = (): boolean => {
+      const over = trip.path[trip.i];
+      const after = trip.path[trip.i + 1];
+      return over !== undefined && over.roomName !== here.roomName && Mover.onEdge(here) && WorldPos.range(here, over) <= 1 && after?.roomName !== here.roomName;
+    };
+    if (!next && crossing()) {
       trip.stuck = 0;
       return undefined;
     }
-    if (!next && !trip.detour) {
+    // Off the path for any other reason: search again from here.
+    if (!next && !planned) {
       trip = Mover.plan(want, false);
       next = Mover.ahead(trip, here);
+    }
+    if (!next && crossing()) {
+      trip.stuck = 0;
+      return undefined;
     }
     // Held up for a few ticks. Behind a creep of ours that is walking
     // too, that is a queue, and it waits its turn much longer. Otherwise
@@ -264,6 +276,12 @@ export class Mover {
     }
     const stuck = trip.stuck;
     Mover.stamp(trip, here);
+    if (!next && Mover.onEdge(here)) {
+      // Never stand on an exit tile for want of a path.
+      Mover.trips.delete(creep.name);
+      Mover.stepIn(creep, round);
+      return undefined;
+    }
     if (!next) {
       if (trip.detour) {
         // No way round. Wait, then look again with fresh eyes.
@@ -387,9 +405,43 @@ export class Mover {
       }
     }
     const next = trip.path[trip.i];
-    if (!next || next.roomName !== here.roomName) return undefined;
-    if (Math.max(Math.abs(next.x - here.x), Math.abs(next.y - here.y)) !== 1) return undefined;
-    return next;
+    if (next && next.roomName === here.roomName && Math.max(Math.abs(next.x - here.x), Math.abs(next.y - here.y)) === 1) return next;
+    // Not where the path expected. The usual reason: the path crossed a
+    // border on a slant, and the game carried the creep straight over,
+    // one tile to the side. Pick the path up at its first tile inside
+    // this room that is a step away.
+    for (let j = trip.i; j < Math.min(trip.i + 4, trip.path.length); j++) {
+      const p = trip.path[j];
+      if (p.roomName !== here.roomName || Mover.onEdge(p)) continue;
+      if (Math.max(Math.abs(p.x - here.x), Math.abs(p.y - here.y)) === 1) {
+        trip.i = j;
+        return p;
+      }
+    }
+    return undefined;
+  }
+
+  private static onEdge(p: { x: number; y: number }): boolean {
+    return p.x === 0 || p.x === 49 || p.y === 0 || p.y === 49;
+  }
+
+  // A creep on an exit tile with no path: one step into the room, so it
+  // is not carried back and forth while it has nowhere to go.
+  private static stepIn(creep: Creep, round: Round): void {
+    const here = creep.pos;
+    const terrain = Game.map.getRoomTerrain(here.roomName);
+    const costs = RoomCosts.of(here.roomName);
+    for (const [dx, dy] of OFFSETS) {
+      const x = here.x + dx;
+      const y = here.y + dy;
+      if (x < 1 || x > 48 || y < 1 || y > 48 || terrain.get(x, y) === TERRAIN_MASK_WALL) continue;
+      if (costs && costs.get(x, y) === 255) continue;
+      const spot = `${here.roomName}:${x}:${y}`;
+      if (round.at.has(spot) || round.claimed.has(spot)) continue;
+      round.claimed.set(spot, creep.name);
+      Mover.order(creep, new RoomPosition(x, y, here.roomName));
+      return;
+    }
   }
 
   private static plan(want: Want, detour: boolean): Trip {

@@ -208,3 +208,67 @@ describe("idle creeps keep off the tiles others need", () => {
     expect(narrow.orders).toBe(0);
   });
 });
+
+describe("crossing a room border", () => {
+  // The path search may plan a slanting step over the border, and the
+  // game carries the creep straight across: it arrives one tile to the
+  // side of its path. Live, creeps then stood on the exit tile and were
+  // carried back and forth for hundreds of ticks.
+  const rooms = (): Record<string, string[]> => {
+    const row = ".".repeat(50);
+    // One exit tile on the left room's side; across from it, swamp.
+    const left = Array(12).fill(row).map((r: string, y: number) => (y === 5 ? r : `${r.slice(0, 49)}#`));
+    const right = Array(12).fill(row).map((r: string, y: number) => (y === 5 ? `~${r.slice(1)}` : r));
+    return { W2N1: left, W1N1: right };
+  };
+
+  it("walks on from where the game put it, without bouncing", () => {
+    const grid = new Grid(rooms());
+    // Heavy enough that the swamp exit tile opposite is worth avoiding.
+    const a = grid.add("a", 44, 5, "W2N1", ["work", "work", "work", "move"]);
+    const goal = new GridPos(8, 5, "W1N1");
+    const seen: string[] = [];
+    let ticks = 0;
+    for (; ticks < 80 && !(a.pos.roomName === "W1N1" && a.pos.getRangeTo(goal) === 0); ticks++) {
+      Mover.go(a as unknown as Creep, goal as unknown as RoomPosition, 0);
+      Mover.settle();
+      grid.tick();
+      seen.push(`${a.pos.roomName}:${a.pos.x},${a.pos.y}`);
+    }
+    expect(ticks).toBeLessThanOrEqual(60);
+    // Once across it never shows up in the first room again.
+    const first = seen.findIndex((s) => s.startsWith("W1N1"));
+    expect(first).toBeGreaterThan(-1);
+    expect(seen.slice(first).some((s) => s.startsWith("W2N1"))).toBe(false);
+  });
+
+  it("a stream of haulers both ways over one border keeps flowing", () => {
+    const grid = new Grid(rooms());
+    const crew: Array<{ c: GridCreep; home: GridPos; away: GridPos; toAway: boolean; trips: number }> = [];
+    for (let i = 0; i < 6; i++) {
+      const c = grid.add(`h${i}`, 40 + (i % 3), 3 + Math.floor(i / 3) * 4, "W2N1", ["carry", "carry", "carry", "move"], { role: "remoteHauler" });
+      crew.push({ c, home: new GridPos(35, 5, "W2N1"), away: new GridPos(12, 6, "W1N1"), toAway: true, trips: 0 });
+    }
+    let onEdge = 0;
+    for (let t = 0; t < 400; t++) {
+      for (const h of crew) {
+        const goal = h.toAway ? h.away : h.home;
+        if (h.c.pos.roomName === goal.roomName && h.c.pos.getRangeTo(goal) <= 1) {
+          h.toAway = !h.toAway;
+          h.c.carried = h.toAway ? 0 : 150;
+          if (h.toAway) h.trips++;
+          continue;
+        }
+        Mover.go(h.c as unknown as Creep, goal as unknown as RoomPosition, 1);
+      }
+      Mover.settle();
+      grid.tick();
+      for (const h of crew) if (h.c.pos.x === 0 || h.c.pos.x === 49) onEdge++;
+    }
+    const trips = crew.reduce((sum, h) => sum + h.trips, 0);
+    // 54 tiles there and back at a tile a tick or two: each hauler makes several round trips.
+    expect(trips).toBeGreaterThanOrEqual(20);
+    // A crossing shows a creep on an edge tile for one tick. More than a few a crossing means bouncing.
+    expect(onEdge).toBeLessThan(trips * 2 * 3);
+  });
+});
