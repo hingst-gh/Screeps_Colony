@@ -227,6 +227,24 @@ export class SiegePlan {
     return war && raise ? base * Tuning.WAR_RAMPART_FACTOR : base;
   }
 
+  // Is the room open to every player, or soon? `status` and `endsAt`
+  // are what the game's map says of the room: "normal", or "novice" or
+  // "respawn" with the time (ms) its protection ends. Unknown counts as
+  // not open: a private server has no such areas to wait for.
+  static open(status: string | undefined, endsAt: number | null | undefined, now: number): boolean {
+    if (status === undefined) return false;
+    if (status === "normal") return true;
+    return typeof endsAt === "number" && endsAt - now <= Tuning.WALL_BRACE_LEAD_DAYS * 86400000;
+  }
+
+  // In peace: may the walls be raised to the higher goal from spare
+  // energy? Only in a room that is open or soon will be, and only while
+  // storage holds more than the room needs for its ordinary work.
+  static bracing(before: boolean, stored: number | undefined, open: boolean): boolean {
+    if (!open || stored === undefined) return false;
+    return stored >= Tuning.WALL_BRACE_STOCK || (before && stored >= Tuning.WALL_BRACE_FLOOR);
+  }
+
   // May the walls be raised past the usual goal now? Yes once storage
   // holds the stock, and then until it has sunk to the floor below it:
   // the gap keeps builders from stopping each time one takes a load.

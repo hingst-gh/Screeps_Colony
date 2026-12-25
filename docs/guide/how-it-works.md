@@ -1238,6 +1238,13 @@ towers cannot hold (or no tower). `explain("Defense W24S27")` shows it.
   finished ramparts, sized against the strongest force seen this war.
   With no enemy in the room and storage under 2,000, no further
   defenders are made: the tower and the stock come first.
+- **Walls before the area opens.** In peace the ramparts also go to 3
+  times the usual goal once the room is open to every player, or will
+  be within 21 days (a novice or respawn area's walls come down on a
+  date the game's map gives), and storage holds 40,000 energy; it goes
+  on down to 25,000. One builder does it and nothing else waits for it.
+  Against a boosted squad only wall hits buy time. `explain("Walls
+  ROOM")` says when the higher goal is in force.
 - **A lookout stands next door at war.** A creep of one MOVE part waits
   just inside each neighbouring room the enemy has reserved, works in or
   kept fighting creeps in (never a room they own). It is ordered ahead
@@ -1696,4 +1703,5 @@ is removed once a live check has seen it work.
 | Creeps walk out before a nuke lands; spawn held | A nuke lands in a room of ours within 300 ticks (spawn: 450) | The room empties of our creeps, `explain("Spawn ROOM")` says "a nuke lands here in N ticks", and they are back at work a few ticks after the landing | 0080 |
 | Remote sources counted by spawn time and CPU, up to 8 | Stage 2 with the spawn idle part of the time | `explain("Outposts ROOM")` says "N remote sources wanted: the income target asks for ..., the spawn's free time carries about ... crews"; more than two remote sources worked while the spawn stays under 70% busy | 0082 |
 | Safe mode before the rampart line falls | Threat level 3, no defender mix wins in the battle model, and a line rampart next to an attacker has under 15 ticks left at its measured loss | `explain("Defense ROOM")` and a game notification: "Safe mode activated: a rampart of the line falls in about N ticks and the battle model finds nothing that kills the force first" | 0087 |
+| Walls to 3 times the usual goal in peace | The room is open to every player or will be within 21 days, and storage holds 40,000 energy | `explain("Walls ROOM")` says "That is the higher goal: the room is open to every player, or will be within three weeks"; one builder raising ramparts | 0089 |
 | Thrift: fewer remote sources while CPU is short | The CPU bucket under 4,000 and lower than 100 ticks before | A log line "The CPU bucket is at N and falling: thrift level 1"; `thrift()` shows the level; `explain("Outposts ROOM")` wants one source fewer; the bucket recovers and the level comes off | 0081 |
