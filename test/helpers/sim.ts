@@ -665,6 +665,20 @@ export class SimStructure implements SimObject {
     this.sim.destroyed.push(`${this.structureType} ${this.pos.x},${this.pos.y}`);
     return C.OK;
   }
+  // Take a creep apart beside the spawn: what its remaining life is
+  // worth falls on its tile (engine: spawns.js recycleCreep, without the
+  // cap for boosted parts).
+  recycleCreep(creep: SimCreep): number {
+    if (this.structureType !== "spawn") return C.ERR_INVALID_TARGET;
+    if (Math.max(Math.abs(creep.pos.x - this.pos.x), Math.abs(creep.pos.y - this.pos.y)) > 1 || creep.pos.roomName !== this.pos.roomName) return C.ERR_NOT_IN_RANGE;
+    const cost = creep.body.reduce((sum, p) => sum + (C.BODYPART_COST as Record<string, number>)[p.type], 0);
+    const life = creep.body.some((p) => p.type === "claim") ? C.CREEP_CLAIM_LIFE_TIME : 1500;
+    const back = Math.floor((cost * creep.ticksToLive) / life) + creep.store.energy;
+    if (back > 0) this.sim.drop(creep.pos, back);
+    this.sim.recycled.push(creep.name);
+    creep.hits = 0;
+    return C.OK;
+  }
   spawnCreep(body: string[], name: string, opts: { memory: CreepMemory }): number {
     if (this.spawning) return C.ERR_BUSY;
     if (this.sim.creeps.some((c) => c.name === name)) return C.ERR_NAME_EXISTS;
@@ -760,6 +774,7 @@ export class Sim {
   notifications: string[] = [];
   spawned: string[] = [];
   destroyed: string[] = [];
+  recycled: string[] = [];
   harvested = 0;
   upgraded = 0;
   built = 0;

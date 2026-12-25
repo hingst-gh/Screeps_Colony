@@ -849,6 +849,13 @@ export const Tuning = {
   // An owned room seen with no tower and no spawn within this many
   // ticks may be walked through.
   DEAD_ROOM_NOTE_AGE: 3000,
+  // A remote miner or hauler that has had no source for this long, with
+  // no other source lacking one like it, is taken apart at the spawn.
+  // Longer than a room stays closed for an Invader or a raider.
+  REMOTE_SURPLUS_TICKS: 1000,
+  // Two miners on one remote source are a handover when one is about to
+  // die; both with more life than this left means one is surplus.
+  REMOTE_SPARE_MINER_LIFE: 400,
   EXPAND_REACH_TICKS: 50,
   // How long the choice waits for scouts to see every room in reach.
   EXPAND_SCOUT_WAIT: 3000,

@@ -41,6 +41,7 @@ interface CreepMemory {
   gone?: string; // set when the bot itself removes the creep, e.g. "made way"
   rest?: number; // remote miners: tick before which it does not put another load into building its container
   at?: { x: number; y: number }; // standard upgraders: the tile it stands on
+  idle?: number; // remote crew: the tick since which it has had no source to work
   retired?: boolean; // remote haulers: too old for another round trip, so staying home
   had?: number; // remote haulers: energy carried last tick, to count what they hand in
   dep?: { id: string; room: string; x: number; y: number; n: number }; // deposit harvesters: the deposit they work, and its distance in rooms

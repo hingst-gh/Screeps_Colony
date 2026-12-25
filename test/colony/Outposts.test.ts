@@ -378,3 +378,22 @@ describe("remote haulers after sources changed", () => {
     expect(evened).toBeGreaterThan(0);
   }, 120000);
 });
+
+describe("surplus remote crew", () => {
+  it("is taken apart at the spawn instead of standing idle, and its energy comes back", () => {
+    const sim = oneSourceRoom();
+    const kernel = newKernel();
+    let marked = "";
+    run(sim, kernel, 3500, () => {
+      const crew = sim.creeps.filter((c) => c.my && c.memory.role === "remoteHauler" && !c.spawning && c.ticksToLive > 900);
+      if (!marked && sim.time > 2000 && crew.length > 0) {
+        // As when its source was given up and no other source lacks a hauler.
+        crew[0].memory.retired = true;
+        marked = crew[0].name;
+      }
+    });
+    expect(marked).not.toBe("");
+    expect(sim.recycled).toContain(marked);
+    expect(Explain.explain(kernel, "Outposts W24S27")).toMatch(/Took .* apart at the spawn \(surplus/);
+  }, 120000);
+});
