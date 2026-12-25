@@ -140,6 +140,15 @@ export class Explain {
       if (Memory.wanted) delete Memory.wanted[room];
       return show(`Rooms agreed with our allies for us to claim: ${list.join(", ")}. While you have allies, the bot claims no other room.`);
     };
+    g.designate = (room: string) => {
+      const list = (Memory.designated ??= []);
+      if (typeof room === "string" && !list.includes(room)) list.push(room);
+      return show(`Rooms you have named for the bot to claim: ${list.join(", ") || "none"}. One slot is kept for each that is not ours yet, and such a room is claimed as soon as it can be, whatever its score. undesignate("ROOM") takes one off.`);
+    };
+    g.undesignate = (room: string) => {
+      Memory.designated = (Memory.designated ?? []).filter((r) => r !== room);
+      return show(`Rooms you have named for the bot to claim: ${Memory.designated.join(", ") || "none"}.`);
+    };
     g.keepRooms = (n?: number) => {
       if (typeof n === "number" && n >= 0) Memory.keepRooms = Math.floor(n);
       const kept = Memory.keepRooms ?? Tuning.EXPAND_ROOMS_KEPT;

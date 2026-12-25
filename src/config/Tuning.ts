@@ -832,6 +832,12 @@ export const Tuning = {
   EXPAND_RANGE_AGREED: 4,
   // How long the choice waits for scouts to see every room in reach.
   EXPAND_SCOUT_WAIT: 3000,
+  // ...and how long for rooms agreed with the league: those are the
+  // few we may take at all, so each is seen before one is chosen.
+  EXPAND_SCOUT_WAIT_AGREED: 20000,
+  // A room with a single source is claimed only once the account owns
+  // this many rooms. Before that every claim has to be a full colony.
+  EXPAND_ONE_SOURCE_FROM_ROOMS: 6,
   // A room where another player's working creeps (WORK or CLAIM parts)
   // were seen within this many ticks is not claimed (about a day).
   EXPAND_OTHERS_MEMORY: 25000,
@@ -845,13 +851,23 @@ export const Tuning = {
   // Notes on a room older than this are not trusted for a claim.
   EXPAND_INTEL_MAX_AGE: 6000,
   // Scoring a room: so much per source, less per room of distance beyond
-  // the first, a little more for touching a colony (a terminal link
-  // nobody can cut, and help is near), less for each source a colony
-  // already harvests there (it would have to find others).
+  // the first, a little more for touching a colony (help is near), and
+  // less for each source a colony already harvests there.
   EXPAND_SCORE_SOURCE: 20,
   EXPAND_SCORE_PER_ROOM: 4,
-  EXPAND_SCORE_ADJACENT: 5,
+  EXPAND_SCORE_ADJACENT: 3,
   EXPAND_SCORE_WORKED_SOURCE: 6,
+  // Each room next door that a colony of ours also has next door: the
+  // two would compete for its sources.
+  EXPAND_SCORE_SHARED_REMOTE: 4,
+  // The bigger risk (the owner's rule): a claim that takes a remote
+  // mining room from a colony which has few good ones. For each source
+  // in a room next door to a colony of ours, this much comes off, and
+  // more the fewer remote sources that colony would have left: with
+  // EXPAND_REMOTES_PLENTY or more left it is this, with none left four
+  // times this, which outweighs the room's own sources.
+  EXPAND_SCORE_TAKEN_SOURCE: 6,
+  EXPAND_REMOTES_PLENTY: 6,
   // A mineral none of our rooms digs yet: boosts need all seven, and
   // minerals sell for several times what energy does.
   EXPAND_SCORE_NEW_MINERAL: 12,

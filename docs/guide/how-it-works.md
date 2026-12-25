@@ -637,6 +637,14 @@ owns fewer, the Expansion process looks for the next one.
 n of the account's rooms unclaimed, for the owner to place himself
 (change note 0102). Remote mining is not affected.
 
+**The owner's rules for a claim** (change note 0104). Rooms he names
+with `designate("ROOM")` come first: a slot is kept for each until it is
+ours, and the bot picks for itself only with what is left. A room with
+one source is not claimed while the account owns fewer than 6 rooms. No
+room is claimed beside one of our colonies, unless he names it or both
+rooms are very strong. In the score, being near counts a little, and
+taking a remote mining room from a colony that has few counts a lot.
+
 **Who can found a colony.** A colony with controller level 3, 800
 spawn capacity and no serious threat at home: a claimer costs 650. It
 was level 4 and 1,300 until change note 0097. Played in the simulator

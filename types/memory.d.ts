@@ -279,6 +279,7 @@ interface Memory {
   expansion?: ExpansionMemory;
   nogo?: string[]; // rooms the league keeps for itself: never claimed or harvested (console: nogo, unnogo)
   wanted?: { [room: string]: { at: number; why: string } }; // rooms outside the agreed list the bot would like, for the owner to ask the league about
+  designated?: string[]; // rooms the owner has named for the bot to claim; their slots are kept for them (console: designate, undesignate)
   keepRooms?: number; // rooms of the account's limit the bot leaves unclaimed for the owner to decide (console: keepRooms; default EXPAND_ROOMS_KEPT)
   agreed?: string[]; // rooms the owner has agreed with allies that we may claim (console: agree, disagree)
   pixels?: { made: number; last?: number; why?: string }; // pixels the bot made from spare CPU
