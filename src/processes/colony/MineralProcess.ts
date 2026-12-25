@@ -1,4 +1,5 @@
 import { ColonyStore } from "../../colony/ColonyStore";
+import { Mover } from "../../movement/Mover";
 import { Tuning } from "../../config/Tuning";
 import { MineralPlan } from "../../minerals/MineralPlan";
 import { ColonyChild } from "./ColonyChild";
@@ -74,9 +75,9 @@ export class MineralProcess extends ColonyChild {
       } else if (step === "deliver") {
         if (!to) continue;
         const resource = (Object.keys(creep.store) as ResourceConstant[]).find((r) => creep.store[r] > 0);
-        if (resource && creep.transfer(to, resource) === ERR_NOT_IN_RANGE) creep.moveTo(to, { reusePath: 20, range: 1, maxRooms: 1 });
+        if (resource && creep.transfer(to, resource) === ERR_NOT_IN_RANGE) Mover.go(creep, to, 1);
       } else if (creep.harvest(mineral) === ERR_NOT_IN_RANGE) {
-        creep.moveTo(mineral, { reusePath: 20, range: 1, maxRooms: 1 });
+        Mover.go(creep, mineral, 1);
       }
     }
     this.state.miners = miners.length;

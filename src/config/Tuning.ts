@@ -298,6 +298,26 @@ export const Tuning = {
   SPAWN_PRIORITY_EARLY_MINER: 65,
   SPAWN_PRIORITY_EARLY_MINER_WAITING: 55,
   EARLY_MINER_AFTER_PIONEERS: 2,
+  // --- Walking (src/movement) ----------------------------------------------
+  // A room's cost map (roads and closed tiles) is worked out again after
+  // this many ticks, or after the shorter time when a creep is held up.
+  MOVE_COSTS_KEEP_TICKS: 50,
+  MOVE_COSTS_RECHECK_TICKS: 10,
+  // A creep that wanted to step and stayed put this many ticks in a row
+  // looks for a way round the creeps in its room.
+  MOVE_STUCK_TICKS: 3,
+  // Behind creeps of ours that are walking too (a queue) it waits this
+  // long before trying a way round.
+  MOVE_JAM_TICKS: 12,
+  // With no way round at all it waits this many ticks before looking again.
+  MOVE_BLOCKED_REST: 5,
+  // Search work allowed for one path, for each room it may touch.
+  MOVE_SEARCH_OPS: 2000,
+  MOVE_SEARCH_OPS_MAX: 16000,
+  // The walking account shown by walking() starts afresh this often.
+  MOVE_ACCOUNT_TICKS: 3000,
+  // How often paths of creeps that have died are cleared from the heap.
+  MOVE_TIDY_TICKS: 100,
   // Idle haulers wait within this many tiles of the colony's parking spot.
   PARKING_RANGE: 2,
   REPAIR_BELOW: 0.5, // containers and roads are repaired under 50 % health
@@ -804,6 +824,9 @@ export const Tuning = {
   // AVOID ticks, one where another player's creep hit ours after
   // ALLY_AVOID. The raiders leave a room when its guards have this share
   // of their strength.
+  // A squad's walk is taken as at least the scout's, times this: heavier
+  // bodies tire on swamp, which a scout of one MOVE never does.
+  SIEGE_WALK_MARGIN: 1.25,
   // Goal "claim": how often a beaten room is looked at while its
   // controller runs down, and how long a pair stays with nothing of the
   // owner's left to stop.

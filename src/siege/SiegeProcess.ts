@@ -174,8 +174,22 @@ export class SiegeProcess extends Process {
     return Object.values(Game.spawns).find((s) => s.pos.roomName === room);
   }
 
+  // Ticks a squad needs from home to the target: by the rooms on the
+  // real way there, which walls and other players' rooms can make much
+  // longer than the straight line, and never less than the scout was
+  // seen to take, with a margin for swamp under heavier bodies.
+  private routes = new Map<string, { rooms: number; at: number }>();
   private travelTicks(home: string, room: string): number {
-    return (Game.map.getRoomLinearDistance(home, room) + 1) * Tuning.SIEGE_TICKS_PER_ROOM;
+    const key = `${home}>${room}`;
+    let hit = this.routes.get(key);
+    if (!hit || Game.time - hit.at > 500) {
+      const linear = Game.map.getRoomLinearDistance(home, room);
+      const route = home === room ? [] : Game.map.findRoute(home, room);
+      hit = { rooms: Array.isArray(route) ? Math.max(route.length, linear) : linear, at: Game.time };
+      this.routes.set(key, hit);
+    }
+    const walked = Memory.siege?.ops?.[room]?.walk ?? 0;
+    return Math.max((hit.rooms + 1) * Tuning.SIEGE_TICKS_PER_ROOM, Math.ceil(walked * Tuning.SIEGE_WALK_MARGIN));
   }
 
   private wishes(room: string, op: Op, on: boolean): void {
@@ -306,6 +320,10 @@ export class SiegeProcess extends Process {
         for (const c of all) if (!bouncers.includes(c)) this.send(c, room, `scouting ${room} for a siege`);
         return;
       }
+      // The scout walked straight here: its age is the length of the way.
+      const scout = all.find((c) => c.body.length === 1 && c.pos.roomName === room);
+      const age = scout ? CREEP_LIFE_TIME - (scout.ticksToLive ?? CREEP_LIFE_TIME) : 0;
+      if (op.walk === undefined && age > 0 && age < 600) op.walk = age;
       let facts = SiegeScan.scan(seen);
       // Planned for the room as our nuke will leave it.
       if (nuke) facts = { ...facts, map: NukeChoice.hit(facts.map, nuke).after };
@@ -339,6 +357,7 @@ export class SiegeProcess extends Process {
     if (op.state === "march") {
       const stage = op.stage ?? home;
       for (const c of fighters) this.send(c, stage, `meeting in ${stage} before ${room}`);
+      this.guard(room, fighters);
       if (fighters.length === 0) this.set(room, op, "leave", "no creep of the squad is left");
       else if (fighters.every((c) => c.pos.roomName === stage && !c.memory.task)) {
         // The creep that blocks the safe mode is made now, the squad being
@@ -862,11 +881,34 @@ export class SiegeProcess extends Process {
     }
   }
 
+  // Waiting next door is not being helpless: healers mend whoever of
+  // ours is hurt, and ranged fighters shoot a creep of the target's
+  // owner that comes into reach. Nobody else's creep is shot.
+  private guard(room: string, creeps: Creep[]): void {
+    const owner = SiegeTargets.ownerOf(room);
+    for (const c of creeps) {
+      if (c.pos.roomName === room) continue;
+      let healedFar = false;
+      if (c.body.some((p) => p.type === HEAL && p.hits > 0)) {
+        const hurt = creeps.filter((o) => o.hits < o.hitsMax && o.pos.roomName === c.pos.roomName && c.pos.getRangeTo(o) <= 3).sort((a, b) => a.hits / a.hitsMax - b.hits / b.hitsMax)[0];
+        if (hurt && c.pos.getRangeTo(hurt) <= 1) c.heal(hurt);
+        else if (hurt) healedFar = c.rangedHeal(hurt) === OK;
+      }
+      if (owner === undefined || healedFar || !c.body.some((p) => p.type === RANGED_ATTACK && p.hits > 0)) continue;
+      const foe = c.room
+        .find(FIND_HOSTILE_CREEPS)
+        .filter((f) => f.owner.username === owner && c.pos.getRangeTo(f) <= 3)
+        .sort((a, b) => a.hits - b.hits)[0];
+      if (foe) c.rangedAttack(foe);
+    }
+  }
+
   // Everybody out of the target and into the room where the squad met,
   // off its edge tiles. The way in is planned afresh afterwards.
   private holdOut(room: string, op: Op, home: string | undefined, all: Creep[], why: string): void {
     const stage = op.stage ?? (home && home !== room ? this.stagingRoom(home, room) : home) ?? room;
     for (const c of all) if (c.pos.roomName !== stage || c.pos.x < 2 || c.pos.x > 47 || c.pos.y < 2 || c.pos.y > 47) c.memory.task = { t: "travel", id: "", room: stage, x: 25, y: 25, by: this.label, why: `out of ${room}: ${why}` };
+    this.guard(room, all);
     if (op.state === "march") this.set(room, op, "fight", why);
     else op.why = why;
     delete op.plan;
@@ -1054,7 +1096,14 @@ export class SiegeProcess extends Process {
     if (!op.plan || op.brain?.done) {
       const entries = EntryScore.entries(facts.map, arsenal);
       const vital = entries.filter((e) => goalLeft.some((v) => v.x === e.x && v.y === e.y));
-      const { best, alternative } = EntryScore.choose(vital.length > 0 ? vital : entries);
+      // In a joint siege the wall an ally stands at is left to the ally:
+      // only three creeps fit at a tile, and two ways in split the defence.
+      const guests = SiegeTargets.all()[room]?.goal === "ally" ? target.find(FIND_HOSTILE_CREEPS).filter((c) => SiegeTargets.friend(c.owner.username)) : [];
+      const apart = (list: Entry[]): Entry[] => {
+        const free = list.filter((e) => !guests.some((g) => Math.max(Math.abs(g.pos.x - e.x), Math.abs(g.pos.y - e.y)) <= 2));
+        return free.length > 0 ? free : list;
+      };
+      const { best, alternative } = EntryScore.choose(apart(vital.length > 0 ? vital : entries));
       if (!best) return this.set(room, op, "leave", "nothing more can be reached");
       op.plan = SiegeProcess.plan(best, alternative, op.entry);
       const log = op.brain?.log ?? [];

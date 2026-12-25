@@ -1,3 +1,4 @@
+import { Mover } from "../movement/Mover";
 import { SafeRoute } from "../world/SafeRoute";
 import { Tuning } from "../config/Tuning";
 import { Logger } from "../kernel/Logger";
@@ -23,6 +24,9 @@ export class CreepRunner {
         delete creep.memory.task;
       }
     }
+    // Every creep has said where it wants to be; now they step, with
+    // each other in view (see movement/Mover.ts).
+    Mover.settle();
   }
 
   // Which edge of its room a position is on, as the game numbers exits
@@ -74,7 +78,7 @@ export class CreepRunner {
       if (task.x === undefined || task.y === undefined) return "done";
       const spot = new RoomPosition(task.x, task.y, creep.memory.colony ?? creep.pos.roomName);
       if (creep.pos.roomName === spot.roomName && creep.pos.getRangeTo(spot) <= Tuning.PARKING_RANGE) return "done";
-      creep.moveTo(spot, { reusePath: 20, range: Tuning.PARKING_RANGE });
+      Mover.go(creep, spot, Tuning.PARKING_RANGE);
       return "busy";
     }
     if (task.t === "travel") {
@@ -113,12 +117,12 @@ export class CreepRunner {
           // Crossing a room on the way: straight to the nearest tile of
           // the edge that leads on, searched in this room alone.
           const exit = CreepRunner.exitToward(creep, task, via);
-          if (exit) creep.moveTo(exit, { reusePath: 20, maxRooms: 1 });
-          else creep.moveTo(new RoomPosition(25, 25, via), { reusePath: 20, range: 20, maxRooms: 2 });
+          if (exit) Mover.go(creep, exit, 0, { maxRooms: 1 });
+          else Mover.go(creep, new RoomPosition(25, 25, via), 20, { maxRooms: 2 });
           return "busy";
         }
       }
-      creep.moveTo(goal, { reusePath: 20, range: 1, maxRooms: p.roomName === task.room ? 1 : 2 });
+      Mover.go(creep, goal, 1, { maxRooms: p.roomName === task.room ? 1 : 2 });
       return "busy";
     }
     if (task.t === "drop") {
@@ -131,7 +135,7 @@ export class CreepRunner {
         creep.drop(RESOURCE_ENERGY);
         return "done";
       }
-      creep.moveTo(spot, { reusePath: 10, range: 0 });
+      Mover.go(creep, spot, 0);
       return "busy";
     }
     const target = Game.getObjectById(task.id as Id<_HasId>) as unknown;
@@ -165,7 +169,7 @@ export class CreepRunner {
           const blocked = spot.lookFor(LOOK_CREEPS).length > 0;
           // Stand on the container when it is free; otherwise dig from wherever fits.
           if (!blocked) {
-            creep.moveTo(spot, { reusePath: 10 });
+            Mover.go(creep, spot, 0);
             if (creep.pos.isNearTo(source)) creep.harvest(source);
             return "busy";
           }
@@ -217,7 +221,7 @@ export class CreepRunner {
           if (creep.pos.x !== task.x || creep.pos.y !== task.y) {
             const spot = new RoomPosition(task.x, task.y, controller.pos.roomName);
             if (spot.lookFor(LOOK_CREEPS).length === 0) {
-              creep.moveTo(spot, { reusePath: 10 });
+              Mover.go(creep, spot, 0);
               creep.upgradeController(controller);
               return "busy";
             }
@@ -228,7 +232,7 @@ export class CreepRunner {
         // Signing needs the creep right beside it, so walk the last steps.
         if (controller.sign?.text !== Tuning.CONTROLLER_SIGN && creep.signController(controller, Tuning.CONTROLLER_SIGN) === ERR_NOT_IN_RANGE) {
           creep.upgradeController(controller);
-          creep.moveTo(controller.pos, { reusePath: 10, range: 1 });
+          Mover.go(creep, controller.pos, 1);
           return "busy";
         }
         return CreepRunner.act(creep, creep.upgradeController(controller), controller, 3, "busy");
@@ -258,7 +262,7 @@ export class CreepRunner {
           clamp(creep.pos.y + Math.sign(creep.pos.y - threat.pos.y || 1) * 6),
           creep.pos.roomName,
         );
-        creep.moveTo(away, { reusePath: 0 });
+        Mover.go(creep, away, 1);
         return "busy";
       }
       default:
@@ -298,7 +302,7 @@ export class CreepRunner {
     afterSuccess: Outcome,
   ): Outcome {
     if (result === ERR_NOT_IN_RANGE) {
-      creep.moveTo(target.pos, { reusePath: 10, range });
+      Mover.go(creep, target.pos, range);
       return "busy";
     }
     if (result === OK) return afterSuccess;

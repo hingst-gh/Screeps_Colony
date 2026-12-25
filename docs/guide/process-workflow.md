@@ -222,7 +222,8 @@ flowchart TD
   P --> N
   Q --> N
   N -- none left --> H[Always-run work:<br/>creep runner performs every creep's task]
-  H --> G[Every 200 ticks:<br/>forget dead creeps]
+  H --> M[Walking: every creep that asked to be<br/>somewhere takes one step, settled together]
+  M --> G[Every 200 ticks:<br/>forget dead creeps]
   G --> Z[Tick ends]
 ```
 

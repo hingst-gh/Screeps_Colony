@@ -1,4 +1,5 @@
 import { LeftoverGoal, LeftoverPlan } from "../../layout/LeftoverPlan";
+import { Mover } from "../../movement/Mover";
 import { ColonyStore } from "../../colony/ColonyStore";
 import { LabPlan } from "../../labs/LabPlan";
 import { Tuning } from "../../config/Tuning";
@@ -134,7 +135,7 @@ export class BuildProcess extends ColonyChild {
     for (const creep of builders) {
       if (creep === surplus && spawn) {
         delete creep.memory.task;
-        if (creep.pos.getRangeTo(spawn) > 1) creep.moveTo(spawn, { reusePath: 5 });
+        if (creep.pos.getRangeTo(spawn) > 1) Mover.go(creep, spawn, 1);
         else if (spawn.recycleCreep?.(creep) === OK) this.decide(`Took ${creep.name} apart at the spawn: ${builders.length} builders but energy for ${cap}`);
         continue;
       }
