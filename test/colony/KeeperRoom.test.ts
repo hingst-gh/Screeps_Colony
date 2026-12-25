@@ -178,7 +178,7 @@ describe("a Source Keeper room next door", () => {
       if (name === "invader_f") for (const part of inv.body) if (part.type === "ranged_attack") (part as { boost?: string }).boost = "XKHO2";
     }
     // More hunters are only made from a full storage.
-    (storage.store as unknown as Record<string, number>).energy = Math.max(storage.store.energy, 200000);
+    (storage.store as unknown as Record<string, number>).energy = Math.max((storage.store as unknown as Record<string, number>).energy, 200000);
     let together = false;
     for (let i = 0; i < 1500 && invaders().length > 0; i++) {
       raid(1);
