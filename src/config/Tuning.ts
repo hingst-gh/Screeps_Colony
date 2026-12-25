@@ -964,6 +964,9 @@ export const Tuning = {
   SHARE_ENERGY_LOW: 20000,
   SHARE_ENERGY_HIGH: 150000,
   SHARE_ENERGY_BATCH: 10000,
+  // A factory with a level is stocked by our other rooms for this many
+  // batches of each part its level's recipes need.
+  SHARE_GOODS_BATCHES: 5,
   // A level 8 room holding more than SHARE_FEED_ABOVE energy feeds a
   // room below level 8 that holds less than SHARE_FEED_BELOW.
   SHARE_FEED_ABOVE: 300000,

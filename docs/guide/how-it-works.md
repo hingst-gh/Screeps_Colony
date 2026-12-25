@@ -742,6 +742,12 @@ When it holds over 300,000 energy it sends 20,000 at a time to a room
 of ours below level 8 that holds under 300,000 and is not under
 attack, the lowest level first (change 0069).
 
+A factory that a power creep has given a level needs parts its own
+room may not make: bars of other minerals and the goods of lower
+levels. Share stocks it for five batches of each from a room that
+holds the part and has no use for it at its own factory's level
+(change NOTE_NO).
+
 ## Level 7: the factory, the keeper and selling
 
 At controller level 7 the factory is placed on another tile touching
@@ -1548,3 +1554,4 @@ is removed once a live check has seen it work.
 | No new room while CPU is short; Source Keeper room and highway nearby in the room score | Two or more rooms allowed by GCL; the CPU account has settled | `explain("Expansion")` lists "a Source Keeper room next door" or "N rooms from a highway" beside a candidate, and says "the CPU measured leaves no room for another colony" when that stops it | 0073 |
 | Towers shoot a hostile player's power creep first | A power creep of a player marked Hostile is in a room of ours with a tower | Every tower fires on it ahead of other targets; a power that shuts down a spawn, tower, source or terminal of ours shows as a hostile act in `players()` | 0074 |
 | Upgraders hand their boost back | A boosted upgrader near the end of its life, labs standing, no enemies | "handed its boost back at the labs" in Upgrade's log; "so far" rising in `explain("Upgrade ROOM")`; the keeper picks up the pile by the labs | 0075 |
+| Goods moved between factories | Two rooms with terminals, one with a factory that has a level | `explain("Share")` shows a send of a bar or a good "…'s level N factory makes goods from …"; the receiving factory then makes its level's goods | NOTE_NO |
