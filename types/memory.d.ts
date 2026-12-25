@@ -26,6 +26,10 @@ interface TaskMemory {
   er?: string; // for "travel" through a room on the way: that room, and the tile of its edge to leave by
   ex?: number;
   ey?: number;
+  ir?: string; // for "travel": the room it was last carried into, and the edge tile it came in by
+  ix?: number;
+  iy?: number;
+  ic?: string; // for "travel": the room in which the way onward was checked after coming in
   by?: string; // label of the process that gave the task
   why?: string; // its reason, shown by why(creepName)
 }
@@ -285,6 +289,7 @@ interface Memory {
   designated?: string[]; // rooms the owner has named for the bot to claim; their slots are kept for them (console: designate, undesignate)
   keepRooms?: number; // rooms of the account's limit the bot leaves unclaimed for the owner to decide (console: keepRooms; default EXPAND_ROOMS_KEPT)
   agreed?: string[]; // rooms the owner has agreed with allies that we may claim (console: agree, disagree)
+  pockets?: Record<string, Array<{ s: "1" | "3" | "5" | "7"; a: number; b: number; t: number }>>; // openings in a room's edge that lead into a closed pocket (movement/Pockets.ts)
   pixels?: { made: number; last?: number; why?: string }; // pixels the bot made from spare CPU
   market?: { reserve?: number; noBuy?: boolean; earned?: number; spent?: number; fees?: number }; // the owner's market settings (console: market) and running totals in credits
   operators?: { [name: string]: { home?: string } }; // our power creeps and the room each works in (processes/empire/OperatorProcess.ts)

@@ -1,3 +1,4 @@
+import { Pockets, type Side } from "../movement/Pockets";
 import { Mover } from "../movement/Mover";
 import { SafeRoute } from "../world/SafeRoute";
 import { NukeShelter } from "../defense/NukeShelter";
@@ -99,13 +100,33 @@ export class CreepRunner {
     if (task.er !== here || task.ex === undefined || task.ey === undefined) {
       const side = creep.room.findExitTo(via);
       if (side !== FIND_EXIT_TOP && side !== FIND_EXIT_RIGHT && side !== FIND_EXIT_BOTTOM && side !== FIND_EXIT_LEFT) return undefined;
-      const spot = creep.pos.findClosestByPath(side, { maxRooms: 1, ignoreCreeps: true });
+      // Not by an opening that is known to lead into a closed pocket
+      // of the next room (movement/Pockets.ts).
+      const out = String(side) as Side;
+      const into = Pockets.opposite(out);
+      const spot = creep.pos.findClosestByPath(side, { maxRooms: 1, ignoreCreeps: true, filter: (p: RoomPosition) => !Pockets.shut(via, into, Pockets.along(out, p)) });
       if (!spot) return undefined;
       task.er = here;
       task.ex = spot.x;
       task.ey = spot.y;
     }
     return new RoomPosition(task.ex, task.ey, here);
+  }
+
+  // A creep crossing a room found no way to the edge that leads on. If
+  // it knows the tile it came in by, that opening is a pocket: write it
+  // down and walk back out, to take another opening from the room before.
+  private static backOut(creep: Creep, task: TaskMemory): boolean {
+    const here = creep.pos.roomName;
+    if (task.ir !== here || task.ix === undefined || task.iy === undefined) return false;
+    const side = CreepRunner.edgeOf({ x: task.ix, y: task.iy });
+    if (!side) return false;
+    const terrain = Game.map.getRoomTerrain(here);
+    const opening = Pockets.opening(side, Pockets.along(side, { x: task.ix, y: task.iy }), (x, y) => terrain.get(x, y) === TERRAIN_MASK_WALL);
+    Pockets.mark(here, side, opening);
+    delete task.er;
+    Mover.go(creep, new RoomPosition(task.ix, task.iy, here), 0, { maxRooms: 1 });
+    return true;
   }
 
   static run(creep: Creep, task: TaskMemory): Outcome {
@@ -146,15 +167,50 @@ export class CreepRunner {
           // this edge, and it lets itself be carried; any other edge,
           // and it steps into the room before anything else.
           const beyond = (Game.map.describeExits(p.roomName) as Record<string, string> | null)?.[side];
-          if (beyond === want) creep.moveTo(new RoomPosition(25, 25, want), { range: 20, maxRooms: 2 });
-          else CreepRunner.stepIn(creep, side);
+          // Unless that tile leads into a pocket of the room ahead:
+          // then it steps in here too and takes another opening.
+          if (beyond === want && !Pockets.shut(want, Pockets.opposite(side), Pockets.along(side, p))) {
+            creep.moveTo(new RoomPosition(25, 25, want), { range: 20, maxRooms: 2 });
+          } else {
+            if (beyond !== want) {
+              task.ir = p.roomName;
+              task.ix = p.x;
+              task.iy = p.y;
+            }
+            CreepRunner.stepIn(creep, side);
+          }
           return "busy";
         }
-        if (via && via !== task.room) {
+        // Just carried into this room: is there a way from here to the
+        // edge that leads on? Looked at once per room. If not, this is
+        // a pocket, and the creep walks back out.
+        if (task.ir === p.roomName && task.ic !== p.roomName) {
+          const onward = creep.room.findExitTo(want);
+          const open = onward === FIND_EXIT_TOP || onward === FIND_EXIT_RIGHT || onward === FIND_EXIT_BOTTOM || onward === FIND_EXIT_LEFT
+            ? creep.pos.findClosestByPath(onward, { maxRooms: 1, ignoreCreeps: true }) !== null
+            : true;
+          if (!open && CreepRunner.backOut(creep, task)) return "busy";
+          task.ic = p.roomName;
+        }
+        // Next door to the goal the search below finds its own way over,
+        // unless an opening into that room is known to be a pocket: the
+        // search cannot see walls in a room nobody stands in.
+        if (via && (via !== task.room || Memory.pockets?.[via] !== undefined)) {
           // Crossing a room on the way: straight to the nearest tile of
           // the edge that leads on, searched in this room alone.
           const exit = CreepRunner.exitToward(creep, task, via);
-          if (exit) Mover.go(creep, exit, 0, { maxRooms: 1 });
+          if (exit) {
+            // With a pocket known next door, the walk stays off the
+            // edge until it is beside the chosen tile: a path along the
+            // exit tiles would carry the creep over by the wrong opening.
+            const out = CreepRunner.edgeOf(exit);
+            const terrain = Game.map.getRoomTerrain(p.roomName);
+            const inner = out && Memory.pockets?.[via] !== undefined && p.getRangeTo(exit) > 1
+              ? CreepRunner.inward(exit, out).find((t) => terrain.get(t.x, t.y) !== TERRAIN_MASK_WALL)
+              : undefined;
+            if (inner) Mover.go(creep, new RoomPosition(inner.x, inner.y, p.roomName), 0, { maxRooms: 1 });
+            else Mover.go(creep, exit, 0, { maxRooms: 1 });
+          } else if (CreepRunner.backOut(creep, task)) return "busy";
           else Mover.go(creep, new RoomPosition(25, 25, via), 20, { maxRooms: 2 });
           return "busy";
         }

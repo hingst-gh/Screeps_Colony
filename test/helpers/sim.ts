@@ -191,7 +191,7 @@ export class SimPos {
     return steps;
   }
   // The nearest tile of one edge of the room: here, its middle.
-  findClosestByPath(side: number): SimPos | null {
+  findClosestByPath(side: number, opts: { filter?: (p: SimPos) => boolean } = {}): SimPos | null {
     const sim = Sim.current!;
     if (sim.solid && [1, 3, 5, 7].includes(side)) {
       // The nearest open tile of that edge by the walk to it, rock and
@@ -203,7 +203,7 @@ export class SimPos {
       while (ring.length > 0) {
         const next: Array<[number, number]> = [];
         for (const [x, y] of ring) {
-          if (on(x, y)) return new SimPos(x, y, this.roomName);
+          if (on(x, y) && (!opts.filter || opts.filter(new SimPos(x, y, this.roomName)))) return new SimPos(x, y, this.roomName);
           // An exit tile leads out of the room, not along its edge.
           if (x === 0 || x === 49 || y === 0 || y === 49) continue;
           for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
