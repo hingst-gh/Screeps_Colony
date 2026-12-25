@@ -54,10 +54,33 @@ describe("one hunter against one keeper", () => {
 });
 
 describe("the hunter the spawn makes", () => {
-  it("cannot be made below level 7's energy", () => {
+  it("cannot be made below level 6's energy", () => {
     expect(KeeperPlan.hunter(1300, 3)).toBeUndefined();
-    expect(KeeperPlan.hunter(2300, 3)).toBeUndefined();
-    expect(Bodies.build("hunter_3", 2300)).toEqual([]);
+    expect(KeeperPlan.hunter(1800, 3)).toBeUndefined();
+    expect(Bodies.build("hunter_3", 1800)).toEqual([]);
+  });
+
+  it("at level 6 it is a pair: neither wins alone, together they heal what the keeper deals", () => {
+    const pair = KeeperPlan.hunter(2300, 3)!;
+    expect(pair.count).toBe(2);
+    expect(pair.cost).toBe(2000);
+    expect(pair.body.filter((p) => p === "ranged_attack").length).toBe(4);
+    expect(pair.body.filter((p) => p === "heal").length).toBe(4);
+    expect(Bodies.build("hunter_3", 2300)).toEqual(pair.body);
+    // One of them alone loses.
+    expect(KeeperPlan.duel(pair.body, false).wins).toBe(false);
+    // Two deal 80 a tick and heal 96 of the 100 the keeper shoots.
+    const duel = KeeperPlan.pairDuel(pair.body);
+    expect(duel.wins).toBe(true);
+    expect(duel.ticks).toBe(63);
+    expect(duel.left).toBeGreaterThanOrEqual(pair.body.length * 100 * Tuning.KEEPER_PAIR_MARGIN);
+    expect(duel.ticks + duel.mend + Tuning.KEEPER_WALK_TICKS).toBeLessThanOrEqual(100);
+    // A pair too weak to out-heal the keeper is not chosen: the weaker one dies.
+    expect(KeeperPlan.pairDuel(["move", "move", "move", "ranged_attack", "ranged_attack", "heal", "move"]).wins).toBe(false);
+    // One creep is preferred where the spawn can make it.
+    expect(KeeperPlan.hunter(5600, 3)!.count).toBe(1);
+    // The least a spawn needs for any hunter of three lairs.
+    expect(KeeperPlan.least(3)).toBe(2000);
   });
 
   it("at level 7 it wins with health to spare and is ready for the next lair in time", () => {

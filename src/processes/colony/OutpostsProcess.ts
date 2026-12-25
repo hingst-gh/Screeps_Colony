@@ -4,6 +4,7 @@ import { Mover } from "../../movement/Mover";
 import { ColonyStore } from "../../colony/ColonyStore";
 import { SpawnLedger } from "../../colony/SpawnLedger";
 import { SpawnReport } from "../../colony/SpawnReport";
+import { CpuAccount } from "../../kernel/CpuAccount";
 import { Tuning } from "../../config/Tuning";
 import { Bodies } from "../../creeps/Bodies";
 import { Lifecycle } from "../../creeps/Lifecycle";
@@ -51,8 +52,7 @@ export class OutpostsProcess extends ColonyChild {
     if (!view) return;
     const home = this.roomName;
     const spawn = view.spawns[0];
-    // (Fewer while the account is short of CPU: see kernel/Thrift.ts.)
-    const wanted = spawn ? Thrift.remotes(OutpostPlan.wanted(this.stage, view.sources.length)) : 0;
+    let wanted = spawn ? OutpostPlan.wanted(this.stage, view.sources.length) : 0;
     const current = this.colony.outposts?.sources ?? [];
 
     // Keep the notes on rooms we work in fresh every tick: this is also
@@ -79,7 +79,7 @@ export class OutpostsProcess extends ColonyChild {
     const keeperGate: true | string =
       hunter && lairMinerBody.length > 0 && view.storage
         ? true
-        : `it is a Source Keeper room, and ${hunter ? "the colony has no storage yet" : `the spawn cannot make a creep that beats a keeper with ${capacity} energy (it takes level 7)`}`;
+        : `it is a Source Keeper room, and ${hunter ? "the colony has no storage yet" : `the spawn cannot make a creep that beats a keeper with ${capacity} energy (it takes level 6, for a pair of them)`}`;
     // The rooms in the middle of a sector have no keepers, and their
     // sources hold as much as a keeper's. The miner for a reserved room
     // leaves a tenth of that in the ground, so they get the keeper room's
@@ -91,6 +91,18 @@ export class OutpostsProcess extends ColonyChild {
       lairRoom(room) ? lairMinerBody : rich(held) ? richBody : held > SOURCE_ENERGY_NEUTRAL_CAPACITY ? bigMinerBody : minerBody;
     const haulerBody = Bodies.build("hauler", capacity);
     const roadHaulerBody = Bodies.build("roadHauler", capacity);
+    // From stage 2: as many as the spawn's free time and the CPU carry.
+    if (spawn && this.stage >= 2) {
+      const spawns = Math.max(1, view.spawns.length);
+      const free = Tuning.SPAWN_BUSY_MAX - SpawnReport.plannedWithoutRemotes(home, capacity, spawns);
+      const crew = ((minerBody.length + Tuning.REMOTE_USUAL_HAULERS * haulerBody.length) * CREEP_SPAWN_TIME) / CREEP_LIFE_TIME / spawns;
+      const cpu = CpuAccount.headroom();
+      const base = wanted;
+      wanted = OutpostPlan.wantedBy(base, current.length, crew > 0 ? free / crew : 0, cpu === undefined ? undefined : current.length + cpu / Tuning.REMOTE_SOURCE_CPU);
+      this.state.wantedWhy = `${wanted} remote sources wanted: the income target asks for ${base}, the spawn's free time carries about ${Math.max(0, Math.floor(crew > 0 ? free / crew : 0))} crews${cpu === undefined ? "" : `, the free CPU ${Math.max(0, Math.floor(current.length + cpu / Tuning.REMOTE_SOURCE_CPU))} sources`}.`;
+    } else delete this.state.wantedWhy;
+    // (Fewer while the account is short of CPU: see kernel/Thrift.ts.)
+    wanted = Thrift.remotes(wanted);
     const boxed = view.storage !== undefined || view.hubContainer !== undefined;
     const hub = view.hub;
     const dropOff = hub && spawn ? new RoomPosition(hub.x, hub.y, home) : spawn?.pos;
@@ -239,14 +251,14 @@ export class OutpostsProcess extends ColonyChild {
           const mine = candidates.slice(firstOfRoom);
           const order = roomEstimates.map((e, i) => ({ e, c: mine[i] })).sort((a, b) => b.e.ratio - a.e.ratio).slice(0, Math.max(1, wanted));
           const walk = RemotePlan.walk(Math.min(...order.map((o) => o.c.distance)), hunter.body, false);
-          const verdict = KeeperPlan.room(order.map((o) => o.e), { cost: hunter.cost, parts: hunter.body.length }, walk);
-          const spawnTicks = order.reduce((sum, o) => sum + (lairMinerBody.length + o.e.haulers * haulerBody.length) * CREEP_SPAWN_TIME, hunter.body.length * CREEP_SPAWN_TIME);
+          const verdict = KeeperPlan.room(order.map((o) => o.e), { cost: hunter.cost * hunter.count, parts: hunter.body.length * hunter.count }, walk);
+          const spawnTicks = order.reduce((sum, o) => sum + (lairMinerBody.length + o.e.haulers * haulerBody.length) * CREEP_SPAWN_TIME, hunter.body.length * hunter.count * CREEP_SPAWN_TIME);
           for (const c of mine) {
             c.pays = c.pays && verdict.ok;
             c.score = scarce === "time" ? verdict.net / spawnTicks : verdict.ratio;
           }
           verdicts.push(
-            `${room} is a Source Keeper room: its ${order.length} best ${order.length === 1 ? "source" : "sources"} with a hunter of ${hunter.cost} energy (${Math.round(verdict.hunting)} over a miner's life, counting the overlap) and a fifth of the income taken off for Invader raids return ${verdict.ratio.toFixed(1)} times the cost` +
+            `${room} is a Source Keeper room: its ${order.length} best ${order.length === 1 ? "source" : "sources"} with ${hunter.count === 2 ? "a pair of hunters" : "a hunter"} of ${hunter.cost * hunter.count} energy (${Math.round(verdict.hunting)} over a miner's life, counting the overlap) and a fifth of the income taken off for Invader raids return ${verdict.ratio.toFixed(1)} times the cost` +
               (verdict.ok ? "" : `, under the ${Tuning.REMOTE_MIN_RETURN} needed`),
           );
         }
@@ -815,6 +827,7 @@ export class OutpostsProcess extends ColonyChild {
     const lines = [
       `In stage ${this.stage} a colony aims for the income of ${target} full sources. This room has ${this.state.own ?? "?"}, and a remote source counts as ${Tuning.REMOTE_SOURCE_WORTH}, so it looks for ${wanted} remote sources (at most ${Tuning.OUTPOST_SOURCES_MAX}).`,
     ];
+    if (this.state.wantedWhy) lines.push(this.state.wantedWhy as string);
     if (wanted === 0) return lines;
     const order = (this.state.roadOrder as string[] | undefined) ?? [];
     for (const s of sources) {

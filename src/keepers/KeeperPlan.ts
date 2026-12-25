@@ -36,8 +36,9 @@ export interface Duel {
 }
 
 export interface HunterChoice {
-  body: HunterPart[];
-  cost: number;
+  body: HunterPart[]; // one hunter's body
+  cost: number; // one hunter's cost
+  count: number; // 1, or 2 for a pair of this body that fights side by side
   duel: Duel;
   close: boolean; // fights hand to hand; otherwise it stands off at 3 tiles
 }
@@ -59,6 +60,7 @@ const KEEPER_ARMOUR = 30;
 
 export class KeeperPlan {
   private static chosen = new Map<string, HunterChoice | null>();
+  private static leasts = new Map<number, number>();
 
   static cost(body: HunterPart[]): number {
     return body.reduce((sum, p) => sum + PART_COST[p], 0);
@@ -161,12 +163,82 @@ export class KeeperPlan {
           // Its MOVE parts take the first damage and are the last to mend, so
           // it mends where it stands and only then walks on.
           if (duel.ticks + duel.mend + Tuning.KEEPER_WALK_TICKS > share) continue;
-          best = { body, cost, duel, close };
+          best = { body, cost, count: 1, duel, close };
         }
       }
     }
+    // No single creep does it with this spawn: a pair may.
+    best ??= KeeperPlan.pair(energy, share);
     KeeperPlan.chosen.set(key, best ?? null);
     return best;
+  }
+
+  // Two hunters of one body against one keeper, side by side 3 tiles
+  // off. The keeper shoots the weaker of the two, and both heal that
+  // one, so a pair stands what neither would alone: at level 6 the
+  // spawn cannot make one creep that wins, but two of 5 RANGED_ATTACK
+  // and 4 HEAL together deal the keeper 100 a tick and heal 96 of the
+  // 100 it deals.
+  static pairDuel(body: HunterPart[]): Duel {
+    const full = body.length * 100;
+    const hits = [full, full];
+    let keeper = KEEPER_HITS;
+    let ticks = 0;
+    let low = full;
+    const live = (i: number, part: HunterPart): number => KeeperPlan.live(body, hits[i], part);
+    while (keeper > 0 && hits[0] > 0 && hits[1] > 0 && ticks < Tuning.KEEPER_DUEL_MAX_TICKS) {
+      ticks++;
+      const got = KeeperPlan.keeperArms(keeper).ranged * RANGED_ATTACK_POWER;
+      const dealt = (live(0, "ranged_attack") + live(1, "ranged_attack")) * RANGED_ATTACK_POWER;
+      const healed = (live(0, "heal") + live(1, "heal")) * HEAL_POWER;
+      // The keeper shoots the weaker one; both heal whoever is hurt more.
+      const weak = hits[1] < hits[0] ? 1 : 0;
+      keeper -= dealt;
+      hits[weak] = Math.min(full, hits[weak] - got + healed);
+      low = Math.min(low, hits[0], hits[1]);
+      if (dealt === 0 && healed < got) break;
+    }
+    const missing = 2 * full - hits[0] - hits[1];
+    if (keeper > 0 || hits[0] <= 0 || hits[1] <= 0) return { wins: false, ticks, taken: missing, left: Math.max(0, low), mend: Infinity };
+    const rate = (live(0, "heal") + live(1, "heal")) * HEAL_POWER;
+    return { wins: true, ticks, taken: missing, left: low, mend: missing <= 0 ? 0 : rate > 0 ? Math.ceil(missing / rate) : Infinity };
+  }
+
+  // The cheapest body of which two keep the lairs clear together.
+  //   share: ticks they have for each keeper
+  private static pair(energy: number, share: number): HunterChoice | undefined {
+    let best: HunterChoice | undefined;
+    for (let ranged = 1; ranged <= 23; ranged++) {
+      for (let heals = 1; heals + ranged <= 24; heals++) {
+        const others = ranged + heals;
+        const cost = others * PART_COST.move + ranged * PART_COST.ranged_attack + heals * PART_COST.heal;
+        if (cost > energy || (best && cost >= best.cost)) continue;
+        const body: HunterPart[] = [
+          ...Array<HunterPart>(others - 1).fill("move"),
+          ...Array<HunterPart>(ranged).fill("ranged_attack"),
+          ...Array<HunterPart>(heals).fill("heal"),
+          "move",
+        ];
+        const duel = KeeperPlan.pairDuel(body);
+        // Each of the two keeps a margin in proportion to its size.
+        if (!duel.wins || duel.left < Math.min(Tuning.KEEPER_HITS_MARGIN, body.length * 100 * Tuning.KEEPER_PAIR_MARGIN)) continue;
+        if (duel.ticks + duel.mend + Tuning.KEEPER_WALK_TICKS > share) continue;
+        best = { body, cost, count: 2, duel, close: false };
+      }
+    }
+    return best;
+  }
+
+  // The least spawn energy with which hunters for so many lairs can be
+  // made at all: one creep's cost, of the single hunter or of a pair.
+  static least(lairs: number): number {
+    let known = KeeperPlan.leasts.get(lairs);
+    if (known === undefined) {
+      const share = Math.floor(ENERGY_REGEN_TIME / Math.max(1, lairs));
+      known = Math.min(KeeperPlan.hunter(Infinity, lairs)?.cost ?? Infinity, KeeperPlan.pair(Infinity, share)?.cost ?? Infinity);
+      KeeperPlan.leasts.set(lairs, known);
+    }
+    return known;
   }
 
   // The miner for a keeper source: it has to dig 4,000 in the part of

@@ -22,7 +22,7 @@ interface TaskMemory {
   room?: string; // for "travel": the room to walk to; for "drop": the room of the tile
   x?: number; // for "mine" and "upgrade": the tile to stand on; for "park": the tile to wait near
   y?: number;
-  n?: number; // for "harvest": ticks spent unable to reach a free tile beside the source
+  n?: number; // for "harvest": ticks spent unable to reach a free tile beside the source; for "withdraw" and "transfer": the most energy to move (a link beside storage)
   er?: string; // for "travel" through a room on the way: that room, and the tile of its edge to leave by
   ex?: number;
   ey?: number;
@@ -340,6 +340,7 @@ interface SiegeOpMemory {
   entry?: { x: number; y: number }; // where the squad came into the room: its way out
   fed?: { last: number; at: number; then: number }; // "drain": energy in the towers last tick, and at an earlier tick to compare with
   noDrain?: { at: number; until: number; why: string }; // a drain was tried there and did nothing: not again before `until`
+  met?: { at: number; force: number; armed: number; melee: number; shots: number; sortie: number; units: import("../src/combat/BattleSim").Unit[] }; // the strongest defenders met in a fight there
   quiet?: number; // "drain": ticks running without a hit on us; "hold": ticks with nothing of the owner's to stop
   plan?: import("../src/siege/SquadBrain").SquadPlan;
   brain?: import("../src/siege/SquadBrain").SquadState;

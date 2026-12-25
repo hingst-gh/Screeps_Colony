@@ -437,7 +437,7 @@ export class SimCreep implements SimObject {
     }
     return C.OK;
   }
-  transfer(target: SimStructure, _resource: string): number {
+  transfer(target: SimStructure, _resource: string, wanted?: number): number {
     if (_resource !== "energy") {
       const bag = this.store as unknown as Record<string, number>;
       const into = target.store as unknown as Record<string, number>;
@@ -449,16 +449,18 @@ export class SimCreep implements SimObject {
     }
     if (this.store.energy === 0) return C.ERR_NOT_ENOUGH_RESOURCES;
     if (!this.pos.isNearTo(target)) return C.ERR_NOT_IN_RANGE;
-    const amount = Math.min(this.store.energy, target.store!.getFreeCapacity());
+    if (wanted !== undefined && (wanted > this.store.energy || wanted > target.store!.getFreeCapacity())) return wanted > this.store.energy ? C.ERR_NOT_ENOUGH_RESOURCES : C.ERR_FULL;
+    const amount = wanted ?? Math.min(this.store.energy, target.store!.getFreeCapacity());
     if (amount === 0) return C.ERR_FULL;
     target.store!.energy += amount;
     this.store.energy -= amount;
     this.sim.credit(this, amount);
     return C.OK;
   }
-  withdraw(target: SimStructure, _resource: string): number {
+  withdraw(target: SimStructure, _resource: string, wanted?: number): number {
     if (!this.pos.isNearTo(target)) return C.ERR_NOT_IN_RANGE;
-    const amount = Math.min(target.store!.energy, this.store.getFreeCapacity());
+    if (wanted !== undefined && (wanted > target.store!.energy || wanted > this.store.getFreeCapacity())) return wanted > target.store!.energy ? C.ERR_NOT_ENOUGH_RESOURCES : C.ERR_FULL;
+    const amount = wanted ?? Math.min(target.store!.energy, this.store.getFreeCapacity());
     if (amount === 0) return C.ERR_NOT_ENOUGH_RESOURCES;
     target.store!.energy -= amount;
     this.store.energy += amount;

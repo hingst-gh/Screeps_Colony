@@ -52,9 +52,9 @@ instead of staying put.
 
 | Room | Home energy | Result |
 |---|---|---|
-| Ring of walls, 1 fed tower | 5,300 | Taken in about 1,400 ticks, nobody lost, one wall broken |
-| Ring of walls, 1 fed tower | 3,300 | Not possible; drain given up after 300 ticks, once |
-| Ring of walls, 2 or 3 fed towers | 3,300 or 5,300 | Not possible without boosts; drain given up once |
+| Ring of walls, 1 fed tower | 5,600 | Taken in about 1,400 ticks, nobody lost, one wall broken |
+| Ring of walls, 1 fed tower | 3,600 | Not possible; drain given up after 300 ticks, once |
+| Ring of walls, 2 or 3 fed towers | 3,600 or 5,600 | Not possible without boosts; drain given up once |
 
 This fits the earlier finding: without boosts, two or more working
 towers that are kept fed are out of reach.
