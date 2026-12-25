@@ -582,7 +582,8 @@ export class KeeperProcess extends ColonyChild {
         key: `hunter:${room}`,
         role: "hunter",
         kind: kind as Parameters<typeof Bodies.build>[0],
-        want: need,
+        // A smaller old hunter is alive but not one of them.
+        want: need + hunters.filter((h) => h.memory.out === room && h.body.length < body.length).length,
         priority: Tuning.SPAWN_PRIORITY_HUNTER,
         memory: { out: room },
         fullOnly: true,
