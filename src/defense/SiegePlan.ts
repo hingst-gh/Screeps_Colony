@@ -183,8 +183,8 @@ export class SiegePlan {
   // and the ramparts stand at their war goal.
   // Never when the controller is close to losing a level.
   //   stored: energy in storage, or nothing when there is no storage
-  static holdUpgrading(colony: { siege?: number; war?: number; wallLow?: boolean; spend?: boolean }, stored: number | undefined, downgrade: number | undefined, now: number): string | undefined {
-    if (downgrade !== undefined && downgrade < Tuning.CONTROLLER_GUARD_TICKS) return undefined;
+  static holdUpgrading(colony: { siege?: number; war?: number; wallLow?: boolean; spend?: boolean }, stored: number | undefined, downgrade: number | undefined, now: number, guard: number = Tuning.CONTROLLER_GUARD_TICKS): string | undefined {
+    if (downgrade !== undefined && downgrade < guard) return undefined;
     if (colony.siege !== undefined && colony.siege > now) return "an enemy force is here or next door";
     if (colony.war !== undefined && stored !== undefined && !colony.spend) {
       return `at war: storage holds ${stored}, kept for defence until the stock is well filled (${Tuning.WAR_UPGRADE_ABOVE}, or ${Tuning.WAR_UPGRADE_EXPOSED[0]} while safe mode runs or cools down)`;

@@ -990,6 +990,17 @@ Inside a level, whoever has waited longest goes first.
   the upgraders' container gets nothing. The controller is still kept
   from losing a level. With several rooms, the nearest one with a spawn
   also sends settlers.
+- **A room is lost.** Its processes stop, its creeps join the nearest
+  room we still own, and what Memory held about it is cleared. The record
+  of the last room is kept while we own nothing: that is how a respawn
+  is recognised.
+- **The controller's downgrade timer.** The game refuses safe mode once
+  the timer is under half its full length minus 5,000 ticks (15,000 at
+  level 4, 95,000 at level 8), and a new level starts the timer at
+  exactly half. So whoever carries energy tops the timer up as soon as
+  it comes within 3,000 ticks of that line, before building, and nothing
+  holds upgrading back below it. `why(creep)` then says "keeping the
+  downgrade timer above ...".
 - **A global reset.** The game discards all in-memory objects from time to
   time. The kernel rebuilds every process from the saved table on the next
   tick. Nothing should behave differently.

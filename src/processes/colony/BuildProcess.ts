@@ -7,6 +7,7 @@ import { Duty, WorkerDuties } from "../../creeps/WorkerDuties";
 import { Placement } from "../../layout/Placement";
 import { RoadPlan } from "../../layout/RoadPlan";
 import { RoomView } from "../../world/RoomView";
+import { Downgrade } from "../../upgrade/Downgrade";
 import { ColonyChild } from "./ColonyChild";
 
 // Another player's buildings that block the way and can be removed when
@@ -115,7 +116,7 @@ export class BuildProcess extends ColonyChild {
     const allowHarvest = ColonyStore.byRole(room, "miner").length === 0;
     // While energy is kept for defence, a builder with nothing to build
     // does not spend it on the controller either.
-    const kept = SiegePlan.holdUpgrading(this.colony, view.storage?.store[RESOURCE_ENERGY], view.room.controller?.ticksToDowngrade, Game.time);
+    const kept = SiegePlan.holdUpgrading(this.colony, view.storage?.store[RESOURCE_ENERGY], view.room.controller?.ticksToDowngrade, Game.time, Downgrade.guardBelow(view.room.controller?.level ?? 0));
     const duties = kept ? BuildProcess.DUTIES.filter((d) => d !== "upgrade") : BuildProcess.DUTIES;
     // More builders than the stock can feed, and the storage nearly
     // empty: the ones standing empty are taken apart at the spawn, the

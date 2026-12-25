@@ -337,7 +337,9 @@ export class ExpansionProcess extends Process {
       } else if (!controller.my) {
         const code = creep.claimController(controller);
         if (code === ERR_NOT_IN_RANGE) creep.moveTo(controller, { reusePath: 10, range: 1 });
-        else if (code === ERR_GCL_NOT_ENOUGH) {
+        else if (code === ERR_GCL_NOT_ENOUGH || code === ERR_FULL) {
+          // ERR_FULL: a novice area allows three rooms whatever the
+          // level (engine: creeps.js claimController, GCL_NOVICE).
           // The game will not let the account own another room here (a
           // limit of the zone, or the level changed). Trying again with
           // new claimers would only burn energy.

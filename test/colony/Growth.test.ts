@@ -73,6 +73,18 @@ describe("founding a second colony", () => {
     expect(Explain.explain(kernel, "Expansion")).toContain("W23S27");
   }, 240000);
 
+  it("stops sending claimers when the zone allows no more rooms (novice areas stop at three)", () => {
+    const sim = grown();
+    sim.gcl = 2;
+    sim.noviceLimit = 1;
+    const kernel = newKernel();
+    run(sim, kernel, 4500);
+    expect(sim.owns("W23S27")).toBe(false);
+    expect(sim.spawned.filter((n) => n.startsWith("claimer")).length).toBe(1);
+    expect(Memory.expansion?.blocked).toBeGreaterThan(sim.time);
+    expect(Explain.explain(kernel, "Expansion")).toContain("The game refused a claim");
+  }, 240000);
+
   it("looks two rooms out and takes the better room there, leaving alone one a neighbour owns", () => {
     const sim = new Sim("W24S27");
     sim.addStructure("spawn", 30, 25, 300);

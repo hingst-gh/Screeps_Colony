@@ -6,6 +6,7 @@ import { Demand, Matcher, Supply } from "../../hauling/Matcher";
 import { Bodies } from "../../creeps/Bodies";
 import { Parking } from "../../layout/Parking";
 import { RoomView } from "../../world/RoomView";
+import { Downgrade } from "../../upgrade/Downgrade";
 import { ColonyChild } from "./ColonyChild";
 
 // Moves energy from where it piles up to where it is needed. Each trip is a
@@ -72,12 +73,12 @@ export class HaulingProcess extends ColonyChild {
     // container is filled last: the drop-off container, where builders
     // load, comes first. Not when the controller is close to losing a
     // level, and storage, once there is one, serves builders regardless.
-    const waiting = BuildOrder.holding(view.sites, view.storage?.store[RESOURCE_ENERGY], view.room.controller?.ticksToDowngrade);
+    const waiting = BuildOrder.holding(view.sites, view.storage?.store[RESOURCE_ENERGY], view.room.controller?.ticksToDowngrade, Downgrade.guardBelow(view.room.controller?.level ?? 0));
     const held = waiting > 0;
     this.state.held = waiting;
     // Under attack, or at war with too little in store, the upgraders
     // get nothing: the energy is kept for defence.
-    const kept = SiegePlan.holdUpgrading(this.colony, view.storage?.store[RESOURCE_ENERGY], view.room.controller?.ticksToDowngrade, Game.time);
+    const kept = SiegePlan.holdUpgrading(this.colony, view.storage?.store[RESOURCE_ENERGY], view.room.controller?.ticksToDowngrade, Game.time, Downgrade.guardBelow(view.room.controller?.level ?? 0));
     this.state.kept = kept ?? "";
     // A room rebuilding its only spawn feeds no upgrading at all: every
     // load goes to the creeps building it, handed over where they stand,
@@ -90,7 +91,7 @@ export class HaulingProcess extends ColonyChild {
         demands.push({ id: creep.id, pos: creep.pos, need: creep.store.getFreeCapacity(RESOURCE_ENERGY) - view.incoming(creep.id), priority: 8, what: "a creep building the new spawn" });
       }
     }
-    const rebuilding = spawnSite !== undefined && (view.room.controller?.ticksToDowngrade ?? 0) >= Tuning.CONTROLLER_GUARD_TICKS;
+    const rebuilding = spawnSite !== undefined && (view.room.controller?.ticksToDowngrade ?? 0) >= Downgrade.guardBelow(view.room.controller?.level ?? 0);
     if (upgradeBox && !kept && !rebuilding) {
       demands.push({
         id: upgradeBox.id,
