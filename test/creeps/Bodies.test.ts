@@ -47,7 +47,22 @@ describe("Bodies", () => {
 
   it("puts nearly all of an upgrader's cost into WORK", () => {
     expect(Bodies.build("upgrader", 550)).toEqual(["work", "work", "work", "work", "carry", "move"]);
-    expect(count(Bodies.build("upgrader", 5000), "work")).toBe(15);
+    expect(count(Bodies.build("upgrader", 1600), "work")).toBe(15);
+    expect(Bodies.build("upgrader", 1700).length).toBe(17);
+  });
+
+  it("grows the upgrader past 15 WORK once the spawn can pay, with a second CARRY and MOVE", () => {
+    // Level 6 capacity: 21 WORK, 2 CARRY, 2 MOVE.
+    const six = Bodies.build("upgrader", 2300);
+    expect(count(six, "work")).toBe(21);
+    expect(count(six, "carry")).toBe(2);
+    expect(count(six, "move")).toBe(2);
+    // Level 7 capacity: the most, 30 WORK, and no more parts than that.
+    const seven = Bodies.build("upgrader", 5600);
+    expect(count(seven, "work")).toBe(30);
+    expect(seven.length).toBe(34);
+    // No slower than the small one: 16 other parts per MOVE at most.
+    expect((seven.length - 2) / 2).toBeLessThanOrEqual(16);
   });
 });
 

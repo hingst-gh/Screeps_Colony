@@ -213,4 +213,13 @@ describe("keeping clear", () => {
     // A group it would beat when whole, but it is already down to its margin.
     expect(KeeperPlan.repels(hunter, { attack: 0, ranged: 9, heal: 0, hits: 3000 }, 1200)).toBe(false);
   });
+
+  it("takes the share of time lost to raids from the count once enough is counted", () => {
+    // Too little counted: the guess stands.
+    expect(KeeperPlan.uptime(5000, 4000)).toBe(Tuning.KEEPER_RAID_UPTIME);
+    expect(KeeperPlan.uptime(40000, 4000)).toBeCloseTo(0.9);
+    // Never a full year of raids, never none at all.
+    expect(KeeperPlan.uptime(40000, 39000)).toBe(Tuning.KEEPER_RAID_UPTIME_MIN);
+    expect(KeeperPlan.uptime(40000, 0)).toBe(Tuning.KEEPER_RAID_UPTIME_MAX);
+  });
 });

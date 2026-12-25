@@ -35,4 +35,22 @@ describe("RoadPlan.next", () => {
     expect(RoadPlan.next(routes, new Set(), new Set(), 0)).toEqual([]);
     expect(RoadPlan.missing(routes, new Set(["5,10"]), new Set())).toBe(4);
   });
+
+  it("lists the tiles just behind a rampart line, nearest the centre first", () => {
+    // A straight line at x = 20 from y = 10 to 14; the base lies west.
+    const line = [10, 11, 12, 13, 14].map((y) => 20 * 50 + y);
+    const inside = new Set<number>(line);
+    for (let x = 1; x < 20; x++) for (let y = 1; y < 49; y++) inside.add(x * 50 + y);
+    const tiles = RoadPlan.behindLine(line, inside, { x: 10, y: 12 });
+    // Only the column beside the line, one tile past each end, none on
+    // the line and none outside it.
+    expect(tiles.length).toBe(7);
+    expect(tiles.every((t) => t.x === 19 && t.y >= 9 && t.y <= 15)).toBe(true);
+    expect(tiles[0]).toEqual({ x: 19, y: 9 });
+    expect(tiles.some((t) => t.x >= 20)).toBe(false);
+  });
+
+  it("finds nothing behind a line with no inside", () => {
+    expect(RoadPlan.behindLine([20 * 50 + 10], new Set([20 * 50 + 10]), { x: 10, y: 10 })).toEqual([]);
+  });
 });

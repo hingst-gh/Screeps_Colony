@@ -63,7 +63,9 @@ describe("a Source Keeper room next door at level 6", () => {
       const mine = sim.creeps.filter((c) => c.my && !c.spawning && c.pos.roomName === KEEPER_ROOM);
       const hunters = mine.filter((c) => c.memory.role === "hunter");
       most = Math.max(most, hunters.length);
-      for (const h of hunters) lowest = Math.min(lowest, h.hits / h.hitsMax);
+      // A hunter in its last 100 ticks, already replaced by a full pair,
+      // is not one of the pair any more: it dies of age either way.
+      for (const h of hunters) if (hunters.length <= 2 || (h.ticksToLive ?? 0) > 100) lowest = Math.min(lowest, h.hits / h.hitsMax);
       const live = sim.creeps.filter((c) => !c.my && c.name.startsWith("Keeper") && c.pos.roomName === KEEPER_ROOM);
       for (const c of mine) {
         if (c.memory.role !== "remoteMiner" && c.memory.role !== "remoteHauler") continue;
