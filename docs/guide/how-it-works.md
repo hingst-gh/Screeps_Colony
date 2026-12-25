@@ -701,6 +701,15 @@ with what it holds (change note 0054). Minerals are never bought; other rooms of
 send what this room does not dig (next section). Details and limits:
 change note 0051.
 
+**Ready before the fight.** While the room is on alert (an enemy is
+about, or we are at war with a player), the labs keep the room's
+strongest fighting compounds loaded before any defender asks: close
+combat first, then ranged, 600 of each (enough for 20 parts), in at most
+two labs. One output lab is always left to make compounds, and the
+feeder labs are never used for this. When the alert ends the keeper
+carries the compounds back. `explain("Labs ROOM")` names what is kept
+loaded.
+
 ## Sharing between our rooms
 
 Once two of our rooms have a terminal, `Share` sends base minerals to
@@ -1479,3 +1488,4 @@ is removed once a live check has seen it work.
 | Ranged guards against a hostile player's raiders at outposts | A player marked Hostile has fighting creeps in a room where we dig | `explain("Guard ROOM")` says "fighting creeps of a hostile player ... ranged guard wanted"; the guard keeps three tiles off close fighters; harvesting resumes after the kill | 0070 |
 | Safe modes from ghodium; level 8 rooms feed younger rooms | A keeper (level 6), 1,000 ghodium and fewer than 3 safe modes in stock; a level 8 room with over 300,000 energy and a younger room with a terminal | `explain("Trade ROOM")` shows "Safe modes in stock" and the move "1000 G from storage to controller", then the decision "Made a safe mode"; `explain("Share")` lists a 20,000 energy send to the younger room | 0069 |
 | One colony per remote source, the nearer one | We own two or more rooms within reach of the same source | `explain("Outposts ROOM")` of the farther colony says "left to our colony X"; no source has miners from two colonies | 0071 |
+| Defence compounds kept loaded in labs while on alert | Labs with at least two output labs, a fighting compound in stock (600 or more), and an enemy about or a war | `explain("Labs ROOM")` says "Kept loaded for defenders while on alert"; a new defender is boosted within a few ticks of leaving the spawn | 0072 |
