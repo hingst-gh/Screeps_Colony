@@ -15,9 +15,15 @@ export class BuildOrder {
   // safe mode ends, and more spawn capacity does not change that.
   static readonly KINDS: string[] = ["spawn", "rampart", "tower", "extension", "container", "storage", "link", "terminal", "extractor", "factory", "observer", "road"];
 
-  static rank(type: string): number {
-    const index = BuildOrder.KINDS.indexOf(type);
-    return index === -1 ? BuildOrder.KINDS.length : index;
+  // In quiet times a rampart waits for the tower and the extensions:
+  // nothing is attacking it, and more spawn capacity makes every later
+  // creep bigger, the builders that will raise the ramparts included.
+  static readonly QUIET: string[] = ["spawn", "tower", "extension", "rampart", ...BuildOrder.KINDS.filter((k) => !["spawn", "tower", "extension", "rampart"].includes(k))];
+
+  static rank(type: string, quiet = false): number {
+    const kinds = quiet ? BuildOrder.QUIET : BuildOrder.KINDS;
+    const index = kinds.indexOf(type);
+    return index === -1 ? kinds.length : index;
   }
 
   private static share(site: SiteLike): number {
@@ -28,12 +34,13 @@ export class BuildOrder {
   // that a change of order never leaves one standing a few loads short.
   // Otherwise the most important kind first, and within a kind the one
   // closest to done, so sites are finished one after another.
-  static next<T extends SiteLike>(sites: T[]): T | undefined {
+  //   quiet: no enemy about and no war, see QUIET
+  static next<T extends SiteLike>(sites: T[], quiet = false): T | undefined {
     const nearly = (site: SiteLike): number => (BuildOrder.share(site) >= Tuning.SITE_NEARLY_DONE_SHARE ? 0 : 1);
     return [...sites].sort(
       (a, b) =>
         nearly(a) - nearly(b) ||
-        BuildOrder.rank(a.structureType) - BuildOrder.rank(b.structureType) ||
+        BuildOrder.rank(a.structureType, quiet) - BuildOrder.rank(b.structureType, quiet) ||
         BuildOrder.share(b) - BuildOrder.share(a) ||
         a.id.localeCompare(b.id),
     )[0];
