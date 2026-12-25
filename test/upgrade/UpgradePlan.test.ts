@@ -80,6 +80,6 @@ describe("the standard upgrader", () => {
 describe("the reserve kept once storage stands", () => {
   it("spends nothing extra on upgrading until the reserve is full", () => {
     expect(UpgradePlan.crew(10000, 800, 7, 5, 10500).budget).toBe(7);
-    expect(UpgradePlan.crew(13500, 800, 7, 5, 10500).budget).toBe(17);
+    expect(UpgradePlan.crew(13500, 800, 7, 5, 10500).budget).toBe(7 + Math.ceil(3000 / Tuning.EXCESS_SPEND_TICKS));
   });
 });

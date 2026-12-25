@@ -314,6 +314,12 @@ gets ahead**: the spawn needs 1,300 capacity. One reserver adds about
 reservation would be down to 300 ticks by the time it arrives, so no
 creep stands at the controller all the time.
 
+Before the spawn has 1,300 capacity (level 3), one CLAIM part can still
+hold a room: it keeps pace with the countdown, so the room stays
+reserved as long as a reserver stands at the controller. Where that
+pays, one stands there and the next is made in time to arrive before
+it dies (change note 0055).
+
 The bigger miner is ordered as soon as reserving is decided. Hauler
 numbers follow once the sources are seen to hold more.
 Reservers come home, and none is ordered, while armed enemies are in the
@@ -917,6 +923,7 @@ is removed once a live check has seen it work.
 | What | Runs when | Look for | Change note |
 |---|---|---|---|
 | Sharing between our rooms | Two of our rooms have a terminal and storage | "sends ... to ..." in `explain("Share")`; in the sending room's Trade the keeper bringing the goods to the terminal, then "Sent"; the mineral arriving in the other terminal | 0052 |
+| Standing reserver and the faster upgrade budget | Level 3 (800 energy), a room next door mined by us alone | One reserver standing at that room's controller, replaced before it dies; the source there holds 3,000; unused energy in Upgrade stays under about 3,000 | 0055 |
 | Boosted defenders | A room with labs and boost compounds is attacked | A new defender walking to the lab block first; "boosting" above 0 in Defense's state; its parts boosted; not away from the wall longer than 80 ticks | 0054 |
 | Labs and boosts | Storage stands (block set aside); level 6 (labs built) | "Set aside the 4 by 4 block" in Build at level 4; at level 6 three lab sites inside it, "The labs make ... next" in Labs, the keeper loading the two middle labs; nothing else built on the block | 0051 |
 | Ramparts beside the controller | Level 3, after the tower and its rampart | One rampart site at a time on the free tiles beside the controller; upgraders still reach their container | 0044 |

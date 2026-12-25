@@ -14,10 +14,21 @@ const pair = (distance: number) => ({
 });
 
 describe("whether to reserve a room", () => {
-  it("needs two CLAIM parts: one only keeps pace with the countdown", () => {
-    const one = ReservePlan.verdict([pair(50)], Bodies.build("reserver", 800), 60);
-    expect(one.ok).toBe(false);
-    expect(one.why).toContain("less reservation than runs down");
+  it("with one CLAIM part a reserver has to stand there, which pays only where the walk is short", () => {
+    // One CLAIM part only keeps pace with the countdown: the room stays
+    // reserved while the creep stands at the controller.
+    const one = Bodies.build("reserver", 800);
+    const near = ReservePlan.verdict([pair(30)], one, 35);
+    expect(near.stand).toBe(true);
+    expect(near.ok).toBe(true);
+    // The same room costs more to hold this way than with two parts.
+    const two = ReservePlan.verdict([pair(30)], Bodies.build("reserver", 1300), 35);
+    expect(two.stand).toBeUndefined();
+    expect(two.ratio).toBeGreaterThan(near.ratio);
+    // Too far to arrive with any life left.
+    const far = ReservePlan.verdict([pair(300)], one, 700);
+    expect(far.ok).toBe(false);
+    expect(far.why).toContain("too far");
     expect(ReservePlan.verdict([pair(50)], [], 60).ok).toBe(false);
   });
 

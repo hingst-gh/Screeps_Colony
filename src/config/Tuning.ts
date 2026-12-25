@@ -158,7 +158,7 @@ export const Tuning = {
   // ...is to be spent within this many ticks. That gives energy per
   // tick, and so WORK parts. Standard upgraders take them first; excess
   // upgraders, which roam for their energy, take what is left over.
-  EXCESS_SPEND_TICKS: 300,
+  EXCESS_SPEND_TICKS: 100,
   // The most excess upgraders at once, and the most WORK parts on one.
   EXCESS_UPGRADERS_MAX: 6,
   EXCESS_UPGRADER_WORK_MAX: 5,

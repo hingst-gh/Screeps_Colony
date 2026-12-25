@@ -7,6 +7,7 @@ export interface ReserveVerdict {
   ratio: number; // extra energy home divided by extra cost, over one miner's life
   gain: number; // extra energy less extra cost, same life
   cycle: number; // ticks of reservation one reserver adds
+  stand?: boolean; // one CLAIM part: the room stays reserved only while a reserver stands there
   why?: string; // when it cannot be done at all
 }
 
@@ -28,12 +29,17 @@ export class ReservePlan {
   static verdict(sources: Array<{ plain: RemoteEstimate; reserved: RemoteEstimate }>, reserver: BodyPartConstant[], distance: number): ReserveVerdict {
     const cycle = ReservePlan.cycle(reserver, distance);
     if (reserver.length === 0) return { ok: false, ratio: 0, gain: 0, cycle: 0, why: "the spawn cannot make a reserver yet (650 energy for one CLAIM and one MOVE)" };
-    // A reservation runs down by one a tick, so a reserver has to add
-    // more than its own life to get ahead.
-    if (cycle <= CREEP_CLAIM_LIFE_TIME) return { ok: false, ratio: 0, gain: 0, cycle, why: "one reserver would add less reservation than runs down while it lives" };
+    // A reservation runs down by one a tick. A reserver with two CLAIM
+    // parts gets ahead of that and one is sent every so often. With one
+    // CLAIM part it only holds level: the room stays reserved while one
+    // stands at the controller, so the next has to arrive before this
+    // one dies. That still pays where the walk is short.
+    const stand = cycle <= CREEP_CLAIM_LIFE_TIME;
+    const stay = CREEP_CLAIM_LIFE_TIME - RemotePlan.walk(distance, reserver, false) - reserver.length * CREEP_SPAWN_TIME;
+    if (stand && stay <= 0) return { ok: false, ratio: 0, gain: 0, cycle, why: "too far for a reserver to stand there for any time" };
     if (sources.length === 0) return { ok: false, ratio: 0, gain: 0, cycle, why: "no source is worked there" };
-    // One reserver per cycle, counted over a miner's life like the rest.
-    const reserving = (Bodies.cost(reserver) * CREEP_LIFE_TIME) / cycle;
+    // One reserver per cycle (or per stay), counted over a miner's life like the rest.
+    const reserving = (Bodies.cost(reserver) * CREEP_LIFE_TIME) / (stand ? stay : cycle);
     let income = 0;
     let cost = reserving;
     for (const s of sources) {
@@ -41,7 +47,7 @@ export class ReservePlan {
       cost += s.reserved.cost - s.plain.cost;
     }
     const ratio = cost > 0 ? income / cost : 0;
-    return { ok: ratio >= Tuning.REMOTE_MIN_RETURN, ratio, gain: income - cost, cycle };
+    return { ok: ratio >= Tuning.REMOTE_MIN_RETURN, ratio, gain: income - cost, cycle, ...(stand ? { stand } : {}) };
   }
 
   // Whether to order a reserver now.
