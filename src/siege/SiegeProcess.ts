@@ -483,7 +483,13 @@ export class SiegeProcess extends Process {
   // From what is seen of the room: go straight in, with or without
   // boosts; else drain the towers standing; else wear them down from
   // the border; else wait.
-  private choose(room: string, op: Op, home: string, facts: SiegeFacts): void {
+  private choose(room: string, op: Op, home: string, seen: SiegeFacts): void {
+    // Defenders met in an earlier fight there count for a while, though
+    // none may be in sight now.
+    let facts = seen;
+    const met = op.met && Game.time - op.met.at < Tuning.SIEGE_MET_TICKS ? op.met : undefined;
+    const hidden = met !== undefined && (seen.map.melee ?? 0) + (seen.map.shots ?? 0) < met.force;
+    if (met && hidden) facts = { ...seen, defenders: met.units.map((u) => ({ ...u })), map: { ...seen.map, armed: met.armed, melee: met.melee, shots: met.shots, sortie: met.sortie } };
     if (SiegeTargets.all()[room]?.goal === "claim" && facts.safeMode === 0 && !facts.map.vital.some((v) => v.type === STRUCTURE_TOWER || v.type === STRUCTURE_SPAWN)) return this.watch(room, op, home);
     const energy = Game.rooms[home]?.energyCapacityAvailable ?? 0;
     delete op.block;
@@ -495,6 +501,7 @@ export class SiegeProcess extends Process {
     // one relief.
     let d = SiegeProcess.decide(facts, energy, working, spawns);
     let tier: Tier = 0;
+    if (met && hidden) d.why = `${d.why} (counting the defenders met there at tick ${met.at}: ${met.melee} a tick from the wall, ${met.shots} at range; none of that in sight now)`;
     const homeRoom = Game.rooms[home];
     if (!d.go && facts.safeMode === 0 && homeRoom && SiegeBoosts.service.ready(home)) {
       const have = SiegeBoosts.stock(homeRoom);
@@ -1115,6 +1122,11 @@ export class SiegeProcess extends Process {
       }
     }
     const facts = SiegeScan.scan(target);
+    // What comes out to meet the squad is remembered: a defender who
+    // makes its fighters only when the wall is touched is not in sight at
+    // the next look, and the same squad would be sent into it again.
+    const force = (facts.map.melee ?? 0) + (facts.map.shots ?? 0);
+    if (force > 0 && force > (op.met?.force ?? 0)) op.met = { at: Game.time, force, armed: facts.map.armed ?? 0, melee: facts.map.melee ?? 0, shots: facts.map.shots ?? 0, sortie: facts.map.sortie ?? 0, units: facts.defenders.slice(0, 6).map((u) => ({ ...u })) };
     if (facts.safeMode > 0) {
       this.tell(room, op, `safe mode started there (${facts.safeMode} ticks). The squad is leaving.`);
       return this.set(room, op, "leave", "safe mode started");
