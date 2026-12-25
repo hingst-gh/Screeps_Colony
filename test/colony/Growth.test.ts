@@ -53,6 +53,18 @@ describe("founding a second colony", () => {
     expect(Explain.explain(kernel, "Expansion")).toContain("no new room is sought");
   }, 120000);
 
+  it("claims nothing by itself while the owner keeps the remaining room to place himself", () => {
+    const sim = grown();
+    sim.gcl = 2;
+    const kernel = newKernel();
+    run(sim, kernel, 1500, () => {
+      Memory.keepRooms = 1;
+    });
+    expect(sim.spawned.some((n) => n.startsWith("claimer"))).toBe(false);
+    expect(sim.owns("W23S27")).toBe(false);
+    expect(Explain.explain(kernel, "Expansion")).toContain("1 kept for the owner to place");
+  }, 120000);
+
   it("claims the best room in reach, builds its spawn with settlers, and lets it run itself", () => {
     const sim = grown();
     sim.gcl = 2;

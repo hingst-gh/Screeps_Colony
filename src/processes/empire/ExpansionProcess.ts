@@ -57,7 +57,9 @@ export class ExpansionProcess extends Process {
       threat: ColonyStore.of(room.name).threat,
     }));
     const ready = facts.filter((c) => ExpansionPlan.ready(c));
-    const limit = Game.gcl?.level ?? 1;
+    // RULE: the owner keeps some of the account's rooms to place himself.
+    const kept = Math.max(0, Memory.keepRooms ?? Tuning.EXPAND_ROOMS_KEPT);
+    const limit = Math.max(1, (Game.gcl?.level ?? 1) - kept);
     const lines: string[] = [];
     const reaches = new Map(ready.map((c) => [c.name, ExpansionPlan.reach(c.name, ExpansionProcess.range(), ExpansionProcess.exits, (room) => SafeRoute.passable(c.name, room))]));
     // Settlers may also come from a colony that is itself under threat.
@@ -99,9 +101,11 @@ export class ExpansionProcess extends Process {
       if (ExpansionPlan.young(colony) && colony.threat >= 2) {
         if (!(hold[colony.name] > Game.time)) this.decide(`${colony.name} is under attack and cannot defend itself: no settlers are sent until it has been quiet for ${Tuning.SETTLE_QUIET_TICKS} ticks`);
         hold[colony.name] = Game.time + Tuning.SETTLE_QUIET_TICKS;
+        (memory.holdSince ??= {})[colony.name] ??= Game.time;
       }
     }
     for (const name of Object.keys(hold)) if (hold[name] <= Game.time || !facts.some((c) => c.name === name)) delete hold[name];
+    for (const name of Object.keys(memory.holdSince ?? {})) if (hold[name] === undefined) delete memory.holdSince![name];
     const held = (name: string): boolean => hold[name] > Game.time;
     for (const young of facts.filter((c) => ExpansionPlan.young(c))) {
       if (held(young.name)) {
@@ -231,7 +235,11 @@ export class ExpansionProcess extends Process {
     const room = owned.length < limit && !cpuFull;
     // One new colony at a time: settlers for two would drain the parent.
     // A colony held for an attack does not keep the next room waiting.
-    const raising = facts.filter((c) => ExpansionPlan.young(c) && !held(c.name)).map((c) => c.name);
+    // (Seen live: an Invader in the first young colony set the second
+    // claim free, and the parent then fed two at once. So only a hold
+    // that has lasted, which is a siege and not a passing Invader.)
+    const besieged = (name: string): boolean => held(name) && Game.time - (memory.holdSince?.[name] ?? Game.time) >= Tuning.EXPAND_HOLD_FREES_AFTER;
+    const raising = facts.filter((c) => ExpansionPlan.young(c) && !besieged(c.name)).map((c) => c.name);
     if (room && raising.length > 0 && !target) {
       lines.push(`The account may own ${limit} rooms and owns ${owned.length}. The next is chosen once ${raising.join(" and ")} ${raising.length === 1 ? "stands" : "stand"} on ${raising.length === 1 ? "its" : "their"} own.`);
     }
@@ -239,7 +247,7 @@ export class ExpansionProcess extends Process {
       lines.push(`The account may own ${limit} rooms and owns ${owned.length}, but the CPU measured leaves no room for another colony (${CpuAccount.perTick().toFixed(1)} of ${Game.cpu.limit} a tick used, a share kept free), so no new room is sought.`);
     } else if (!room) {
       target = undefined;
-      lines.push(`The account owns ${owned.length} rooms and may own ${limit} (Global Control Level ${limit}), so no new room is sought.`);
+      lines.push(`The account owns ${owned.length} rooms and the bot may claim up to ${limit} (Global Control Level ${Game.gcl?.level ?? 1}${kept > 0 ? `, ${kept} kept for the owner to place: keepRooms(0) releases it` : ""}), so no new room is sought.`);
     } else if (ready.length === 0) {
       target = undefined;
       lines.push(`The account may own ${limit} rooms and owns ${owned.length}, but no colony has controller level ${Tuning.EXPAND_PARENT_LEVEL} and ${Tuning.EXPAND_PARENT_CAPACITY} spawn capacity yet to found another.`);

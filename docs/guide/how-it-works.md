@@ -633,6 +633,10 @@ at only every 25 ticks, or when a scout needs its next room.
 The account may own as many rooms as its Global Control Level. While it
 owns fewer, the Expansion process looks for the next one.
 
+**Rooms kept back.** `keepRooms(n)` on the console makes the bot leave
+n of the account's rooms unclaimed, for the owner to place himself
+(change note 0102). Remote mining is not affected.
+
 **Who can found a colony.** A colony with controller level 3, 800
 spawn capacity and no serious threat at home: a claimer costs 650. It
 was level 4 and 1,300 until change note 0097. Played in the simulator
