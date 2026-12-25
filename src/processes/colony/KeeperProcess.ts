@@ -362,6 +362,13 @@ export class KeeperProcess extends ColonyChild {
     shoot(keeper);
     mend();
     if (!target) return;
+    // Never nearer than shooting range to any live keeper, whatever the
+    // walk in hand: a path to the mate may lead past one.
+    if (keepers.some((k) => KeeperWatch.range(creep.pos, k) < 3)) {
+      const away = KeeperWatch.stepAway(creep, keepers, 3);
+      if (away) creep.move(away);
+      return;
+    }
     const together = creep.pos.getRangeTo(mate) <= 1;
     const whole = share(creep) >= Tuning.KEEPER_PAIR_READY && share(mate) >= Tuning.KEEPER_PAIR_READY;
     // Not into a fresh fight apart or hurt, and out of one when nearly dead.
