@@ -8,6 +8,8 @@ import { LabBoosts } from "../../src/labs/LabBoosts";
 import { LabPlan } from "../../src/labs/LabPlan";
 import { registerAll } from "../../src/processes/registerAll";
 import { SiegeBoosts } from "../../src/siege/SiegeBoosts";
+import { LabDesk } from "../../src/labs/LabDesk";
+import { RoomView } from "../../src/world/RoomView";
 import { Sim, SimStructure } from "../helpers/sim";
 
 function newKernel(): Kernel {
@@ -139,4 +141,40 @@ describe("labs", () => {
       delete (globalThis as unknown as { REACTIONS?: unknown }).REACTIONS;
     }
   }, 240000);
+});
+
+describe("a boosted upgrader", () => {
+  it("goes past the labs when new and the room holds the compound, then upgrades as usual", () => {
+    const { sim, kernel, storage } = colonyAtSix();
+    const block = Memory.colonies!.W24S27.labs!;
+    const labs = LabPlan.STAMP.slice(0, 3).map((p) => dress(sim.addStructure("lab", block.x + p.x, block.y + p.y, 0)));
+    (storage.store as unknown as Record<string, number>).GH = 2000;
+    // Wait for a new standard upgrader to be made.
+    let fresh: string | undefined;
+    for (let i = 0; i < 1600 && !fresh; i++) {
+      run(sim, kernel, 1);
+      storage.store!.energy = 60000;
+      fresh = Object.keys(Memory.colonies!.W24S27.boosts ?? {}).find((name) => name.startsWith("upgrader"));
+    }
+    expect(fresh, "no upgrader asked for a boost").toBeDefined();
+    const works = sim.creeps.find((c) => c.name === fresh)!.body.filter((p) => p.type === "work").length;
+    expect(Memory.colonies!.W24S27.boosts![fresh!].need).toEqual({ GH: works * 30 });
+    expect(Explain.explain(kernel, "Upgrade W24S27")).toContain("at the labs now: 1");
+    // The keeper would stock a lab; do it by hand, and the creep is boosted.
+    for (let i = 0; i < 250 && labs.every((l) => l.boosted.length === 0); i++) {
+      const view = LabDesk.look(RoomView.of(sim.room as unknown as Room), Memory.colonies!.W24S27);
+      const id = Object.keys(view?.boosts ?? {})[0];
+      const lab = labs.find((l) => l.id === id);
+      if (lab) dress(lab, "GH", 2000, 2000).boosted = lab.boosted;
+      run(sim, kernel, 1);
+      storage.store!.energy = 60000;
+    }
+    expect(labs.flatMap((l) => l.boosted)).toEqual([fresh]);
+    run(sim, kernel, 3);
+    expect(Memory.colonies!.W24S27.boosts?.[fresh!]).toBeUndefined();
+    expect(sim.creeps.find((c) => c.name === fresh)!.memory.boosted).toBe(true);
+    // It is not sent a second time.
+    run(sim, kernel, 20);
+    expect(labs.flatMap((l) => l.boosted)).toEqual([fresh]);
+  }, 60000);
 });

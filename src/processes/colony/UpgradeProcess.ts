@@ -7,6 +7,9 @@ import { Lifecycle } from "../../creeps/Lifecycle";
 import { WorkerDuties } from "../../creeps/WorkerDuties";
 import { Matcher } from "../../hauling/Matcher";
 import { UpgradePlan } from "../../upgrade/UpgradePlan";
+import { UpgradeBoost } from "../../upgrade/UpgradeBoost";
+import { LabBoosts } from "../../labs/LabBoosts";
+import { LabDesk } from "../../labs/LabDesk";
 import { Downgrade } from "../../upgrade/Downgrade";
 import { ColonyChild } from "./ColonyChild";
 
@@ -142,7 +145,14 @@ export class UpgradeProcess extends ColonyChild {
         WorkerDuties.assign(creep, view, ["guard", "build"], { by: this.label, allowHarvest, topUp: true, only: stays ? { x: creep.pos.x, y: creep.pos.y, range: 1 } : undefined });
       }
     }
+    let boosting = 0;
     for (const creep of rebuilding ? [] : upgraders) {
+      // A new standard upgrader goes past the labs first when the room
+      // holds a compound that makes its WORK parts count for more.
+      if (this.colony.labs && this.boost(creep, view, controller.level)) {
+        boosting++;
+        continue;
+      }
       // Once its container stands, the standard upgrader takes energy
       // only from it, or from what lies right beside it. It does not go
       // looking elsewhere.
@@ -158,6 +168,7 @@ export class UpgradeProcess extends ColonyChild {
       WorkerDuties.assign(creep, view, ["upgrade"], { by: this.label, allowHarvest: false, topUp: true, skip: box?.id });
     }
 
+    this.state.boosting = boosting;
     this.state.spots = spots.length;
     this.state.budget = crew.budget;
     this.state.have = upgraders.length;
@@ -171,6 +182,35 @@ export class UpgradeProcess extends ColonyChild {
       ? Math.floor((100 * controller.progress) / controller.progressTotal)
       : 100;
     this.state.downgrade = controller.ticksToDowngrade;
+  }
+
+  // True while the creep is on its way to, or waiting at, the labs.
+  // Decided once, when it is new; given up when the labs cannot do it.
+  private boost(creep: Creep, view: NonNullable<UpgradeProcess["view"]>, level: number): boolean {
+    if (creep.memory.boosted || creep.spawning) return false;
+    const colony = this.colony;
+    const waiting = colony.boosts?.[creep.name];
+    let need: { [compound: string]: number } | undefined = waiting?.need;
+    if (!need) {
+      if ((creep.ticksToLive ?? CREEP_LIFE_TIME) >= Tuning.UPGRADE_BOOST_MIN_LIFE && LabBoosts.ready(view.room.name)) {
+        const promised: Record<string, number> = {};
+        for (const entry of Object.values(colony.boosts ?? {})) for (const [c, n] of Object.entries(entry.need)) promised[c] = (promised[c] ?? 0) + n;
+        need = UpgradeBoost.pick(creep.body.filter((p) => p.type === WORK).length, LabDesk.look(view, colony)?.stock ?? {}, level, 0, promised);
+      }
+      if (!need) {
+        creep.memory.boosted = true;
+        return false;
+      }
+      this.decide(`${creep.name} goes to the labs for ${Object.entries(need).map(([c, n]) => `${n} ${c}`).join(", ")}: its WORK parts then put ${UpgradeBoost.GAIN[Object.keys(need)[0]] ?? 1} times as much into the controller for the same energy`);
+    }
+    const answer = LabBoosts.boost(creep, need);
+    if (answer === "working") {
+      delete creep.memory.task;
+      return true;
+    }
+    creep.memory.boosted = true;
+    if (answer === "done") this.state.boosted = ((this.state.boosted as number | undefined) ?? 0) + 1;
+    return false;
   }
 
   override status(): string {
@@ -188,6 +228,7 @@ export class UpgradeProcess extends ColonyChild {
     } else if ((this.state.held as number) > 0) {
       lines.push(`No upgraders are ordered for now: ${this.state.held} spawn, tower, extension or storage sites are waiting, and builders get the energy first. Upgraders already alive use what is left.`);
     }
+    if (this.colony.labs && this.colony.labs.x >= 0) lines.push(`New standard upgraders are boosted when the room holds 30 of a compound per WORK part: GH (1.5 times the progress), GH2O (1.8), and at level 8 XGH2O (2). Boosted so far: ${this.state.boosted ?? 0}; at the labs now: ${this.state.boosting ?? 0}.`);
     if (this.state.capped) lines.push("Level 8: the game lets a room put at most 15 energy a tick into its controller, so one standard upgrader is kept and no excess upgraders. That still counts toward the account's level. Unused energy goes to walls, the nuker, the power spawn, other rooms and the market.");
     lines.push(
       this.stage < 2

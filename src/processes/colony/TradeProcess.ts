@@ -77,7 +77,7 @@ export class TradeProcess extends ColonyChild {
     const s = TradeProcess.settings();
     return [
       `Credits: ${credits}. Earned by the bot's sales: ${Math.round(m.earned ?? 0)}; spent on purchases: ${Math.round(m.spent ?? 0)}; order fees: ${Math.round(m.fees ?? 0)}.`,
-      `Buying is ${m.noBuy ? "off" : "on"}: only base minerals the labs are short of, at no more than ${Math.round(s.ceiling * 100)}% of the usual price, never with credits under the reserve of ${s.reserve}, and one purchase uses at most ${Math.round(s.buyShare * 100)}% of the credits above it.`,
+      `Buying is ${m.noBuy ? "off" : "on"}: only base minerals the labs are short of and ops for a power creep, at no more than ${Math.round(s.ceiling * 100)}% of the usual price, never with credits under the reserve of ${s.reserve}, and one purchase uses at most ${Math.round(s.buyShare * 100)}% of the credits above it.`,
       `Selling: surplus goes to a buy order at ${Math.round(s.floor * 100)}% of the usual price or better; otherwise a sell order at the usual price, lowered ${Math.round(s.askStep * 100)}% every ${s.askTicks} ticks, never under ${Math.round(s.floor * 100)}%.`,
       'market("buy off") and market("buy on") switch buying; market("reserve", 50000) sets the reserve. explain("Trade ROOM") shows each room\'s trades.',
     ].join("\n");
@@ -223,7 +223,6 @@ export class TradeProcess extends ColonyChild {
       this.state.buying = text;
     };
     if (Memory.market?.noBuy) return note('Buying is switched off (market("buy on") switches it on).');
-    if (labs < 3) return note("Nothing is bought: the room has no working set of labs.");
     if (this.colony.threat >= 2) return note("Nothing is bought while the room is under attack.");
     const budget = MarketPlan.budget(credits, s);
     if (budget <= 0) return note(`Nothing is bought: ${Math.floor(credits)} credits, and ${s.reserve} are kept as a reserve.`);
@@ -231,21 +230,33 @@ export class TradeProcess extends ColonyChild {
     // Another of our rooms can spare it: sharing brings it for nothing.
     const spare = (mineral: string): boolean =>
       Object.values(Game.rooms).some((r) => r.name !== room && r.controller?.my && ((r.storage?.store[mineral as ResourceConstant] ?? 0) + (r.terminal?.store[mineral as ResourceConstant] ?? 0)) > Tuning.SHARE_MINERAL_KEEP);
-    const short = Tuning.SHARE_MINERALS.filter((m) => m !== dug && (stock[m] ?? 0) < Tuning.MARKET_BUY_BELOW && !spare(m)).sort((a, b) => (stock[a] ?? 0) - (stock[b] ?? 0));
-    if (short.length === 0) return note("Nothing to buy: the labs hold enough of every base mineral, or another of our rooms can send it.");
-    const turn = ((this.state.buyTurn as number | undefined) ?? 0) % short.length;
+    // What is wanted, each with the use it is for.
+    const wants: Array<{ resource: string; have: number; to: number; use: string }> = [];
+    if (labs >= 3) {
+      for (const m of Tuning.SHARE_MINERALS) {
+        if (m !== dug && (stock[m] ?? 0) < Tuning.MARKET_BUY_BELOW && !spare(m)) wants.push({ resource: m, have: stock[m] ?? 0, to: Tuning.MARKET_BUY_TO, use: "the labs" });
+      }
+    }
+    // Ops for a power creep that works in this room: every power it
+    // uses is paid in them, and it makes few itself.
+    const operator = Object.values(Memory.operators ?? {}).some((o) => o.home === room);
+    if (operator && (stock["ops"] ?? 0) < Tuning.MARKET_OPS_BELOW) wants.push({ resource: "ops", have: stock["ops"] ?? 0, to: Tuning.MARKET_OPS_TO, use: "the power creep here" });
+    if (wants.length === 0) return note("Nothing to buy: the labs hold enough of every base mineral (or have no working set, or another of our rooms can send it), and no power creep here is short of ops.");
+    wants.sort((x, y) => x.have / x.to - y.have / y.to);
+    const turn = ((this.state.buyTurn as number | undefined) ?? 0) % wants.length;
     this.state.buyTurn = turn + 1;
-    const mineral = short[turn];
+    const want = wants[turn];
+    const mineral = want.resource;
     const guide = TradeProcess.guideFor(mineral);
-    if (!guide) return note(`${mineral} is wanted by the labs, but too little of it is traded to know a fair price, so none is bought.`);
+    if (!guide) return note(`${mineral} is wanted by ${want.use}, but too little of it is traded to know a fair price, so none is bought.`);
     const energyPrice = TradeProcess.guideFor("energy")?.price ?? 0;
     const most = guide.price * s.ceiling;
-    const deal = MarketPlan.bestBuy(this.orders(ORDER_SELL, mineral), Tuning.MARKET_BUY_TO - (stock[mineral] ?? 0), terminal.store[RESOURCE_ENERGY], (amount, to) => Game.market.calcTransactionCost(amount, room, to), most, energyPrice, budget);
-    if (!deal) return note(`${mineral} is wanted by the labs (${stock[mineral] ?? 0} held), but nothing in reach is offered at ${MarketPlan.round(most)} or less (usual price ${MarketPlan.round(guide.price)}), within ${Math.floor(budget)} credits.`);
+    const deal = MarketPlan.bestBuy(this.orders(ORDER_SELL, mineral), want.to - want.have, terminal.store[RESOURCE_ENERGY], (amount, to) => Game.market.calcTransactionCost(amount, room, to), most, energyPrice, budget);
+    if (!deal) return note(`${mineral} is wanted by ${want.use} (${want.have} held), but nothing in reach is offered at ${MarketPlan.round(most)} or less (usual price ${MarketPlan.round(guide.price)}), within ${Math.floor(budget)} credits.`);
     const result = Game.market.deal(deal.id, deal.amount, room);
     if (result === OK) {
       this.tally("spent", deal.amount * deal.price);
-      this.decide(`Bought ${deal.amount} ${mineral} at ${deal.price} from ${deal.room} for the labs (usual price ${MarketPlan.round(guide.price)}; ${deal.energy} energy to fetch it)`);
+      this.decide(`Bought ${deal.amount} ${mineral} at ${deal.price} from ${deal.room} for ${want.use} (usual price ${MarketPlan.round(guide.price)}; ${deal.energy} energy to fetch it)`);
       note(`Bought ${deal.amount} ${mineral} at ${deal.price} at tick ${Game.time}.`);
     } else note(`A purchase of ${deal.amount} ${mineral} from ${deal.room} was refused (code ${result}) at tick ${Game.time}.`);
   }
