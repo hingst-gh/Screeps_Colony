@@ -716,9 +716,8 @@ tick (10 for a source, 15 for the controller).
 
 A hauler's task at the link beside storage names an amount: it loads
 only what the controller's link has room for and takes out only what
-is beyond that. From storage it takes only what is asked for
-elsewhere. Without the amounts a large hauler filled the link, and the
-rest was carried back out again (change 0080).
+is beyond that. Without the amounts a large hauler filled the link,
+and the rest was carried back out again (change 0080).
 
 `explain("Links W24S27")` shows the plan, or what has been sent.
 
