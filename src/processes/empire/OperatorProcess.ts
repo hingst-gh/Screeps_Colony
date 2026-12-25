@@ -147,7 +147,20 @@ export class OperatorProcess extends Process {
         .sort((a, b) => a.hits - b.hits)[0];
       if (hit) rampart = { id: hit.id, ticks: ticks(hit, Pwr.FORTIFY) };
     }
+    // The factory, and whether the room holds what a level 1 good needs.
+    const works = structures.find((s) => s.structureType === "factory" && (s as StructureFactory).my) as StructureFactory | undefined;
+    const held = (resource: string): number => [storage, room.terminal, works].reduce((sum, s) => sum + ((s?.store as unknown as Record<string, number> | undefined)?.[resource] ?? 0), 0);
+    const factory: OperatorFacts["factory"] = works
+      ? {
+          id: works.id,
+          ticks: ticks(works, Pwr.OPERATE_FACTORY),
+          level: works.level ?? 0,
+          wanted: PowerTuning.FACTORY_INPUTS.some((r) => held(r) >= PowerTuning.FACTORY_INPUT_MIN),
+          allowed: (Memory.powerFactories ?? []).includes(room.name),
+        }
+      : undefined;
     return {
+      factory,
       powers,
       ops: pc.store[OPS] ?? 0,
       free: pc.store.getFreeCapacity(),

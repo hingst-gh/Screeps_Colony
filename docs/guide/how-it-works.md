@@ -892,6 +892,7 @@ powerDo("upgrade Operator1 GENERATE_OPS")   give it a power (spends one level)
 powerRoom("W29S22")                  let operators work in that room
 unpowerRoom("W29S22")                keep them out again
 powerOrder()                         the whole order of powers, with reasons
+powerFactory("W29S22")               let an operator give that room's factory a level (kept for good)
 ```
 
 `powerRoom` is a step of yours as well, because the first operator in a
@@ -909,9 +910,9 @@ speeding a spawn costs 100.
 |---|---|---|
 | 1 to 3 | GENERATE_OPS, OPERATE_EXTENSION, GENERATE_OPS | Ops, and the cheapest help there is: 2 ops fill a fifth of all extensions from storage |
 | 4 to 7 | OPERATE_TOWER, OPERATE_SPAWN, OPERATE_EXTENSION, FORTIFY | The defence: towers 10% harder, faster spawning, a rampart that takes no damage |
-| 8 to 10 | GENERATE_OPS, OPERATE_EXTENSION, OPERATE_LAB | Enough ops to run the costly powers; more compound from the labs |
-| 11 to 15 | REGEN_SOURCE four times, OPERATE_TOWER | More energy from every source for no ops (opens at creep level 10) |
-| 16 to 25 | The same powers raised, and OPERATE_STORAGE | |
+| 8 to 11 | GENERATE_OPS, OPERATE_EXTENSION, OPERATE_LAB, OPERATE_FACTORY | Enough ops to run the costly powers; more compound from the labs; a level for the factory |
+| 12 to 16 | REGEN_SOURCE four times, OPERATE_TOWER | More energy from every source for no ops (opens at creep level 10) |
+| 17 to 25 | The same powers raised, and OPERATE_STORAGE | |
 
 No power that attacks another player (the DISRUPT ones) is in the order.
 The first operator is raised to level 8 before `power()` suggests a
@@ -931,8 +932,19 @@ most one power:
    REGEN_SOURCE on each source, OPERATE_EXTENSION when spawn energy is
    under half, OPERATE_SPAWN when three or more creeps wait to be made,
    OPERATE_STORAGE when storage is 95% full, OPERATE_LAB on a lab that
-   is reacting, OPERATE_POWER on a loaded power spawn when ops are
-   plentiful.
+   is reacting, OPERATE_FACTORY as described below, OPERATE_POWER on a
+   loaded power spawn when ops are plentiful.
+
+**The factory's level.** OPERATE_FACTORY gives a factory a level the
+first time it is used on it, and the factory keeps that level for good:
+it can then make the goods of that level (switch, tube, phlegm,
+concentrate and composite at level 1) and the plain ones, and no other
+level. So this too waits for your word: `powerFactory("ROOM")`. After
+that the operator keeps the effect on (100 ops per 1,000 ticks) while
+the room holds at least 100 wire, cell, alloy or condensate, the goods a
+level 1 good is made from. The power is taken once only. `powerDo`
+refuses to raise it while a factory of ours has the lower level, unless
+you add the word force.
 
 Under attack an operator keeps 4 tiles from armed enemies: it steps
 back toward storage and uses only what it can reach from there, because
