@@ -62,8 +62,25 @@ export class UpgradeProcess extends ColonyChild {
     }
     // With storage the colony keeps a reserve in it; only what is above
     // that is spent on extra upgrading.
-    const reserve = Tuning.EXCESS_RESERVE_ENERGY + (view.storage ? Math.max(Tuning.STORAGE_RESERVE_ENERGY, SiegePlan.reserve(controller.level)) : 0);
+    const full = Tuning.EXCESS_RESERVE_ENERGY + (view.storage ? Math.max(Tuning.STORAGE_RESERVE_ENERGY, SiegePlan.reserve(controller.level)) : 0);
+    // In quiet times the reserve is filled with part of the income, not
+    // all of it: the level kept back starts at what storage holds and
+    // rises a little each tick until it is the whole reserve. An enemy
+    // here, a war or a siege asks for all of it at once.
+    const memory = Memory.colonies?.[room];
+    const quiet = !!view.storage && view.hostiles.length === 0 && memory?.war === undefined && !(memory?.siege !== undefined && memory.siege > Game.time);
+    let reserve = full;
+    if (memory) {
+      if (!quiet) delete memory.reserveFrom;
+      else {
+        const stored = view.storage!.store[RESOURCE_ENERGY];
+        if (!memory.reserveFrom) memory.reserveFrom = { v: Math.min(full, stored), t: Game.time };
+        reserve = Math.min(full, Math.max(Tuning.EXCESS_RESERVE_ENERGY, memory.reserveFrom.v + Math.floor((Game.time - memory.reserveFrom.t) * Tuning.RESERVE_FILL_PER_TICK)));
+        if (reserve >= full) memory.reserveFrom = { v: full, t: Game.time };
+      }
+    }
     this.state.reserve = reserve;
+    this.state.reserveFull = full;
     this.state.capped = capped;
     // Fed through links, the standard upgraders are no more than the
     // links can keep working.
@@ -263,7 +280,7 @@ export class UpgradeProcess extends ColonyChild {
   explain(): string[] {
     const lines = [
       `Controller level ${this.state.level ?? "?"}, ${this.state.progress ?? 0}% of the way to the next. Downgrades in ${this.state.downgrade ?? "?"} ticks if left alone.`,
-      `Has ${this.state.have ?? 0} standard upgraders, wants ${this.state.want ?? 0}. Has ${this.state.roamers ?? 0} excess upgraders, wants ${this.state.wantRoamers ?? 0}${this.state.wantRoamers ? ` with ${this.state.roamerWorks} WORK each` : ""}. Unused energy in the room: ${this.state.spare ?? 0}, of which ${this.state.reserve ?? Tuning.EXCESS_RESERVE_ENERGY} is kept as a reserve before extra upgrading spends any.`,
+      `Has ${this.state.have ?? 0} standard upgraders, wants ${this.state.want ?? 0}. Has ${this.state.roamers ?? 0} excess upgraders, wants ${this.state.wantRoamers ?? 0}${this.state.wantRoamers ? ` with ${this.state.roamerWorks} WORK each` : ""}. Unused energy in the room: ${this.state.spare ?? 0}, of which ${this.state.reserve ?? Tuning.EXCESS_RESERVE_ENERGY} is kept as a reserve before extra upgrading spends any${this.state.reserveFull && this.state.reserveFull > (this.state.reserve ?? 0) ? ` (rising by ${Tuning.RESERVE_FILL_PER_TICK} a tick to ${this.state.reserveFull} while it is quiet)` : ""}.`,
     ];
     if (this.state.rebuilding) lines.push("The room has no spawn: every upgrader is building the new one, and the controller is only kept from losing a level.");
     if (this.state.kept) {
