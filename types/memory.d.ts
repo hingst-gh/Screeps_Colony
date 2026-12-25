@@ -222,6 +222,7 @@ interface RoomIntelMemory {
   others: string[]; // other players whose creeps were there
   back?: number; // an ally attacked our creeps here: we stay out until this tick
   seen?: { [player: string]: number }; // tick each other player last had working creeps (WORK or CLAIM) there
+  post?: { [player: string]: number }; // tick each league member last had fighting creeps there
   danger?: number; // avoid the room until this tick: armed enemies were seen
   arm?: { at: number; n: number; d: number; a: number; r: number; w: number; h: number; hp?: number }; // hostile players' fighting creeps seen there: tick, count, dangerous, ATTACK, RANGED, WORK, HEAL parts
   dep?: Array<{ id: string; x: number; y: number; type: string; cd: number; until: number }>; // deposits seen there
