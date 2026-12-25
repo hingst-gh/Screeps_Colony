@@ -593,7 +593,7 @@ Built so far (see `changes/`):
 - The unboosted siege with real creeps: change 45. A room named with
   `besiege` is scouted, judged, and besieged by a squad made from spare
   spawn time and spare energy, with relief and a budget. Not seen live
-  yet. Still missing: the controller part of "claim". Walking in as a
+  yet. The controller part of "claim": change 65 (below). Walking in as a
   block: change 60 (the first group forms up two tiles inside the room,
   and the wreckers lead on the way to the wall).
 - The boosted version: change 48. Tier chosen from what works and what
@@ -604,6 +604,16 @@ Built so far (see `changes/`):
   the squad waits next door until a nuke of ours has landed. Tower
   power and held walls are read from what is seen, and a defender's
   power creep is a target. Not seen live; needs level 8.
+- Goal "claim" after the room is beaten: change 65. The room stays on
+  the list. The bot looks in every 1,500 ticks; when the owner is
+  rebuilding, a pair goes back, shoots the builders and walks over the
+  building sites; when the controller has no owner, you are told and
+  the room comes off the list. Claiming it stays your decision. A
+  controller nobody upgrades is free after what is left at its level
+  plus half the full time of every level below: up to 65,000 ticks from
+  level 4, 420,000 from level 8. Hastening it with CLAIM costs about
+  2.2 energy for each tick taken off, so it is not done. Every level
+  lost also takes away the room's safe modes. Not seen live.
 - Blocking safe mode: change 64. Where the room has a safe mode in hand
   and a tile next to its controller can be walked to from outside, one
   creep with CLAIM is made once the squad is complete, goes in behind
