@@ -1,5 +1,6 @@
 import { Tuning } from "../config/Tuning";
 import { Bodies } from "../creeps/Bodies";
+import { PowerTuning } from "./PowerTuning";
 
 // What the notes say about a power bank (world/Intel.ts).
 export interface BankNote {
@@ -65,7 +66,9 @@ export class PowerBankPlan {
   }
 
   // What breaking this bank takes, and whether to do it.
-  static judge(offer: BankOffer, crew: BankCrew, now: number, facts: { unsafe?: boolean; nogo?: boolean; league?: boolean; taken?: boolean } = {}): BankVerdict {
+  //   rivals: other players' strong rooms near the bank
+  //   enemy: a player who has attacked us and owns a room near it
+  static judge(offer: BankOffer, crew: BankCrew, now: number, facts: { unsafe?: boolean; nogo?: boolean; league?: boolean; taken?: boolean; rivals?: number; enemy?: string } = {}): BankVerdict {
     const note = offer.note;
     const hits = note.h ?? BANK_HITS;
     const walk = PowerBankPlan.walk(offer.rooms);
@@ -80,6 +83,7 @@ export class PowerBankPlan {
     if (facts.taken) return refuse("another of our rooms is already breaking it");
     if (note.by) return refuse(facts.league ? `${note.by}, a league partner, is already working it` : `${note.by} is already working it, and a fight over a bank is not ours to start`);
     if (facts.unsafe) return refuse("armed enemies were seen in that room");
+    if (facts.enemy) return refuse(`${facts.enemy}, who has attacked us, owns a room within ${PowerTuning.BANK_ENEMY_RANGE} rooms of it`);
     if (working <= 0) return refuse("it is too far: a pair would have no time left to hit it");
     const left = note.until - now;
     const most = Math.min(Tuning.POWER_BANK_MAX_PAIRS, note.s ?? Tuning.POWER_BANK_MAX_PAIRS);
@@ -92,8 +96,12 @@ export class PowerBankPlan {
       const cost = lives * crew.pairCost + haulers * crew.haulerCost;
       const perPower = Math.round((cost / Math.max(1, note.p)) * 10) / 10;
       const full: BankVerdict = { pairs, lives, haulers, ticks, cost, perPower };
-      if (perPower > Tuning.POWER_BANK_MAX_ENERGY_PER_POWER) {
-        return { ...full, refusal: `its ${note.p} power would cost ${perPower} energy each in creeps, over the ${Tuning.POWER_BANK_MAX_ENERGY_PER_POWER} worth paying` };
+      // Each strong room of another player nearby makes a wasted trip
+      // more likely, so less is paid.
+      const rivals = facts.rivals ?? 0;
+      const limit = Math.round((Tuning.POWER_BANK_MAX_ENERGY_PER_POWER / (1 + PowerTuning.BANK_RIVAL_PRICE * rivals)) * 10) / 10;
+      if (perPower > limit) {
+        return { ...full, refusal: `its ${note.p} power would cost ${perPower} energy each in creeps, over the ${limit} worth paying${rivals > 0 ? ` with ${rivals} strong room${rivals === 1 ? "" : "s"} of other players near it` : ""}` };
       }
       return full;
     }

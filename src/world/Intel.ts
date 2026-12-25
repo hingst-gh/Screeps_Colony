@@ -34,10 +34,14 @@ export class Intel {
     let danger = false;
     let byPlayer = false;
     const npc = { n: 0, attack: 0, ranged: 0, heal: 0, hits: 0 };
-    const arm = { at: Game.time, n: 0, d: 0, a: 0, r: 0, w: 0, h: 0 };
+    const arm = { at: Game.time, n: 0, d: 0, a: 0, r: 0, w: 0, h: 0, hp: 0 };
     for (const creep of view.hostiles) {
       const owner = creep.owner.username;
       if (Rules.isProtectedNpc(owner)) continue;
+      // A Source Keeper belongs to its lair and never leaves its source:
+      // the lairs are on record, and the keeper process deals with it.
+      // It is not the kind of danger that calls a crew home.
+      if (owner === Rules.KEEPER) continue;
       const armed = Rules.offensiveParts(creep.body.map((p) => p.type)) > 0;
       if (Rules.isNpcEnemy(owner)) {
         if (armed) danger = true;
@@ -72,6 +76,7 @@ export class Intel {
           arm.r += parts.r;
           arm.w += parts.w;
           arm.h += parts.h;
+          arm.hp += creep.hits;
         }
       }
     }

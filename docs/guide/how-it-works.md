@@ -59,6 +59,7 @@ All are in `src/processes/colony/`. Each name in the tree ends with the room.
 | Scout | Keeps one 50-energy creep (a single MOVE part) looking at rooms. First the rooms the colony has a use for (next door, rooms that could be claimed, highway rooms), each again after 3,000 ticks. Then the wide sweep: from controller level 2, every room within 5 rooms that the game lets us walk to, each again after 20,000 ticks. No room is left out: a league member's or ally's room is looked at every 6,000 ticks, any other player's room every 30,000, since their towers may shoot the scout. See "Scouting and what is recorded" below. | A room nobody has looked at is never used, and a neighbour five rooms off who is never seen arrives as a surprise. A look costs 50 energy at worst. |
 | Observer | At level 8 the colony builds an observer. Every 10 ticks it looks at the room within 7 rooms that has gone unseen longest (224 rooms in about 2,240 ticks). It sees across zone walls and into any room. Scouts are no longer sent to rooms it covers. | The same knowledge without a creep, and of rooms no creep can reach. |
 | Outposts | Decides how many remote sources the colony should have, picks them from the scout's notes, keeps a miner and haulers on each, and pulls them home when armed enemies appear. See "Harvesting other rooms" below. | A room with one source cannot grow on that alone. |
+| Keepers | Keeps the lairs clear in Source Keeper rooms the colony harvests: one hunter per room kills each keeper as it appears. Does nothing until such a room is worked (level 7). | Whether a keeper room is worked is one more return-on-investment decision in Outposts, so the hunter is only a cost added there; the fighting is separate so that Outposts stays about digging and carrying. |
 | Bank | From level 8, picks a power bank in the highway rooms that is worth its creeps, orders attacker and healer pairs and carriers, and directs them. See "Power: banks and the power spawn" below. | Power is the only way to power creeps. |
 | Power | Runs the power spawn: one power and 50 energy a tick into account power level, while storage can spare the energy. | Power only counts once processed. |
 | Reserve | Keeps the rooms the colony harvests in reserved when the Outposts process has worked out that it pays, by ordering a reserver each time the reservation runs low. See "Reserving outpost rooms" below. | A reserved room's sources hold twice as much. |
@@ -100,6 +101,7 @@ Type `stages()` to see each colony's stage.
 1. A process decides and writes a **task** into the creep's memory: what to
    do, to which object, who ordered it and why.
 2. After all processes have run, the creep runner performs every task.
+   Then every creep that has to walk takes its step (see "How creeps walk").
 3. When a task is finished, or its target is gone, the task is deleted and
    the creep's process gives it a new one on its next run.
 
@@ -382,6 +384,16 @@ rooms that have sources. It never fights other players.
 - Guards are made ahead of remote crews, and not at all while the home
   room is under attack or before stage 2.
 
+- **A hostile player's raiders.** In a room where we dig, or dug until
+  5,000 ticks ago, the fighting creeps of a player who has attacked us
+  before are answered too. These guards are ranged only (RANGED_ATTACK
+  and MOVE in equal numbers): they shoot from three tiles and step back
+  from anything that can strike in close combat. They are ordered while
+  the raiders were seen within 1,500 ticks and no enemy is inside the
+  home room, and at most two go; a group two could not beat is waited
+  out. A Neutral player's fighters, an ally's or a league partner's are
+  never fired on.
+
 `explain("Guard W24S27")` shows what is known next door and what was
 ordered or why not.
 
@@ -394,9 +406,11 @@ not used. `explain("Intel")` lists everything known about other rooms.
 The rooms around the middle of each sector have three sources of 4,000
 energy (an owned room's hold 3,000), a mineral, and no controller. Each
 source and the mineral is guarded by a Source Keeper that comes out of a
-lair. The bot does not work these rooms yet. What exists is the plan
-they will be judged and worked by, `src/keepers/KeeperPlan.ts`, built
-from the game engine's own rules:
+lair. A colony harvests such a room once its spawn can make a creep that
+beats a keeper (5,600 energy, level 7), it has storage, and the room
+pays with that creep counted.
+
+The rules, from the game engine's own code:
 
 - **The keeper.** 5,000 hits, 10 ATTACK and 10 RANGED_ATTACK behind 30
   parts of armour. It walks from its lair to its source and stays
@@ -405,36 +419,49 @@ from the game engine's own rules:
   heals.
 - **Striking back.** A creep struck hand to hand strikes back with all
   its ATTACK parts. That works for both sides, so a fighter with 20
-  ATTACK hurts a keeper for 1,200 a tick, not 600, and takes 700. The
-  fight lasts about 7 ticks.
+  ATTACK hurts a keeper for 1,200 a tick, not 600, and takes 700.
 - **The lair's clock** starts when its keeper is first hurt, not when
   it dies. 300 ticks later a fresh keeper appears.
-- **The hunter.** `KeeperPlan.hunter(energy, lairs)` plays that fight
-  for every body the spawn could make and picks the cheapest one that
-  wins with at least 1,000 hits left and can fight, mend and walk to
-  the next lair within its share of the 300 ticks. One MOVE per other
-  part. Nothing under 2,900 energy wins at all, so this starts at
-  controller level 7 (5,600 energy). For three lairs the pick is a
-  3,500-energy creep that shoots from 3 tiles and heals as it shoots;
-  hand-to-hand bodies win faster but need more HEAL to be ready again.
-- **The miner.** `KeeperPlan.miner` gives it enough WORK to dig the
-  4,000 in the ticks it is not standing clear of the keeper.
-- **Keeping clear.** `KeeperPlan.clear` tells a worker to leave before
-  the keeper appears (the lair shows the count) and to stay away while
-  one lives. `KeeperPlan.next` sends the hunter to a live keeper, or to
-  the lair whose keeper comes soonest.
-- **Whether it pays.** `KeeperPlan.room` uses the same sum as any
-  remote source, energy home over a miner's life against crew and
-  upkeep, and adds the hunter's cost for the whole room. It also takes
-  off a fifth of the income for the time Invader groups keep the crews
-  at home (`KEEPER_RAID_UPTIME`, a guess until measured). With today's
-  haulers of 800 capacity and no road, three sources about 50 tiles
-  away return about twice their cost; at 100 tiles it is under the 1.5
-  the bot asks for.
+
+How the bot works such a room:
+
+- **Whether it pays** is decided in Outposts, like every remote source.
+  Each source is scored with a miner big enough to dig its 4,000 in the
+  ticks it is not standing clear. Then the room is judged whole
+  (`KeeperPlan.room`): the sources that would be worked, the hunter's
+  cost for the whole room, and a fifth of the income taken off for the
+  time Invader groups keep the crews at home (`KEEPER_RAID_UPTIME`, a
+  guess until measured). Every source of the room then competes with
+  that one return. `explain("Outposts ROOM")` shows the line "ROOM is a
+  Source Keeper room: ...". With today's haulers of 800 capacity and no
+  road, three sources about 50 tiles away return about twice their
+  cost; at 100 tiles it is under the 1.5 the bot asks for.
+- **The hunter** (`KeeperPlan.hunter`, `src/keepers/KeeperPlan.ts`).
+  The fight is played for every body the spawn could make, and the
+  cheapest is taken that wins with at least 1,000 hits left and can
+  fight, mend and walk on within its share of the 300 ticks. For three
+  lairs that is a 3,500-energy creep that shoots from 3 tiles and heals
+  as it shoots; nothing under 2,900 energy wins at all. The Keepers
+  process orders one per room, only once Outposts has ordered a miner
+  for the room, and directs it: to a live keeper first, otherwise to
+  the lair whose keeper comes next. Before a fight it mends until it
+  would end the fight with its margin. It leaves the mineral's lair
+  alone. `explain("Keepers ROOM")` shows each lair's state and the
+  number of keepers killed.
+- **Miners and haulers** are the Outposts process's, with one rule
+  added: a creep bound for a source keeps 5 tiles from the source, the
+  lair and the keeper while a keeper lives and from a few ticks before
+  one appears (the lair shows the count). A loaded hauler carries its
+  load home instead of waiting. Routes go round every lair and its
+  source where they can, and wider round a live keeper
+  (`KeeperWatch.priced`, used by the walking code).
+- **Invaders.** Keepers themselves do not mark the room as unsafe.
+  Invader creeps do, and then the crews and the hunter go home, as from
+  any outpost. An Invader stronghold in the room shuts it.
 
 Nothing can be built in such a room but roads and containers. An
 extractor cannot be built there, so the mineral is only worth a look
-where one already stands.
+where one already stands; the bot does not mine it yet.
 
 ## Scouting and what is recorded
 
@@ -669,9 +696,18 @@ change note 0051.
 
 Once two of our rooms have a terminal, `Share` sends base minerals to
 the room whose labs are short of them and energy to a room that has
-run dry, from the room that can best spare it. The sending room's
+run dry, from the room that can best spare it. Boost compounds are
+shared too: every room with a lab is brought to 1,500 of each (enough
+for one 50-part creep) from a room holding more than 3,000, and a room
+under attack is served first, up to 3,000, by rooms that then keep
+1,500 themselves. The sending room's
 keeper brings the goods to its terminal. Nothing is bought, sold or
 sent to other players. Details: change note 0052.
+
+A room at level 8 can put only 15 energy a tick into its controller.
+When it holds over 300,000 energy it sends 20,000 at a time to a room
+of ours below level 8 that holds under 300,000 and is not under
+attack, the lowest level first (change 0069).
 
 ## Level 7: the factory, the keeper and selling
 
@@ -712,6 +748,10 @@ order, and the last sale or why none was made.
   energy. The keeper loads it with power (when it holds under 20) and
   energy (when under 2,500) while storage holds 100,000. Processing the
   power is the Power process's job.
+- **Safe modes.** A room keeps 3 safe modes in stock. While it has
+  fewer, the labs make ghodium first and the keeper carries 1,000 of it
+  to the controller, which makes one more. This comes before the nuker
+  and is paused while enemies are in the room (change 0069).
 - **Nuker.** After the power spawn, also only from 100,000 in storage.
   The keeper fills it with ghodium the room holds above 1,000 and with
   energy storage holds above 150,000. It is kept loaded as a deterrent.
@@ -719,6 +759,12 @@ order, and the last sale or why none was made.
   "launch")` typed by you.
 - **Ramparts.** Terminal, factory, power spawn and nuker get a rampart
   over them, after the spawns, towers and storage.
+- **Boosted upgraders.** A new standard upgrader walks past the labs
+  first when the room holds 30 of a compound for each of its WORK
+  parts: GH (1.5 times the progress for the same energy), GH2O (1.8),
+  and at level 8 XGH2O (2). At level 8 that is the only way past the
+  game's 15 a tick. The labs make these three after the fighting
+  compounds. This runs from level 6, wherever labs stand.
 - **Upgrading at level 8.** The game takes at most 15 energy a tick
   from a room at level 8. So one standard upgrader (15 WORK) is kept
   and no excess upgraders are made. It still raises the account level.
@@ -755,6 +801,8 @@ each room is doing about each thing it sells or wants.
   credits above it. Not while the room is under attack.
   `market("buy off")` stops all buying; `market("reserve", N)` sets
   the reserve.
+- **Ops.** A room where a power creep works buys ops (what its powers
+  cost) under 1,000 in the room, up to 2,000, within the same limits.
 - It places no buy orders and makes no trades for resale.
 
 ## Deposits in the highway rooms
@@ -798,6 +846,12 @@ appears. The bot works out what breaking each one takes:
   2,700 power or more next door). Power sells for roughly 19 times the
   price of energy (shard1, December 2026), so this is far on the safe
   side.
+
+**Rivals nearby.** Each room of another player at level 7 or more within
+2 rooms of the bank, league rooms included, lowers the price the bot
+will pay by a fifth (15, then 12, then 10 energy for each power), since
+their crew may get there first and the trip be wasted. A bank within 3
+rooms of a room owned by a player who has attacked us is left alone.
 
 A bank is left alone when another player's fighters or healers stand at
 it, league partner or stranger: the bot never races or fights for a bank.
@@ -857,6 +911,7 @@ powerDo("upgrade Operator1 GENERATE_OPS")   give it a power (spends one level)
 powerRoom("W29S22")                  let operators work in that room
 unpowerRoom("W29S22")                keep them out again
 powerOrder()                         the whole order of powers, with reasons
+powerFactory("W29S22")               let an operator give that room's factory a level (kept for good)
 ```
 
 `powerRoom` is a step of yours as well, because the first operator in a
@@ -874,9 +929,9 @@ speeding a spawn costs 100.
 |---|---|---|
 | 1 to 3 | GENERATE_OPS, OPERATE_EXTENSION, GENERATE_OPS | Ops, and the cheapest help there is: 2 ops fill a fifth of all extensions from storage |
 | 4 to 7 | OPERATE_TOWER, OPERATE_SPAWN, OPERATE_EXTENSION, FORTIFY | The defence: towers 10% harder, faster spawning, a rampart that takes no damage |
-| 8 to 10 | GENERATE_OPS, OPERATE_EXTENSION, OPERATE_LAB | Enough ops to run the costly powers; more compound from the labs |
-| 11 to 15 | REGEN_SOURCE four times, OPERATE_TOWER | More energy from every source for no ops (opens at creep level 10) |
-| 16 to 25 | The same powers raised, and OPERATE_STORAGE | |
+| 8 to 11 | GENERATE_OPS, OPERATE_EXTENSION, OPERATE_LAB, OPERATE_FACTORY | Enough ops to run the costly powers; more compound from the labs; a level for the factory |
+| 12 to 16 | REGEN_SOURCE four times, OPERATE_TOWER | More energy from every source for no ops (opens at creep level 10) |
+| 17 to 25 | The same powers raised, and OPERATE_STORAGE | |
 
 No power that attacks another player (the DISRUPT ones) is in the order.
 The first operator is raised to level 8 before `power()` suggests a
@@ -896,8 +951,23 @@ most one power:
    REGEN_SOURCE on each source, OPERATE_EXTENSION when spawn energy is
    under half, OPERATE_SPAWN when three or more creeps wait to be made,
    OPERATE_STORAGE when storage is 95% full, OPERATE_LAB on a lab that
-   is reacting, OPERATE_POWER on a loaded power spawn when ops are
-   plentiful.
+   is reacting, OPERATE_FACTORY as described below, OPERATE_POWER on a
+   loaded power spawn when ops are plentiful.
+
+**The factory's level.** OPERATE_FACTORY gives a factory a level the
+first time it is used on it, and the factory keeps that level for good:
+it can then make the goods of that level (switch, tube, phlegm,
+concentrate and composite at level 1) and the plain ones, and no other
+level. So this too waits for your word: `powerFactory("ROOM")`. After
+that the operator keeps the effect on (100 ops per 1,000 ticks) while
+the room holds at least 100 wire, cell, alloy or condensate, the goods a
+level 1 good is made from. The power is taken once only. `powerDo`
+refuses to raise it while a factory of ours has the lower level, unless
+you add the word force.
+
+Under attack an operator keeps 4 tiles from armed enemies: it steps
+back toward storage and uses only what it can reach from there, because
+an operator that dies cannot be spawned again for 8 hours.
 
 Spare ops go into storage and are fetched back when it runs low.
 `explain("Operators")` says what each operator is doing.
@@ -1088,6 +1158,63 @@ towers cannot hold (or no tower). `explain("Defense W24S27")` shows it.
   late: 36 WORK parts take down a spawn in 3 ticks.
 - The controller is signed with a one-line statement of these rules.
 
+## How creeps walk
+
+Every creep of ours except the fighters (defenders, guards, siege
+creeps, power bank crews) walks through one class,
+`src/movement/Mover.ts`. A process or the creep runner says where a
+creep should be (`Mover.go`). Nothing moves yet. At the end of the tick,
+when all have spoken, `Mover.settle` works out every creep's next step
+with the others in view and gives the move orders.
+
+- **One search per walk.** The path is searched once and kept in the
+  heap until the creep arrives. The game's own `moveTo` searched again
+  every 10 to 20 ticks and stored the path in Memory.
+- **Other creeps are not in the plan.** By the time a creep gets there
+  they have moved. Meetings are settled when they happen:
+  - two creeps walking at each other trade places;
+  - an idle creep in the way steps aside, by choice to a tile from which
+    it can go on working and that is not a road, and never onto the
+    walker's own path. With no such tile the two trade places;
+  - a miner on its container, an upgrader on its own tile and anything
+    that fights are never moved. Neither is another player's creep. The
+    walker goes round them, and when there is no way round it waits 5
+    ticks before looking again;
+  - behind creeps of ours that are walking too (a queue) it waits its
+    turn, up to 12 ticks, before trying a way round.
+- **Idle creeps keep off the tiles others need** (`Lanes.ts`): a road, a
+  passage (a tile that cuts the open ground around it in two when
+  taken: a corridor one tile wide, a gate in a wall), a tile beside one
+  of our spawns, and the two rows along each edge of the room. A creep
+  that has stood on one for 3 ticks steps to a tile beside it that is
+  none of these, free, and still in reach of its work. With no such tile
+  it stays, and is not asked again for 25 ticks. Our own creeps could ask
+  it to move; a league member's creep passing through cannot, and a
+  spawn with every tile around it taken cannot put out a creep.
+- **No order that cannot succeed.** Each move order costs 0.2 CPU
+  whether the creep moves or not. A creep whose tile ahead is taken this
+  tick is given none.
+- **Ground is priced by the creep's own body** (`Footing.ts`): the ticks
+  a step takes it on road, plain and swamp. A loaded hauler with one MOVE
+  for two CARRY follows the road; the same hauler empty tires on nothing
+  and cuts straight across, swamp included.
+- **A room's cost map** (roads, tiles closed by buildings and by sites of
+  buildings) is worked out once and kept 50 ticks (`RoomCosts.ts`). A
+  walk that stays inside a room never uses the exit tiles.
+
+Measured in the traffic test world (`test/movement/Traffic.test.ts`: a
+wall with one gate, a road, idle creeps about, another player's creep on
+the road), old way against new over 1,000 ticks: 4 haulers delivered 47
+loads the old way and 61 the new; 16 haulers 38 and 223, because the old
+way jams at the gate; with an idle creep standing in the gate the old
+way delivers nothing at all. Path searches fell by more than half in
+every case.
+
+`walking()` in the console shows the account: move orders, searches,
+creeps asked aside and an estimate of the CPU spent on walking.
+`walking("stock")` switches every creep back to the game's own `moveTo`
+at once, without new code; `walking("new")` undoes it.
+
 ## CPU: what runs when things get tight
 
 Each process has a priority: critical, high, normal or low.
@@ -1154,6 +1281,7 @@ why("hauler_1234_1")           what one creep is doing, who told it, why
 stages()                       each colony's stage and aim
 usage()                        what the spawn's time and energy go to, per job
 usage("W24S27")                the same for one colony
+walking()                      how creeps walk and what it costs; walking("stock") falls back to the game's own moveTo
 players()                      every player on record, their stance and what they did
 ally("name")                   treat a player as cooperative
 unally("name")                 back to neutral
@@ -1213,6 +1341,7 @@ ticks), `WAITING for CPU x3` (skipped 3 ticks running), `CRASHED x2`.
 | When links are built and how much they send at a time | `LINK_MIN_DISTANCE` and `LINK_SEND_MIN` in `src/config/Tuning.ts`; tiles in `Placement.coreSpots` and `Placement.controllerLinkSpot` |
 | Which rooms may be claimed, and how they are scored | `ExpansionPlan.refusal` and `ExpansionPlan.score` in `src/expansion/ExpansionPlan.ts`; the Expansion block in `src/config/Tuning.ts` |
 | Where a new room's first spawn goes | `Placement.spawnSpot` in `src/layout/Placement.ts` |
+| How creeps walk, who steps aside for whom, how long a held-up creep waits | `src/movement/Mover.ts`, `Standing.ts`; the Walking block in `src/config/Tuning.ts` |
 | Which rooms creeps may walk through | `SafeRoute.passable` in `src/world/SafeRoute.ts` |
 | Which rooms may be harvested | `OutpostPlan.refusal` in `src/outposts/OutpostPlan.ts` (one line per rule) |
 | Stage boundaries | `src/config/Stages.ts` |
@@ -1289,7 +1418,10 @@ is removed once a live check has seen it work.
 
 | What | Runs when | Look for | Change note |
 |---|---|---|---|
+| Sharing boost compounds | Two rooms with terminals, one with a lab holding under 1,500 of a compound another holds over 3,000 of | "sends 1500 XUH2O to ..." in `explain("Share")`; a room under attack served first | 0068 |
+| Boosted upgraders | Labs and 30 GH, GH2O (or XGH2O at level 8) per WORK part in the room | "goes to the labs for 450 GH" in Upgrade's log; the upgrader's WORK parts boosted; "Boosted so far" rising in `explain("Upgrade ROOM")`; it gives up after 300 ticks if the labs are busy | 0068 |
 | Factory: bars, batteries, higher goods | A factory (level 7) and a mineral over 60,000, energy over 600,000, or a power creep running the factory | "The factory makes X_bar next" (or battery, or a level's good) in the Trade log; the keeper carrying bars and batteries to storage; bars above 2,000 offered for sale | 0066 |
+| Walking round another player's creep | A league member's or other player's creep stands on a path of ours | Our creep going round it after one tick, not standing behind it; with no way round, trying again every 5 ticks | 0067 |
 | Market: selling surplus | A terminal, and finished goods, bars over 2,000 or a base mineral over 20,000 in the room | "Sold N X at P" or "Placed a sell order" in `explain("Trade ROOM")`; no sale under 85% of the usual price once credits exist; `market()` totals rising | 0064 |
 | Market: buying for the labs | Three labs, credits above 10,000, a base mineral under 1,000 | "Bought N X at P ... for the labs" in the log; credits never under the reserve; nothing bought with `market("buy off")` | 0064 |
 | Power creeps | You have an account power level, have typed the `powerDo` steps from `power()`, and opened a room with `powerRoom` | `explain("Operators")` showing the operator spawned at the power spawn, "switching power on", then "making ops"; its ops rising; extensions refilled in one go when spawn energy is low | 0065 |
@@ -1324,7 +1456,7 @@ is removed once a live check has seen it work.
 | Siege: nukes and power creeps | Level 8 with a loaded nuker, outside respawn areas, and you type `nuke("ROOM", "launch")`; power creeps: a named room that uses them | A "Nuke:" line in `siegeplan`; "our nuke lands there" in `explain("Siege")`; no creep of ours in the room at the landing | 0050 |
 | Siege: wearing towers down from the border | A named room that can be neither entered nor drained, a home of level 6 or more, and towers that fire at the border | "probing the border", then "bouncing at X,Y: the towers have spent about N energy on it, we M" in `explain("Siege")` | 0052 |
 | Siege: raiding outposts | You type `besiege("ROOM", "outposts")` | Two `siegeRaid` creeps at most; "raiding ROOM: N of OWNER's creeps there" in `explain("Siege")`; a notification when it ends, with what each side lost | 0053 |
-| Source Keeper rooms: the plan only | Nothing runs it yet; the process that works a keeper room comes next | - | 0061 |
+| Source Keeper rooms | Level 7 (5,600 spawn energy) with storage, a keeper room on record, and remote sources wanted | In `explain("Outposts ROOM")` the line "ROOM is a Source Keeper room: ... return N times the cost"; a `hunter` creep ordered right after the first miner for that room; in `explain("Keepers ROOM")` each lair with "keeper alive" or "next keeper in", and the kill count rising; miners standing 5 tiles back while a keeper lives; no miner or hauler dying there | 0069 |
 | Siege: forming up, and raids as the fallback | A named room; the fallback when it cannot be entered, drained or worn down | "raiding its outposts meanwhile" in `explain("Siege")`; a squad that waits just inside the border for its last creep | 0060 |
 | Siege: watching a beaten room | You type `besiege("ROOM", "claim")` and its towers and spawns have fallen | "beaten: no tower or spawn ... free in about N ticks" in `explain("Siege")`; later a notification "its controller is free" | 0065 |
 | Siege: blocking safe mode | A besieged room with a safe mode in hand and a controller that can be walked up to | One creep with CLAIM made after the squad is complete; a notification "its safe mode is blocked for 1000 ticks" | 0064 |
@@ -1333,3 +1465,6 @@ is removed once a live check has seen it work.
 | Links at far sources | Level 5 with storage, a source 15 or more steps from storage | `explain("Links ROOM")` lists the source with its link tile; its next miner has 2 CARRY; "from sources to the controller" and "to storage" count up; fewer haulers walk to that source | 0063 |
 | Enemy CLAIM creeps first; enemy TOUGH boosts counted | An enemy with CLAIM parts, or with boosted TOUGH parts, is in a room of ours | Towers and defenders all on the CLAIM creep; no tower fire on a creep whose TOUGH parts and healers undo it | 0066 |
 | Room scoring by mineral, free sources next door and terminal reach | A colony is ready to found another | `explain("Expansion")` lists "mineral X (new to us)" and "N free sources next door" beside each score | 0066 |
+| Haulers of up to 16 sets; hauler numbers from the real path | Spawn capacity 2,300 (level 6); the path measure from stage 2 | `explain("Spawn ROOM")` shows haulers of up to 48 parts and fewer of them; the hauler count changes little in an open room and rises where a wall stands between a source and the spawn | 0068 |
+| Ranged guards against a hostile player's raiders at outposts | A player marked Hostile has fighting creeps in a room where we dig | `explain("Guard ROOM")` says "fighting creeps of a hostile player ... ranged guard wanted"; the guard keeps three tiles off close fighters; harvesting resumes after the kill | 0070 |
+| Safe modes from ghodium; level 8 rooms feed younger rooms | A keeper (level 6), 1,000 ghodium and fewer than 3 safe modes in stock; a level 8 room with over 300,000 energy and a younger room with a terminal | `explain("Trade ROOM")` shows "Safe modes in stock" and the move "1000 G from storage to controller", then the decision "Made a safe mode"; `explain("Share")` lists a 20,000 energy send to the younger room | 0069 |

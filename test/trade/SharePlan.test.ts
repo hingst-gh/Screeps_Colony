@@ -6,6 +6,32 @@ const room = (name: string, over: Partial<ShareRoom> = {}): ShareRoom => ({ room
 const all = (): boolean => true;
 const full = { H: 9000, O: 9000, Z: 9000, K: 9000, U: 9000, L: 9000, X: 9000 };
 
+describe("sharing boost compounds", () => {
+  const C: ShareSettings = { ...S, compounds: ["XUH2O", "XLHO2"], compoundWant: 1500, compoundKeep: 3000, compoundBatch: 1500 };
+  it("sends a compound to a room with a lab that holds too little, from what the giver holds above its own stock", () => {
+    const sends = SharePlan.sends([room("A", { labs: 1, stock: { XLHO2: 1500 } }), room("B", { labs: 10, stock: { XUH2O: 5000, XLHO2: 3200 } })], all, C);
+    expect(sends.map((x) => `${x.from}>${x.to} ${x.amount} ${x.resource}`)).toEqual(["B>A 1500 XUH2O"]);
+  });
+  it("sends nothing to a room without a lab, nothing under ten parts' worth, and nothing by default", () => {
+    expect(SharePlan.sends([room("A", { stock: {} }), room("B", { labs: 10, stock: { XUH2O: 9000 } })], all, C)).toEqual([]);
+    expect(SharePlan.sends([room("A", { labs: 3, stock: full }), room("B", { labs: 10, stock: { ...full, XUH2O: 3200, XLHO2: 3000 } })], all, C)).toEqual([]);
+    expect(SharePlan.sends([room("A", { labs: 3, stock: full }), room("B", { labs: 10, stock: { ...full, XUH2O: 9000 } })], all, S)).toEqual([]);
+  });
+  it("serves a room under attack first, with twice the stock, and the giver goes down to its own want", () => {
+    const rooms = [
+      room("A", { labs: 3, attacked: true, stock: { ...full, XUH2O: 2000, XLHO2: 3000 } }),
+      room("B", { labs: 10, stock: { ...full, XUH2O: 2500, XLHO2: 9000 } }),
+      room("C", { labs: 3, stock: { ...full, XUH2O: 0, XLHO2: 3000 } }),
+    ];
+    // B's one send goes to A, although C holds less; 2,500 less the 1,500 it wants leaves 1,000.
+    expect(SharePlan.sends(rooms, all, C).map((x) => `${x.from}>${x.to} ${x.amount} ${x.resource}`)).toEqual(["B>A 1000 XUH2O"]);
+  });
+  it("does not send back and forth: the receiver ends under what a giver must hold", () => {
+    const after = [room("A", { labs: 1, stock: { XUH2O: 1500, XLHO2: 1500 } }), room("B", { labs: 10, stock: { XUH2O: 3500, XLHO2: 3000 } })];
+    expect(SharePlan.sends(after, all, C)).toEqual([]);
+  });
+});
+
 describe("sharing between our rooms", () => {
   it("sends a base mineral to a room whose labs are short of it, from the room that can best spare it", () => {
     const sends = SharePlan.sends(
@@ -42,6 +68,18 @@ describe("sharing between our rooms", () => {
 
 describe("carrying out a send", () => {
   const order = { resource: "H", amount: 3000 };
+  it("has a level 8 room feed its spare energy to a room still growing", () => {
+    const F = { ...S, feedAbove: 300000, feedBelow: 300000, feedBatch: 20000 };
+    const sends = SharePlan.sends([room("Old", { energy: 500000, level: 8 }), room("Young", { energy: 120000, level: 6 }), room("Baby", { energy: 80000, level: 4 })], all, F);
+    expect(sends.map((x) => [x.from, x.to, x.resource, x.amount])).toEqual([["Old", "Baby", "energy", 20000]]);
+    // Not from a room that is not at level 8, not to an attacked room, not to a rich one, not when the giver is at its mark.
+    expect(SharePlan.sends([room("Old", { energy: 500000, level: 7 }), room("Young", { energy: 120000, level: 6 })], all, F)).toEqual([]);
+    expect(SharePlan.sends([room("Old", { energy: 500000, level: 8 }), room("Young", { energy: 120000, level: 6, attacked: true })], all, F).filter((x) => x.amount === 20000)).toEqual([]);
+    expect(SharePlan.sends([room("Old", { energy: 500000, level: 8 }), room("Young", { energy: 350000, level: 6 })], all, F)).toEqual([]);
+    expect(SharePlan.sends([room("Old", { energy: 250000, level: 8 }), room("Young", { energy: 120000, level: 6 })], all, F)).toEqual([]);
+    // Without the settings nothing changes.
+    expect(SharePlan.sends([room("Old", { energy: 500000, level: 8 }), room("Young", { energy: 120000, level: 6 })], all, S)).toEqual([]);
+  });
   it("has the keeper bring the goods, then the energy, then sends", () => {
     expect(SharePlan.step(order, { energy: 10000 }, { H: 20000, energy: 50000 }, 300, 0)).toEqual({ do: "stage", resource: "H", amount: 3000 });
     expect(SharePlan.step(order, { H: 3000, energy: 100 }, { energy: 50000 }, 300, 0)).toEqual({ do: "stage", resource: "energy", amount: 200 });

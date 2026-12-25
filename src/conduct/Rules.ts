@@ -22,6 +22,9 @@ const NEVER_FOUGHT = ["Screeps"];
 // every rule can be read, tested and changed on its own. Conduct.ts keeps
 // the records; this file only decides.
 export class Rules {
+  // The owner name of the game's Source Keepers.
+  static readonly KEEPER = "Source Keeper";
+
   static isNpcEnemy(owner: string): boolean {
     return ALWAYS_FOUGHT.includes(owner);
   }

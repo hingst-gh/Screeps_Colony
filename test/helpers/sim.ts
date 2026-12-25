@@ -9,6 +9,16 @@
 // on), so timings are optimistic, but the
 // bot's decisions are exercised for real.
 
+import { afterEach } from "vitest";
+import { Mover } from "../../src/movement/Mover";
+
+// Simulator tests run for seconds without ever giving the event loop a
+// turn, and a file of them one after another holds its worker for over a
+// minute on the deploy machine. The test runner then gives up waiting on
+// the worker ("Timeout calling onTaskUpdate") and the deploy fails with
+// every test passed. One real pause after each test lets it answer.
+// Registered here so that every file that uses the simulator has it.
+afterEach(() => new Promise<void>((resolve) => setImmediate(resolve)));
 import { Routes } from "../../src/outposts/Routes";
 import { RoomView } from "../../src/world/RoomView";
 import { SafeRoute } from "../../src/world/SafeRoute";
@@ -126,7 +136,7 @@ const DOWNGRADE: Record<number, number> = { 1: 20000, 2: 10000, 3: 20000, 4: 400
 const LEVEL_PROGRESS: Record<number, number> = { 1: 200, 2: 45000, 3: 135000, 4: 405000 };
 const SITE_COST: Record<string, number> = { extension: 3000, container: 5000, tower: 5000, spawn: 15000, road: 300, rampart: 1, storage: 30000, link: 5000, terminal: 100000, extractor: 5000, factory: 100000, lab: 50000, observer: 8000, powerSpawn: 100000, nuker: 100000 };
 const STORE_CAPACITY: Record<string, number> = { spawn: 300, extension: 50, tower: 1000, container: 2000, storage: 1000000, link: 800, lab: 2000, powerSpawn: 5000, nuker: 300000 };
-const HITS: Record<string, number> = { spawn: 5000, extension: 1000, tower: 3000, container: 250000, road: 5000, storage: 10000, invaderCore: 100000 };
+const HITS: Record<string, number> = { spawn: 5000, extension: 1000, tower: 3000, container: 250000, road: 5000, storage: 10000, invaderCore: 100000, keeperLair: 1000000 };
 
 export class SimPos {
   constructor(
@@ -286,6 +296,12 @@ export class SimCreep implements SimObject {
     this.pos = new SimPos(this.pos.x + d[0], this.pos.y + d[1], this.pos.roomName);
     this.sim.moves++;
     this.tire();
+    // A step onto the exit tile carries the creep into the next room, as
+    // in the game. Rooms here join at the middle of each edge.
+    const p = this.pos;
+    const side = p.y === 25 ? (p.x === 49 ? "3" : p.x === 0 ? "7" : undefined) : p.x === 25 ? (p.y === 0 ? "1" : p.y === 49 ? "5" : undefined) : undefined;
+    const next = side ? this.sim.exitsOf(p.roomName)[side] : undefined;
+    if (next) this.pos = new SimPos(p.x === 49 ? 0 : p.x === 0 ? 49 : p.x, p.y === 49 ? 0 : p.y === 0 ? 49 : p.y, next);
     return C.OK;
   }
   moveTo(target: SimPos | { pos: SimPos }, _opts?: unknown): number {
@@ -339,6 +355,19 @@ export class SimCreep implements SimObject {
     if (this.pos.getRangeTo(target) > 3) return C.ERR_NOT_IN_RANGE;
     target.hits -= this.count("ranged_attack") * 10;
     this.sim.attacks.push(`${this.name}>${target.name ?? "structure"}`);
+    return C.OK;
+  }
+  // Heals 12 a HEAL part beside it, 4 from up to 3 tiles.
+  heal(target: SimCreep): number {
+    if (this.count("heal") === 0) return C.ERR_INVALID_ARGS;
+    if (!this.pos.isNearTo(target) && target !== this) return C.ERR_NOT_IN_RANGE;
+    target.hits = Math.min(target.hitsMax, target.hits + this.count("heal") * 12);
+    return C.OK;
+  }
+  rangedHeal(target: SimCreep): number {
+    if (this.count("heal") === 0) return C.ERR_INVALID_ARGS;
+    if (this.pos.getRangeTo(target) > 3) return C.ERR_NOT_IN_RANGE;
+    target.hits = Math.min(target.hitsMax, target.hits + this.count("heal") * 4);
     return C.OK;
   }
   signController(controller: SimController, text: string): number {
@@ -470,6 +499,12 @@ export class SimStructure implements SimObject {
   name?: string;
   spawning: { name: string; remainingTime: number } | null = null;
   level?: number; // of an Invader core
+  ticksToSpawn?: number; // of a keeper lair; a test plays the keepers
+  // Give a spawn or extension the capacity it has at a higher level.
+  enlarge(capacity: number, energy = capacity): void {
+    this.store = makeStore(capacity);
+    this.store.energy = energy;
+  }
   cooldown = 0; // of a link
   // A link sends energy to another, losing 3%, then rests one tick per tile of distance.
   transferEnergy(target: SimStructure, amount: number): number {
@@ -640,6 +675,9 @@ export class Sim {
     Sim.current = this;
     RoomView.forgetTerrain();
     Routes.forget();
+    // Creeps here share tiles, so nobody has to make way for anybody.
+    Mover.forget();
+    Mover.solid = false;
     SafeRoute.forget();
     ScoutProcess.forget();
     ObserverProcess.forget();
@@ -656,6 +694,12 @@ export class Sim {
     g.PathFinder = {
       CostMatrix: class {
         set(): void {}
+        get(): number {
+          return 0;
+        }
+        clone(): unknown {
+          return this;
+        }
       },
       search: (from: SimPos, goal: { pos: SimPos; range: number }) => {
         const path: SimPos[] = [];
@@ -909,6 +953,10 @@ export class Sim {
   observing = new Set<string>();
   observed = new Set<string>();
   step(): void {
+    // A test that calls a piece of the bot by hand, outside the kernel:
+    // the walks it asked for are settled here, as the creep runner does
+    // at the end of every tick.
+    Mover.settle();
     this.time++;
     this.observed = this.observing;
     this.observing = new Set<string>();

@@ -1,5 +1,6 @@
 import { TradeProcess } from "../processes/colony/TradeProcess";
 import { Pixels } from "./Pixels";
+import { Mover } from "../movement/Mover";
 import { SpawnReport } from "../colony/SpawnReport";
 import { Conduct } from "../conduct/Conduct";
 import { Stages } from "../config/Stages";
@@ -152,6 +153,14 @@ export class Explain {
     g.nuke = (room: string, word?: string) => show(NukeAdvice.command(room, word));
     g.pixels = () => show(Pixels.describe());
     g.market = (word?: string, value?: number) => show(TradeProcess.command(word, value));
+    // How creeps walk (src/movement/). walking() shows the account;
+    // walking("stock") falls back to the game's own moveTo, walking("new") undoes that.
+    g.walking = (mode?: "stock" | "new") => {
+      if (mode === "stock") Memory.walk = "stock";
+      else if (mode === "new") delete Memory.walk;
+      if (mode) Mover.recount();
+      return show(Mover.describe());
+    };
     g.usage = (room?: string) => show((room ? SpawnReport.lines(room) : SpawnReport.all()).join("\n"));
     g.log = {
       level: (level: LogLevel, tag?: string) => {

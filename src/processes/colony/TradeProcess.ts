@@ -1,4 +1,5 @@
 import { ColonyStore } from "../../colony/ColonyStore";
+import { Mover } from "../../movement/Mover";
 import { Tuning } from "../../config/Tuning";
 import { FactoryPlan, Recipe, Stock } from "../../trade/FactoryPlan";
 import { Guide, MarketPlan, MarketSettings, Surplus } from "../../trade/MarketPlan";
@@ -76,7 +77,7 @@ export class TradeProcess extends ColonyChild {
     const s = TradeProcess.settings();
     return [
       `Credits: ${credits}. Earned by the bot's sales: ${Math.round(m.earned ?? 0)}; spent on purchases: ${Math.round(m.spent ?? 0)}; order fees: ${Math.round(m.fees ?? 0)}.`,
-      `Buying is ${m.noBuy ? "off" : "on"}: only base minerals the labs are short of, at no more than ${Math.round(s.ceiling * 100)}% of the usual price, never with credits under the reserve of ${s.reserve}, and one purchase uses at most ${Math.round(s.buyShare * 100)}% of the credits above it.`,
+      `Buying is ${m.noBuy ? "off" : "on"}: only base minerals the labs are short of and ops for a power creep, at no more than ${Math.round(s.ceiling * 100)}% of the usual price, never with credits under the reserve of ${s.reserve}, and one purchase uses at most ${Math.round(s.buyShare * 100)}% of the credits above it.`,
       `Selling: surplus goes to a buy order at ${Math.round(s.floor * 100)}% of the usual price or better; otherwise a sell order at the usual price, lowered ${Math.round(s.askStep * 100)}% every ${s.askTicks} ticks, never under ${Math.round(s.floor * 100)}%.`,
       'market("buy off") and market("buy on") switch buying; market("reserve", 50000) sets the reserve. explain("Trade ROOM") shows each room\'s trades.',
     ].join("\n");
@@ -154,7 +155,12 @@ export class TradeProcess extends ColonyChild {
     // A send to another of our rooms, ordered by the Share process.
     const order = this.share(terminal, stores.terminal, stores.storage);
     // Labs first: a creep may be waiting for its boost.
+    // Safe modes in stock: made from ghodium, in peace.
+    const ctrl = view.room.controller;
+    const safeMode = ctrl !== undefined && (ctrl.safeModeAvailable ?? 0) < Tuning.SAFE_MODE_STOCK && this.colony.threat < 2;
+    this.state.safe = ctrl ? `Safe modes in stock: ${ctrl.safeModeAvailable ?? 0} of the ${Tuning.SAFE_MODE_STOCK} wanted. 1,000 ghodium carried to the controller makes one; the room holds ${(stores.storage?.G ?? 0) + (stores.terminal?.G ?? 0)}.` : "";
     const late = {
+      safeMode,
       powerSpawn: powerSpawn ? { stock: stockOf(powerSpawn) ?? {}, power: powerSpawn.store.getFreeCapacity(RESOURCE_POWER) ?? 0, energy: powerSpawn.store.getFreeCapacity(RESOURCE_ENERGY) ?? 0 } : undefined,
       nuker: nuker ? { energy: nuker.store.getFreeCapacity(RESOURCE_ENERGY) ?? 0, ghodium: nuker.store.getFreeCapacity(RESOURCE_GHODIUM) ?? 0 } : undefined,
     };
@@ -186,7 +192,7 @@ export class TradeProcess extends ColonyChild {
     } else {
       ColonyStore.withdraw(room, "keeper");
     }
-    const fixed: Record<Place, Holder | undefined> = { storage, terminal, factory, powerSpawn, nuker };
+    const fixed: Record<Place, Holder | undefined> = { storage, terminal, factory, powerSpawn, nuker, controller: undefined };
     const labs = new Map<string, StructureLab>((desk?.labs ?? []).map((lab) => [`lab:${lab.id}`, lab]));
     const places = (name: string): Holder | undefined => labs.get(name) ?? fixed[name as Place];
     for (const creep of keepers) if (!creep.spawning) this.keep(creep, jobs, places);
@@ -196,6 +202,33 @@ export class TradeProcess extends ColonyChild {
       if (Game.time % Tuning.TRADE_SELL_INTERVAL === 0) this.sell(terminal, surplus);
       else if (Game.time % Tuning.MARKET_BUY_INTERVAL === 1) this.buy(terminal, desk?.stock ?? held, desk?.labs.length ?? 0);
     }
+  }
+
+  // Carry 1,000 ghodium to the controller and turn it into a safe mode.
+  private makeSafeMode(creep: Creep, from: Holder | undefined): void {
+    const controller = creep.room.controller;
+    const held = creep.store[RESOURCE_GHODIUM] ?? 0;
+    if (!controller?.my) {
+      delete creep.memory.job;
+      return;
+    }
+    if (held >= 1000) {
+      const result = creep.generateSafeMode(controller);
+      if (result === ERR_NOT_IN_RANGE) Mover.go(creep, controller, 1);
+      else {
+        if (result === OK) this.decide(`Made a safe mode from 1,000 ghodium: ${(controller.safeModeAvailable ?? 0) + 1} now in stock`);
+        delete creep.memory.job;
+      }
+      return;
+    }
+    // Empty-handed and young enough for the walk there.
+    if (!from || creep.store.getUsedCapacity() > 0 || (creep.ticksToLive ?? CREEP_LIFE_TIME) < Tuning.KEEPER_SAFE_MODE_TICKS || ((from.store as StoreDefinition)[RESOURCE_GHODIUM] ?? 0) < 1000) {
+      delete creep.memory.job;
+      return;
+    }
+    const result = creep.withdraw(from, RESOURCE_GHODIUM, 1000);
+    if (result === ERR_NOT_IN_RANGE) Mover.go(creep, from, 1);
+    else if (result !== OK) delete creep.memory.job;
   }
 
   // The orders other players have up for a resource, of one kind, that
@@ -222,7 +255,6 @@ export class TradeProcess extends ColonyChild {
       this.state.buying = text;
     };
     if (Memory.market?.noBuy) return note('Buying is switched off (market("buy on") switches it on).');
-    if (labs < 3) return note("Nothing is bought: the room has no working set of labs.");
     if (this.colony.threat >= 2) return note("Nothing is bought while the room is under attack.");
     const budget = MarketPlan.budget(credits, s);
     if (budget <= 0) return note(`Nothing is bought: ${Math.floor(credits)} credits, and ${s.reserve} are kept as a reserve.`);
@@ -230,21 +262,33 @@ export class TradeProcess extends ColonyChild {
     // Another of our rooms can spare it: sharing brings it for nothing.
     const spare = (mineral: string): boolean =>
       Object.values(Game.rooms).some((r) => r.name !== room && r.controller?.my && ((r.storage?.store[mineral as ResourceConstant] ?? 0) + (r.terminal?.store[mineral as ResourceConstant] ?? 0)) > Tuning.SHARE_MINERAL_KEEP);
-    const short = Tuning.SHARE_MINERALS.filter((m) => m !== dug && (stock[m] ?? 0) < Tuning.MARKET_BUY_BELOW && !spare(m)).sort((a, b) => (stock[a] ?? 0) - (stock[b] ?? 0));
-    if (short.length === 0) return note("Nothing to buy: the labs hold enough of every base mineral, or another of our rooms can send it.");
-    const turn = ((this.state.buyTurn as number | undefined) ?? 0) % short.length;
+    // What is wanted, each with the use it is for.
+    const wants: Array<{ resource: string; have: number; to: number; use: string }> = [];
+    if (labs >= 3) {
+      for (const m of Tuning.SHARE_MINERALS) {
+        if (m !== dug && (stock[m] ?? 0) < Tuning.MARKET_BUY_BELOW && !spare(m)) wants.push({ resource: m, have: stock[m] ?? 0, to: Tuning.MARKET_BUY_TO, use: "the labs" });
+      }
+    }
+    // Ops for a power creep that works in this room: every power it
+    // uses is paid in them, and it makes few itself.
+    const operator = Object.values(Memory.operators ?? {}).some((o) => o.home === room);
+    if (operator && (stock["ops"] ?? 0) < Tuning.MARKET_OPS_BELOW) wants.push({ resource: "ops", have: stock["ops"] ?? 0, to: Tuning.MARKET_OPS_TO, use: "the power creep here" });
+    if (wants.length === 0) return note("Nothing to buy: the labs hold enough of every base mineral (or have no working set, or another of our rooms can send it), and no power creep here is short of ops.");
+    wants.sort((x, y) => x.have / x.to - y.have / y.to);
+    const turn = ((this.state.buyTurn as number | undefined) ?? 0) % wants.length;
     this.state.buyTurn = turn + 1;
-    const mineral = short[turn];
+    const want = wants[turn];
+    const mineral = want.resource;
     const guide = TradeProcess.guideFor(mineral);
-    if (!guide) return note(`${mineral} is wanted by the labs, but too little of it is traded to know a fair price, so none is bought.`);
+    if (!guide) return note(`${mineral} is wanted by ${want.use}, but too little of it is traded to know a fair price, so none is bought.`);
     const energyPrice = TradeProcess.guideFor("energy")?.price ?? 0;
     const most = guide.price * s.ceiling;
-    const deal = MarketPlan.bestBuy(this.orders(ORDER_SELL, mineral), Tuning.MARKET_BUY_TO - (stock[mineral] ?? 0), terminal.store[RESOURCE_ENERGY], (amount, to) => Game.market.calcTransactionCost(amount, room, to), most, energyPrice, budget);
-    if (!deal) return note(`${mineral} is wanted by the labs (${stock[mineral] ?? 0} held), but nothing in reach is offered at ${MarketPlan.round(most)} or less (usual price ${MarketPlan.round(guide.price)}), within ${Math.floor(budget)} credits.`);
+    const deal = MarketPlan.bestBuy(this.orders(ORDER_SELL, mineral), want.to - want.have, terminal.store[RESOURCE_ENERGY], (amount, to) => Game.market.calcTransactionCost(amount, room, to), most, energyPrice, budget);
+    if (!deal) return note(`${mineral} is wanted by ${want.use} (${want.have} held), but nothing in reach is offered at ${MarketPlan.round(most)} or less (usual price ${MarketPlan.round(guide.price)}), within ${Math.floor(budget)} credits.`);
     const result = Game.market.deal(deal.id, deal.amount, room);
     if (result === OK) {
       this.tally("spent", deal.amount * deal.price);
-      this.decide(`Bought ${deal.amount} ${mineral} at ${deal.price} from ${deal.room} for the labs (usual price ${MarketPlan.round(guide.price)}; ${deal.energy} energy to fetch it)`);
+      this.decide(`Bought ${deal.amount} ${mineral} at ${deal.price} from ${deal.room} for ${want.use} (usual price ${MarketPlan.round(guide.price)}; ${deal.energy} energy to fetch it)`);
       note(`Bought ${deal.amount} ${mineral} at ${deal.price} at tick ${Game.time}.`);
     } else note(`A purchase of ${deal.amount} ${mineral} from ${deal.room} was refused (code ${result}) at tick ${Game.time}.`);
   }
@@ -294,14 +338,16 @@ export class TradeProcess extends ColonyChild {
     if (!job && carried) {
       // Something in hand with nowhere to go: back into storage.
       const home = places("storage") ?? places("terminal");
-      if (home && creep.transfer(home, carried) === ERR_NOT_IN_RANGE) creep.moveTo(home, { reusePath: 10, range: 1, maxRooms: 1 });
+      if (home && creep.transfer(home, carried) === ERR_NOT_IN_RANGE) Mover.go(creep, home, 1);
       return;
     }
     if (!job) {
-      const next = jobs[0];
+      // A safe mode's ghodium goes in one load; a small keeper leaves it.
+      const next = jobs.find((j) => j.to !== "controller" || creep.store.getCapacity() >= 1000);
       if (!next) return;
       job = creep.memory.job = { f: next.from, t: next.to, r: next.resource, n: next.amount };
     }
+    if (job.t === "controller") return this.makeSafeMode(creep, places(job.f));
     const from = places(job.f);
     const to = places(job.t);
     const resource = job.r as ResourceConstant;
@@ -311,7 +357,7 @@ export class TradeProcess extends ColonyChild {
     }
     if (creep.store[resource] > 0) {
       const result = creep.transfer(to, resource);
-      if (result === ERR_NOT_IN_RANGE) creep.moveTo(to, { reusePath: 10, range: 1, maxRooms: 1 });
+      if (result === ERR_NOT_IN_RANGE) Mover.go(creep, to, 1);
       else delete creep.memory.job;
       return;
     }
@@ -327,7 +373,7 @@ export class TradeProcess extends ColonyChild {
       return;
     }
     const result = creep.withdraw(from, resource, amount);
-    if (result === ERR_NOT_IN_RANGE) creep.moveTo(from, { reusePath: 10, range: 1, maxRooms: 1 });
+    if (result === ERR_NOT_IN_RANGE) Mover.go(creep, from, 1);
     else if (result !== OK) delete creep.memory.job;
   }
 
@@ -414,6 +460,7 @@ export class TradeProcess extends ColonyChild {
     for (const job of jobs) lines.push(`  ${job}`);
     if (this.state.share) lines.push(this.state.share as string);
     if (this.state.nuker) lines.push(this.state.nuker as string);
+    if (this.state.safe) lines.push(this.state.safe as string);
     lines.push(`Sold so far: ${this.state.sold ?? 0} units for ${this.state.credits ?? 0} credits.`);
     const notes = Object.values((this.state.market as Record<string, string> | undefined) ?? {});
     for (const note of notes) lines.push(`  ${note}`);

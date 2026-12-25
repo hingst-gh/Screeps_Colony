@@ -210,7 +210,7 @@ interface RoomIntelMemory {
   back?: number; // an ally attacked our creeps here: we stay out until this tick
   seen?: { [player: string]: number }; // tick each other player last had working creeps (WORK or CLAIM) there
   danger?: number; // avoid the room until this tick: armed enemies were seen
-  arm?: { at: number; n: number; d: number; a: number; r: number; w: number; h: number }; // hostile players' fighting creeps seen there: tick, count, dangerous, ATTACK, RANGED, WORK, HEAL parts
+  arm?: { at: number; n: number; d: number; a: number; r: number; w: number; h: number; hp?: number }; // hostile players' fighting creeps seen there: tick, count, dangerous, ATTACK, RANGED, WORK, HEAL parts
   dep?: Array<{ id: string; x: number; y: number; type: string; cd: number; until: number }>; // deposits seen there
   lvl?: number; // controller level, when a player owns the room
   safe?: number; // safe mode runs until this tick
@@ -279,8 +279,10 @@ interface Memory {
   pixels?: { made: number; last?: number; why?: string }; // pixels the bot made from spare CPU
   market?: { reserve?: number; noBuy?: boolean; earned?: number; spent?: number; fees?: number }; // the owner's market settings (console: market) and running totals in credits
   operators?: { [name: string]: { home?: string } }; // our power creeps and the room each works in (processes/empire/OperatorProcess.ts)
+  powerFactories?: string[]; // rooms whose factory an operator may give a level, which it keeps for good (console: powerFactory)
   powerRooms?: string[]; // rooms where the owner lets operators switch power on (console: powerRoom)
   siege?: SiegeMemory; // rooms the owner has named for a siege (console: besiege, unsiege, sieges)
+  walk?: "stock"; // the owner has switched walking back to the game's own moveTo (console: walking)
 }
 
 // What the empire is doing about new rooms (see ExpansionProcess).

@@ -152,6 +152,15 @@ describe("the keeper's moves at level 8", () => {
       ["energy", 7000, "storage", "nuker"],
     ]);
   });
+  it("carries 1,000 ghodium to the controller for a safe mode, before the nuker gets any", () => {
+    const jobs = StockPlan.jobs({ storage: { energy: 50000, G: 2500 }, nuker: { energy: 0, ghodium: 5000 }, safeMode: true });
+    expect(jobs.map((j) => [j.resource, j.amount, j.from, j.to])).toEqual([["G", 1000, "storage", "controller"]]);
+    // Split between storage and terminal: gathered in storage first.
+    const split = StockPlan.jobs({ storage: { energy: 50000, G: 400 }, terminal: { energy: 10000, G: 700 }, safeMode: true });
+    expect(split.map((j) => [j.resource, j.amount, j.from, j.to])).toContainEqual(["G", 700, "terminal", "storage"]);
+    // Too little in the room: nothing moves for it.
+    expect(StockPlan.jobs({ storage: { energy: 50000, G: 400 }, terminal: { energy: 10000, G: 100 }, safeMode: true }).filter((j) => j.resource === "G")).toEqual([]);
+  });
   it("leaves the nuker alone when storage is at its mark, ghodium is short, or it is full", () => {
     expect(StockPlan.jobs({ storage: { energy: Tuning.NUKER_FILL_ABOVE, G: Tuning.NUKER_GHODIUM_KEEP }, nuker: { energy: 300000, ghodium: 5000 } })).toEqual([]);
     expect(StockPlan.jobs({ storage: { energy: 900000, G: 9000 }, nuker: { energy: 0, ghodium: 0 } })).toEqual([]);
@@ -198,6 +207,8 @@ describe("the keeper's body", () => {
   it("is two CARRY per MOVE, up to 800 capacity", () => {
     expect(Bodies.build("keeper", 100)).toEqual([]);
     expect(Bodies.build("keeper", 300).filter((p) => p === "carry").length).toBe(4);
-    expect(Bodies.build("keeper", 5000).length).toBe(24);
+    expect(Bodies.build("keeper", 5000).length).toBe(30);
+    // 1,000 capacity: the ghodium of one safe mode in a single load.
+    expect(Bodies.build("keeper", 5000).filter((p) => p === "carry").length * 50).toBe(1000);
   });
 });

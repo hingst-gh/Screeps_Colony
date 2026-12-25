@@ -13,7 +13,8 @@ concurrency: deploy
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # The tests take about a minute and a half here and grow with the bot.
+    timeout-minutes: 15
     steps:
       # actions/checkout cannot fetch this repository, because it uses
       # SHA-256 object ids. A plain clone takes the format from the server.

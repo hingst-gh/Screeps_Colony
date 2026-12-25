@@ -111,6 +111,9 @@ export const Tuning = {
   // from what the room holds above NUKER_GHODIUM_KEEP, which the labs
   // keep for their own compounds.
   NUKER_FILL_ABOVE: 150000,
+  // Safe modes kept in stock at the controller, made from 1,000 ghodium
+  // each once the room has a keeper to carry it (level 6).
+  SAFE_MODE_STOCK: 3,
   NUKER_GHODIUM_KEEP: 1000,
   // The factory presses a mineral into bars when the room holds more
   // than FACTORY_PRESS_ABOVE of it (bars take a fifth of the room), or
@@ -133,8 +136,10 @@ export const Tuning = {
   FACTORY_ENERGY_KEEP: 5000,
   // The factory is kept stocked for this many batches of what it makes.
   FACTORY_BATCHES: 5,
-  // A keeper with fewer ticks left picks nothing up.
+  // A keeper with fewer ticks left picks nothing up, and with fewer
+  // than KEEPER_SAFE_MODE_TICKS it does not set out for the controller.
   KEEPER_LAST_TICKS: 30,
+  KEEPER_SAFE_MODE_TICKS: 150,
   // How often the terminal looks for a buyer.
   TRADE_SELL_INTERVAL: 25,
   // The market. A price is trusted once the game's history shows this
@@ -174,6 +179,10 @@ export const Tuning = {
   MARKET_BUY_BELOW: 1000,
   MARKET_BUY_TO: 3000,
   MARKET_BUY_INTERVAL: 200,
+  // Ops for a power creep that works in the room: bought under
+  // MARKET_OPS_BELOW in storage and terminal, up to MARKET_OPS_TO.
+  MARKET_OPS_BELOW: 1000,
+  MARKET_OPS_TO: 2000,
   // The mineral is dug only while storage holds at least this much energy,
   MINERAL_MIN_ENERGY: 20000,
   // and until the colony holds this much of it.
@@ -205,6 +214,13 @@ export const Tuning = {
   // ground or in source containers, up to PIONEERS_MAX.
   PIONEER_PER_SPARE_ENERGY: 150,
   HAULERS_MAX: 6,
+  // Spawn capacity from which haulers are built up to 16 sets instead of
+  // 8 (level 6 gives 2,300), and the fewest haulers a room keeps then.
+  HAULER_LARGE_FROM_CAPACITY: 2300,
+  HAULERS_MIN_LARGE: 2,
+  // The walk from each source to the spawn and the controller is
+  // measured along the real path, and measured again this often.
+  HAUL_PATH_TICKS: 5000,
   // Haulers are sized for a round trip this much longer than the straight
   // distance, to allow for detours, loading and waiting.
   HAUL_DETOUR: 1.3,
@@ -291,6 +307,31 @@ export const Tuning = {
   SPAWN_PRIORITY_EARLY_MINER: 65,
   SPAWN_PRIORITY_EARLY_MINER_WAITING: 55,
   EARLY_MINER_AFTER_PIONEERS: 2,
+  // --- Walking (src/movement) ----------------------------------------------
+  // A room's cost map (roads and closed tiles) is worked out again after
+  // this many ticks, or after the shorter time when a creep is held up.
+  MOVE_COSTS_KEEP_TICKS: 50,
+  MOVE_COSTS_RECHECK_TICKS: 10,
+  // A creep that wanted to step and stayed put this many ticks in a row
+  // looks for a way round the creeps in its room.
+  MOVE_STUCK_TICKS: 3,
+  // Behind creeps of ours that are walking too (a queue) it waits this
+  // long before trying a way round.
+  MOVE_JAM_TICKS: 12,
+  // With no way round at all it waits this many ticks before looking again.
+  MOVE_BLOCKED_REST: 5,
+  // Search work allowed for one path, for each room it may touch.
+  MOVE_SEARCH_OPS: 2000,
+  MOVE_SEARCH_OPS_MAX: 16000,
+  // A creep that has stood this many ticks on a road, in a passage, by a
+  // spawn or at the room's edge steps off it; it is not asked again for
+  // the second number of ticks.
+  MOVE_IDLE_TICKS: 3,
+  MOVE_YIELD_REST: 25,
+  // The walking account shown by walking() starts afresh this often.
+  MOVE_ACCOUNT_TICKS: 3000,
+  // How often paths of creeps that have died are cleared from the heap.
+  MOVE_TIDY_TICKS: 100,
   // Idle haulers wait within this many tiles of the colony's parking spot.
   PARKING_RANGE: 2,
   REPAIR_BELOW: 0.5, // containers and roads are repaired under 50 % health
@@ -577,6 +618,16 @@ export const Tuning = {
   // next door. At most this many are sent against one group; a group
   // they could not beat is waited out instead.
   GUARDS_MAX: 2,
+  // Raiders of a player who has attacked us, seen in a room where we dig
+  // within this many ticks, are answered with ranged guards. After that
+  // long without a sighting the guards are no longer replaced.
+  GUARD_RAID_MEMORY: 1500,
+  // A room counts as one where we dig for this long after the last source
+  // there was given up, so that raiders who drove us out are still answered.
+  GUARD_DUG_MEMORY: 5000,
+  // A ranged guard keeps at least this far from an enemy that can strike
+  // in close combat.
+  GUARD_KITE_RANGE: 3,
   // A fight is taken when the damage expected is under this share of the
   // guards' health.
   GUARD_MARGIN: 0.7,
@@ -842,7 +893,7 @@ export const Tuning = {
   // minerals the rooms dig, in this order, each until the room holds
   // LAB_GOAL_AMOUNT of it; lower tiers are made on the way. Healing and
   // armour first (defence), then repair, ranged, dismantling and moves.
-  LAB_GOALS: ["XLHO2", "XGHO2", "XLH2O", "XKHO2", "XUH2O", "XZH2O", "XZHO2", "LHO2", "GHO2", "LH2O", "KHO2", "UH2O", "ZH2O", "ZHO2", "LO", "GO", "LH", "KO", "UH", "ZH", "ZO"] as string[],
+  LAB_GOALS: ["G", "XLHO2", "XGHO2", "XLH2O", "XKHO2", "XUH2O", "XZH2O", "XZHO2", "LHO2", "GHO2", "LH2O", "KHO2", "UH2O", "ZH2O", "ZHO2", "LO", "GO", "LH", "KO", "UH", "ZH", "ZO", "XGH2O", "GH2O", "GH"] as string[],
   LAB_GOAL_AMOUNT: 3000,
   // A reaction is started only when the room holds this much of both
   // reagents; a feeder under LAB_FEEDER_LOW is topped up to LAB_BATCH;
@@ -869,6 +920,21 @@ export const Tuning = {
   SHARE_ENERGY_LOW: 20000,
   SHARE_ENERGY_HIGH: 150000,
   SHARE_ENERGY_BATCH: 10000,
+  // A level 8 room holding more than SHARE_FEED_ABOVE energy feeds a
+  // room below level 8 that holds less than SHARE_FEED_BELOW.
+  SHARE_FEED_ABOVE: 300000,
+  SHARE_FEED_BELOW: 300000,
+  SHARE_FEED_BATCH: 20000,
+  // Boost compounds: a room with a lab wants this much of each (1,500
+  // boosts one 50-part creep), twice that under attack; a room gives
+  // what it holds above SHARE_COMPOUND_KEEP, and down to the want for a
+  // room under attack.
+  SHARE_COMPOUND_WANT: 1500,
+  SHARE_COMPOUND_KEEP: 3000,
+  SHARE_COMPOUND_BATCH: 1500,
+  // A standard upgrader younger than this is boosted when the room
+  // holds the compound; an older one is not worth it.
+  UPGRADE_BOOST_MIN_LIFE: 1300,
   // An order that could not be sent within this many ticks is dropped.
   SHARE_ORDER_TICKS: 1000,
   // A room's own defenders are boosted while it is under attack, if
@@ -894,6 +960,20 @@ export const Tuning = {
   // The share of the time a keeper room is worked: Invader groups there
   // are strong, and the crews wait at home until they are gone.
   KEEPER_RAID_UPTIME: 0.8,
+  // A keeper room is judged with a hunter able to keep this many lairs
+  // clear: its three sources. The mineral's lair is left alone.
+  KEEPER_LAIRS_PLANNED: 3,
+  // A hunter is ordered just ahead of the remote miners it makes room for.
+  SPAWN_PRIORITY_HUNTER: 47,
+  // Ticks added to the time a hunter's successor is ordered ahead.
+  KEEPER_HUNTER_LEAD_EXTRA: 100,
+  // What a tile within a keeper's reach costs a working creep's route
+  // (open ground is 1 or 2, swamp 5 or 10), and how long before a keeper
+  // appears the tiles round its lair and source start to cost that.
+  KEEPER_REACH_COST: 30,
+  // What the tiles round a lair and its source cost at other times.
+  KEEPER_ZONE_COST: 10,
+  KEEPER_PATH_LEAD_TICKS: 25,
   // Power. Banks in the highway rooms are broken by pairs of an attacker
   // and a healer; the power is carried home and the power spawn turns it
   // into account power level, one power and 50 energy at a time.
