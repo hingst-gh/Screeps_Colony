@@ -114,7 +114,9 @@ export class OutpostsProcess extends ColonyChild {
       }
     } else delete this.state.wantedWhy;
     // (Fewer while the account is short of CPU: see kernel/Thrift.ts.)
+    const beforeThrift = wanted;
     wanted = Thrift.remotes(wanted);
+    if (wanted < beforeThrift) this.state.wantedWhy = `${wanted} remote sources wanted instead of ${beforeThrift}: the account is short of CPU (thrift level ${Thrift.level()}, see thrift())`;
     const boxed = view.storage !== undefined || view.hubContainer !== undefined;
     const hub = view.hub;
     const dropOff = hub && spawn ? new RoomPosition(hub.x, hub.y, home) : spawn?.pos;

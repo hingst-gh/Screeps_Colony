@@ -23,6 +23,11 @@ export class Thrift {
   static readonly UP_TICKS = 500; // creeps are not replaced: give a step time to show
   static readonly DOWN_TICKS = 1000;
   static readonly MAX = 4;
+  // A pixel takes 10,000 out of the bucket at once. For this long after
+  // one, only a bucket that falls this much between two looks counts as
+  // falling: a bucket that is being refilled wobbles by a few points.
+  static readonly PIXEL_TICKS = 1000;
+  static readonly PIXEL_DROP = 300;
 
   // 0: nothing given up. Read by the processes that order optional creeps.
   static level(): number {
@@ -30,7 +35,18 @@ export class Thrift {
     if (typeof bucket !== "number") return 0;
     const memory = (Memory.thrift ??= { level: 0, at: Game.time, seen: Game.time, bucket });
     if (Game.time - memory.seen < Thrift.CHECK_TICKS) return memory.level;
-    const next = Thrift.next(memory.level, bucket, memory.bucket, Game.time - memory.at);
+    // RULE: making a pixel is not a shortage. A look with a pixel made
+    // since the last one compares nothing (seen live: the drop from one
+    // pixel went for two levels and both remote sources were given up).
+    const pixel = Memory.pixels?.last;
+    if (pixel !== undefined && pixel >= memory.seen) {
+      memory.seen = Game.time;
+      memory.bucket = bucket;
+      return memory.level;
+    }
+    const afterPixel = pixel !== undefined && Game.time - pixel < Thrift.PIXEL_TICKS;
+    const before = afterPixel ? memory.bucket - Thrift.PIXEL_DROP : memory.bucket;
+    const next = Thrift.next(memory.level, bucket, before, Game.time - memory.at);
     if (next !== memory.level) {
       Logger.warn(
         "Thrift",
@@ -73,7 +89,7 @@ export class Thrift {
         ? `Thrift: nothing is given up. The CPU bucket holds ${bucket}.`
         : `Thrift level ${level} since tick ${Memory.thrift?.at}: each colony works ${level} remote source${level === 1 ? "" : "s"} fewer than it would like, and no crews go to power banks or deposits. The CPU bucket holds ${bucket}.`,
       `A level is added when the bucket is under ${Thrift.BUCKET} and still falling at a look (every ${Thrift.CHECK_TICKS} ticks, at most one level in ${Thrift.UP_TICKS} ticks unless it is under ${Thrift.URGENT}), up to ${Thrift.MAX}. One is taken off when it is back over ${Thrift.RELIEF} and not falling, at most one in ${Thrift.DOWN_TICKS} ticks.`,
-      "A low bucket that is filling up again, as after a pixel, changes nothing. cpu() shows what the CPU goes to.",
+      `A low bucket that is filling up again changes nothing, and neither does the drop from making a pixel; for ${Thrift.PIXEL_TICKS} ticks after a pixel only a fall of ${Thrift.PIXEL_DROP} between two looks counts. cpu() shows what the CPU goes to.`,
     ];
     return lines.join("\n");
   }
