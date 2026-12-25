@@ -897,6 +897,9 @@ order, and the last sale or why none was made.
 - **Upgrading at level 8.** The game takes at most 15 energy a tick
   from a room at level 8. So one standard upgrader (15 WORK) is kept
   and no excess upgraders are made. It still raises the account level.
+  While the room holds less than its reserve no new upgrader is made:
+  at level 8 upgrading is a use for spare energy, not a need
+  (change NOTE_NO).
   Energy beyond that goes to walls, nuker, power, other rooms and the
   market.
 

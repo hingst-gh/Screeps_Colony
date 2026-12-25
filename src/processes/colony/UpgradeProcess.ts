@@ -270,7 +270,7 @@ export class UpgradeProcess extends ColonyChild {
     }
     if (this.colony.labs && this.colony.labs.x >= 0) lines.push(`New standard upgraders are boosted when the room holds 30 of a compound per WORK part: GH (1.5 times the progress), GH2O (1.8), and at level 8 XGH2O (2). Boosted so far: ${this.state.boosted ?? 0}; at the labs now: ${this.state.boosting ?? 0}. A boosted one walks back to the labs at the end of its life and gets half the compound back (so far: ${this.state.returned ?? 0}).`);
     if ((this.state.linkFed as number) > 0) lines.push(`Fed through links: they can keep ${this.state.linkFed} standard upgraders working, so no more than that are made. A standard upgrader takes energy and upgrades in the same tick.`);
-    if (this.state.capped) lines.push("Level 8: the game lets a room put at most 15 energy a tick into its controller, so one standard upgrader is kept and no excess upgraders. That still counts toward the account's level. Unused energy goes to walls, the nuker, the power spawn, other rooms and the market.");
+    if (this.state.capped) lines.push("Level 8: the game lets a room put at most 15 energy a tick into its controller, so one standard upgrader is kept and no excess upgraders. That still counts toward the account's level, and it waits while the room holds less than its reserve. Unused energy goes to walls, the nuker, the power spawn, other rooms and the market.");
     lines.push(
       this.stage < 2
         ? "Stage 1: pioneers upgrade when nothing else needs doing, so no upgraders are ordered."
