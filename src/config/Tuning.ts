@@ -945,6 +945,9 @@ export const Tuning = {
   // this share of the way behind it: they arrive soon after the claim,
   // and little is lost if the claimer never gets that far.
   SETTLERS_AHEAD_SHARE: 0.5,
+  // A claimed room that waits its turn for settlers gets them anyway
+  // after this long: a controller at level 1 runs down in 20,000 ticks.
+  SETTLE_WAIT_MAX: 10000,
   // A spawn is placed where at least this many tiles are open all round.
   SPAWN_SPOT_CLEARANCE: 3,
 

@@ -162,7 +162,20 @@ export class ExpansionProcess extends Process {
     for (const name of Object.keys(hold)) if (hold[name] <= Game.time || !facts.some((c) => c.name === name)) delete hold[name];
     for (const name of Object.keys(memory.holdSince ?? {})) if (hold[name] === undefined) delete memory.holdSince![name];
     const held = (name: string): boolean => hold[name] > Game.time;
+    // One young colony is built up at a time, the one claimed first:
+    // settlers for two would drain the parent. A room claimed after it
+    // (the owner's named rooms are claimed as soon as they can be, to
+    // secure them) waits its turn, but not until its controller runs down.
+    const claimedAt = (memory.claimed ??= {});
+    for (const name of Object.keys(claimedAt)) if (!facts.some((c) => c.name === name && ExpansionPlan.young(c))) delete claimedAt[name];
+    const inTurn = facts
+      .filter((c) => ExpansionPlan.young(c) && !held(c.name))
+      .sort((a, b) => (claimedAt[a.name] ?? 0) - (claimedAt[b.name] ?? 0) || a.name.localeCompare(b.name))[0]?.name;
     for (const young of facts.filter((c) => ExpansionPlan.young(c))) {
+      if (!held(young.name) && inTurn !== undefined && young.name !== inTurn && young.spawns === 0 && Game.time - (claimedAt[young.name] ?? 0) < Tuning.SETTLE_WAIT_MAX) {
+        lines.push(`${young.name} is claimed and waits for its settlers until ${inTurn} stands on its own, at the latest until tick ${(claimedAt[young.name] ?? 0) + Tuning.SETTLE_WAIT_MAX}.`);
+        continue;
+      }
       if (held(young.name)) {
         lines.push(`${young.name} is under attack and cannot defend itself. No settlers or miners are sent until tick ${hold[young.name]} at the earliest (${Tuning.SETTLE_QUIET_TICKS} quiet ticks).`);
         // Without a spawn there is nothing there to save: its creeps
@@ -284,6 +297,7 @@ export class ExpansionProcess extends Process {
     // 2. A room to claim, while the account may own another.
     let target = memory.target;
     if (target && Game.rooms[target.room]?.controller?.my) {
+      (memory.claimed ??= {})[target.room] = Game.time;
       this.decide(`Claimed ${target.room}. It now runs as a colony of its own, with settlers from ${target.parent}`);
       target = undefined;
     }
@@ -316,7 +330,10 @@ export class ExpansionProcess extends Process {
     // that has lasted, which is a siege and not a passing Invader.)
     const besieged = (name: string): boolean => held(name) && Game.time - (memory.holdSince?.[name] ?? Game.time) >= Tuning.EXPAND_HOLD_FREES_AFTER;
     const raising = facts.filter((c) => ExpansionPlan.young(c) && !besieged(c.name)).map((c) => c.name);
-    if (room && raising.length > 0 && !target) {
+    // A room the owner named is claimed while another is still being
+    // built up: the claim costs one creep and secures the room.
+    const namedOpen = (Memory.designated ?? []).some((name) => !Game.rooms[name]?.controller?.my);
+    if (room && raising.length > 0 && !target && !namedOpen) {
       lines.push(`The account may own ${limit} rooms and owns ${owned.length}. The next is chosen once ${raising.join(" and ")} ${raising.length === 1 ? "stands" : "stand"} on ${raising.length === 1 ? "its" : "their"} own.`);
     }
     if (cpuFull) {
@@ -333,7 +350,7 @@ export class ExpansionProcess extends Process {
       target = undefined;
       lines.push(`The game refused a claim; no room is sought before tick ${memory.blocked}.`);
     }
-    memory.looking = room && !blocked && ready.length > 0 && (raising.length === 0 || target !== undefined);
+    memory.looking = room && !blocked && ready.length > 0 && (raising.length === 0 || target !== undefined || namedOpen);
     if (!memory.looking) delete memory.since;
 
     if (memory.looking) {
@@ -465,7 +482,7 @@ export class ExpansionProcess extends Process {
       }
       if (!target && !wait) {
         // A room the owner named is taken whatever its score.
-        const best = ExpansionPlan.best(choices.filter((c) => designated.includes(c.room))) ?? ExpansionPlan.best(choices.filter((c) => c.score > 0));
+        const best = ExpansionPlan.best(choices.filter((c) => designated.includes(c.room))) ?? (raising.length === 0 ? ExpansionPlan.best(choices.filter((c) => c.score > 0)) : undefined);
         if (best) {
           target = { room: best.room, parent: best.parent, since: Game.time, score: best.score };
           this.decide(`Chose ${best.room} as the next colony (score ${best.score}, ${best.distance} rooms from ${best.parent})`);
@@ -481,7 +498,7 @@ export class ExpansionProcess extends Process {
     // claimer has half the way behind it: the way is then known to be
     // open, and they arrive soon after the room is ours. If the claim
     // falls through, the nearest colony takes them in (creeps/Adoption.ts).
-    if (target && !Game.rooms[target.room]?.controller?.my) {
+    if (target && !Game.rooms[target.room]?.controller?.my && raising.length === 0) {
       const whole = Math.max(1, Game.map.getRoomLinearDistance(target.parent, target.room));
       const claimer = Object.values(Game.creeps).find((c) => c.memory.role === "claimer" && c.memory.out === target!.room && !c.spawning);
       const left = claimer ? Game.map.getRoomLinearDistance(claimer.pos.roomName, target.room) : undefined;

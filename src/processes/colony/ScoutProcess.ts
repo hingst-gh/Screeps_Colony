@@ -81,8 +81,10 @@ export class ScoutProcess extends ColonyChild {
     if ((Memory.designated ?? []).includes(name)) {
       // Its owner lets it run down: more often as it nears neutral.
       if (intel?.owner && intel.lvl !== undefined && intel.down !== undefined) {
-        const left = ExpansionPlan.neutralAt(intel.lvl, intel.down) - Game.time;
-        return Math.max(Tuning.SCOUT_NAMED_LEAST_TICKS, Math.min(Tuning.SCOUT_NAMED_TICKS, Math.floor(left / 4)));
+        // Always at the shortest interval: the timers only give the
+        // latest tick. Seen live: the owner gave the room up a day
+        // before it would have run down, and the note still named him.
+        return Tuning.SCOUT_NAMED_LEAST_TICKS;
       }
       return Tuning.SCOUT_NAMED_TICKS;
     }
