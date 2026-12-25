@@ -3,6 +3,7 @@ import { Mover } from "../../movement/Mover";
 import { ColonyStore } from "../../colony/ColonyStore";
 import { LabPlan } from "../../labs/LabPlan";
 import { Tuning } from "../../config/Tuning";
+import { ThreatModel } from "../../defense/ThreatModel";
 import { SiegePlan } from "../../defense/SiegePlan";
 import { Duty, WorkerDuties } from "../../creeps/WorkerDuties";
 import { Placement } from "../../layout/Placement";
@@ -71,7 +72,7 @@ export class BuildProcess extends ColonyChild {
     // attack from inside the wall. One WORK part mends 100 a tick, and
     // one of theirs takes down 50.
     const siege = this.colony.siege !== undefined && this.colony.siege > Game.time && view.structures.some((s) => s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my);
-    if (this.stage >= 2 && (sites.length > 0 || weakRamparts > 0 || worn > 0 || siege)) {
+    if (this.stage >= 2 && (sites.length > 0 || weakRamparts > 0 || worn > 0 || siege || (this.colony.nuke?.left ?? 0) > 0)) {
       // More builders only once safe mode is over: until then nothing
       // can be damaged, and the spawn is making defenders.
       // Before storage: energy lying unused in the containers buys
@@ -504,7 +505,31 @@ export class BuildProcess extends ColonyChild {
       unfinished += Math.max(0, allowed - have);
       const missing = capped(type) ? Math.min(allowed - have, budget) : allowed - have;
       if (missing <= 0) continue;
-      for (const spot of Placement.extensionSpots(anchor.pos, isFree, missing)) {
+      let spots = Placement.extensionSpots(anchor.pos, isFree, missing);
+      if (type === STRUCTURE_TOWER) {
+        // Of the nearest free tiles, the ones that cover the rampart
+        // line (or, before there is one, the room's exits) best.
+        const wall = (this.colony.wall?.t ?? []).map((t) => ({ x: Math.floor(t / 50), y: t % 50 }));
+        const terrain = room.getTerrain();
+        const exits: Array<{ x: number; y: number }> = [];
+        if (wall.length === 0) {
+          for (let i = 0; i < 50; i++) {
+            for (const [x, y] of [[i, 0], [i, 49], [0, i], [49, i]]) if (terrain.get(x, y) !== TERRAIN_MASK_WALL) exits.push({ x, y });
+          }
+        }
+        const standing = [...view.structures, ...allSites].filter((s) => s.structureType === STRUCTURE_TOWER).map((s) => ({ x: s.pos.x, y: s.pos.y }));
+        // Near the spawn when there is room there; further out when not.
+        let pool = Placement.extensionSpots(anchor.pos, isFree, Tuning.TOWER_SPOT_CHOICES, Tuning.TOWER_SPOT_RANGE);
+        if (pool.length < missing) pool = Placement.extensionSpots(anchor.pos, isFree, Math.max(Tuning.TOWER_SPOT_CHOICES, missing));
+        spots = Placement.towerSpots(
+          pool,
+          standing,
+          wall.length > 0 ? wall : exits,
+          missing,
+          (r) => ThreatModel.towerDamage(r),
+        );
+      }
+      for (const spot of spots) {
         place(spot.x, spot.y, type, `${why}; level ${level} allows ${allowed}, have ${have}`);
       }
     }

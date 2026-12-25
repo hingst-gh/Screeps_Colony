@@ -116,6 +116,7 @@ interface ColonyMemory {
   ledger?: LedgerMemory;
   share?: { r: string; n: number; to: string; at: number; why: string }; // a send to another of our rooms waiting at the terminal: resource, amount, room, since when
   labs?: { x: number; y: number; r?: [string, string, string] }; // the lab block's top-left tile, and what the labs make: reagent, reagent, product
+  nuke?: { land: number; need: { [tile: number]: number }; left: number }; // nukes on their way: first landing tick, rampart hits needed per tile (x*50+y), hits still to add
   standby?: { [compound: string]: number }; // on alert: defence compounds kept loaded in labs before any defender asks
   boosts?: { [creep: string]: { at: number; need: { [compound: string]: number }; done?: string[] } }; // creeps waiting for a boost: since when, compound amounts, which are applied
 }
@@ -328,6 +329,8 @@ interface SiegeOpMemory {
   regroups?: number; // times this siege's squad pulled back to heal and went in again
   regroup?: boolean; // it is doing so now
   walk?: number; // ticks the scout took from the spawn to the target
+  brought?: string; // joint siege: what the squad brings on top for the ally, in words
+  faults?: number; // ticks in a row in which this siege's step threw an error
   mate?: { seen: number; last: number }; // joint siege: most ally creeps seen in the room at once, and when last
   incoming?: number[]; // landing ticks of nukes seen in flight there, anybody's
   formed?: number; // the fight (by its starting tick) whose first group has met inside the room

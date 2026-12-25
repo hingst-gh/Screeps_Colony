@@ -718,6 +718,28 @@ bring. Digging waits while storage holds under 20,000 energy, while the
 room is under attack, and once the colony holds 100,000 of the mineral.
 `explain("Minerals ROOM")` says which.
 
+## Nukes on their way
+
+A nuke flies 50,000 ticks before it lands, does 10 million damage on
+its landing tile and 5 million within two tiles, and kills every creep
+in the room. The Nukes process looks for one every 50 ticks. When one
+is on its way it:
+
+- tells the owner once (a game notification) where it lands and when;
+- works out, for the spawn, storage, terminal, towers, power spawn,
+  nuker, factory and labs in reach, how high the rampart over each must
+  be to take all the blasts on that tile, plus 200,000 for decay;
+- places a rampart where one is missing, one site at a time;
+- has builders raise those ramparts ahead of all other work, the spawn
+  and storage first.
+
+A building whose need is above what a rampart can hold at the room's
+controller level cannot be saved, and `explain("Nukes ROOM")` says so.
+Extensions, links and roads are left to be rebuilt.
+
+Not done yet: walking the creeps out before the landing, and holding
+the spawn back in the last ticks.
+
 ## Level 6: labs and boosts
 
 Labs stand in one 4 by 4 block near storage, set aside when storage is
@@ -756,6 +778,12 @@ A room at level 8 can put only 15 energy a tick into its controller.
 When it holds over 300,000 energy it sends 20,000 at a time to a room
 of ours below level 8 that holds under 300,000 and is not under
 attack, the lowest level first (change 0069).
+
+A factory that a power creep has given a level needs parts its own
+room may not make: bars of other minerals and the goods of lower
+levels. Share stocks it for five batches of each from a room that
+holds the part and has no use for it at its own factory's level
+(change 0076).
 
 ## Level 7: the factory, the keeper and selling
 
@@ -1545,6 +1573,8 @@ is removed once a live check has seen it work.
 | Siege: watching a beaten room | You type `besiege("ROOM", "claim")` and its towers and spawns have fallen | "beaten: no tower or spawn ... free in about N ticks" in `explain("Siege")`; later a notification "its controller is free" | 0065 |
 | Siege: pull back and return | A squad withdraws from a besieged room and could still win with at most four more creeps | A notification "the squad pulled back: ... goes in again"; "healing next door before going in again" in `explain("Siege")` | 0073 |
 | Siege: the ally leaves | A joint siege (`besiege("ROOM", "ally", ...)`) where the ally's creeps were seen and then none for 200 ticks | A notification "no creep of NAME has been in the room for 200 ticks ... off the siege list" | 0075 |
+| Siege: what the ally lacks | A joint siege planned while the ally's creeps are in the room | A notification "the ally has no ranged fighter there, so the squad brings ..." | 0077 |
+| Siege: safety net | A siege's step throws an error three ticks in a row | A notification "stopped by an error in the siege code ..."; the creeps walk home and are recycled | 0078 |
 | Siege: defenders counted | A named room with creeps of its owner in it | "Defenders seen: N that can fight" in `siegeplan("ROOM")`; more ranged fighters in the squad | 0071 |
 | Siege: blocking safe mode | A besieged room with a safe mode in hand and a controller that can be walked up to | One creep with CLAIM made after the squad is complete; a notification "its safe mode is blocked for 1000 ticks" | 0064 |
 | Siege: joint start and nukes in flight | `besiege("ROOM", "ally", "NAME", TICK)`; any nuke seen in a besieged room | "the joint siege with NAME starts at tick N" or "a nuke lands in ROOM at tick N: waiting next door" in `explain("Siege")` | 0064 |
@@ -1562,4 +1592,7 @@ is removed once a live check has seen it work.
 | Defence compounds kept loaded in labs while on alert | Labs with at least two output labs, a fighting compound in stock (600 or more), and an enemy about or a war | `explain("Labs ROOM")` says "Kept loaded for defenders while on alert"; a new defender is boosted within a few ticks of leaving the spawn | 0072 |
 | No new room while CPU is short; Source Keeper room and highway nearby in the room score | Two or more rooms allowed by GCL; the CPU account has settled | `explain("Expansion")` lists "a Source Keeper room next door" or "N rooms from a highway" beside a candidate, and says "the CPU measured leaves no room for another colony" when that stops it | 0073 |
 | Towers shoot a hostile player's power creep first | A power creep of a player marked Hostile is in a room of ours with a tower | Every tower fires on it ahead of other targets; a power that shuts down a spawn, tower, source or terminal of ours shows as a hostile act in `players()` | 0074 |
+| Towers placed where they cover the rampart line best | A tower is allowed and not yet sited (first at level 3) | The tower site is not simply the nearest free tile to the spawn but, of the 16 nearest within 5 tiles, the one nearest the weakest stretch of the line (or of the exits before a line is planned) | 0077 |
 | Upgraders hand their boost back | A boosted upgrader near the end of its life, labs standing, no enemies | "handed its boost back at the labs" in Upgrade's log; "so far" rising in `explain("Upgrade ROOM")`; the keeper picks up the pile by the labs | 0075 |
+| Goods moved between factories | Two rooms with terminals, one with a factory that has a level | `explain("Share")` shows a send of a bar or a good "…'s level N factory makes goods from …"; the receiving factory then makes its level's goods | 0076 |
+| Nuke watch: owner told, ramparts raised over key buildings | A nuke is on its way to a room of ours | A game notification with the landing tile and time; `explain("Nukes ROOM")` lists each rampart and its hits against the need; builders say "a nuke is coming" | 0078 |

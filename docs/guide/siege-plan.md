@@ -576,8 +576,12 @@ agreed start as a game tick. The squad is made in time, waits next
 door, and walks in at that tick and not before. Healers with nobody of
 ours to heal heal the ally's creep in reach that is hurt most. A nuke
 seen in flight there, whoever's, clears every creep of ours out of the
-room 80 ticks before it lands, and they go back in afterwards. Not
-built: bringing what the ally lacks. Since change 67 the squad takes a
+room 80 ticks before it lands, and they go back in afterwards. Since
+change 77 the squad brings on top what the ally's creeps in the room
+lack when it is planned: one ranged fighter if they have none, and up
+to two healers if the towers hurt their foremost creep more than their
+healing mends. It only counts creeps that are there at that moment.
+Since change 67 the squad takes a
 different wall from the one the ally's creeps stand at. Since change 75
 the squad comes home, and the room leaves the list, once the ally's
 creeps were seen there and then none for 200 ticks; if no creep of the
@@ -628,6 +632,8 @@ Built so far (see `changes/`):
   creep with CLAIM is made once the squad is complete, goes in behind
   it and attacks the controller. Made again only when the 1,000 ticks
   run out. Not seen live.
+- A safety net: an error in the siege code three ticks running stops
+  that siege, tells the owner and brings its creeps home: change 78.
 - Pulling back, healing next door and going in again with a few more
   creeps, once per siege: change 73. Not seen live.
 - Joint siege with an agreed start tick, and staying clear of

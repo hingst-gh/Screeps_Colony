@@ -175,6 +175,15 @@ export class WorkerDuties {
         return { t: "repair", id: target.id, why: "a rampart is about to decay away" };
       }
       case "fortify": {
+        // A nuke on its way: the ramparts over the buildings to keep
+        // come before everything else, in the order they are listed.
+        const nuke = Memory.colonies?.[view.room.name]?.nuke;
+        if (nuke && nuke.left > 0) {
+          const site = view.sites.find((x) => x.structureType === STRUCTURE_RAMPART && nuke.need[x.pos.x * 50 + x.pos.y] !== undefined);
+          if (site) return { t: "build", id: site.id, why: "a nuke is coming: a rampart over a building to keep" };
+          const low = view.structures.find((s) => s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my && s.hits < (nuke.need[s.pos.x * 50 + s.pos.y] ?? 0));
+          if (low) return { t: "repair", id: low.id, why: "a nuke is coming: raising the rampart over a building to keep" };
+        }
         const target = nearest(
           view.structures.filter((s) => s.structureType === STRUCTURE_RAMPART && s.hits < Tuning.RAMPART_URGENT_HITS),
         );

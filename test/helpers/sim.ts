@@ -41,6 +41,8 @@ const C = {
   ERR_GCL_NOT_ENOUGH: -15,
   FIND_SOURCES: 105,
   FIND_DROPPED_RESOURCES: 106,
+  FIND_NUKES: 117,
+  RAMPART_HITS_MAX: { 2: 300000, 3: 1000000, 4: 3000000, 5: 10000000, 6: 30000000, 7: 100000000, 8: 300000000 },
   FIND_STRUCTURES: 107,
   FIND_CONSTRUCTION_SITES: 111,
   FIND_MY_CONSTRUCTION_SITES: 114,
@@ -675,6 +677,8 @@ export class Sim {
   structures: SimStructure[] = [];
   sites: SimSite[] = [];
   piles: SimPile[] = [];
+  // Nukes on their way: where they land, and in how many ticks.
+  nukes: Array<{ id: string; pos: SimPos; launchRoomName: string; timeToLand: number }> = [];
   sources: SimSource[] = [];
   minerals: Array<{ id: string; pos: SimPos; mineralType: string; mineralAmount: number }> = [];
   events: unknown[] = [];
@@ -860,6 +864,7 @@ export class Sim {
           case C.FIND_CONSTRUCTION_SITES:
           case C.FIND_MY_CONSTRUCTION_SITES: return here(sim.sites);
           case C.FIND_DROPPED_RESOURCES: return here(sim.piles).filter((p) => p.amount > 0);
+          case C.FIND_NUKES: return here(sim.nukes);
           case C.FIND_HOSTILE_CREEPS: return here(sim.creeps).filter((c) => !c.my);
           case C.FIND_MY_CREEPS: return here(sim.creeps).filter((c) => c.my);
           default: return [];

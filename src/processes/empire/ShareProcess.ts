@@ -25,6 +25,9 @@ export class ShareProcess extends Process {
       feedAbove: Tuning.SHARE_FEED_ABOVE,
       feedBelow: Tuning.SHARE_FEED_BELOW,
       feedBatch: Tuning.SHARE_FEED_BATCH,
+      recipes: typeof COMMODITIES !== "undefined" ? (COMMODITIES as unknown as ShareSettings["recipes"]) : undefined,
+      goodsBatches: Tuning.SHARE_GOODS_BATCHES,
+      barKeep: Tuning.MARKET_BAR_KEEP,
       compounds: Tuning.LAB_GOALS,
       compoundWant: Tuning.SHARE_COMPOUND_WANT,
       compoundKeep: Tuning.SHARE_COMPOUND_KEEP,
@@ -45,12 +48,14 @@ export class ShareProcess extends Process {
       add(LabDesk.stockOf(room.storage));
       add(LabDesk.stockOf(room.terminal));
       let labs = 0;
+      let factory: number | undefined;
       for (const s of RoomView.of(room).structures) {
+        if (s.structureType === STRUCTURE_FACTORY && (s as StructureFactory).my) factory = (s as StructureFactory).level ?? 0;
         if (s.structureType !== STRUCTURE_LAB || !(s as StructureLab).my) continue;
         labs++;
         add(LabDesk.stockOf(s as StructureLab));
       }
-      rooms.push({ room: room.name, stock, energy: room.storage.store[RESOURCE_ENERGY] ?? 0, labs, busy: colony.share !== undefined, attacked: colony.threat >= 2, level: room.controller.level });
+      rooms.push({ room: room.name, stock, energy: room.storage.store[RESOURCE_ENERGY] ?? 0, labs, busy: colony.share !== undefined, attacked: colony.threat >= 2, level: room.controller.level, factory });
     }
     this.state.rooms = rooms.length;
     if (rooms.length < 2) return;
@@ -73,7 +78,7 @@ export class ShareProcess extends Process {
     return [
       "Shares between our own rooms by terminal: base minerals to rooms whose labs are short of them, boost compounds to every room with a lab (a room under attack first), energy to a room that has run dry. Nothing is bought or sold here.",
       n < 2 ? `${n} of our rooms have a terminal and storage; sharing needs two.` : `${n} rooms with a terminal. Last order: ${this.state.last ?? "none yet"}.`,
-      `A room with labs wants ${Tuning.SHARE_MINERAL_WANT} of each base mineral and gives what it holds above ${Tuning.SHARE_MINERAL_KEEP}; a room without labs keeps ${Tuning.SHARE_MINERAL_KEEP_NO_LABS}. Energy goes to a room under ${Tuning.SHARE_ENERGY_LOW} in storage (twice that under attack) from one above ${Tuning.SHARE_ENERGY_HIGH}. A room with a lab wants ${Tuning.SHARE_COMPOUND_WANT} of each boost compound (twice that under attack) and gives what it holds above ${Tuning.SHARE_COMPOUND_KEEP}. A level 8 room with over ${Tuning.SHARE_FEED_ABOVE} energy sends ${Tuning.SHARE_FEED_BATCH} at a time to a room below level 8 that holds under ${Tuning.SHARE_FEED_BELOW}. Checked every ${Tuning.SHARE_INTERVAL} ticks.`,
+      `A room with labs wants ${Tuning.SHARE_MINERAL_WANT} of each base mineral and gives what it holds above ${Tuning.SHARE_MINERAL_KEEP}; a room without labs keeps ${Tuning.SHARE_MINERAL_KEEP_NO_LABS}. Energy goes to a room under ${Tuning.SHARE_ENERGY_LOW} in storage (twice that under attack) from one above ${Tuning.SHARE_ENERGY_HIGH}. A room with a lab wants ${Tuning.SHARE_COMPOUND_WANT} of each boost compound (twice that under attack) and gives what it holds above ${Tuning.SHARE_COMPOUND_KEEP}. A factory with a level is stocked for ${Tuning.SHARE_GOODS_BATCHES} batches of the bars and lower goods its recipes need, from a room that has no use for them. A level 8 room with over ${Tuning.SHARE_FEED_ABOVE} energy sends ${Tuning.SHARE_FEED_BATCH} at a time to a room below level 8 that holds under ${Tuning.SHARE_FEED_BELOW}. Checked every ${Tuning.SHARE_INTERVAL} ticks.`,
     ];
   }
 }

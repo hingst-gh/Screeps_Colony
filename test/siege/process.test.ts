@@ -671,6 +671,7 @@ describe("SiegeProcess: a joint siege with an ally", () => {
       return false;
     });
     expect(op()?.why).toMatch(/joint siege with Friend starts at tick/);
+    let note = "";
     let early = false;
     let mended = false;
     let best = guest.hits;
@@ -681,6 +682,7 @@ describe("SiegeProcess: a joint siege with an ally", () => {
       if (Game.time === start - 100 && waiting[0]) waiting[0].hits -= 200;
       if (Game.time === start - 40) mended = waiting.length > 0 && waiting.every((c) => c.hits === c.hitsMax);
       guest.ticksToLive = 1000; // the ally keeps its creep there
+      if (op()?.brought) note = op()!.brought!;
       best = Math.max(best, guest.hits);
       return Memory.siege === undefined;
     });
@@ -689,7 +691,48 @@ describe("SiegeProcess: a joint siege with an ally", () => {
     expect(Game.time).toBeGreaterThan(start);
     expect(mended, "a creep hurt while waiting next door was healed there").toBe(true);
     expect(best, "the ally's creep was healed").toBeGreaterThan(300);
+    // The ally's one creep has no ranged part; no tower fires there.
+    expect(note).toBe("the ally has no ranged fighter there, so the squad brings 0 more healer(s) and 1 more ranged fighter(s)");
+    expect(sim.notifications.join("\n")).toContain(note);
     expect(sim.attacks.filter((x) => x.includes("friendWrecker"))).toHaveLength(0);
+  });
+});
+
+describe("SiegeProcess: an error in the siege code", () => {
+  it("calls the squad home, recycles it, tells the owner and takes the room off the list", () => {
+    const sim = world({ tower: true });
+    sim.structures.find((x) => x.structureType === "rampart" && x.pos.roomName === TARGET)!.hits = 900_000;
+    const kernel = boot(sim);
+    run(kernel, sim, 5);
+    Memory.siege = { targets: { [TARGET]: { goal: "threat", at: Game.time } } };
+    const real = SiegeScan.scan;
+    let broke = 0;
+    let inside = 0;
+    try {
+      const took = run(kernel, sim, 6000, () => {
+        const there = sim.creeps.filter((c) => c.my && c.memory.siege === TARGET && c.pos.roomName === TARGET && c.body.length > 1).length;
+        if (!broke && op()?.state === "fight" && there >= 3) {
+          broke = Game.time;
+          inside = there;
+          (SiegeScan as unknown as { scan: () => never }).scan = () => {
+            throw new Error("made up for the test");
+          };
+        }
+        return Memory.siege === undefined;
+      });
+      expect(broke).toBeGreaterThan(0);
+      expect(inside).toBeGreaterThanOrEqual(3);
+      expect(took, Explain.explain(kernel, "Siege")).toBeLessThan(6000);
+    } finally {
+      (SiegeScan as unknown as { scan: typeof real }).scan = real;
+    }
+    const notes = sim.notifications.filter((n) => /stopped by an error in the siege code/.test(n));
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toMatch(/made up for the test/);
+    expect(siegeCreeps(sim)).toHaveLength(0);
+    expect(Memory.siege).toBeUndefined();
+    // The rest of the colony went on: the kernel did not lose the process.
+    expect(Explain.explain(kernel, "Siege")).toMatch(/No siege is running/);
   });
 });
 
@@ -882,6 +925,22 @@ describe("SiegeProcess: raiding a named player's outposts", () => {
     expect(op()?.state, op()?.why).toBe("wait");
     expect(sim.attacks.filter((a) => />foe/.test(a))).toHaveLength(0);
     expect(op()!.raid!.theirs).toBe(2800); // the guard the defender had to pay for
+  });
+});
+
+describe("SiegeProcess.lacks", () => {
+  const map = { towers: [{ x: 25, y: 25 }] } as unknown as Parameters<typeof SiegeProcess.lacks>[1];
+  it("asks for nothing when the ally is not there, or has ranged fighters and enough healing", () => {
+    expect(SiegeProcess.lacks([], map, 300)).toEqual({ h: 0, r: 0, why: "" });
+    expect(SiegeProcess.lacks([{ x: 25, y: 30, heal: 50, ranged: 5 }], map, 300)).toEqual({ h: 0, r: 0, why: "" });
+  });
+  it("brings one ranged fighter when the ally has none", () => {
+    expect(SiegeProcess.lacks([{ x: 25, y: 30, heal: 50, ranged: 0 }], map, 300)).toMatchObject({ h: 0, r: 1 });
+  });
+  it("brings healers for the gap between tower fire and the ally's healing, two at most", () => {
+    // 600 from one tower at range 5; 25 HEAL mend 300.
+    expect(SiegeProcess.lacks([{ x: 25, y: 30, heal: 25, ranged: 1 }], map, 300)).toMatchObject({ h: 1, r: 0 });
+    expect(SiegeProcess.lacks([{ x: 25, y: 30, heal: 0, ranged: 1 }], map, 100)).toMatchObject({ h: 2, r: 0 });
   });
 });
 

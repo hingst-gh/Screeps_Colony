@@ -646,6 +646,14 @@ export const Tuning = {
   EXPAND_SCORE_KEEPER: 4,
   EXPAND_SCORE_HIGHWAY: 2,
   EXPAND_HIGHWAY_REACH: 2,
+  // A tower goes on one of this many free tiles nearest the spawn, no
+  // further than this from it: the one that covers the rampart line best.
+  TOWER_SPOT_CHOICES: 16,
+  TOWER_SPOT_RANGE: 5,
+  // Nukes: how often a quiet room looks for one on its way, and how much
+  // a rampart is raised above the blast (it decays 300 every 100 ticks).
+  NUKE_CHECK_TICKS: 50,
+  NUKE_RAMPART_MARGIN: 200000,
   GUARDS_MAX: 2,
   // Raiders of a player who has attacked us, seen in a room where we dig
   // within this many ticks, are answered with ranged guards. After that
@@ -899,10 +907,16 @@ export const Tuning = {
   // owner's left to stop.
   SIEGE_HOLD_LOOK_TICKS: 1500,
   SIEGE_HOLD_QUIET_TICKS: 50,
+  // After this many ticks in a row in which a siege's step threw an
+  // error, the siege is stopped and its creeps are called home.
+  SIEGE_FAULT_LIMIT: 3,
   // Joint siege: with no creep of the ally in the room for this long,
   // after some were seen there, the ally counts as having pulled out.
   // Longer than the gap between two of its waves should be.
   SIEGE_ALLY_GONE_TICKS: 200,
+  // Joint siege: healers brought on top for an ally whose creeps there
+  // are healed less than the towers hurt them, at most.
+  SIEGE_ALLY_EXTRA_HEALERS: 2,
   // How long before anybody's nuke lands in a besieged room our creeps
   // leave it. The walk out is at most 50 tiles.
   SIEGE_NUKE_CLEAR_TICKS: 80,
@@ -961,6 +975,9 @@ export const Tuning = {
   SHARE_ENERGY_LOW: 20000,
   SHARE_ENERGY_HIGH: 150000,
   SHARE_ENERGY_BATCH: 10000,
+  // A factory with a level is stocked by our other rooms for this many
+  // batches of each part its level's recipes need.
+  SHARE_GOODS_BATCHES: 5,
   // A level 8 room holding more than SHARE_FEED_ABOVE energy feeds a
   // room below level 8 that holds less than SHARE_FEED_BELOW.
   SHARE_FEED_ABOVE: 300000,
