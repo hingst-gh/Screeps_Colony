@@ -882,6 +882,9 @@ export const Tuning = {
   // by at least this much, or they are being fed as fast as they fire.
   SIEGE_DRAIN_CHECK_TICKS: 300,
   SIEGE_DRAIN_MIN_FALL: 300,
+  // Defenders met in a fight are counted at later looks for this long,
+  // though none may be in sight then (about a day).
+  SIEGE_MET_TICKS: 20000,
   // A drain that was given up is not tried again at that room for this
   // long (about a day), so the same healers are not spent every look.
   SIEGE_DRAIN_AGAIN_TICKS: 20000,
@@ -1042,6 +1045,13 @@ export const Tuning = {
   // The share of the time a keeper room is worked: Invader groups there
   // are strong, and the crews wait at home until they are gone.
   KEEPER_RAID_UPTIME: 0.8,
+  // In a pair of hunters each one keeps at least this share of its hits
+  // through a fight (or KEEPER_HITS_MARGIN, if that is less).
+  KEEPER_PAIR_MARGIN: 0.5,
+  // A pair starts a fight with a fresh keeper when both have this share
+  // of their hits, and one of them leaves a fight below the other share.
+  KEEPER_PAIR_READY: 0.9,
+  KEEPER_PAIR_FLEE: 0.3,
   // Ticks a hunter spends closing in on Invader creeps before its shots count.
   KEEPER_RAID_APPROACH_TICKS: 10,
   // Ticks a hunter waits in a keeper room that went off the list of

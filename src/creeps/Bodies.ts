@@ -35,7 +35,7 @@ export class Bodies {
     if (kind === "bankHealer") return 600;
     if (kind === "bankHauler") return 100;
     // Source Keeper rooms: the cheapest hunter that wins, and a miner of 3 WORK.
-    if (kind.startsWith("hunter")) return KeeperPlan.hunter(Infinity, Number(kind.split("_")[1]) || 4)?.cost ?? Infinity;
+    if (kind.startsWith("hunter")) return KeeperPlan.least(Number(kind.split("_")[1]) || 4);
     if (kind.startsWith("lairMiner")) return 450;
     return kind === "worker" ? 200 : kind === "miner" ? 250 : kind === "upgrader" ? 300 : kind === "defender" ? 130 : 150;
   }

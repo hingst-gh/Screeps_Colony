@@ -59,7 +59,7 @@ All are in `src/processes/colony/`. Each name in the tree ends with the room.
 | Scout | Keeps one 50-energy creep (a single MOVE part) looking at rooms. First the rooms the colony has a use for (next door, rooms that could be claimed, highway rooms), each again after 3,000 ticks. Then the wide sweep: from controller level 2, every room within 5 rooms that the game lets us walk to, each again after 20,000 ticks. No room is left out: a league member's or ally's room is looked at every 6,000 ticks, any other player's room every 30,000, since their towers may shoot the scout. See "Scouting and what is recorded" below. | A room nobody has looked at is never used, and a neighbour five rooms off who is never seen arrives as a surprise. A look costs 50 energy at worst. |
 | Observer | At level 8 the colony builds an observer. Every 10 ticks it looks at the room within 7 rooms that has gone unseen longest (224 rooms in about 2,240 ticks). It sees across zone walls and into any room. Scouts are no longer sent to rooms it covers. | The same knowledge without a creep, and of rooms no creep can reach. |
 | Outposts | Decides how many remote sources the colony should have, picks them from the scout's notes, keeps a miner and haulers on each, and pulls them home when armed enemies appear. See "Harvesting other rooms" below. | A room with one source cannot grow on that alone. |
-| Keepers | Keeps the lairs clear in Source Keeper rooms the colony harvests: one hunter per room kills each keeper as it appears. Does nothing until such a room is worked (level 7). | Whether a keeper room is worked is one more return-on-investment decision in Outposts, so the hunter is only a cost added there; the fighting is separate so that Outposts stays about digging and carrying. |
+| Keepers | Keeps the lairs clear in Source Keeper rooms the colony harvests: one hunter per room kills each keeper as it appears. Does nothing until such a room is worked (level 6 with a pair of hunters, level 7 with one). | Whether a keeper room is worked is one more return-on-investment decision in Outposts, so the hunter is only a cost added there; the fighting is separate so that Outposts stays about digging and carrying. |
 | Bank | From level 8, picks a power bank in the highway rooms that is worth its creeps, orders attacker and healer pairs and carriers, and directs them. See "Power: banks and the power spawn" below. | Power is the only way to power creeps. |
 | Power | Runs the power spawn: one power and 50 energy a tick into account power level, while storage can spare the energy. | Power only counts once processed. |
 | Reserve | Keeps the rooms the colony harvests in reserved when the Outposts process has worked out that it pays, by ordering a reserver each time the reservation runs low. See "Reserving outpost rooms" below. | A reserved room's sources hold twice as much. |
@@ -434,8 +434,8 @@ The rooms around the middle of each sector have three sources of 4,000
 energy (an owned room's hold 3,000), a mineral, and no controller. Each
 source and the mineral is guarded by a Source Keeper that comes out of a
 lair. A colony harvests such a room once its spawn can make a creep that
-beats a keeper (5,600 energy, level 7), it has storage, and the room
-pays with that creep counted.
+beats a keeper (level 7), or two that beat it together (2,300 energy,
+level 6), it has storage, and the room pays with those creeps counted.
 
 The rules, from the game engine's own code:
 
@@ -468,7 +468,16 @@ How the bot works such a room:
   cheapest is taken that wins with at least 1,000 hits left and can
   fight, mend and walk on within its share of the 300 ticks. For three
   lairs that is a 3,500-energy creep that shoots from 3 tiles and heals
-  as it shoots; nothing under 2,900 energy wins at all. The Keepers
+  as it shoots; nothing under 2,900 energy wins alone. Where no single
+  creep can be made, a **pair** is tried (`KeeperPlan.pairDuel`): two
+  of one body stand side by side 3 tiles off, the keeper shoots the
+  weaker one, and both heal that one. At level 6 that is two creeps of
+  4 RANGED_ATTACK and 4 HEAL for 2,000 energy each: together 80 damage
+  a tick and 96 healed of the 100 the keeper deals, a fight of about
+  63 ticks. The one whose name sorts first leads and picks the lair,
+  the other keeps beside it; they start on a fresh keeper only when
+  both are there with nine tenths of their hits, and one alone waits
+  out of every keeper's reach. The Keepers
   process orders one per room, only once Outposts has ordered a miner
   for the room, and directs it: to a live keeper first, otherwise to
   the lair whose keeper comes next. Before a fight it mends until it
@@ -1630,13 +1639,14 @@ is removed once a live check has seen it work.
 | Siege: nukes and power creeps | Level 8 with a loaded nuker, outside respawn areas, and you type `nuke("ROOM", "launch")`; power creeps: a named room that uses them | A "Nuke:" line in `siegeplan`; "our nuke lands there" in `explain("Siege")`; no creep of ours in the room at the landing | 0050 |
 | Siege: wearing towers down from the border | A named room that can be neither entered nor drained, a home of level 6 or more, and towers that fire at the border | "probing the border", then "bouncing at X,Y: the towers have spent about N energy on it, we M" in `explain("Siege")` | 0052 |
 | Siege: raiding outposts | You type `besiege("ROOM", "outposts")` | Two `siegeRaid` creeps at most; "raiding ROOM: N of OWNER's creeps there" in `explain("Siege")`; a notification when it ends, with what each side lost | 0053 |
-| Source Keeper rooms | Level 7 (5,600 spawn energy) with storage, a keeper room on record, and remote sources wanted | In `explain("Outposts ROOM")` the line "ROOM is a Source Keeper room: ... return N times the cost"; a `hunter` creep ordered right after the first miner for that room; in `explain("Keepers ROOM")` each lair with "keeper alive" or "next keeper in", and the kill count rising; miners standing 5 tiles back while a keeper lives; no miner or hauler dying there | 0069 |
+| Source Keeper rooms | Level 6 (2,300 spawn energy, a pair of hunters) or level 7 (one hunter) with storage, a keeper room on record, and remote sources wanted | In `explain("Outposts ROOM")` the line "ROOM is a Source Keeper room: ... return N times the cost"; a `hunter` creep ordered right after the first miner for that room; in `explain("Keepers ROOM")` each lair with "keeper alive" or "next keeper in", and the kill count rising; miners standing 5 tiles back while a keeper lives; no miner or hauler dying there | 0069 |
 | Siege: forming up, and raids as the fallback | A named room; the fallback when it cannot be entered, drained or worn down | "raiding its outposts meanwhile" in `explain("Siege")`; a squad that waits just inside the border for its last creep | 0060 |
 | Siege: watching a beaten room | You type `besiege("ROOM", "claim")` and its towers and spawns have fallen | "beaten: no tower or spawn ... free in about N ticks" in `explain("Siege")`; later a notification "its controller is free" | 0065 |
 | Siege: pull back and return | A squad withdraws from a besieged room and could still win with at most four more creeps | A notification "the squad pulled back: ... goes in again"; "healing next door before going in again" in `explain("Siege")` | 0073 |
 | Siege: the ally leaves | A joint siege (`besiege("ROOM", "ally", ...)`) where the ally's creeps were seen and then none for 200 ticks | A notification "no creep of NAME has been in the room for 200 ticks ... off the siege list" | 0075 |
 | Siege: what the ally lacks | A joint siege planned while the ally's creeps are in the room | A notification "the ally has no ranged fighter there, so the squad brings ..." | 0077 |
 | Siege: safety net | A siege's step throws an error three ticks in a row | A notification "stopped by an error in the siege code ..."; the creeps walk home and are recycled | 0078 |
+| Siege: defenders remembered | A squad met fighters in a besieged room that are out of sight at the next look | "counting the defenders met there at tick N ..." in `explain("Siege")` and in the reason for waiting | 0083 |
 | Siege: defenders counted | A named room with creeps of its owner in it | "Defenders seen: N that can fight" in `siegeplan("ROOM")`; more ranged fighters in the squad | 0071 |
 | Siege: blocking safe mode | A besieged room with a safe mode in hand and a controller that can be walked up to | One creep with CLAIM made after the squad is complete; a notification "its safe mode is blocked for 1000 ticks" | 0064 |
 | Siege: joint start and nukes in flight | `besiege("ROOM", "ally", "NAME", TICK)`; any nuke seen in a besieged room | "the joint siege with NAME starts at tick N" or "a nuke lands in ROOM at tick N: waiting next door" in `explain("Siege")` | 0064 |
@@ -1646,6 +1656,7 @@ is removed once a live check has seen it work.
 | Room scoring by mineral, free sources next door and terminal reach | A colony is ready to found another | `explain("Expansion")` lists "mineral X (new to us)" and "N free sources next door" beside each score | 0066 |
 | Haulers of up to 16 sets; hauler numbers from the real path | Spawn capacity 2,300 (level 6); the path measure from stage 2 | `explain("Spawn ROOM")` shows haulers of up to 48 parts and fewer of them; the hauler count changes little in an open room and rises where a wall stands between a source and the spawn | 0068 |
 | Ranged guards against a hostile player's raiders at outposts | A player marked Hostile has fighting creeps in a room where we dig | `explain("Guard ROOM")` says "fighting creeps of a hostile player ... ranged guard wanted"; the guard keeps three tiles off close fighters; harvesting resumes after the kill | 0070 |
+| A pair of hunters at level 6 | Level 6 with storage and 2,300 spawn energy, a keeper room on record that pays, and remote sources wanted | In `explain("Keepers ROOM")` the line "Two hunters of 16 parts for 2000 energy each fight side by side"; two `hunter` creeps standing next to each other 3 tiles from a keeper, neither dropping under half its hits; the kill count rising | 0083 |
 | Keeper room minerals | A keeper room is worked (level 7), an extractor stands on its mineral, storage holds 20,000 energy and under 100,000 of that mineral | In `explain("Keepers ROOM")` the line "mineral X at x,y ... dug by one miner" and "4 lairs to keep clear"; a `lairDigger` creep walking between storage and the mineral; that mineral rising in storage by about 500 a trip; the miner never hurt by a keeper | 0079 |
 | Hunter clears Invader groups | A keeper room is worked and Invader creeps appear in it (after about 100,000 energy dug there, with a stronghold in the sector) | In `explain("Keepers ROOM")` the decision "hunter_N takes on 2 Invader creeps ..." and then "has cleared the Invader creeps", with the crews back within a few ticks; or "leaves ... too strong for one hunter" and the hunter alive at home | 0076 |
 | Center rooms get a larger miner | A room on record with sources of 4,000 and no lairs is chosen as a remote room, and the spawn holds 1,100 energy or more | The `remoteMiner` for that room has 7 or 8 WORK parts, and its source runs empty just before each refill | 0073 |
