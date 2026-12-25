@@ -223,6 +223,25 @@ export class KeeperPlan {
     return { ok: ratio >= Tuning.REMOTE_MIN_RETURN, ratio, net: income - cost, income, cost, hunting };
   }
 
+  // Whether a hunter can clear a group of Invader creeps by itself. In
+  // a keeper room they come two to five at a time, small ones, half of
+  // them boosted: a shooter does 30 a tick (120 boosted) and a healer
+  // mends 60 (240 boosted). The hunter has to out-shoot their healing,
+  // and what they do to it beyond its own healing has to leave it its
+  // margin when the last one falls.
+  //   group: their working parts, boosted ones counted at their worth
+  //   hits: the hunter's health now
+  static repels(body: BodyPartConstant[], group: { attack: number; ranged: number; heal: number; hits: number }, hits: number = body.length * 100): boolean {
+    const count = (type: BodyPartConstant): number => body.filter((p) => p === type).length;
+    const close = count("attack") > 0;
+    const net = count("attack") * ATTACK_POWER + count("ranged_attack") * RANGED_ATTACK_POWER - group.heal * HEAL_POWER;
+    if (net <= 0) return false;
+    const ticks = group.hits / net + Tuning.KEEPER_RAID_APPROACH_TICKS;
+    // A hunter that strikes cannot heal in the same tick.
+    const taken = group.attack * ATTACK_POWER + group.ranged * RANGED_ATTACK_POWER - (close ? 0 : count("heal") * HEAL_POWER);
+    return taken <= 0 || taken * ticks <= hits - Tuning.KEEPER_HITS_MARGIN;
+  }
+
   // Which lair the hunter goes to next: one whose keeper is alive, the
   // nearest first; otherwise the one whose keeper comes soonest, to be
   // waiting when it appears.
