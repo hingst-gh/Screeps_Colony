@@ -19,7 +19,7 @@ function facts(cover: number, towers = 6): SiegeFacts {
     vital: [...at.map((t) => ({ ...t, type: "tower", hits: 3000 })), { ...spawn, type: "spawn", hits: 5000 }],
     spawns: 1,
   };
-  return { room: "W1N1", owner: "Other", level: 8, map, towerEnergy: towers * 1000, stored: 50_000, sources: 2, safeMode: 0, safeModes: 0, safeModeCooldown: 0, controllerOpen: false, powerOn: false, powerCreeps: 0, strongest: cover, weakest: 300_000 };
+  return { room: "W1N1", owner: "Other", level: 8, map, towerEnergy: towers * 1000, stored: 50_000, sources: 2, safeMode: 0, safeModes: 0, safeModeCooldown: 0, controllerOpen: false, powerOn: false, powerCreeps: 0, defenders: [], builders: 0, strongest: cover, weakest: 300_000 };
 }
 
 describe("NukeChoice", () => {

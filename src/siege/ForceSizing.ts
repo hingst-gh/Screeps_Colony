@@ -14,6 +14,8 @@ export interface SizingInput {
   healSlots: number; // free tiles next to a front creep where a healer can stand
   workingTicks?: number; // life left on arrival, after travel
   spawns?: number; // the defender's spawns: one ranged fighter for each
+  defenders?: number; // its creeps that can fight, as seen: one ranged fighter for every two
+  sortie?: number; // hits of its two strongest melee creeps: shot down within SIEGE_SORTIE_TICKS when they come out at the healers
 }
 
 export interface Sizing {
@@ -84,7 +86,14 @@ export class ForceSizing {
     const perWave = Math.max(1, Math.floor(working * Tuning.SIEGE_BREACH_SHARE));
     const waves = Number.isFinite(ticks) ? Math.max(1, Math.ceil(ticks / perWave)) : Infinity;
 
-    const ranged = Math.max(1, input.spawns ?? 1);
+    // Melee creeps that come out at the healers do more than healers can
+    // mend, so they must be shot down in the few ticks a healer lasts.
+    // Played in the battle model: two creeps of 20 ATTACK send a squad
+    // with fewer than four ranged fighters home.
+    const shot = Arsenal.shooting(a.ranged, tier);
+    const forSortie = (input.sortie ?? 0) > 0 && shot > 0 ? Math.ceil(input.sortie! / (Tuning.SIEGE_SORTIE_TICKS * shot)) : 0;
+    if (forSortie > Tuning.SIEGE_MAX_RANGED) reasons.push(`its melee creeps (${input.sortie} hits) cannot be shot down in ${Tuning.SIEGE_SORTIE_TICKS} ticks by ${Tuning.SIEGE_MAX_RANGED} ranged fighters of ${Math.round(shot)} a tick each`);
+    const ranged = Math.min(Tuning.SIEGE_MAX_RANGED, Math.max(1, input.spawns ?? 1, Math.ceil((input.defenders ?? 0) / 2), forSortie));
     // One spare healer and one spare wrecker wait next door.
     const crew: Array<[number, typeof a.healer]> = [
       [wreckers + 1, a.wrecker],

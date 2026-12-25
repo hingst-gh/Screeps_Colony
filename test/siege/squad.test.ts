@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Battle, Unit } from "../../src/combat/BattleSim";
+import { Battle, BattleSim, Unit } from "../../src/combat/BattleSim";
 import { Arsenal } from "../../src/siege/Arsenal";
 import { SiegeSim } from "../../src/siege/SiegeSim";
 import { SquadPlan, WayIn } from "../../src/siege/SquadBrain";
@@ -88,6 +88,66 @@ describe("siege squad in the battle model", () => {
     const six = towers([28, 23], [28, 24], [28, 25], [28, 26], [28, 27], [29, 25]);
     const boosted = SiegeSim.play({ units: SiegeSim.squad(Arsenal.of(12900, 3), count, { x: 6, y: 25 }), towers: six, ramparts: wallLine(2_000_000) }, { ways: [way(25)], retreat }, stubborn("healer0"), 600);
     expect(boosted.outcome.left[1]).toBe(8); // it breaks the wall or leaves, but loses nobody
+  });
+
+  // Melee creeps that wait behind the wall until the squad is at it, then
+  // walk round the wreckers and hit the healers, with the tower on the
+  // same healer. What beat the first wave of the siege on us.
+  const charge = (n: number, size: number, ranged: number): ReturnType<typeof SiegeSim.play> => {
+    const chargers: Unit[] = Array.from({ length: n }, (_, i) => ({ id: `charger${i}`, side: 0 as const, x: 27, y: 24 + i, body: [...Array<"attack">(size).fill("attack"), ...Array<"move">(size).fill("move")], hits: size * 200 }));
+    const battle: Battle = { units: [...SiegeSim.squad(Arsenal.of(5600, 0), { wreckers: 3, healers: 4, ranged }, { x: 6, y: 25 }), ...chargers], towers: towers([35, 25]), ramparts: wallLine(300_000) };
+    const sortie = (b: Battle) => {
+      const foes = b.units.filter((u) => u.side === 1);
+      const healers = foes.filter((u) => u.id.startsWith("healer"));
+      const atWall = foes.some((u) => u.x === 24);
+      const units: Record<string, { move?: { x: number; y: number }; attack?: string }> = {};
+      let focus: string | undefined;
+      const occupied = new Set(b.units.map((u) => key(u.x, u.y)));
+      // Breadth-first to the nearest tile next to a healer; returns the first step.
+      const step = (c: Unit): { to?: { x: number; y: number }; target?: Unit } => {
+        const adj = healers.find((h) => BattleSim.range(c, h) <= 1);
+        if (adj) return { target: adj };
+        const seen = new Map<number, number>([[key(c.x, c.y), -1]]);
+        const queue = [key(c.x, c.y)];
+        for (let head = 0; head < queue.length; head++) {
+          const k = queue[head];
+          const x = Math.floor(k / 50), y = k % 50;
+          if (k !== key(c.x, c.y) && healers.some((h) => BattleSim.range({ x, y }, h) <= 1)) {
+            let cur = k;
+            while (seen.get(cur) !== key(c.x, c.y)) cur = seen.get(cur)!;
+            return { to: { x: Math.floor(cur / 50), y: cur % 50 } };
+          }
+          for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+            const nx = x + dx, ny = y + dy, nk = key(nx, ny);
+            if (nx < 1 || ny < 1 || nx > 48 || ny > 48 || seen.has(nk) || occupied.has(nk)) continue;
+            seen.set(nk, k);
+            queue.push(nk);
+          }
+        }
+        return {};
+      };
+      for (const c of b.units.filter((u) => u.side === 0)) {
+        if (!atWall || healers.length === 0) continue;
+        const s2 = step(c);
+        focus ??= (s2.target ?? healers[0]).id;
+        units[c.id] = { move: s2.to, attack: s2.target?.id };
+      }
+      return { units, towers: b.towers.map(() => focus ?? foes[0]?.id) };
+    };
+    return SiegeSim.play(battle, { ways: [way(25)], retreat, minHealers: 1 }, sortie as never, 400);
+  };
+
+  it("holds and shoots down two big melee creeps that come out at its healers", () => {
+    const { outcome, state } = charge(2, 20, 3);
+    expect(state.retreating).toBeUndefined();
+    expect(outcome.breached).toBe(true);
+    expect(outcome.left).toEqual([0, 10]);
+  });
+
+  it("withdraws whole from three that are more than it can shoot down in time", () => {
+    const { outcome, state } = charge(3, 25, 4);
+    expect(state.retreating).toMatch(/healing has been below/);
+    expect(outcome.left[1]).toBe(11);
   });
 
   it("pulls a badly hurt front creep back to be healed and sends it forward again", () => {

@@ -20,6 +20,10 @@ export interface SiegeMap {
   spawns: number;
   towerFactor?: number; // above 1 when a power creep can strengthen the towers
   repair?: number; // wall hits a tick the defender's builders are seen to put back
+  melee?: number; // damage a tick the defender's two strongest melee creeps do from the wall they hold
+  shots?: number; // damage a tick of all its ranged creeps
+  armed?: number; // how many of its creeps can fight
+  sortie?: number; // hits of its two strongest melee creeps together: what must be shot down when they come out
 }
 
 export interface Entry extends Tile {
@@ -150,10 +154,15 @@ export class EntryScore {
         return other !== undefined && other <= c.hits * 1.5 && outsideNear({ x: c.x + dx, y: c.y + dy }).length > 0;
       });
 
+      // Defenders seen: melee creeps reach the front creep from the wall
+      // they stand on, ranged ones reach the healers behind it too.
+      const fromCreeps = (map.melee ?? 0) + (map.shots ?? 0);
       const sizing = ForceSizing.size({
         arsenal,
-        damage: dmg(frontKey),
-        healerDamage,
+        damage: dmg(frontKey) + fromCreeps,
+        healerDamage: healerDamage + (map.shots ?? 0),
+        defenders: map.armed ?? 0,
+        sortie: map.sortie ?? 0,
         hits: c.hits,
         repair: map.repair ?? 0,
         frontSlots: stand.length,
@@ -169,7 +178,7 @@ export class EntryScore {
       }
       const cost = Number.isFinite(sizing.ticks) ? sizing.ticks * sizing.taken + pathDamage : Infinity;
       const tile = (k: number): Tile => ({ x: Math.floor(k / 50), y: k % 50 });
-      out.push({ ...c, front, stand: stand.map(tile), support: healTiles.map(tile), frontSlots: stand.length, healSlots: healTiles.length, damage: dmg(frontKey), healerDamage, towerRepair, pathLength: steps.get(frontKey)!, pathDamage, behind, pair, sizing, cost });
+      out.push({ ...c, front, stand: stand.map(tile), support: healTiles.map(tile), frontSlots: stand.length, healSlots: healTiles.length, damage: dmg(frontKey) + fromCreeps, healerDamage: healerDamage + (map.shots ?? 0), towerRepair, pathLength: steps.get(frontKey)!, pathDamage, behind, pair, sizing, cost });
     }
     return out.sort((p, q) => Number(q.sizing.ok) - Number(p.sizing.ok) || p.cost - q.cost || p.hits - q.hits);
   }

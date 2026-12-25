@@ -828,4 +828,29 @@ describe("SiegeProcess.decide", () => {
     expect(d.squad!.h).toBeGreaterThanOrEqual(1);
     expect(d.cost).toBeGreaterThan(0);
   });
+
+  it("counts the defenders the scout saw: their blows at the wall, their shots, their mending", () => {
+    const sim = world({ tower: true });
+    sim.addCreep("foeMelee", [...Array<string>(10).fill("attack"), ...Array<string>(10).fill("move")], 31, 31, "Foe", TARGET);
+    sim.addCreep("foeArcher", [...Array<string>(5).fill("ranged_attack"), ...Array<string>(5).fill("move")], 32, 31, "Foe", TARGET);
+    sim.addCreep("foeBuilder", ["work", "work", "work", "carry", "move"], 31, 32, "Foe", TARGET);
+    sim.addCreep("passerby", [...Array<string>(10).fill("attack"), ...Array<string>(10).fill("move")], 10, 10, "Stranger", TARGET);
+    const facts = SiegeScan.scan(sim.roomOf(TARGET) as Room);
+    expect(facts.defenders.map((u) => u.id).length).toBe(2);
+    expect(facts.builders).toBe(1);
+    expect(facts.map).toMatchObject({ melee: 300, shots: 50, repair: 300, armed: 2 });
+    // The same room with and without them: more damage to heal, so more healers.
+    const bare = SiegeProcess.decide({ ...facts, defenders: [], map: { ...facts.map, melee: 0, shots: 0, armed: 0, repair: 0 } }, 5600, 1000, 2);
+    const held = SiegeProcess.decide(facts, 5600, 1000, 2);
+    expect(bare.go, bare.why).toBe(true);
+    expect(held.go ? held.squad!.h : 99, held.why).toBeGreaterThan(bare.squad!.h);
+  });
+
+  it("does not go where the defenders' blows are more than the squad can heal", () => {
+    const sim = world({ tower: true });
+    for (let i = 0; i < 2; i++) sim.addCreep(`foeMelee${i}`, [...Array<string>(25).fill("attack"), ...Array<string>(25).fill("move")], 31, 31 + i, "Foe", TARGET);
+    const d = SiegeProcess.decide(SiegeScan.scan(sim.roomOf(TARGET) as Room), 5600, 1000, 2);
+    expect(d.go).toBe(false);
+    expect(d.why).toMatch(/not possible|played ahead/);
+  });
 });

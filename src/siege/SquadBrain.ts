@@ -52,14 +52,14 @@ export class SquadBrain {
   }
 
   // Raw damage a tick that can land on this creep where it stands.
-  static threat(battle: Battle, unit: Unit): number {
+  static threat(battle: Battle, unit: Unit, skip?: Set<string>): number {
     let raw = 0;
     for (const t of battle.towers) {
       if (t.side === unit.side || (t.energy !== undefined && t.energy < 10)) continue;
       raw += BattleSim.towerDamage(BattleSim.range(t, unit));
     }
     for (const f of battle.units) {
-      if (f.side === unit.side) continue;
+      if (f.side === unit.side || skip?.has(f.id)) continue;
       const r = BattleSim.range(f, unit);
       if (r <= 1) raw += BattleSim.parts(f, "attack") * 30;
       if (r <= 3) raw += BattleSim.parts(f, "ranged") * 10;
@@ -169,8 +169,23 @@ export class SquadBrain {
         const judged = (worst > 0 ? struck : undefined) ?? target;
         if (judged) {
           const taken = BattleSim.taken(judged, SquadBrain.threat(battle, judged));
+          const healing = SquadBrain.healingOn(mine, judged);
+          // Defenders who came out and stand in the open in our ranged
+          // fighters' reach will be dead in a few ticks. If healing covers
+          // everything else and the creep they hit lasts longer than
+          // they do, the squad holds and shoots them down.
+          const guns = mine.filter((u) => BattleSim.parts(u, "ranged") > 0);
+          const prey = battle.units.filter((f) => f.side !== side && BattleSim.range(f, judged) <= 3 && battle.ramparts[f.x * 50 + f.y]?.side !== f.side && guns.some((g) => BattleSim.range(g, f) <= 3));
+          let holds = false;
+          if (prey.length > 0 && taken > healing) {
+            const dps = guns.filter((g) => prey.some((f) => BattleSim.range(g, f) <= 3)).reduce((sum, g) => sum + BattleSim.parts(g, "ranged") * 10, 0);
+            const mended = prey.reduce((sum, f) => sum + SquadBrain.healingOn(battle.units.filter((u) => u.side === f.side), f), 0);
+            const killTicks = dps > mended ? prey.reduce((sum, f) => sum + f.hits, 0) / (dps - mended) : Infinity;
+            const rest = BattleSim.taken(judged, SquadBrain.threat(battle, judged, new Set(prey.map((f) => f.id))));
+            holds = rest <= healing && judged.hits / (taken - healing) > killTicks + 1;
+          }
           // Counted only while the defender really is hitting us.
-          state.behind = worst > 0 && SquadBrain.healingOn(mine, judged) < taken ? state.behind + 1 : 0;
+          state.behind = worst > 0 && healing < taken && !holds ? state.behind + 1 : 0;
           if (state.behind >= Tuning.SIEGE_BEHIND_TICKS) state.retreating = `healing has been below the ${Math.round(taken)} damage a tick for ${state.behind} ticks`;
         } else state.behind = 0;
         if (!state.retreating && healers.length < (plan.minHealers ?? 0)) state.retreating = `only ${healers.length} healer(s) left`;

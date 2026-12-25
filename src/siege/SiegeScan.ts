@@ -1,5 +1,7 @@
+import { BattleSim, Unit } from "../combat/BattleSim";
 import { Tuning } from "../config/Tuning";
 import { SiegeMap } from "./EntryScore";
+import { SiegeAdapter } from "./SiegeAdapter";
 
 // What can be seen of a room that matters to a siege, as plain data.
 export interface SiegeFacts {
@@ -17,6 +19,8 @@ export interface SiegeFacts {
   controllerOpen: boolean; // a creep can walk up to the controller
   powerOn: boolean;
   powerCreeps: number;
+  defenders: Unit[]; // the owner's creeps that can fight, as the battle model sees them
+  builders: number; // its creeps that can mend a wall
   strongest: number; // strongest and weakest wall
   weakest: number;
 }
@@ -55,6 +59,38 @@ export class SiegeScan {
     for (const m of room.find(FIND_MINERALS)) map.solid.push({ x: m.pos.x, y: m.pos.y });
 
     const controller = room.controller;
+    // The owner's creeps: those that can fight, and those that can mend
+    // the wall while it is being broken (100 hits a WORK part a tick).
+    const defenders: Unit[] = [];
+    let builders = 0;
+    let mending = 0;
+    let shots = 0;
+    const blows: number[] = [];
+    const brawlers: Array<{ blow: number; hits: number }> = [];
+    for (const c of controller?.owner ? room.find(FIND_HOSTILE_CREEPS) : []) {
+      if (c.owner.username !== controller!.owner!.username) continue;
+      const u = SiegeAdapter.unit(c, 0);
+      const work = BattleSim.parts(u, "work");
+      if (work > 0 && c.body.some((p) => p.type === "carry")) {
+        builders++;
+        mending += work * 100;
+      }
+      const attack = BattleSim.parts(u, "attack") * 30;
+      const ranged = BattleSim.parts(u, "ranged") * 10;
+      if (attack + ranged === 0) continue;
+      defenders.push(u);
+      if (attack > 0) blows.push(attack);
+      if (attack > 0) brawlers.push({ blow: attack, hits: c.hitsMax });
+      shots += ranged;
+    }
+    if (mending > 0) map.repair = mending;
+    if (defenders.length > 0) {
+      map.armed = defenders.length;
+      map.shots = shots;
+      // Two melee creeps at most reach one front creep from their wall.
+      map.melee = blows.sort((a, b) => b - a).slice(0, 2).reduce((sum, d) => sum + d, 0);
+      map.sortie = brawlers.sort((a, b) => b.blow - a.blow).slice(0, 2).reduce((sum, d) => sum + d.hits, 0);
+    }
     const powerCreeps = room.find(FIND_POWER_CREEPS).length;
     const powerOn = controller?.isPowerEnabled === true;
     if (powerOn && powerCreeps > 0) {
@@ -95,6 +131,8 @@ export class SiegeScan {
       controllerOpen: false, // filled in by the report, which already walks the room
       powerOn,
       powerCreeps,
+      defenders,
+      builders,
       strongest,
       weakest: Number.isFinite(weakest) ? weakest : 0,
     };

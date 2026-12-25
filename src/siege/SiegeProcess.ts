@@ -61,9 +61,11 @@ export class SiegeProcess extends Process {
     // The last check: play it against a defender who fires every tick.
     const plan = SiegeProcess.plan(best, alternative, best.front);
     const start = { x: Math.max(1, Math.min(48, best.front.x)), y: Math.max(1, Math.min(48, best.front.y)) };
-    const battle = { units: SiegeSim.squad(arsenal, { wreckers: squad.w, healers: squad.h, ranged: squad.r }, start), towers: facts.map.towers.map((t) => ({ side: 0 as const, x: t.x, y: t.y })), ramparts: Object.fromEntries(facts.map.barriers.map((b) => [b.x * 50 + b.y, { side: 0 as const, hits: Math.min(b.hits, 50_000) }])) };
+    const ours = SiegeSim.squad(arsenal, { wreckers: squad.w, healers: squad.h, ranged: squad.r }, start);
+    // The defenders the scout saw fight in the play as well.
+    const battle = { units: [...ours, ...(facts.defenders ?? []).map((u) => ({ ...u }))], towers: facts.map.towers.map((t) => ({ side: 0 as const, x: t.x, y: t.y })), ramparts: Object.fromEntries(facts.map.barriers.map((b) => [b.x * 50 + b.y, { side: 0 as const, hits: Math.min(b.hits, 50_000) }])) };
     const played = SiegeSim.play(battle, plan, SiegeSim.defender(), 200);
-    if (played.outcome.left[1] < battle.units.length || played.state.retreating) return { go: false, why: `played ahead, the squad ${played.state.retreating ? `withdrew (${played.state.retreating})` : "lost creeps"}` };
+    if (played.outcome.left[1] < ours.length || played.state.retreating) return { go: false, why: `played ahead, the squad ${played.state.retreating ? `withdrew (${played.state.retreating})` : "lost creeps"}` };
     const cost = squad.w * Arsenal.cost(arsenal.wrecker) + squad.h * Arsenal.cost(arsenal.healer) + squad.r * Arsenal.cost(arsenal.ranged);
     return { go: true, why: `wall at ${best.x},${best.y}: ${squad.w} wreckers, ${squad.h} healers, ${squad.r} ranged; about ${s.ticks} ticks`, squad, cost, best, alternative };
   }

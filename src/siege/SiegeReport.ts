@@ -50,6 +50,7 @@ export class SiegeReport {
     }
     lines.push(
       `  Towers ${facts.map.towers.length} holding ${facts.towerEnergy} energy; ${facts.stored} more in storage and terminal; spawns ${facts.map.spawns}.`,
+      `  Defenders seen: ${facts.defenders.length} that can fight${facts.defenders.length > 0 ? ` (${facts.map.melee ?? 0} a tick from the wall, ${facts.map.shots ?? 0} a tick at range)` : ""}; ${facts.builders} that can mend a wall${facts.builders > 0 ? `, by ${facts.map.repair ?? 0} hits a tick` : ""}.`,
       `  Walls and ramparts ${facts.map.barriers.length}, from ${SiegeReport.big(facts.weakest)} to ${SiegeReport.big(facts.strongest)} hits.`,
       `  Safe mode: ${facts.safeMode > 0 ? `running, ${facts.safeMode} ticks left` : "not running"}; ${facts.safeModes} in hand; ${facts.safeModeCooldown > 0 ? `none can start for ${facts.safeModeCooldown} ticks` : "no waiting time"}.`,
       `  Controller ${facts.controllerOpen ? "can be walked up to: a siege sends a CLAIM creep to block safe mode there, and a power creep could switch power on" : "is walled in"}. Power is ${facts.powerOn ? "on" : "off"}${facts.powerCreeps > 0 ? `, ${facts.powerCreeps} power creep(s) here` : ""}.`,
