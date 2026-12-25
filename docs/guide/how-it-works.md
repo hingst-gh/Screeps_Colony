@@ -1246,6 +1246,19 @@ Three refinements:
 
 Inside a level, whoever has waited longest goes first.
 
+### Where the CPU goes
+
+`cpu()` in the console shows the account (`src/kernel/CpuAccount.ts`):
+the average CPU of a tick; what each colony costs (its processes and
+its creeps carrying out tasks); what each kind of creep costs, in all
+and per creep; what reading Memory and walking cost; and how many more
+colonies like the present ones fit under the limit with a fifth of it
+kept free. The kernel and the creep runner report every piece as it
+runs, and the sums are averaged per tick, so a process that runs every
+tenth tick shows a tenth of its cost. The numbers live in the heap and
+are relearned after new code is loaded; the estimate of further
+colonies appears after 100 ticks.
+
 ## When something goes wrong
 
 - **A process throws an error.** It is logged with the process's name. The
@@ -1290,6 +1303,7 @@ why("hauler_1234_1")           what one creep is doing, who told it, why
 stages()                       each colony's stage and aim
 usage()                        what the spawn's time and energy go to, per job
 usage("W24S27")                the same for one colony
+cpu()                          where the CPU goes: per colony, per kind of creep, and how many more colonies fit
 walking()                      how creeps walk and what it costs; walking("stock") falls back to the game's own moveTo
 players()                      every player on record, their stance and what they did
 ally("name")                   treat a player as cooperative
