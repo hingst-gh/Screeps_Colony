@@ -699,6 +699,15 @@ export const Tuning = {
   // AVOID ticks, one where another player's creep hit ours after
   // ALLY_AVOID. The raiders leave a room when its guards have this share
   // of their strength.
+  // How long before anybody's nuke lands in a besieged room our creeps
+  // leave it. The walk out is at most 50 tiles.
+  SIEGE_NUKE_CLEAR_TICKS: 80,
+  // A CLAIM creep attacks the controller of a besieged room that has a
+  // safe mode in hand, where the controller can be walked up to: no
+  // safe mode can start for 1,000 ticks after that.
+  SIEGE_BLOCK_SAFE_MODE: true,
+  // How long a complete squad waits next door for that creep.
+  SIEGE_BLOCK_WAIT_TICKS: 150,
   // Whether a siege that cannot be fought at the room raids its
   // outposts meanwhile.
   SIEGE_RAID_FALLBACK: true,

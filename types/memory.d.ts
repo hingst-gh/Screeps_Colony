@@ -50,7 +50,7 @@ interface CreepMemory {
 // A standing wish for creeps of one kind, renewed by the process that needs them.
 // Siege bodies: wrecker, healer or ranged fighter, and the boost tier (1 to
 // 3) they are shaped for; none for an unboosted body (siege/Arsenal.ts).
-type SiegeBodyKind = `siege${"Wrecker" | "Healer" | "Ranged"}${"" | "1" | "2" | "3"}` | "siegeRaid" | `siegeBounce_${number}_${number}_${number}`; // bounce: TOUGH, HEAL and MOVE counts, chosen by siege/Attrition.ts
+type SiegeBodyKind = `siege${"Wrecker" | "Healer" | "Ranged"}${"" | "1" | "2" | "3"}` | "siegeRaid" | "siegeBlock" | `siegeBounce_${number}_${number}_${number}`; // bounce: TOUGH, HEAL and MOVE counts, chosen by siege/Attrition.ts
 
 interface SpawnRequest {
   key: string; // "hauler", or "miner:<sourceId>"
@@ -265,7 +265,7 @@ interface ExpansionMemory {
 type SiegeGoal = "threat" | "claim" | "outposts" | "ally";
 
 interface SiegeMemory {
-  targets: { [room: string]: { goal: SiegeGoal; ally?: string; at: number; nuke?: { at: number; x: number; y: number } } }; // ally: the league member we help there; at: tick it was named; nuke: where and when a nuke of ours lands there
+  targets: { [room: string]: { goal: SiegeGoal; ally?: string; at: number; start?: number; nuke?: { at: number; x: number; y: number } } }; // ally: the league member we help there; at: tick it was named; start: the tick a joint siege begins, as agreed; nuke: where and when a nuke of ours lands there
   ops?: { [room: string]: SiegeOpMemory }; // what the bot is doing about each target (siege/SiegeProcess.ts)
 }
 
@@ -287,6 +287,8 @@ interface SiegeOpMemory {
   attr?: { phase: "probe" | "run"; x: number; y: number; next: string; damage: number; towers: number; body: [number, number, number]; probe: number; passes: number; theirs: number; last: { [creep: string]: number }; mark: number; markTheirs: number; onStation: number; arrived?: boolean }; // war of attrition: the exit tile bounced on, the room next door, the body in use, and what the towers have spent on it
   raid?: { owner: string; rooms: string[]; at?: string; quiet: { [room: string]: number }; avoid: { [room: string]: number }; theirs: number; last: { [creep: string]: { id: string; cost: number; room: string } }; hits: { [creep: string]: number }; counted: string[]; found: number; until?: number }; // outposts: the rooms looked at, where the raiders are, and what the owner has lost
   note?: string; // why the room itself cannot be taken, kept while its outposts are raided instead
+  block?: { x: number; y: number; no?: boolean; until?: number; asked?: boolean }; // the tile next to the controller from which a CLAIM creep blocks safe mode; `no`: not worth it or not reachable; `until`: blocked up to this tick
+  incoming?: number[]; // landing ticks of nukes seen in flight there, anybody's
   formed?: number; // the fight (by its starting tick) whose first group has met inside the room
   mode?: "drain" | "break" | "attrition" | "raid"; // "drain": healers empty the towers first; "break": the towers are empty, the wreckers follow
   budget?: number; // energy this siege may cost in all
