@@ -510,6 +510,49 @@ describe("SiegeProcess: a nuke of ours in flight", () => {
   });
 });
 
+describe("SiegeProcess: pulling back and going in again", () => {
+  it("heals next door after a defender it had not seen, comes back with more ranged fighters and wins", () => {
+    const sim = world({ tower: true, extensions: 100, spawns: 2 });
+    sim.structures.find((x) => x.structureType === "rampart" && x.pos.roomName === TARGET)!.hits = 400_000;
+    const kernel = boot(sim);
+    run(kernel, sim, 5);
+    Memory.siege = { targets: { [TARGET]: { goal: "threat", at: Game.time } } };
+    // Once the wreckers are at the wall a big melee creep steps out
+    // beside them and hits whoever of ours is next to it.
+    let foe: SimCreep | undefined;
+    let first = { w: 0, h: 0, r: 0 };
+    let most = 0;
+    const states: string[] = [];
+    const took = run(kernel, sim, 6000, () => {
+      const o = op();
+      if (o && states[states.length - 1] !== o.state) states.push(o.state);
+      most = Math.max(most, o?.squad?.r ?? 0);
+      const wreckers = sim.creeps.filter((c) => c.my && c.pos.roomName === TARGET && c.body.some((p) => p.type === "work"));
+      if (!foe && o?.state === "fight" && wreckers.some((c) => c.pos.getRangeTo(new SimPos(30, 30, TARGET)) <= 1)) {
+        foe = sim.addCreep("foeBrute", [...Array<string>(25).fill("attack"), ...Array<string>(25).fill("move")], 30, 31, "Foe", TARGET);
+        first = { ...o.squad! };
+      }
+      if (foe && sim.creeps.includes(foe)) {
+        foe.ticksToLive = 1000;
+        // Healed from behind its wall by something the scout cannot count:
+        // one ranged fighter cannot kill it, three can.
+        foe.hits = Math.min(foe.hitsMax, foe.hits + 190);
+        const near = sim.creeps.filter((c) => c.my && c.pos.roomName === TARGET && c.pos.getRangeTo(foe!) <= 1).sort((a, b) => a.hits - b.hits)[0];
+        if (near) hurt(near, 25 * 30);
+      }
+      if (process.env.DBG && Game.time % 25 === 0 && foe) console.error(Game.time, o?.state, o?.why?.slice(0, 90), JSON.stringify(o?.squad), "foe", sim.creeps.includes(foe) ? foe.hits : "dead", siegeCreeps(sim).filter((c) => c.body.length > 1).map((c) => `${c.pos.roomName.slice(1, 3)}:${c.hits}/${c.hitsMax}`).join(" "));
+      return Memory.siege === undefined;
+    });
+    expect(sim.notifications.join("\n"), Explain.explain(kernel, "Siege")).toMatch(/the squad pulled back: .* goes in again/);
+    expect(most, JSON.stringify(first)).toBeGreaterThan(first.r);
+    expect(took, Explain.explain(kernel, "Siege")).toBeLessThan(6000);
+    expect(sim.structures.some((x) => x.pos.roomName === TARGET && (x.structureType === "tower" || x.structureType === "spawn"))).toBe(false);
+    expect(states.filter((x) => x === "fight").length).toBeGreaterThanOrEqual(2);
+    // The squad walks through the border; it does not stand on it.
+    expect(sim.bounces.length, sim.bounces.slice(0, 5).join("; ")).toBeLessThan(20);
+  });
+});
+
 describe("SiegeProcess: a joint siege, two walls", () => {
   it("leaves the wall the ally stands at to the ally and breaks the other first", () => {
     const sim = world();

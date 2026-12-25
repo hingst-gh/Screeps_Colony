@@ -625,6 +625,8 @@ Built so far (see `changes/`):
   creep with CLAIM is made once the squad is complete, goes in behind
   it and attacks the controller. Made again only when the 1,000 ticks
   run out. Not seen live.
+- Pulling back, healing next door and going in again with a few more
+  creeps, once per siege: change 73. Not seen live.
 - Joint siege with an agreed start tick, and staying clear of
   anybody's nuke: change 64 (section 10).
 - War of attrition, bouncing on the border (section 15.1): change 52.
