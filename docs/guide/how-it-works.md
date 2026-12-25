@@ -904,6 +904,9 @@ order, and the last sale or why none was made.
 - **Upgrading at level 8.** The game takes at most 15 energy a tick
   from a room at level 8. So one standard upgrader (15 WORK) is kept
   and no excess upgraders are made. It still raises the account level.
+  While the room holds less than its reserve no new upgrader is made:
+  at level 8 upgrading is a use for spare energy, not a need
+  (change 0087).
   Energy beyond that goes to walls, nuker, power, other rooms and the
   market.
 
@@ -1286,9 +1289,13 @@ towers cannot hold (or no tower). `explain("Defense W24S27")` shows it.
   enemy most, and if nothing would even kill one creep it makes none and
   leaves the energy for the walls. `explain("Defense ROOM")` shows the
   result as "Fight played ahead".
-- **Safe mode** goes on in three cases, always with attackers that can
+- **Safe mode** goes on in four cases, always with attackers that can
   do damage: a spawn, tower or storage is under half health; the towers
-  cannot hold and an attacker is within 4 tiles of one of those; or an
+  cannot hold and an attacker is within 4 tiles of one of those; the
+  towers cannot hold, the battle model finds no defenders that would
+  kill the force, and a rampart of the line would fall within 15 ticks
+  at the rate it is losing hits (so the wall is still there to repair
+  when safe mode ends); or an
   enemy CLAIM creep comes within 6 tiles of the controller (one that
   reaches it blocks safe mode). Waiting for half health alone is too
   late: 36 WORK parts take down a spawn in 3 ticks.
@@ -1696,4 +1703,5 @@ is removed once a live check has seen it work.
 | Nuke watch: owner told, ramparts raised over key buildings | A nuke is on its way to a room of ours | A game notification with the landing tile and time; `explain("Nukes ROOM")` lists each rampart and its hits against the need; builders say "a nuke is coming" | 0078 |
 | Creeps walk out before a nuke lands; spawn held | A nuke lands in a room of ours within 300 ticks (spawn: 450) | The room empties of our creeps, `explain("Spawn ROOM")` says "a nuke lands here in N ticks", and they are back at work a few ticks after the landing | 0080 |
 | Remote sources counted by spawn time and CPU, up to 8 | Stage 2 with the spawn idle part of the time | `explain("Outposts ROOM")` says "N remote sources wanted: the income target asks for ..., the spawn's free time carries about ... crews"; more than two remote sources worked while the spawn stays under 70% busy | 0082 |
+| Safe mode before the rampart line falls | Threat level 3, no defender mix wins in the battle model, and a line rampart next to an attacker has under 15 ticks left at its measured loss | `explain("Defense ROOM")` and a game notification: "Safe mode activated: a rampart of the line falls in about N ticks and the battle model finds nothing that kills the force first" | 0087 |
 | Thrift: fewer remote sources while CPU is short | The CPU bucket under 4,000 and lower than 100 ticks before | A log line "The CPU bucket is at N and falling: thrift level 1"; `thrift()` shows the level; `explain("Outposts ROOM")` wants one source fewer; the bucket recovers and the level comes off | 0081 |

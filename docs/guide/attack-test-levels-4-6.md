@@ -3,6 +3,15 @@
 Played 2026-12-25 with `test/combat/Assault.test.ts` (run it with
 `ASSAULT_OUT=<file> npx vitest run test/combat/Assault.test.ts`).
 
+> **Out of date in one place since siege change 88 (2026-12-25).** The
+> attacking squad now keeps its wreckers beside a healer on the way in.
+> Played again, the tables are the same except at level 4, peace walls,
+> no defenders yet: an unboosted four now breaks the wall in 78 ticks
+> and an unboosted seven in 51, losing nobody. With war walls both are
+> still turned away, and levels 5 and 6 hold as before. The sentence
+> under "What holds" about unboosted squads no longer holds for level 4
+> at peace walls.
+
 **Attacker.** The siege code's own squads, made in a level 8 room (12,900
 energy a creep), steered by the siege code's SquadBrain. T0 is without
 boosts, T1 to T3 are the three boost tiers. A squad withdraws when its
@@ -29,16 +38,19 @@ ordered.
 2. **No squad steered by the siege brain lost a single creep in any of
    its 144 wall fights.** It leaves when it is out-healed and comes back
    healed. Probing us is free.
-3. **The bot fields no defenders in cases where defenders would have sent
-   the squad home.** A tier 1 four is turned away at level 4 by 4
-   close-combat defenders when the tower stands 6 tiles off. With the tower
-   12 or 20 tiles off the chooser orders none ("no mix kills any of the
-   force") and the wall falls in 87 ticks. The same at levels 5 and 6 for a
-   tier 1 seven (broken in 153 and 462 ticks with none ordered).
-4. **One unboosted ranged raider in a remote room kills two of our ranged
-   guards every time, without losing a part.** We lose 2,400 to 4,000
-   energy of guards for each try. Sending guards at a player's raider of
-   this size only feeds it.
+3. **A tier 1 four gets through where the tower stands far from the wall.**
+   At level 4 it is turned away when the tower stands 6 tiles off and 4
+   close-combat defenders hold the wall. With the tower 12 or 20 tiles off
+   the wall falls in 87 ticks, and the bot orders no defenders. The
+   planning thread checked this afterwards in the defence model: no mix of
+   up to 6 defenders takes that squad under 97 % of its health there, so
+   ordering none is right. The levers are tower distance and wall hits. The
+   same holds for a tier 1 seven at levels 5 and 6 (153 and 462 ticks).
+4. **One unboosted ranged raider in a remote room beats two of our ranged
+   guards without losing a part.** The fight was forced in the test. In
+   the bot, GuardPlan answers "send none" for this raider at levels 4 to 7
+   and keeps the harvesters away, so we lose the remote income while the
+   raider stays, not the guards.
 5. **Four ranged creeps with mass attack** (no wall-breaker): unboosted they
    die to the towers. With tier 1 they break a level 4 wall in 141 ticks
    (peace) or 419 (war); with tier 3 any wall, slowly (level 6: 419 and
@@ -62,10 +74,10 @@ ordered.
   war goal before the zone walls drop triples the time.
 - Use safe mode before the wall falls when the model says nothing can be
   killed, not once a vital building is at half health.
-- Order defenders when their damage with the towers exceeds the squad's
-  healing, even if nothing would be killed: the squad withdraws.
-- Do not send guards to a remote room against a raider the model says they
-  lose to; pull the miners out and wait instead.
+
+After the test the planning thread built the second point (safe mode goes
+on when nothing can be killed and a wall of the line would fall within 15
+ticks) and found the bot already right on defenders and guards.
 
 ## Limits of the model
 

@@ -20,10 +20,14 @@ that level: its towers, its rampart goal, and the defenders it would order.
 - Any squad with the two higher boost tiers and one wall-breaker gets
   through every wall without a loss: a pair in 78 ticks at level 4, 221 at
   level 5 and 690 at level 6. Only safe mode stops it.
-- In some cases the bot orders no defenders where defenders would have sent
-  the squad home.
-- One unboosted ranged raider beats two of our guards in a remote room.
+- A squad with the lowest boost tier gets through where the towers stand
+  far from the wall. The bot orders no defenders there, and a later check
+  showed that is right: none it can make would out-damage the healing.
+- One unboosted ranged raider beats two of our guards in a remote room. The
+  bot already knows: it sends none against such a raider and keeps the
+  harvesters away.
 
-The planning thread, which owns the defence code, has the list and fixes
-the worst first. Three of the results are kept as tests, so the report is
+The planning thread, which owns the defence code, took the list and built
+the first fix from it: safe mode going on before a wall falls when
+nothing can be killed. Three of the results are kept as tests, so the report is
 known to be out of date when one of them changes.
