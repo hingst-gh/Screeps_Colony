@@ -22,6 +22,10 @@ export class ShareProcess extends Process {
       energyLow: Tuning.SHARE_ENERGY_LOW,
       energyHigh: Tuning.SHARE_ENERGY_HIGH,
       energyBatch: Tuning.SHARE_ENERGY_BATCH,
+      compounds: Tuning.LAB_GOALS,
+      compoundWant: Tuning.SHARE_COMPOUND_WANT,
+      compoundKeep: Tuning.SHARE_COMPOUND_KEEP,
+      compoundBatch: Tuning.SHARE_COMPOUND_BATCH,
     };
   }
 
@@ -64,9 +68,9 @@ export class ShareProcess extends Process {
   explain(): string[] {
     const n = (this.state.rooms as number | undefined) ?? 0;
     return [
-      "Shares between our own rooms by terminal: base minerals to rooms whose labs are short of them, energy to a room that has run dry. Nothing is bought or sold here.",
+      "Shares between our own rooms by terminal: base minerals to rooms whose labs are short of them, boost compounds to every room with a lab (a room under attack first), energy to a room that has run dry. Nothing is bought or sold here.",
       n < 2 ? `${n} of our rooms have a terminal and storage; sharing needs two.` : `${n} rooms with a terminal. Last order: ${this.state.last ?? "none yet"}.`,
-      `A room with labs wants ${Tuning.SHARE_MINERAL_WANT} of each base mineral and gives what it holds above ${Tuning.SHARE_MINERAL_KEEP}; a room without labs keeps ${Tuning.SHARE_MINERAL_KEEP_NO_LABS}. Energy goes to a room under ${Tuning.SHARE_ENERGY_LOW} in storage (twice that under attack) from one above ${Tuning.SHARE_ENERGY_HIGH}. Checked every ${Tuning.SHARE_INTERVAL} ticks.`,
+      `A room with labs wants ${Tuning.SHARE_MINERAL_WANT} of each base mineral and gives what it holds above ${Tuning.SHARE_MINERAL_KEEP}; a room without labs keeps ${Tuning.SHARE_MINERAL_KEEP_NO_LABS}. Energy goes to a room under ${Tuning.SHARE_ENERGY_LOW} in storage (twice that under attack) from one above ${Tuning.SHARE_ENERGY_HIGH}. A room with a lab wants ${Tuning.SHARE_COMPOUND_WANT} of each boost compound (twice that under attack) and gives what it holds above ${Tuning.SHARE_COMPOUND_KEEP}. Checked every ${Tuning.SHARE_INTERVAL} ticks.`,
     ];
   }
 }

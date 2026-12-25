@@ -6,6 +6,32 @@ const room = (name: string, over: Partial<ShareRoom> = {}): ShareRoom => ({ room
 const all = (): boolean => true;
 const full = { H: 9000, O: 9000, Z: 9000, K: 9000, U: 9000, L: 9000, X: 9000 };
 
+describe("sharing boost compounds", () => {
+  const C: ShareSettings = { ...S, compounds: ["XUH2O", "XLHO2"], compoundWant: 1500, compoundKeep: 3000, compoundBatch: 1500 };
+  it("sends a compound to a room with a lab that holds too little, from what the giver holds above its own stock", () => {
+    const sends = SharePlan.sends([room("A", { labs: 1, stock: { XLHO2: 1500 } }), room("B", { labs: 10, stock: { XUH2O: 5000, XLHO2: 3200 } })], all, C);
+    expect(sends.map((x) => `${x.from}>${x.to} ${x.amount} ${x.resource}`)).toEqual(["B>A 1500 XUH2O"]);
+  });
+  it("sends nothing to a room without a lab, nothing under ten parts' worth, and nothing by default", () => {
+    expect(SharePlan.sends([room("A", { stock: {} }), room("B", { labs: 10, stock: { XUH2O: 9000 } })], all, C)).toEqual([]);
+    expect(SharePlan.sends([room("A", { labs: 3, stock: full }), room("B", { labs: 10, stock: { ...full, XUH2O: 3200, XLHO2: 3000 } })], all, C)).toEqual([]);
+    expect(SharePlan.sends([room("A", { labs: 3, stock: full }), room("B", { labs: 10, stock: { ...full, XUH2O: 9000 } })], all, S)).toEqual([]);
+  });
+  it("serves a room under attack first, with twice the stock, and the giver goes down to its own want", () => {
+    const rooms = [
+      room("A", { labs: 3, attacked: true, stock: { ...full, XUH2O: 2000, XLHO2: 3000 } }),
+      room("B", { labs: 10, stock: { ...full, XUH2O: 2500, XLHO2: 9000 } }),
+      room("C", { labs: 3, stock: { ...full, XUH2O: 0, XLHO2: 3000 } }),
+    ];
+    // B's one send goes to A, although C holds less; 2,500 less the 1,500 it wants leaves 1,000.
+    expect(SharePlan.sends(rooms, all, C).map((x) => `${x.from}>${x.to} ${x.amount} ${x.resource}`)).toEqual(["B>A 1000 XUH2O"]);
+  });
+  it("does not send back and forth: the receiver ends under what a giver must hold", () => {
+    const after = [room("A", { labs: 1, stock: { XUH2O: 1500, XLHO2: 1500 } }), room("B", { labs: 10, stock: { XUH2O: 3500, XLHO2: 3000 } })];
+    expect(SharePlan.sends(after, all, C)).toEqual([]);
+  });
+});
+
 describe("sharing between our rooms", () => {
   it("sends a base mineral to a room whose labs are short of it, from the room that can best spare it", () => {
     const sends = SharePlan.sends(
