@@ -168,5 +168,26 @@ describe("a Source Keeper room next door", () => {
     expect(Explain.explain(kernel, "Keepers W24S27")).toContain("leaves 3 Invader creeps");
     expect(sim.creeps.some((c) => c.name === before!.name && c.hits > 0)).toBe(true);
     expect(sim.creeps.some((c) => c.name === before!.name && c.pos.roomName === KEEPER_ROOM)).toBe(false);
+
+    // That group dies of age, and a weaker one comes that is still too
+    // much for one hunter: one boosted shooter, a plain one and a healer.
+    // Two hunters go in together and clear it.
+    sim.creeps = sim.creeps.filter((c) => c.owner.username !== "Invader");
+    for (const [name, parts, x] of [["invader_f", small.ranged, 24], ["invader_g", small.ranged, 25], ["invader_h", small.healer, 26]] as Array<[string, string[], number]>) {
+      const inv = sim.addCreep(name, parts, x, 2, "Invader", KEEPER_ROOM);
+      if (name === "invader_f") for (const part of inv.body) if (part.type === "ranged_attack") (part as { boost?: string }).boost = "XKHO2";
+    }
+    // More hunters are only made from a full storage.
+    (storage.store as unknown as Record<string, number>).energy = Math.max((storage.store as unknown as Record<string, number>).energy, 200000);
+    let together = false;
+    for (let i = 0; i < 1500 && invaders().length > 0; i++) {
+      raid(1);
+      if (!together && Explain.explain(kernel, "Keepers W24S27").includes("go in together against 3 Invader creeps")) together = true;
+    }
+    log.push(Explain.explain(kernel, "Keepers W24S27"), `third raid over at tick ${sim.time}, invaders left ${invaders().length}`);
+    if (process.env.KEEPER_LOG) writeFileSync(process.env.KEEPER_LOG, log.join("\n\n"));
+    expect(together).toBe(true);
+    expect(invaders().length).toBe(0);
+    expect(sim.creeps.filter((c) => c.my && c.memory.role === "hunter" && c.hits > 0).length).toBeGreaterThanOrEqual(2);
   }, 120000);
 });

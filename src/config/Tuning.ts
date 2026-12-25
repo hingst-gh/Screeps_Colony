@@ -1069,6 +1069,10 @@ export const Tuning = {
   // The share of the time a keeper room is worked: Invader groups there
   // are strong, and the crews wait at home until they are gone.
   KEEPER_RAID_UPTIME: 0.8,
+  // Against an Invader group too strong for one hunter, at most this
+  // many go together, and only with this much energy in storage.
+  KEEPER_SORTIE_MAX: 3,
+  KEEPER_SORTIE_MIN_ENERGY: 30000,
   // Once keeper rooms have been worked this many ticks, the share lost
   // to raids is taken from the count instead, within these bounds.
   KEEPER_RAID_MEASURE_TICKS: 20000,
