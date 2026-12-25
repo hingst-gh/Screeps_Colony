@@ -632,6 +632,8 @@ Built so far (see `changes/`):
   creep with CLAIM is made once the squad is complete, goes in behind
   it and attacks the controller. Made again only when the 1,000 ticks
   run out. Not seen live.
+- A safety net: an error in the siege code three ticks running stops
+  that siege, tells the owner and brings its creeps home: change 78.
 - Pulling back, healing next door and going in again with a few more
   creeps, once per siege: change 73. Not seen live.
 - Joint siege with an agreed start tick, and staying clear of

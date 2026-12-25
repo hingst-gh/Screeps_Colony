@@ -903,6 +903,9 @@ export const Tuning = {
   // owner's left to stop.
   SIEGE_HOLD_LOOK_TICKS: 1500,
   SIEGE_HOLD_QUIET_TICKS: 50,
+  // After this many ticks in a row in which a siege's step threw an
+  // error, the siege is stopped and its creeps are called home.
+  SIEGE_FAULT_LIMIT: 3,
   // Joint siege: with no creep of the ally in the room for this long,
   // after some were seen there, the ally counts as having pulled out.
   // Longer than the gap between two of its waves should be.
