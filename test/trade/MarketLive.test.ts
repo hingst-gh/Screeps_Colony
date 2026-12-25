@@ -116,4 +116,37 @@ describe("the trade process on the market", () => {
     expect(Explain.explain(w.kernel, "Trade W24S27")).toContain("Buying is switched off");
     delete Memory.market;
   }, 60000);
+
+  it("has the factory press bars from too much mineral and the keeper stock it", () => {
+    const w = world(0, {}, []);
+    const g = globalThis as unknown as Record<string, unknown>;
+    g.PWR_OPERATE_FACTORY = 19;
+    g.COMMODITIES = {
+      zynthium_bar: { amount: 100, cooldown: 20, components: { Z: 500, energy: 200 } },
+      Z: { amount: 500, cooldown: 20, components: { zynthium_bar: 100, energy: 200 } },
+      battery: { amount: 50, cooldown: 10, components: { energy: 600 } },
+      energy: { amount: 500, cooldown: 10, components: { battery: 50 } },
+    };
+    (w.storage.store as unknown as Record<string, number>).Z = Tuning.FACTORY_PRESS_ABOVE + 5000;
+    const made: string[] = [];
+    const factory = w.sim.addStructure("factory", w.storage.pos.x - 1, w.storage.pos.y, 0) as unknown as Record<string, unknown>;
+    const store: Record<string, unknown> = { energy: 0, getFreeCapacity: () => 40000, getUsedCapacity: () => 1500, getCapacity: () => 50000 };
+    factory.store = store;
+    factory.produce = (product: string) => {
+      made.push(product);
+      return 0;
+    };
+    run(w.sim, w.kernel, 3);
+    expect(made).toEqual([]);
+    const text = Explain.explain(w.kernel, "Trade W24S27");
+    expect(text).toContain("The factory is making zynthium_bar");
+    expect(text).toContain("2500 Z from storage to factory: the factory needs it to make zynthium_bar");
+    expect(Memory.colonies!.W24S27.spawn["keeper"]).toBeDefined();
+    store.Z = 2500;
+    store.energy = 1000;
+    run(w.sim, w.kernel, 2);
+    expect(made[0]).toBe("zynthium_bar");
+    delete (g as Record<string, unknown>).COMMODITIES;
+    delete Memory.market;
+  }, 60000);
 });

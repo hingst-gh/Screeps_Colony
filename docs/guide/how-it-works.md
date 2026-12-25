@@ -699,6 +699,15 @@ storage, so storage, terminal and factory stand side by side.
   and the resource of a highway deposit (metal, silicon, biomass, mist).
   A bar is pressed only when one of those goods is waiting on it, so
   the mineral stock is never turned into bars for nothing.
+- **Bars, batteries and higher goods.** A mineral the room holds more
+  than 60,000 of is pressed into bars (a fifth of the space), and
+  already above 20,000 when bars sell for a tenth more than the mineral
+  in them. Bars are opened again when labs hold under 1,000 of the
+  mineral. Energy above 600,000 in storage goes into batteries, which
+  are opened again under 50,000. A factory that a power creep has
+  given a level makes the goods of that level while the power creep
+  keeps it running, and whatever those are waiting for. What no
+  factory of ours takes further is sold.
 - **The keeper.** One small carrier (2 CARRY per MOVE) moves things
   between the three: finished goods to the terminal, what the factory
   needs for five batches, and energy into the terminal (10,000, taken
@@ -813,6 +822,14 @@ enemies were seen there, when another of our rooms already works it,
 while storage holds under 200,000 energy, while the room is under
 attack, and while the room already holds 12,000 power.
 
+While the room is ready for a bank, it asks the observer to look at each
+highway room in reach every 400 ticks, so a bank is found early, when
+one pair at a time is enough. No crew is sent on a note older than 50
+ticks while an observer can look again first, and a bank being worked is
+looked at every 25 ticks until our crew stands there. Without an
+observer the scouts' notes are used as they are. When two of our rooms
+could work the same bank, the nearer one takes it.
+
 At the bank the healer spawns first and the attacker follows. The
 attacker strikes only with its healer within 3 tiles and at least 60% of
 its hits. Replacements are ordered early enough to arrive as the old
@@ -829,9 +846,76 @@ taken.
 **The power spawn.** `Power ROOM` runs it: each tick one power and 50
 energy become one point of account power level. The keeper loads the
 power spawn (see the factory section). Processing stops while storage
-holds under 150,000 energy or the room is under attack, because 5,000
-power costs 250,000 energy to process. `explain("Power ROOM")` shows the
+holds under 150,000 energy, the room is under attack, or the CPU bucket
+is under 2,000, because 5,000 power costs 250,000 energy to process and
+it is the first thing the colony can do without. `explain("Power ROOM")` shows the
 account power level and how far the next one is.
+
+## Power creeps (operators)
+
+An account power level (1,000 power processed for the first, 4,000 in
+all for the second, 9,000 for the third: 1,000 times the level squared)
+pays for one power creep, or one level of one. A power creep does not
+die of an attack for good and needs no energy: it lives 5,000 ticks,
+renews itself at the power spawn, and uses powers on its room. The only
+kind is the operator.
+
+**What the bot never does on its own.** Creating a power creep and
+choosing a power spend an account power level. A choice can only be
+taken back by deleting the whole creep, which takes 24 hours. So the bot
+works out the next step and you type it:
+
+```
+power()                              where the account stands, each operator, the next step
+powerDo("create Operator1")          create a power creep (spends one level)
+powerDo("upgrade Operator1 GENERATE_OPS")   give it a power (spends one level)
+powerRoom("W29S22")                  let operators work in that room
+unpowerRoom("W29S22")                keep them out again
+powerOrder()                         the whole order of powers, with reasons
+```
+
+`powerRoom` is a step of yours as well, because the first operator in a
+room switches power on at its controller. That cannot be switched off,
+and it lets other players' power creeps use their powers in that room
+too. Without it an operator stays out of the world.
+
+**The order of powers** (`UPGRADE_ORDER` in `src/power/OperatorPlan.ts`)
+is for an empire that wants a strong economy and a strong defence and
+attacks nobody. Ops come first, because every other power is paid in
+ops: one use of GENERATE_OPS at level 1 makes 1 op every 50 ticks, while
+speeding a spawn costs 100.
+
+| Levels | Powers taken | Why |
+|---|---|---|
+| 1 to 3 | GENERATE_OPS, OPERATE_EXTENSION, GENERATE_OPS | Ops, and the cheapest help there is: 2 ops fill a fifth of all extensions from storage |
+| 4 to 7 | OPERATE_TOWER, OPERATE_SPAWN, OPERATE_EXTENSION, FORTIFY | The defence: towers 10% harder, faster spawning, a rampart that takes no damage |
+| 8 to 10 | GENERATE_OPS, OPERATE_EXTENSION, OPERATE_LAB | Enough ops to run the costly powers; more compound from the labs |
+| 11 to 15 | REGEN_SOURCE four times, OPERATE_TOWER | More energy from every source for no ops (opens at creep level 10) |
+| 16 to 25 | The same powers raised, and OPERATE_STORAGE | |
+
+No power that attacks another player (the DISRUPT ones) is in the order.
+The first operator is raised to level 8 before `power()` suggests a
+second one for another room with a power spawn.
+
+**At work** (`Operators`, `src/processes/empire/OperatorProcess.ts`). An
+operator is spawned at its home room's power spawn, renews its life
+there below 600 ticks, switches power on, and then each tick uses at
+most one power:
+
+1. GENERATE_OPS whenever it is ready.
+2. Under attack, everything goes to the defence: FORTIFY on the weakest
+   rampart with an attacker in reach, OPERATE_TOWER on each tower,
+   OPERATE_SPAWN on a busy spawn, OPERATE_EXTENSION when spawn energy is
+   under half.
+3. In peace 100 ops are kept back for the next attack. With the rest:
+   REGEN_SOURCE on each source, OPERATE_EXTENSION when spawn energy is
+   under half, OPERATE_SPAWN when three or more creeps wait to be made,
+   OPERATE_STORAGE when storage is 95% full, OPERATE_LAB on a lab that
+   is reacting, OPERATE_POWER on a loaded power spawn when ops are
+   plentiful.
+
+Spare ops go into storage and are fetched back when it runs low.
+`explain("Operators")` says what each operator is doing.
 
 ## Pixels
 
@@ -1065,6 +1149,11 @@ Inside a level, whoever has waited longest goes first.
   it comes within 3,000 ticks of that line, before building, and nothing
   holds upgrading back below it. `why(creep)` then says "keeping the
   downgrade timer above ...".
+- **A creep stands where something is being built.** The game builds
+  nothing solid (an extension, tower, spawn, storage and the like) while
+  a creep is on its tile. A creep of ours found there, the builder
+  itself included, takes one step onto free ground and the builder
+  keeps the job.
 - **A global reset.** The game discards all in-memory objects from time to
   time. The kernel rebuilds every process from the saved table on the next
   tick. Nothing should behave differently.
@@ -1084,6 +1173,9 @@ players()                      every player on record, their stance and what the
 ally("name")                   treat a player as cooperative
 unally("name")                 back to neutral
 forgive("name")                clear a player's hostility now
+power()                        account power level, our power creeps, the next step
+powerDo("create Operator1")    create a power creep, or powerDo("upgrade NAME POWER")
+powerRoom("W24S27")            let operators switch power on in a room (unpowerRoom undoes the permission)
 tree()                         everything running
 tree("W24S27")                 only lines whose name contains this
 explain("Colony W24S27")       what one process is doing and why
@@ -1212,12 +1304,14 @@ is removed once a live check has seen it work.
 
 | What | Runs when | Look for | Change note |
 |---|---|---|---|
+| Factory: bars, batteries, higher goods | A factory (level 7) and a mineral over 60,000, energy over 600,000, or a power creep running the factory | "The factory makes X_bar next" (or battery, or a level's good) in the Trade log; the keeper carrying bars and batteries to storage; bars above 2,000 offered for sale | 0066 |
 | Market: selling surplus | A terminal, and finished goods, bars over 2,000 or a base mineral over 20,000 in the room | "Sold N X at P" or "Placed a sell order" in `explain("Trade ROOM")`; no sale under 85% of the usual price once credits exist; `market()` totals rising | 0064 |
 | Market: buying for the labs | Three labs, credits above 10,000, a base mineral under 1,000 | "Bought N X at P ... for the labs" in the log; credits never under the reserve; nothing bought with `market("buy off")` | 0064 |
+| Power creeps | You have an account power level, have typed the `powerDo` steps from `power()`, and opened a room with `powerRoom` | `explain("Operators")` showing the operator spawned at the power spawn, "switching power on", then "making ops"; its ops rising; extensions refilled in one go when spawn energy is low | 0065 |
 | Second and third spawn | Level 7 and level 8, storage standing | "Placed a spawn site ... spawn 2 of 2" in Build, on a free base tile near storage; once built, two creeps being made at once in `explain("Spawn ROOM")` | 0060 |
 | Power spawn and nuker | Level 8 and 100,000 energy in storage | A power spawn site near storage, then a nuker site; the keeper's moves "power for the power spawn" and "energy for the nuker" in `explain("Trade ROOM")`; the nuker line there; no launch without your command | 0060 |
 | Upgrading capped at level 8 | Level 8 | One upgrader wanted, no excess upgraders; "at most 15 energy a tick" in `explain("Upgrade ROOM")` | 0060 |
-| Power banks | Level 8, storage with 200,000 energy, a bank of about 2,700 power or more noted within 3 rooms | In `explain("Bank ROOM")` the bank with its price in energy for each power, then "breaking the bank"; a healer made first, then an attacker; the attacker's hits staying above 60%; carriers arriving as the bank falls; the power in storage and the crew gone afterwards | 0062 |
+| Power banks | Level 8, storage with 200,000 energy, a bank of about 2,700 power or more noted within 3 rooms | In `explain("Bank ROOM")` the bank with its price in energy for each power, then "breaking the bank"; a healer made first, then an attacker; the attacker's hits staying above 60%; carriers arriving as the bank falls; the power in storage and the crew gone afterwards. With an observer: highway rooms looked at every 400 ticks | 0062, 0066 |
 | Power spawn | Level 8, a power spawn standing and loaded, storage with 150,000 energy | `explain("Power ROOM")` saying "processing power" and the count rising by one a tick; the account power level moving | 0062 |
 | Remote sources beyond next door | Remote sources are wanted and a source further off returns more than one next door, or a place is free | In `explain("Outposts ROOM")` a line for a room that shares no exit with ours, "through ROOM"; its miner and haulers walking through that room; a switch of source only at 1.3 times the return | 0058 |
 | Observer | Level 8 with storage standing | An observer site near the spawn; once built, `explain("Observer ROOM")` counting rooms looked at, rooms far beyond scout reach appearing in `explain("Intel")`, and no scout made for rooms within 7 | 0057 |
@@ -1247,7 +1341,10 @@ is removed once a live check has seen it work.
 | Siege: raiding outposts | You type `besiege("ROOM", "outposts")` | Two `siegeRaid` creeps at most; "raiding ROOM: N of OWNER's creeps there" in `explain("Siege")`; a notification when it ends, with what each side lost | 0053 |
 | Source Keeper rooms | Level 7 (5,600 spawn energy) with storage, a keeper room on record, and remote sources wanted | In `explain("Outposts ROOM")` the line "ROOM is a Source Keeper room: ... return N times the cost"; a `hunter` creep ordered right after the first miner for that room; in `explain("Keepers ROOM")` each lair with "keeper alive" or "next keeper in", and the kill count rising; miners standing 5 tiles back while a keeper lives; no miner or hauler dying there | 0065 |
 | Siege: forming up, and raids as the fallback | A named room; the fallback when it cannot be entered, drained or worn down | "raiding its outposts meanwhile" in `explain("Siege")`; a squad that waits just inside the border for its last creep | 0060 |
+| Siege: watching a beaten room | You type `besiege("ROOM", "claim")` and its towers and spawns have fallen | "beaten: no tower or spawn ... free in about N ticks" in `explain("Siege")`; later a notification "its controller is free" | 0065 |
 | Siege: blocking safe mode | A besieged room with a safe mode in hand and a controller that can be walked up to | One creep with CLAIM made after the squad is complete; a notification "its safe mode is blocked for 1000 ticks" | 0064 |
 | Siege: joint start and nukes in flight | `besiege("ROOM", "ally", "NAME", TICK)`; any nuke seen in a besieged room | "the joint siege with NAME starts at tick N" or "a nuke lands in ROOM at tick N: waiting next door" in `explain("Siege")` | 0064 |
 | More builders for unused energy; extensions before ramparts in quiet times | Before storage, with sites waiting and over 1,500 energy unused in containers; any time no enemy is about | Builders rise above 2 (at most 5) only then; at level 3 the new extensions are finished before the rampart line | 0059 |
 | Links at far sources | Level 5 with storage, a source 15 or more steps from storage | `explain("Links ROOM")` lists the source with its link tile; its next miner has 2 CARRY; "from sources to the controller" and "to storage" count up; fewer haulers walk to that source | 0063 |
+| Enemy CLAIM creeps first; enemy TOUGH boosts counted | An enemy with CLAIM parts, or with boosted TOUGH parts, is in a room of ours | Towers and defenders all on the CLAIM creep; no tower fire on a creep whose TOUGH parts and healers undo it | 0066 |
+| Room scoring by mineral, free sources next door and terminal reach | A colony is ready to found another | `explain("Expansion")` lists "mineral X (new to us)" and "N free sources next door" beside each score | 0066 |

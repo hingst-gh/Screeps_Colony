@@ -278,6 +278,8 @@ interface Memory {
   agreed?: string[]; // rooms the owner has agreed with allies that we may claim (console: agree, disagree)
   pixels?: { made: number; last?: number; why?: string }; // pixels the bot made from spare CPU
   market?: { reserve?: number; noBuy?: boolean; earned?: number; spent?: number; fees?: number }; // the owner's market settings (console: market) and running totals in credits
+  operators?: { [name: string]: { home?: string } }; // our power creeps and the room each works in (processes/empire/OperatorProcess.ts)
+  powerRooms?: string[]; // rooms where the owner lets operators switch power on (console: powerRoom)
   siege?: SiegeMemory; // rooms the owner has named for a siege (console: besiege, unsiege, sieges)
 }
 
@@ -303,7 +305,7 @@ interface SiegeMemory {
 // One siege in progress. `plan` and `brain` are the squad's way in and
 // what it remembers between ticks (siege/SquadBrain.ts).
 interface SiegeOpMemory {
-  state: "scout" | "wait" | "gather" | "march" | "fight" | "attrit" | "raid" | "leave";
+  state: "scout" | "wait" | "gather" | "march" | "fight" | "attrit" | "raid" | "hold" | "leave";
   since: number; // tick this state began
   why: string; // the reason for it, for explain()
   home?: string; // the colony that makes the squad
@@ -324,7 +326,7 @@ interface SiegeOpMemory {
   mode?: "drain" | "break" | "attrition" | "raid"; // "drain": healers empty the towers first; "break": the towers are empty, the wreckers follow
   budget?: number; // energy this siege may cost in all
   entry?: { x: number; y: number }; // where the squad came into the room: its way out
-  quiet?: number; // "drain": ticks running without a hit on us
+  quiet?: number; // "drain": ticks running without a hit on us; "hold": ticks with nothing of the owner's to stop
   plan?: import("../src/siege/SquadBrain").SquadPlan;
   brain?: import("../src/siege/SquadBrain").SquadState;
 }

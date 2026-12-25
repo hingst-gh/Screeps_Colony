@@ -139,6 +139,8 @@ export class DefenseProcess extends ColonyChild {
       heal: DefenseProcess.count(h, "heal"),
       claim: DefenseProcess.count(h, "claim"),
       hits: h.hits,
+      tough: Boosts.tough(h.body)?.hits,
+      soak: Boosts.tough(h.body)?.soak,
     };
   }
 
@@ -503,7 +505,7 @@ export class DefenseProcess extends ColonyChild {
         if (range <= 3) damage += DefenseProcess.count(c, "ranged_attack") * 10;
         if (range <= 1) damage += DefenseProcess.count(c, "attack") * 30;
       }
-      const net = damage - ThreatModel.healingOn(DefenseProcess.attacker(h), everyone);
+      const net = ThreatModel.through(damage, DefenseProcess.attacker(h)) - ThreatModel.healingOn(DefenseProcess.attacker(h), everyone);
       if (net <= 0) continue;
       const ticks = h.hits / net;
       if (ticks < markTicks) {
@@ -585,7 +587,7 @@ export class DefenseProcess extends ColonyChild {
     // force inside is cut off from the healers it left outside, and
     // damage only counts when it all lands on one creep.
     const insiders = unarmed && cover && cover.size > 0 ? allowed.filter((h) => cover.has(h.pos.x * 50 + h.pos.y) && !line.has(h.pos.x * 50 + h.pos.y)) : [];
-    const focus = [...insiders].sort((a, b) => DefenseProcess.count(b, "heal") - DefenseProcess.count(a, "heal") || a.hits - b.hits || (a.id < b.id ? -1 : 1))[0];
+    const focus = [...insiders].sort((a, b) => DefenseProcess.count(b, "claim") - DefenseProcess.count(a, "claim") || DefenseProcess.count(b, "heal") - DefenseProcess.count(a, "heal") || a.hits - b.hits || (a.id < b.id ? -1 : 1))[0];
     // Fall back to the core. When the armed enemies in the room can deal
     // far more than our fighters and nothing can be killed right now,
     // the line is given up: fighters gather by the tower and spawn,
@@ -787,7 +789,7 @@ export class DefenseProcess extends ColonyChild {
     // the most cautious of them, which is the hardest to kill.
     let retreatAt = 0;
     for (const name of (this.state.war as string[] | undefined) ?? []) retreatAt = Math.max(retreatAt, Habits.read(Memory.players?.[name]?.habit).retreatAt);
-    const sign = `${seen.map((a) => `${a.work}.${a.attack}.${a.ranged}.${a.heal}`).sort().join("|")}/${capacity}/${retreatAt}`;
+    const sign = `${seen.map((a) => `${a.work}.${a.attack}.${a.ranged}.${a.heal}.${a.tough ?? 0}`).sort().join("|")}/${capacity}/${retreatAt}`;
     // Played again only for a different force, or after a while: health
     // and wall strength change every tick of a fight, and a replay each
     // time would eat the CPU the fight itself needs.

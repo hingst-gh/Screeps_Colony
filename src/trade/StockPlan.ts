@@ -17,6 +17,10 @@ export interface StockState {
   making?: { product: string; recipe: Recipe };
   // Energy the terminal must hold for a send that is being prepared.
   holdEnergy?: number;
+  // Things in the factory that a factory makes (not deposit resources).
+  made?: string[];
+  // What is sold rather than used: taken from the factory to the terminal.
+  finished?: string[];
   // Surplus the market offers: it must stand in the terminal.
   selling?: Array<{ resource: string; amount: number }>;
   // Room left in the power spawn and the nuker, when they stand.
@@ -33,9 +37,20 @@ export class StockPlan {
     const has = (stock: Stock | undefined, resource: string): number => stock?.[resource] ?? 0;
 
     // 1. Finished goods leave the factory for the terminal, to be sold.
+    const finished = state.finished ?? FactoryPlan.GOODS;
     if (factory && terminal) {
-      for (const good of FactoryPlan.GOODS) {
+      for (const good of finished) {
         if (has(factory, good) > 0) jobs.push({ from: "factory", to: "terminal", resource: good, amount: has(factory, good), why: "finished goods go to the terminal to be sold" });
+      }
+    }
+    //    Other things it made go to storage once a load has gathered:
+    //    bars, batteries, minerals out of bars, energy out of batteries.
+    //    Not what it needs for what it makes now.
+    if (factory && storage) {
+      for (const resource of [...(state.made ?? [])].sort()) {
+        if ((terminal && finished.includes(resource)) || making?.recipe.components[resource] !== undefined) continue;
+        const amount = resource === "energy" ? has(factory, resource) - Tuning.FACTORY_ENERGY_KEEP : has(factory, resource);
+        if (amount >= Tuning.FACTORY_CLEAR_AT) jobs.push({ from: "factory", to: "storage", resource, amount, why: "made in the factory, kept in storage" });
       }
     }
     // 2. What the factory needs for a few batches of what it is making.
@@ -60,7 +75,7 @@ export class StockPlan {
     }
     // 4. Goods lying in storage belong in the terminal too.
     if (terminal && storage) {
-      for (const good of FactoryPlan.GOODS) {
+      for (const good of finished) {
         if (has(storage, good) > 0) jobs.push({ from: "storage", to: "terminal", resource: good, amount: has(storage, good), why: "goods are sold from the terminal" });
       }
     }
@@ -68,7 +83,7 @@ export class StockPlan {
     if (terminal && storage) {
       for (const offer of state.selling ?? []) {
         const short = offer.amount - has(terminal, offer.resource);
-        if (short > 0 && has(storage, offer.resource) > 0 && !FactoryPlan.GOODS.includes(offer.resource)) {
+        if (short > 0 && has(storage, offer.resource) > 0 && !finished.includes(offer.resource)) {
           jobs.push({ from: "storage", to: "terminal", resource: offer.resource, amount: Math.min(short, has(storage, offer.resource)), why: "surplus is sold from the terminal" });
         }
       }

@@ -46,6 +46,7 @@ flowchart TD
 | Habits | Empire | low | every tick | Tallies how the fighting creeps of players who attacked us behave near ours (stand, close in, back off, run when hurt). Fights are played ahead with that record. |
 | Expansion | Empire | low | every tick | While the account may own another room: choose it, order and direct the claimer, order settlers for young colonies. |
 | Share | Empire | low | every 100 ticks | With two or more terminals: order sends of base minerals and energy between our rooms; each room's Trade carries its order out. |
+| Operators | Empire | normal | every tick, only once a power creep exists (sleeps 100 without one) | Spawn each of our power creeps at its home room's power spawn, renew it, make ops and use its powers on the room. Never creates or upgrades one: that is the owner's console step. |
 | Scout ROOM | Colony | low | every tick | Send one cheap creep to look at the rooms the colony has a use for, then, from level 2, round every room within 5 (the wide sweep). No room is left out; risky ones are looked at seldom. |
 | Observer ROOM | Colony | low | every tick once an observer stands, else every 100 | Point the observer at the room within 7 not seen for longest, every 10 ticks, and note what it shows. Rooms asked for by other code come first. |
 | Outposts ROOM | Colony | normal | every tick | Choose remote sources by forecast return from every room on record, next door or further; order and direct remote miners and haulers, call them home from danger. |

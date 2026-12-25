@@ -18,6 +18,9 @@ export interface ClaimContext {
   agreed?: boolean; // only set while the owner has named allies: is this room on the agreed list?
   enemy?: number; // rooms to the nearest room owned by a player at war with us
   league?: string[]; // players in our league
+  minerals?: string[]; // minerals our colonies already dig
+  remotes?: number; // sources in the rooms next door that nobody owns, reserves or works
+  connected?: boolean; // can a terminal there trade with one of ours? Unknown when not set.
 }
 
 export interface ClaimChoice {
@@ -108,11 +111,30 @@ export class ExpansionPlan {
       intel.sources.length * Tuning.EXPAND_SCORE_SOURCE -
       Math.max(0, context.distance - 1) * Tuning.EXPAND_SCORE_PER_ROOM +
       (context.distance === 1 ? Tuning.EXPAND_SCORE_ADJACENT : 0) -
-      context.worked * Tuning.EXPAND_SCORE_WORKED_SOURCE -
+      context.worked * Tuning.EXPAND_SCORE_WORKED_SOURCE +
+      (ExpansionPlan.newMineral(intel, context) ? Tuning.EXPAND_SCORE_NEW_MINERAL : 0) +
+      Math.min(context.remotes ?? 0, Tuning.EXPAND_REMOTES_COUNTED) * Tuning.EXPAND_SCORE_REMOTE -
+      (context.connected === false ? Tuning.EXPAND_SCORE_UNCONNECTED : 0) -
       // Every room nearer to an enemy's home than EXPAND_ENEMY_REACH
       // costs: their forces walk, and gather next door.
       Math.max(0, Tuning.EXPAND_ENEMY_REACH - (context.enemy ?? Infinity)) * Tuning.EXPAND_SCORE_ENEMY_ROOM
     );
+  }
+
+  static newMineral(intel: RoomIntelMemory, context: ClaimContext): boolean {
+    return intel.min !== undefined && context.minerals !== undefined && !context.minerals.includes(intel.min);
+  }
+
+  // Sources a colony in this room could dig next door: in rooms seen,
+  // with a controller nobody owns or has reserved, no Source Keepers,
+  // and no other player's miner beside them.
+  static freeRemotes(neighbours: Array<RoomIntelMemory | undefined>, me: string): number {
+    let n = 0;
+    for (const intel of neighbours) {
+      if (!intel || intel.owner || (intel.reserver && intel.reserver !== me) || intel.lairs > 0 || intel.core) continue;
+      n += intel.sources.filter((s) => s.p === undefined).length;
+    }
+    return n;
   }
 
   // Rooms between two rooms in a straight line, from their names alone.

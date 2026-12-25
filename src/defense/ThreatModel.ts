@@ -10,6 +10,8 @@ export interface Attacker {
   heal: number; // HEAL parts
   claim?: number; // CLAIM parts
   hits?: number; // health left
+  tough?: number; // hits held by its boosted TOUGH parts
+  soak?: number; // share of damage those parts let through: 0.7, 0.5 or 0.3
 }
 
 export interface TowerPost {
@@ -55,12 +57,24 @@ export class ThreatModel {
     return heal;
   }
 
+  // Damage that gets through a target's boosted TOUGH parts in one
+  // tick. They are in front, so damage lands on them first, cut to
+  // `soak`; what is left once they are gone lands in full. Healing
+  // restores them each tick, so damage that cannot beat the healing
+  // after this cut achieves nothing.
+  static through(damage: number, target: { tough?: number; soak?: number }): number {
+    const tough = target.tough ?? 0;
+    const soak = target.soak ?? 1;
+    if (tough <= 0 || soak >= 1) return damage;
+    return damage * soak <= tough ? damage * soak : tough + (damage - tough / soak);
+  }
+
   // What all towers with energy would do to this target, after its healing.
   static netTowerDamage(target: Attacker, all: Attacker[], towers: TowerPost[]): number {
     const damage = towers
       .filter((t) => t.energy >= 10)
       .reduce((sum, t) => sum + ThreatModel.towerDamage(Matcher.range(t.pos, target.pos)), 0);
-    return damage - ThreatModel.healingOn(target, all);
+    return ThreatModel.through(damage, target) - ThreatModel.healingOn(target, all);
   }
 
   static assess(attackers: Attacker[], towers: TowerPost[]): ThreatReport {

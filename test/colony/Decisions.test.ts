@@ -169,6 +169,10 @@ describe("TowerPlan.choose", () => {
       { tower: "t2", action: "attack", target: "near" },
     ]);
   });
+  it("shoots an enemy with CLAIM parts first, even when another is nearer or marked", () => {
+    const orders = TowerPlan.choose(towers, [{ id: "near", pos: { x: 27, y: 25 }, attack: 10, hits: 3000 }, { id: "claimer", pos: { x: 15, y: 15 }, claim: 1, hits: 700 }], [], [], { prefer: "near" });
+    expect(orders.map((o) => o.target)).toEqual(["claimer", "claimer"]);
+  });
   it("heals when nobody may be attacked, then repairs only above the reserve", () => {
     expect(TowerPlan.choose(towers, [], [{ id: "hurt", pos: { x: 25, y: 26 } }], [{ id: "road", pos: { x: 1, y: 1 } }])[0]).toEqual({ tower: "t1", action: "heal", target: "hurt" });
     const repairs = TowerPlan.choose(towers, [], [], [{ id: "road", pos: { x: 1, y: 1 } }]);
