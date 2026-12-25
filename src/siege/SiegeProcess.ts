@@ -129,7 +129,8 @@ export class SiegeProcess extends Process {
     }
     let busy = false;
     for (const room of Object.keys(ops)) {
-      this.runOp(room, ops[room]);
+      this.guarded(room, ops[room]);
+      if (!ops[room]) continue;
       if (ops[room].state === "leave" && this.squadOf(room).length === 0 && !targets[room]) delete ops[room];
       else busy = true;
     }
@@ -140,6 +141,45 @@ export class SiegeProcess extends Process {
     } else if (Object.keys(ops).every((room) => ops[room].state === "wait" || (ops[room].state === "leave" && this.squadOf(room).length === 0))) {
       this.sleep(Tuning.SIEGE_RESCORE_TICKS);
     }
+  }
+
+  // None of this code has run in the live game yet. An error in it must
+  // not leave a squad standing in somebody's room with no orders: after
+  // a few failed ticks in a row the siege is ended in the simplest way
+  // there is, which shares no code with the steps that may have failed.
+  private guarded(room: string, op: Op): void {
+    if ((op.faults ?? 0) >= Tuning.SIEGE_FAULT_LIMIT) return this.bail(room, op);
+    try {
+      this.runOp(room, op);
+      op.faults = 0;
+    } catch (error) {
+      op.faults = (op.faults ?? 0) + 1;
+      const what = error instanceof Error ? `${error.message}${error.stack ? ` (${error.stack.split("\n")[1]?.trim() ?? ""})` : ""}` : String(error);
+      this.decide(`${room}: error in the step "${op.state}": ${what}`);
+      if (op.faults < Tuning.SIEGE_FAULT_LIMIT) return;
+      Game.notify(`Siege of ${room}: stopped by an error in the siege code during "${op.state}": ${what}. Its ${this.squadOf(room).length} creep(s) are called home and the room is off the siege list. Nothing else in the colony is affected.`);
+      if (Memory.siege) delete Memory.siege.targets[room];
+      op.state = "leave";
+      op.why = "stopped by an error in the siege code";
+      this.bail(room, op);
+    }
+  }
+
+  // Home and into the spawn, by the plainest means: walk, then recycle.
+  private bail(room: string, op: Op): void {
+    const home = op.home;
+    const squad = this.squadOf(room);
+    if (home) for (const k of ["w", "h", "r", "scout", "probe", "bounce", "raid", "block"]) ColonyStore.withdraw(home, `siege:${room}:${k}`);
+    const spawn = home ? Object.values(Game.spawns).find((sp) => sp.pos.roomName === home) : undefined;
+    for (const c of squad) {
+      if (!home || !spawn) c.suicide(); // nowhere to go: better gone than standing in somebody's room
+      else if (c.pos.roomName !== home) c.memory.task = { t: "travel", id: "", room: home, by: this.label, why: `the siege of ${room} was stopped by an error` };
+      else {
+        delete c.memory.task;
+        if (spawn.recycleCreep(c) === ERR_NOT_IN_RANGE) c.moveTo(spawn, { reusePath: 10, range: 1 });
+      }
+    }
+    if (squad.length === 0) delete this.ops[room];
   }
 
   // The colony that makes the squad: the strongest one near enough.
