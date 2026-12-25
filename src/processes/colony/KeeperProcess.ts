@@ -624,8 +624,10 @@ export class KeeperProcess extends ColonyChild {
     const room = creep.pos.roomName;
     // A pair is judged together.
     const side = [creep, ...ColonyStore.byRole(this.roomName, "hunter").filter((h) => h.name !== creep.name && !h.spawning && h.pos.roomName === room)];
-    const body = side.flatMap((c) => c.body.map((p) => p.type));
-    const hits = side.reduce((sum, c) => sum + c.hits, 0) - (side.length - 1) * Tuning.KEEPER_HITS_MARGIN;
+    // Several are judged by the smallest of them: each has to stand the
+    // whole group alone, and together they have to out-shoot its healing.
+    const least = side.reduce((a, c) => (c.body.length < a.body.length ? c : a), creep).body.map((p) => p.type);
+    const whole = side.every((c) => c.hits >= c.hitsMax * Tuning.KEEPER_PAIR_READY);
     // Decided once per group, at full strength or not at all: a fight
     // given up half way has only cost hits.
     if (fights[creep.name] === undefined || !fights[creep.name]) {
@@ -636,7 +638,7 @@ export class KeeperProcess extends ColonyChild {
         this.state.fights = fights;
         return false;
       }
-      const can = ((this.state.sortie as Record<string, number> | undefined) ?? {})[room] !== undefined || KeeperPlan.repels(body, group, hits);
+      const can = ((this.state.sortie as Record<string, number> | undefined) ?? {})[room] !== undefined || (side.length === 1 ? KeeperPlan.repels(least, group, creep.hits) : whole && KeeperPlan.sortie(least, group, side.length) > 0);
       if (fights[creep.name] !== can) this.decide(`${creep.name} ${can ? "takes on" : "leaves"} ${armed.length} Invader ${armed.length === 1 ? "creep" : "creeps"} in ${room} (${group.attack} ATTACK, ${group.ranged} RANGED_ATTACK, ${group.heal} HEAL parts at their boosted worth)${can ? "" : ": too strong for one hunter"}`);
       fights[creep.name] = can;
       this.state.fights = fights;
