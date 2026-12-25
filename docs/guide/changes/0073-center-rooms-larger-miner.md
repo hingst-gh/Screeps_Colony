@@ -1,4 +1,4 @@
-# Change 72: a larger miner for the rooms in the middle of a sector
+# Change 73: a larger miner for the rooms in the middle of a sector
 
 Part of the Source Keeper room work Drenin asked for on 2026-12-24.
 
