@@ -1026,9 +1026,6 @@ export const Tuning = {
   // A standard upgrader younger than this is boosted when the room
   // holds the compound; an older one is not worth it.
   UPGRADE_BOOST_MIN_LIFE: 1300,
-  // Ticks a hauler takes to load the link beside storage again after
-  // it has sent, for working out what a pair of links can deliver.
-  LINK_LOAD_TICKS: 2,
   // A boosted upgrader sets out for the labs to hand the boost back
   // when its life left is twice the distance plus this many ticks.
   UPGRADE_UNBOOST_MARGIN: 40,
@@ -1057,13 +1054,6 @@ export const Tuning = {
   // The share of the time a keeper room is worked: Invader groups there
   // are strong, and the crews wait at home until they are gone.
   KEEPER_RAID_UPTIME: 0.8,
-  // Once keeper rooms have been worked this many ticks, the share lost
-  // to raids is taken from the count instead, within these bounds.
-  KEEPER_RAID_MEASURE_TICKS: 20000,
-  KEEPER_RAID_UPTIME_MIN: 0.5,
-  KEEPER_RAID_UPTIME_MAX: 0.98,
-  // A keeper room given up counts as raided for this long while it is unsafe.
-  KEEPER_RAID_MEMORY_TICKS: 1500,
   // In a pair of hunters each one keeps at least this share of its hits
   // through a fight (or KEEPER_HITS_MARGIN, if that is less).
   KEEPER_PAIR_MARGIN: 0.5,

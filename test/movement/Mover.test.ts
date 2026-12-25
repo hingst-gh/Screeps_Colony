@@ -321,3 +321,30 @@ describe("a tired creep moved off its path by something else", () => {
     expect(a.pos.x).toBe(2);
   });
 });
+
+describe("a walk to the room next door, begun beside another exit", () => {
+  // Seen live: loaded haulers on their way home came into the room
+  // between through its east side. The search looked at the east room
+  // first, which used up the second of its two rooms, and the path
+  // stopped on the north exit tile. Carried over, the creep got no
+  // order, was carried back, and so on for hundreds of ticks.
+  it("gets home without bouncing on the border", () => {
+    const row = ".".repeat(50);
+    const open = Array(50).fill(row);
+    const grid = new Grid({ W2N2: open, W2N1: open, W1N1: open });
+    const a = grid.add("a", 48, 7, "W2N1", ["carry", "carry", "move"], { carried: 100 });
+    const goal = new GridPos(13, 19, "W2N2");
+    const seen: string[] = [];
+    for (let t = 0; t < 200 && !(a.pos.roomName === "W2N2" && a.pos.getRangeTo(goal) <= 1); t++) {
+      Mover.go(a as unknown as Creep, goal as unknown as RoomPosition, 1, { maxRooms: a.pos.roomName === "W2N2" ? 1 : 2 });
+      Mover.settle();
+      grid.tick();
+      seen.push(a.pos.roomName);
+    }
+    expect(a.pos.roomName).toBe("W2N2");
+    expect(a.pos.getRangeTo(goal)).toBeLessThanOrEqual(1);
+    const first = seen.indexOf("W2N2");
+    expect(seen.slice(first).every((room) => room === "W2N2")).toBe(true);
+    expect(seen).not.toContain("W1N1");
+  });
+});

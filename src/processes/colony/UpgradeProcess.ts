@@ -65,11 +65,7 @@ export class UpgradeProcess extends ColonyChild {
     const reserve = Tuning.EXCESS_RESERVE_ENERGY + (view.storage ? Math.max(Tuning.STORAGE_RESERVE_ENERGY, SiegePlan.reserve(controller.level)) : 0);
     this.state.reserve = reserve;
     this.state.capped = capped;
-    // Fed through links, the standard upgraders are no more than the
-    // links can keep working.
-    const fedBy = view.controllerLink && view.hubLink ? UpgradePlan.linkFed(view.hubLink.pos.getRangeTo(view.controllerLink), works, Tuning.LINK_LOAD_TICKS) : undefined;
-    this.state.linkFed = fedBy ?? 0;
-    const crew = UpgradePlan.crew(spare, capacity, works, box ? Math.min(spots.length, fedBy ?? spots.length) : 1, reserve, capped, typeof CONTROLLER_MAX_UPGRADE_PER_TICK === "number" ? CONTROLLER_MAX_UPGRADE_PER_TICK : 15);
+    const crew = UpgradePlan.crew(spare, capacity, works, box ? spots.length : 1, reserve, capped, typeof CONTROLLER_MAX_UPGRADE_PER_TICK === "number" ? CONTROLLER_MAX_UPGRADE_PER_TICK : 15);
     // While building holds upgrading back, the upgraders' container gets
     // no energy, so no upgrader is ordered either: one would stand idle.
     // Those alive stay and use what is left.
@@ -172,16 +168,6 @@ export class UpgradeProcess extends ColonyChild {
         task.x = creep.memory.at.x;
         task.y = creep.memory.at.y;
       }
-      // Top up while it works. The game lets a creep take energy and
-      // upgrade in the same tick; fetching as a task of its own costs a
-      // 15 WORK upgrader with one CARRY every fourth tick.
-      if (task?.t === "upgrade") {
-        const works = creep.body.filter((p) => p.type === WORK).length;
-        const feed = view.controllerLink ?? box;
-        if (feed && creep.store[RESOURCE_ENERGY] < 2 * works && feed.store[RESOURCE_ENERGY] > 0 && creep.pos.isNearTo(feed)) {
-          if (creep.withdraw(feed, RESOURCE_ENERGY) === OK) this.state.topUps = ((this.state.topUps as number | undefined) ?? 0) + 1;
-        }
-      }
     }
     for (const creep of rebuilding ? [] : roamers) {
       WorkerDuties.assign(creep, view, ["upgrade"], { by: this.label, allowHarvest: false, topUp: true, skip: box?.id });
@@ -269,7 +255,6 @@ export class UpgradeProcess extends ColonyChild {
       lines.push(`No upgraders are ordered for now: ${this.state.held} spawn, tower, extension or storage sites are waiting, and builders get the energy first. Upgraders already alive use what is left.`);
     }
     if (this.colony.labs && this.colony.labs.x >= 0) lines.push(`New standard upgraders are boosted when the room holds 30 of a compound per WORK part: GH (1.5 times the progress), GH2O (1.8), and at level 8 XGH2O (2). Boosted so far: ${this.state.boosted ?? 0}; at the labs now: ${this.state.boosting ?? 0}. A boosted one walks back to the labs at the end of its life and gets half the compound back (so far: ${this.state.returned ?? 0}).`);
-    if ((this.state.linkFed as number) > 0) lines.push(`Fed through links: they can keep ${this.state.linkFed} standard upgraders working, so no more than that are made. A standard upgrader takes energy and upgrades in the same tick.`);
     if (this.state.capped) lines.push("Level 8: the game lets a room put at most 15 energy a tick into its controller, so one standard upgrader is kept and no excess upgraders. That still counts toward the account's level. Unused energy goes to walls, the nuker, the power spawn, other rooms and the market.");
     lines.push(
       this.stage < 2

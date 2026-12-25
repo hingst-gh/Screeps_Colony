@@ -188,7 +188,20 @@ export class Grid {
         for (const name of world.terrain.keys()) map[name] = world.room(name);
         return map;
       },
-      map: { getRoomTerrain: (name: string) => ({ get: (x: number, y: number) => world.cell(name, x, y) }) },
+      map: {
+        getRoomTerrain: (name: string) => ({ get: (x: number, y: number) => world.cell(name, x, y) }),
+        // Rooms of this world that lie beside the named one, by side (1 top, 3 right, 5 bottom, 7 left).
+        describeExits: (name: string) => {
+          const at = WorldPos.roomXY(name);
+          const exits: Record<string, string> = {};
+          if (!at) return exits;
+          for (const [side, dx, dy] of [["1", 0, -1], ["3", 1, 0], ["5", 0, 1], ["7", -1, 0]] as Array<[string, number, number]>) {
+            const next = WorldPos.roomName(at.x + dx, at.y + dy);
+            if (world.terrain.has(next)) exits[side] = next;
+          }
+          return exits;
+        },
+      },
       getObjectById: (id: string) => [...world.creeps, ...world.structures, ...world.sites].find((o) => o.id === id) ?? null,
     };
   }
@@ -259,8 +272,10 @@ export class Grid {
     const plain = opts.plainCost ?? 1;
     const swamp = opts.swampCost ?? 5;
     const maxOps = opts.maxOps ?? 2000;
+    // As in the game: a room counts toward maxRooms the first time the
+    // search looks at a tile in it, whether or not it is on the way.
     const allowed = new Set<string>([from.roomName]);
-    if ((opts.maxRooms ?? 16) > 1) allowed.add(goal.pos.roomName);
+    const maxRooms = opts.maxRooms ?? 16;
     const matrices = new Map<string, GridMatrix | false | undefined>();
     const matrix = (room: string): GridMatrix | false | undefined => {
       if (!matrices.has(room)) matrices.set(room, opts.roomCallback ? opts.roomCallback(room) : undefined);
@@ -302,7 +317,7 @@ export class Grid {
       // From an exit tile the way on is across. The game's search works on
       // one big map, so it may plan a slanting step over the border; the
       // creep is carried straight across all the same (see tick()).
-      if (over && allowed.has(over.roomName)) {
+      if (over) {
         nexts.push(over);
         const alongX = over.x === 0 || over.x === 49;
         for (const d of [-1, 1]) nexts.push(alongX ? new GridPos(over.x, over.y + d, over.roomName) : new GridPos(over.x + d, over.y, over.roomName));
@@ -319,6 +334,10 @@ export class Grid {
         if (cell === 1) continue;
         const m = matrix(n.roomName);
         if (m === false) continue;
+        if (!allowed.has(n.roomName)) {
+          if (allowed.size >= maxRooms) continue;
+          allowed.add(n.roomName);
+        }
         const set = m ? m.get(n.x, n.y) : 0;
         if (set === 255) continue;
         const g = node.g + (set > 0 ? set : cell === 2 ? swamp : plain);
