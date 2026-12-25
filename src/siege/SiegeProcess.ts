@@ -6,7 +6,7 @@ import { Intel } from "../world/Intel";
 import { Arsenal, Tier } from "./Arsenal";
 import { Attrition } from "./Attrition";
 import { Drain } from "./Drain";
-import { Entry, EntryScore } from "./EntryScore";
+import { Entry, EntryScore, SiegeMap } from "./EntryScore";
 import { Hold } from "./Hold";
 import { NukeChoice } from "./NukeChoice";
 import { Raid } from "./Raid";
@@ -68,6 +68,22 @@ export class SiegeProcess extends Process {
     if (played.outcome.left[1] < ours.length || played.state.retreating) return { go: false, why: `played ahead, the squad ${played.state.retreating ? `withdrew (${played.state.retreating})` : "lost creeps"}` };
     const cost = squad.w * Arsenal.cost(arsenal.wrecker) + squad.h * Arsenal.cost(arsenal.healer) + squad.r * Arsenal.cost(arsenal.ranged);
     return { go: true, why: `wall at ${best.x},${best.y}: ${squad.w} wreckers, ${squad.h} healers, ${squad.r} ranged; about ${s.ticks} ticks`, squad, cost, best, alternative };
+  }
+
+  // What an ally's creeps in the room lack, for us to bring on top of a
+  // squad that stands alone: a ranged fighter if they have none (cheap
+  // creeps in a gap stop a squad that cannot shoot), and healers if the
+  // towers do more to their foremost creep than all their healing mends.
+  static lacks(guests: { x: number; y: number; heal: number; ranged: number }[], map: SiegeMap, healerPower: number): { h: number; r: number; why: string } {
+    if (guests.length === 0) return { h: 0, r: 0, why: "" };
+    const why: string[] = [];
+    const r = guests.some((g) => g.ranged > 0) ? 0 : 1;
+    if (r > 0) why.push("has no ranged fighter there");
+    const mended = guests.reduce((sum, g) => sum + g.heal * Arsenal.HEAL, 0);
+    const taken = Math.max(...guests.map((g) => EntryScore.damageAt(map, g)));
+    const h = taken > mended && healerPower > 0 ? Math.min(Tuning.SIEGE_ALLY_EXTRA_HEALERS, Math.ceil((taken - mended) / healerPower)) : 0;
+    if (h > 0) why.push(`heals ${mended} a tick under ${taken} of tower fire`);
+    return { h, r, why: why.join(" and ") };
   }
 
   static plan(best: Entry, alternative: Entry | undefined, retreat: { x: number; y: number }): SquadPlan {
@@ -406,6 +422,24 @@ export class SiegeProcess extends Process {
     }
   }
 
+  // A joint siege: what the ally's creeps there lack comes on top of
+  // the squad just decided. Returns the words for the reason.
+  private forAlly(room: string, op: Op, facts: SiegeFacts, energy: number, tier: Tier): string {
+    const seen = Game.rooms[room];
+    if (!seen || SiegeTargets.all()[room]?.goal !== "ally" || !op.squad || op.squad.w === 0) return "";
+    const count = (c: Creep, type: BodyPartConstant): number => c.body.filter((p) => p.type === type && p.hits > 0).length;
+    const guests = seen.find(FIND_HOSTILE_CREEPS).filter((c) => SiegeTargets.friend(c.owner.username));
+    const arsenal = Arsenal.of(energy, tier);
+    const add = SiegeProcess.lacks(guests.map((c) => ({ x: c.pos.x, y: c.pos.y, heal: count(c, HEAL), ranged: count(c, RANGED_ATTACK) })), facts.map, Arsenal.healing(arsenal.healer, tier));
+    const r = Math.min(add.r, Math.max(0, Tuning.SIEGE_MAX_RANGED - op.squad.r));
+    if (add.h + r === 0) return "";
+    op.squad = { w: op.squad.w, h: op.squad.h + add.h, r: op.squad.r + r };
+    op.cost = (op.cost ?? 0) + add.h * Arsenal.cost(arsenal.healer) + r * Arsenal.cost(arsenal.ranged);
+    op.brought = `the ally ${add.why}, so the squad brings ${add.h} more healer(s) and ${r} more ranged fighter(s)`;
+    this.tell(room, op, `${op.brought}.`);
+    return `; ${op.brought}`;
+  }
+
   // From what is seen of the room: go straight in, with or without
   // boosts; else drain the towers standing; else wear them down from
   // the border; else wait.
@@ -489,7 +523,8 @@ export class SiegeProcess extends Process {
     }
     op.squad = d.squad;
     op.cost = d.cost;
-    op.budget = (d.cost ?? 0) * Tuning.SIEGE_BUDGET_SQUADS;
+    d.why += this.forAlly(room, op, facts, energy, tier);
+    op.budget = (op.cost ?? 0) * Tuning.SIEGE_BUDGET_SQUADS;
     this.set(room, op, "gather", tier > 0 ? `${d.why}; boosted, tier ${tier}` : d.why);
     return;
   }
@@ -1092,6 +1127,7 @@ export class SiegeProcess extends Process {
         if (!d.go) return this.set(room, op, "leave", `the towers are empty, but ${d.why}`);
         op.mode = "break";
         op.squad = { w: d.squad!.w, h: Math.max(d.squad!.h, op.squad?.h ?? 0), r: d.squad!.r };
+        this.forAlly(room, op, silent, Game.rooms[home]?.energyCapacityAvailable ?? 0, (op.tier ?? 0) as Tier);
         op.cost = d.cost;
         op.budget = (op.budget ?? 0) + (d.cost ?? 0) * Tuning.SIEGE_BUDGET_SQUADS;
         this.tell(room, op, "its towers are empty. The wreckers are being made; the healers stay and keep the towers empty.");

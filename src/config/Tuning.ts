@@ -903,6 +903,9 @@ export const Tuning = {
   // after some were seen there, the ally counts as having pulled out.
   // Longer than the gap between two of its waves should be.
   SIEGE_ALLY_GONE_TICKS: 200,
+  // Joint siege: healers brought on top for an ally whose creeps there
+  // are healed less than the towers hurt them, at most.
+  SIEGE_ALLY_EXTRA_HEALERS: 2,
   // How long before anybody's nuke lands in a besieged room our creeps
   // leave it. The walk out is at most 50 tiles.
   SIEGE_NUKE_CLEAR_TICKS: 80,

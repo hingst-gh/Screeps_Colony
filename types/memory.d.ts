@@ -328,6 +328,7 @@ interface SiegeOpMemory {
   regroups?: number; // times this siege's squad pulled back to heal and went in again
   regroup?: boolean; // it is doing so now
   walk?: number; // ticks the scout took from the spawn to the target
+  brought?: string; // joint siege: what the squad brings on top for the ally, in words
   mate?: { seen: number; last: number }; // joint siege: most ally creeps seen in the room at once, and when last
   incoming?: number[]; // landing ticks of nukes seen in flight there, anybody's
   formed?: number; // the fight (by its starting tick) whose first group has met inside the room
