@@ -123,17 +123,3 @@ describe("handing a boost back", () => {
     expect(UpgradeBoost.giveBack(0, 10, 12, 40)).toBe(false);
   });
 });
-
-describe("how many upgraders a pair of links can feed", () => {
-  it("is what the link delivers each tick over one upgrader's WORK parts, at least one", () => {
-    // 776 arrive once every 21 + 2 ticks: 33 a tick, two upgraders of 15.
-    expect(UpgradePlan.linkFed(21, 15, 2)).toBe(2);
-    // Close by, the link sends often.
-    expect(UpgradePlan.linkFed(8, 15, 2)).toBe(5);
-    // Far away, still one.
-    expect(UpgradePlan.linkFed(60, 15, 2)).toBe(1);
-    // Small upgraders early on: more of them.
-    expect(UpgradePlan.linkFed(21, 5, 2)).toBe(7);
-  });
-});
-

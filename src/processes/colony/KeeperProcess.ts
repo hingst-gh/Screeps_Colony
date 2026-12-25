@@ -135,30 +135,6 @@ export class KeeperProcess extends ColonyChild {
     for (const key of Object.keys(this.colony.spawn)) {
       if (key.startsWith("lairdig:") && !rooms.some((r) => `lairdig:${r}` === key)) ColonyStore.withdraw(home, key);
     }
-    // Count how much of the time Invaders keep the crews out, so the
-    // forecast stops guessing. A room a raid took off the list still
-    // counts while it stays unsafe.
-    const raid = (this.state.raid ??= { w: 0, r: 0, rooms: {} }) as { w: number; r: number; rooms: Record<string, number> };
-    for (const room of rooms) raid.rooms[room] = Game.time;
-    for (const room of Object.keys(raid.rooms)) {
-      const listed = rooms.includes(room);
-      const unsafe = Intel.unsafe(room);
-      if (!listed && (!unsafe || Game.time - raid.rooms[room] > Tuning.KEEPER_RAID_MEMORY_TICKS)) {
-        delete raid.rooms[room];
-        continue;
-      }
-      raid.w++;
-      if (unsafe) raid.r++;
-    }
-    KeeperWatch.uptime.set(home, KeeperPlan.uptime(raid.w, raid.r));
-    if (raid.w > 0) {
-      lines.push(
-        `Invaders kept the crews out for ${raid.r} of the ${raid.w} room-ticks counted (${Math.round((100 * raid.r) / raid.w)}%). ` +
-          (raid.w < Tuning.KEEPER_RAID_MEASURE_TICKS
-            ? `The forecast still assumes ${Math.round(100 * (1 - Tuning.KEEPER_RAID_UPTIME))}% until ${Tuning.KEEPER_RAID_MEASURE_TICKS} are counted.`
-            : `The forecast uses ${Math.round(100 * (1 - KeeperPlan.uptime(raid.w, raid.r)))}%.`),
-      );
-    }
     for (const creep of hunters) this.direct(creep, rooms);
     for (const creep of ColonyStore.byRole(home, "lairDigger")) this.dig(creep, rooms);
     const fights = this.state.fights as Record<string, boolean> | undefined;

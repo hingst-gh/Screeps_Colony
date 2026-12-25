@@ -276,8 +276,7 @@ export class KeeperPlan {
   //   hunter: the hunter's cost
   //   walk: ticks the hunter needs from its spawn to the room
   //   parts: the hunter's size, for the time it takes to make
-  //   uptime: the share of time the crews are not kept home by Invaders
-  static room(sources: RemoteEstimate[], hunter: { cost: number; parts: number } | undefined, walk: number, uptime: number = Tuning.KEEPER_RAID_UPTIME): KeeperRoomVerdict {
+  static room(sources: RemoteEstimate[], hunter: { cost: number; parts: number } | undefined, walk: number): KeeperRoomVerdict {
     const none = { ok: false, ratio: 0, net: 0, income: 0, cost: 0, hunting: 0 };
     if (!hunter) return { ...none, why: "the spawn cannot make a creep that beats a keeper yet" };
     if (sources.length === 0) return { ...none, why: "no source there would be worked" };
@@ -290,20 +289,10 @@ export class KeeperPlan {
     // Invaders come to a room after about 100,000 energy is dug there,
     // in a keeper room in strong groups, and the crews go home until
     // they are gone. That time earns nothing.
-    const income = sources.reduce((sum, s) => sum + s.income, 0) * uptime;
+    const income = sources.reduce((sum, s) => sum + s.income, 0) * Tuning.KEEPER_RAID_UPTIME;
     const cost = sources.reduce((sum, s) => sum + s.cost, 0) + hunting;
     const ratio = income / cost;
     return { ok: ratio >= Tuning.REMOTE_MIN_RETURN, ratio, net: income - cost, income, cost, hunting };
-  }
-
-  // The share of time keeper room crews were not kept home by Invaders,
-  // from what was counted. Until enough ticks are counted the guess
-  // stands; after that the count, kept within sensible bounds.
-  //   worked: ticks a keeper room was worked or would have been
-  //   raided: those of them it was unsafe
-  static uptime(worked: number, raided: number): number {
-    if (worked < Tuning.KEEPER_RAID_MEASURE_TICKS) return Tuning.KEEPER_RAID_UPTIME;
-    return Math.max(Tuning.KEEPER_RAID_UPTIME_MIN, Math.min(Tuning.KEEPER_RAID_UPTIME_MAX, 1 - raided / worked));
   }
 
   // Whether a hunter can clear a group of Invader creeps by itself. In

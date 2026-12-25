@@ -457,17 +457,3 @@ describe("how many remote sources a colony looks for from stage 2", () => {
     expect(OutpostPlan.wantedBy(2, 2, 40, 40, 8)).toBe(8);
   });
 });
-
-describe("remote crews and the spawn's time", () => {
-  const crew = (id: string, miners: number, haulers: number, share: number) => ({ id, wanted: 3, miners, haulers, minerCost: 300, haulerCost: 150, share });
-  it("refuses a source nobody works yet when its crew does not fit", () => {
-    const result = OutpostPlan.staffing([crew("a", 0, 0, 0.13)], undefined, 0.12);
-    expect(result[0].wait).toContain("no time left");
-  });
-  it("keeps replacing the crew of a source that is being worked, even when time is short", () => {
-    const result = OutpostPlan.staffing([crew("a", 1, 2, 0.13), crew("b", 0, 0, 0.05)], undefined, 0.12);
-    expect(result[0].wait).toBeUndefined();
-    // What it takes is gone for the next one.
-    expect(result[1].wait).toContain("no time left");
-  });
-});

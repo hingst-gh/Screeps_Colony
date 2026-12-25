@@ -263,7 +263,13 @@ export class Mover {
     const crossing = (): boolean => {
       const over = trip.path[trip.i];
       const after = trip.path[trip.i + 1];
-      return over !== undefined && over.roomName !== here.roomName && Mover.onEdge(here) && WorldPos.range(here, over) <= 1 && after?.roomName !== here.roomName;
+      if (over === undefined || over.roomName === here.roomName || !Mover.onEdge(here) || WorldPos.range(here, over) > 1) return false;
+      // A path that ENDS on the exit tile across is only a way on when
+      // the goal is over there. Otherwise it is a path that fell short,
+      // and the creep has just been carried off its last tile: waiting
+      // here would carry it back and forth for good (seen live).
+      if (after === undefined) return over.roomName === want.to.roomName;
+      return after.roomName !== here.roomName;
     };
     if (!next && crossing()) {
       trip.stuck = 0;
@@ -476,6 +482,14 @@ export class Mover {
     // of them is where it is going.
     const edge = (n: number): boolean => n - want.range <= 0 || n + want.range >= 49;
     const inner = maxRooms === 1 && !edge(want.to.x) && !edge(want.to.y);
+    // The game counts a room toward maxRooms the first time the search
+    // looks at a tile in it, wanted or not. A creep beside another exit
+    // would spend its second room on the wrong neighbour and get a path
+    // that stops at the border. So for a walk to the room next door,
+    // every other room is shut by name.
+    const here = creep.pos.roomName;
+    const nextDoor = !sameRoom && Object.values(Game.map.describeExits(here) ?? {}).includes(want.to.roomName);
+    const shut = (roomName: string): boolean => (sameRoom && maxRooms === 1) || nextDoor ? roomName !== here && roomName !== want.to.roomName : false;
     const result = PathFinder.search(
       creep.pos,
       { pos: want.to, range: want.range },
@@ -485,6 +499,7 @@ export class Mover {
         maxRooms,
         maxOps: Math.min(Tuning.MOVE_SEARCH_OPS * maxRooms, Tuning.MOVE_SEARCH_OPS_MAX),
         roomCallback: (roomName: string) => {
+          if (shut(roomName)) return false;
           const costs = detour && roomName === creep.pos.roomName ? RoomCosts.withCreeps(roomName, creep, inner) : RoomCosts.of(roomName, inner);
           // In a Source Keeper room the tiles a keeper reaches cost more
           // (keepers/KeeperWatch.ts); any other room comes back as it is.
