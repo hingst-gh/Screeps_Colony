@@ -49,6 +49,31 @@ describe("Thrift: what is given up while CPU is short", () => {
       expect(run.sim.logs.join("\n")).toContain("thrift level 1");
     });
 
+    it("does not take the drop from making a pixel for a shortage", () => {
+      cpu().bucket = 10000;
+      expect(Thrift.level()).toBe(0);
+      // A pixel is made: 10,000 leave the bucket at once.
+      run.sim.time += 60;
+      Memory.pixels = { made: 1, last: Game.time };
+      cpu().bucket = 0;
+      run.sim.time += 40;
+      cpu().bucket = 600;
+      expect(Thrift.level()).toBe(0);
+      // The bucket refills and wobbles by a few points: still nothing.
+      run.sim.time += 100;
+      cpu().bucket = 580;
+      expect(Thrift.level()).toBe(0);
+      // A real drain soon after a pixel still counts.
+      run.sim.time += 100;
+      cpu().bucket = 200;
+      expect(Thrift.level()).toBe(1);
+      // And long after a pixel any fall under the mark counts again.
+      Memory.thrift = { level: 0, at: Game.time, seen: Game.time, bucket: 3000 };
+      run.sim.time += 2000;
+      cpu().bucket = 2950;
+      expect(Thrift.level()).toBe(1);
+    });
+
     it("a colony works fewer remote sources, and takes them up again", () => {
       run.colony("W21S27", 6);
       for (const o of ["W20S27", "W21S26", "W22S27", "W21S28"]) run.outland(o);

@@ -1452,7 +1452,10 @@ optional creeps (`src/kernel/Thrift.ts`):
 - Over 7,000 and not falling: one level comes off, at most one in 1,000
   ticks.
 - A low bucket that is filling up again changes nothing. That is the
-  case right after a pixel was made.
+  case right after a pixel was made. The drop from the pixel itself is
+  never counted: a look with a pixel made since the last one compares
+  nothing, and for 1,000 ticks after a pixel only a fall of 300 between
+  two looks counts as falling (change note 0100).
 
 `thrift()` in the console shows the level. What thrift cannot do is give
 up a room: if the home rooms alone need more than the limit, the bucket
