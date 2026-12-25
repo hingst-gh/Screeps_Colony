@@ -633,9 +633,13 @@ at only every 25 ticks, or when a scout needs its next room.
 The account may own as many rooms as its Global Control Level. While it
 owns fewer, the Expansion process looks for the next one.
 
-**Who can found a colony.** A colony with controller level 4, 1,300
-spawn capacity and no serious threat at home. Below that it cannot make
-a claimer and full-size settlers.
+**Who can found a colony.** A colony with controller level 3, 800
+spawn capacity and no serious threat at home: a claimer costs 650. It
+was level 4 and 1,300 until change note 0097. Played in the simulator
+with a free room next door, the early claim came at tick 700 instead of
+13,500, and after 16,000 ticks the two rooms together had upgraded and
+built 393,000 energy against 300,000. The price is the parent's own
+level 4, about 2,500 ticks later, since its spawn also makes settlers.
 
 **Where it looks.** Every room within 2 rooms of such a colony. Scouts
 go that far while a room is wanted. Rooms behind a zone wall (a novice or
@@ -1750,3 +1754,4 @@ is removed once a live check has seen it work.
 | Walls to 3 times the usual goal in peace | The room is open to every player or will be within 21 days, and storage holds 40,000 energy | `explain("Walls ROOM")` says "That is the higher goal: the room is open to every player, or will be within three weeks"; one builder raising ramparts | 0089 |
 | Closed remote room looked at by a scout and reopened | Armed enemies seen in a room where the colony digs | `explain("Scout ROOM")`: "ROOM is closed for armed enemies; a scout is looking at ..." and then "ROOM is open again: a scout saw it and N rooms next to it clear"; the crew goes back within a few hundred ticks, not 3,000 | 0094 |
 | Thrift: fewer remote sources while CPU is short | The CPU bucket under 4,000 and lower than 100 ticks before | A log line "The CPU bucket is at N and falling: thrift level 1"; `thrift()` shows the level; `explain("Outposts ROOM")` wants one source fewer; the bucket recovers and the level comes off | 0081 |
+| Second room claimed from controller level 3 | A colony at level 3 with 800 spawn capacity, a free room on the account and an agreed room in reach | `explain("Expansion")` names the room; a claimer is made; watch that the home room still gets its tower and ramparts on time | 0097 |

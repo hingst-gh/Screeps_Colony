@@ -798,9 +798,13 @@ export const Tuning = {
 
   // --- Expansion ---------------------------------------------------------
   // A colony can found another once it has this controller level and
-  // spawn capacity (a claimer, and settlers of full size).
-  EXPAND_PARENT_LEVEL: 4,
-  EXPAND_PARENT_CAPACITY: 1300,
+  // spawn capacity: a claimer costs 650. It was level 4 and 1,300.
+  // Played in the simulator from level 3 with a free room next door:
+  // claimed at tick 700 instead of 13,500, and after 16,000 ticks the
+  // two rooms had upgraded and built 393,000 energy against 300,000;
+  // the parent reached level 4 about 2,500 ticks later.
+  EXPAND_PARENT_LEVEL: 3,
+  EXPAND_PARENT_CAPACITY: 800,
   // How many rooms away from a colony a new room may be, and how far
   // scouts look while the empire has room for another colony.
   EXPAND_RANGE: 2,
