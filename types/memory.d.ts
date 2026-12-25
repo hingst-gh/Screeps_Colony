@@ -102,6 +102,7 @@ interface ColonyMemory {
   spawn: { [key: string]: SpawnRequest };
   threat: number; // hostiles the bot may fire on, seen last check
   bank?: BankJobMemory; // the power bank this colony is breaking (processes/colony/BankProcess.ts)
+  minersSent?: Record<string, number>; // young colony: sources whose miner the parent sends, with the tick Expansion last said so
   siege?: number; // an enemy force able to do damage is counted as present (seen here or next door lately); holds until this tick
   war?: number; // tick of the last check that found a hostile player who has attacked this room
   raise?: boolean; // at war: storage holds the defence stock, so walls may be raised past the usual goal

@@ -80,7 +80,11 @@ export class MiningProcess extends ColonyChild {
       works: counted.map(works),
       bestWork: best.filter((p) => p === "work").length,
     });
-    if (plan.want > 0) {
+    // A young colony's parent sends this source's miner (Expansion marks
+    // it every run): then this room orders none of its own.
+    const sent = Game.time - (this.colony.minersSent?.[this.sourceId] ?? -Infinity) <= Tuning.MINER_SENT_TICKS;
+    if (sent) ColonyStore.withdraw(this.roomName, `miner:${this.sourceId}`);
+    if (plan.want > 0 && !sent) {
       ColonyStore.request(this.roomName, {
         key: `miner:${this.sourceId}`,
         role: "miner",

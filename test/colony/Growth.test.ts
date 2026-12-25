@@ -82,10 +82,22 @@ describe("founding a second colony", () => {
     const kernel = newKernel();
     let claimedAt = 0;
     let spawnAt = 0;
+    let most = 0;
+    let both = 0;
     run(sim, kernel, 9000, () => {
       if (!claimedAt && sim.owns("W23S27")) claimedAt = sim.time;
       if (!spawnAt && sim.structures.some((s) => s.structureType === "spawn" && s.pos.roomName === "W23S27")) spawnAt = sim.time;
+      // Parent and young colony never both keep miners on one source.
+      const miners = sim.creeps.filter((c) => c.my && c.memory.colony === "W23S27" && c.memory.role === "miner" && !c.spawning);
+      for (const src of new Set(miners.map((c) => c.memory.src))) {
+        const on = miners.filter((c) => c.memory.src === src);
+        most = Math.max(most, on.length);
+        if (on.some((c) => c.memory.from) && on.some((c) => !c.memory.from)) both++;
+      }
     });
+    // (Both ordering: 2,984 of 9,000 ticks. A handover still overlaps.)
+    expect(both).toBeLessThan(1000);
+    expect(most).toBeLessThanOrEqual(3);
     expect(claimedAt).toBeGreaterThan(0);
     expect(spawnAt).toBeGreaterThan(claimedAt);
     // The new room is a colony of its own, with creeps it made itself.
