@@ -1,3 +1,4 @@
+import { Thrift } from "../../kernel/Thrift";
 import { ColonyStore } from "../../colony/ColonyStore";
 import { Tuning } from "../../config/Tuning";
 import { BankCrew, BankOffer, BankVerdict, PowerBankPlan } from "../../power/PowerBankPlan";
@@ -59,7 +60,7 @@ export class BankProcess extends ColonyChild {
           siege: (this.colony.siege ?? 0) > Game.time,
           power: (storage?.store[POWER] ?? 0) + (room.terminal?.store[POWER] ?? 0),
           use: room.terminal !== undefined || view.structures.some((s) => s.structureType === "powerSpawn"),
-        }) ?? (crew ? undefined : "the spawn cannot make a pair strong enough");
+        }) ?? (crew ? Thrift.refusal() : "the spawn cannot make a pair strong enough");
       // Looking for a bank is not needed every tick.
       const due = Game.time >= ((this.state.next as number | undefined) ?? 0);
       if (!why && crew && !due) return this.retire(storage);

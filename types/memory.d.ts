@@ -283,6 +283,7 @@ interface Memory {
   market?: { reserve?: number; noBuy?: boolean; earned?: number; spent?: number; fees?: number }; // the owner's market settings (console: market) and running totals in credits
   operators?: { [name: string]: { home?: string } }; // our power creeps and the room each works in (processes/empire/OperatorProcess.ts)
   powerFactories?: string[]; // rooms whose factory an operator may give a level, which it keeps for good (console: powerFactory)
+  thrift?: { level: number; at: number; seen: number; bucket: number }; // what is given up while CPU is short (kernel/Thrift.ts)
   powerRooms?: string[]; // rooms where the owner lets operators switch power on (console: powerRoom)
   siege?: SiegeMemory; // rooms the owner has named for a siege (console: besiege, unsiege, sieges)
   walk?: "stock"; // the owner has switched walking back to the game's own moveTo (console: walking)

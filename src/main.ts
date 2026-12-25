@@ -4,6 +4,7 @@ import { Kernel } from "./kernel/Kernel";
 import { Pixels } from "./kernel/Pixels";
 import { ProcessRegistry } from "./kernel/ProcessRegistry";
 import { PowerConsole } from "./power/PowerConsole";
+import { Thrift } from "./kernel/Thrift";
 import { EmpireProcess } from "./processes/empire/EmpireProcess";
 import { registerAll } from "./processes/registerAll";
 
@@ -17,6 +18,7 @@ const kernel = new Kernel(registerAll(new ProcessRegistry()), EmpireProcess.TYPE
 kernel.onAct(() => CreepRunner.runAll());
 Explain.install(kernel);
 PowerConsole.install();
+Thrift.install();
 
 export const loop = (): void => {
   kernel.tick();
