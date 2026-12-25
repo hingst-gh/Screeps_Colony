@@ -42,6 +42,18 @@ export class EmpireProcess extends Process {
         this.decide(`Stopped ${child.label} because the room is no longer ours`);
       }
     }
+    // What Memory holds about a room that is no longer ours goes too.
+    // Left behind, its last threat level kept pixels from being made for
+    // ever, and the rooms it harvested still counted as our territory.
+    // The last record is kept while we own nothing: it is how a respawn
+    // is told from a first start (MemoryStore.respawned).
+    if (owned.length > 0 && Memory.colonies) {
+      for (const name of Object.keys(Memory.colonies)) {
+        if (owned.includes(name)) continue;
+        delete Memory.colonies[name];
+        this.decide(`Cleared what was saved about ${name}: the room is no longer ours`);
+      }
+    }
 
     // Creeps with no colony that are outside every owned room (the old
     // bot's remote workers) go to the nearest colony. Colonies take in the

@@ -2,6 +2,7 @@ import { BuildOrder } from "../build/BuildOrder";
 import { Tuning } from "../config/Tuning";
 import { SiegePlan } from "../defense/SiegePlan";
 import { Matcher } from "../hauling/Matcher";
+import { Downgrade } from "../upgrade/Downgrade";
 import { RoomView } from "../world/RoomView";
 
 // The jobs a creep with WORK and CARRY parts can be put to, in the order
@@ -146,8 +147,8 @@ export class WorkerDuties {
         return { t: "transfer", id: target.id, why: "the spawn or an extension needs energy" };
       }
       case "guard": {
-        if (!controller?.my || controller.ticksToDowngrade >= Tuning.CONTROLLER_GUARD_TICKS) return undefined;
-        return { t: "upgrade", id: controller.id, why: `controller downgrades in ${controller.ticksToDowngrade} ticks` };
+        if (!controller?.my || controller.ticksToDowngrade >= Downgrade.guardBelow(controller.level)) return undefined;
+        return { t: "upgrade", id: controller.id, why: controller.ticksToDowngrade < Tuning.CONTROLLER_GUARD_TICKS ? `controller downgrades in ${controller.ticksToDowngrade} ticks` : `keeping the downgrade timer (${controller.ticksToDowngrade}) above ${Downgrade.safeModeFloor(controller.level)}, under which the game refuses safe mode` };
       }
       case "tower": {
         const target = nearest(

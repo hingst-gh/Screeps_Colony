@@ -52,9 +52,14 @@ export class UpgradePlan {
   //   standardWorks: WORK parts on one standard upgrader
   //   spots: how many standard upgraders have room to stand
   //   reserve: energy to leave unspent
-  static crew(spare: number, capacity: number, standardWorks: number, spots: number, reserve: number = Tuning.EXCESS_RESERVE_ENERGY): UpgradeCrew {
+  //   capped: the controller is at its last level, where the game lets
+  //     a room put in only `cap` energy a tick however many upgrade
+  static crew(spare: number, capacity: number, standardWorks: number, spots: number, reserve: number = Tuning.EXCESS_RESERVE_ENERGY, capped = false, cap = 15): UpgradeCrew {
     const none = { count: 0, works: 0, energy: 0 };
     if (standardWorks <= 0) return { budget: 0, standard: 0, excess: none };
+    // At the last level one standard upgrader does all the game allows.
+    // More WORK parts there would be paid for and do nothing.
+    if (capped) return { budget: Math.min(cap, standardWorks), standard: 1, excess: none };
     const budget = standardWorks + Math.floor(Math.max(0, spare - reserve) / Tuning.EXCESS_SPEND_TICKS);
     const standard = Math.max(1, Math.min(spots, Math.ceil(budget / standardWorks)));
     return { budget, standard, excess: UpgradePlan.excess(budget - standard * standardWorks, capacity) };

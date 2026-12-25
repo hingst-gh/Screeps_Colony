@@ -13,7 +13,7 @@ export class BuildOrder {
   // What the colony needs soonest first. A tower comes before extensions:
   // a room that can have one and has none is defended by nothing once
   // safe mode ends, and more spawn capacity does not change that.
-  static readonly KINDS: string[] = ["spawn", "rampart", "tower", "extension", "container", "storage", "link", "terminal", "extractor", "factory", "observer", "road"];
+  static readonly KINDS: string[] = ["spawn", "rampart", "tower", "extension", "container", "storage", "link", "terminal", "extractor", "factory", "lab", "observer", "powerSpawn", "nuker", "road"];
 
   // In quiet times a rampart waits for the tower and the extensions:
   // nothing is attacking it, and more spawn capacity makes every later
@@ -55,13 +55,14 @@ export class BuildOrder {
   // How many such sites hold upgrading back right now: 0 when none do.
   //   stored: energy in storage, or nothing when there is no storage
   //   downgrade: ticks until the controller loses a level
+  //   guard: the line under which the timer comes first (upgrade/Downgrade.ts)
   // Not when the controller is close to losing a level. With storage,
   // only while it holds less than those sites still cost: builders load
   // there, and beyond that upgrading takes nothing from them.
-  static holding(sites: SiteLike[], stored: number | undefined, downgrade: number | undefined): number {
+  static holding(sites: SiteLike[], stored: number | undefined, downgrade: number | undefined, guard: number = Tuning.CONTROLLER_GUARD_TICKS): number {
     const urgent = BuildOrder.urgent(sites);
     if (urgent.length === 0) return 0;
-    if (downgrade !== undefined && downgrade < Tuning.CONTROLLER_GUARD_TICKS) return 0;
+    if (downgrade !== undefined && downgrade < guard) return 0;
     const owed = urgent.reduce((sum, s) => sum + s.progressTotal - s.progress, 0);
     if (stored !== undefined && stored >= owed) return 0;
     return urgent.length;
