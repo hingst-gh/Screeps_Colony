@@ -225,6 +225,14 @@ export const Tuning = {
   // home over its miner's life is at least this many times the cost of the
   // miner plus the haulers that bring it back.
   REMOTE_MIN_RETURN: 1.5,
+  // A source in use is given up for one not in use only when the new
+  // one's forecast return is this many times better. Its crew moves
+  // over; a source whose road has been started is never given up so.
+  REMOTE_SWITCH_GAIN: 1.3,
+  // Route searches to sources beyond the rooms next door, per tick.
+  REMOTE_ROUTE_SEARCHES: 2,
+  // Lines kept of why each source is or is not used.
+  REMOTE_VERDICT_LINES: 24,
   // Reserving an outpost room doubles what its sources hold. It is done
   // when the extra energy is at least REMOTE_MIN_RETURN times the extra
   // cost (the reserver, the bigger miner, the extra haulers).

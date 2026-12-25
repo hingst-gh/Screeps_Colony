@@ -10,6 +10,7 @@ export interface Candidate {
   distance: number;
   swamp?: number; // tiles of the route that are swamp with no road
   shared?: string; // another player digs at it too; capacity is then our part
+  via?: string[]; // rooms walked through on the way there
   pays: boolean;
   // Forecast net return on whichever is scarce: energy gained per energy
   // spent, or net energy per tick of spawn time. Higher is better.
@@ -72,15 +73,27 @@ export class OutpostPlan {
   }
 
   // Pick sources: the ones already in use stay as long as they qualify, so
-  // harvesters are not sent back and forth; free places go to the nearest.
-  static choose(candidates: Candidate[], wanted: number, current: string[]): Candidate[] {
+  // harvesters are not sent back and forth; free places go to the best
+  // forecast return. A source in use does give way to one whose return
+  // is clearly better (Tuning.REMOTE_SWITCH_GAIN): its crew walks over,
+  // so little is lost.
+  //   pinned: sources in use that are never given up this way (a road
+  //   to them has been started)
+  static choose(candidates: Candidate[], wanted: number, current: string[], pinned: string[] = []): Candidate[] {
     const usable = candidates.filter((c) => c.pays);
     // Best forecast return first; the nearer one when returns are equal.
     const order = (a: Candidate, b: Candidate): number =>
       (b.score ?? 0) - (a.score ?? 0) || a.distance - b.distance || a.id.localeCompare(b.id);
     const kept = usable.filter((c) => current.includes(c.id)).sort(order);
     const fresh = usable.filter((c) => !current.includes(c.id)).sort(order);
-    return [...kept, ...fresh].slice(0, wanted);
+    const picked = [...kept, ...fresh].slice(0, wanted);
+    for (const better of fresh.filter((c) => !picked.includes(c))) {
+      const loose = picked.filter((c) => current.includes(c.id) && !pinned.includes(c.id)).sort(order);
+      const worst = loose[loose.length - 1];
+      if (!worst || !better.score || better.score < Tuning.REMOTE_SWITCH_GAIN * (worst.score ?? 0)) break;
+      picked[picked.indexOf(worst)] = better;
+    }
+    return picked;
   }
 
   // Which of the two things a remote crew uses up is in shorter supply.

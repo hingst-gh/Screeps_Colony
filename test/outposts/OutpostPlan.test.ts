@@ -396,7 +396,7 @@ describe("ranking remote sources by forecast return", () => {
   });
 
   it("keeps a source already worked, and falls back to distance on equal returns", () => {
-    expect(OutpostPlan.choose([c("near", 30, 2.0), c("far", 60, 3.1)], 1, ["near"]).map((s) => s.id)).toEqual(["near"]);
+    expect(OutpostPlan.choose([c("near", 30, 2.0), c("far", 60, 2.5)], 1, ["near"]).map((s) => s.id)).toEqual(["near"]);
     expect(OutpostPlan.choose([c("b", 50, 2), c("a", 40, 2)], 2, []).map((s) => s.id)).toEqual(["a", "b"]);
   });
 
@@ -404,5 +404,15 @@ describe("ranking remote sources by forecast return", () => {
     expect(OutpostPlan.scarce(0.9, undefined)).toBe("energy");
     expect(OutpostPlan.scarce(0.2, 0.3)).toBe("energy");
     expect(OutpostPlan.scarce(0.8, 0.3)).toBe("time");
+  });
+
+  it("gives up a source in use for one that returns clearly more, unless its road was started", () => {
+    const gain = Tuning.REMOTE_SWITCH_GAIN;
+    // Clearly better: the worse of the two in use makes way.
+    expect(OutpostPlan.choose([c("a", 30, 2.0), c("b", 40, 3.0), c("corner", 60, 2.0 * gain + 0.1)], 2, ["a", "b"]).map((s) => s.id)).toEqual(["b", "corner"]);
+    // A little better is not worth moving a crew for.
+    expect(OutpostPlan.choose([c("a", 30, 2.0), c("corner", 60, 2.0 * gain - 0.1)], 1, ["a"]).map((s) => s.id)).toEqual(["a"]);
+    // A road to it has been started: it stays.
+    expect(OutpostPlan.choose([c("a", 30, 2.0), c("corner", 60, 9)], 1, ["a"], ["a"]).map((s) => s.id)).toEqual(["a"]);
   });
 });

@@ -21,9 +21,21 @@ export class Routes {
     Routes.cache.clear();
   }
 
+  private static key(from: RoomPosition, to: RoomPosition): string {
+    return `${from.roomName}:${from.x},${from.y}>${to.roomName}:${to.x},${to.y}`;
+  }
+
+  // Whether the route is remembered, so asking for it costs nothing.
+  static known(from: RoomPosition, to: RoomPosition): boolean {
+    const kept = Routes.cache.get(Routes.key(from, to));
+    return kept !== undefined && Game.time - kept.at < Routes.KEEP_TICKS;
+  }
+
   // Null when no route was found within the search limit.
-  static between(from: RoomPosition, to: RoomPosition): Route | null {
-    const key = `${from.roomName}:${from.x},${from.y}>${to.roomName}:${to.x},${to.y}`;
+  //   maxRooms: how many rooms the search may enter; more for a source
+  //   further off than next door
+  static between(from: RoomPosition, to: RoomPosition, maxRooms = 4): Route | null {
+    const key = Routes.key(from, to);
     const known = Routes.cache.get(key);
     if (known && Game.time - known.at < Routes.KEEP_TICKS) return known.route;
     // Swamp costs little more than open ground: a road makes them equal,
@@ -35,8 +47,8 @@ export class Routes {
       {
         plainCost: 2,
         swampCost: 3,
-        maxRooms: 4,
-        maxOps: 8000,
+        maxRooms,
+        maxOps: maxRooms > 4 ? 16000 : 8000,
         roomCallback: (roomName) => {
           const room = Game.rooms[roomName];
           if (!room) return new PathFinder.CostMatrix();
