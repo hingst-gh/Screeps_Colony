@@ -189,5 +189,19 @@ describe("a Source Keeper room next door", () => {
     expect(together).toBe(true);
     expect(invaders().length).toBe(0);
     expect(sim.creeps.filter((c) => c.my && c.memory.role === "hunter" && c.hits > 0).length).toBeGreaterThanOrEqual(2);
+
+    // An Invader stronghold appears in the room: towers are nothing for
+    // hunters. Everyone leaves, alive, and no hunter goes back in.
+    run(100);
+    const core = sim.addStructure("invaderCore", 25, 25, 0, KEEPER_ROOM);
+    (core as unknown as { level: number }).level = 2;
+    run(150);
+    const inside = (): number => sim.creeps.filter((c) => c.my && c.pos.roomName === KEEPER_ROOM).length;
+    expect(inside()).toBe(0);
+    expect(Explain.explain(kernel, "Keepers W24S27")).toContain("An Invader stronghold stands in W23S27");
+    const alive = sim.creeps.filter((c) => c.my && c.memory.role === "hunter").length;
+    expect(alive).toBeGreaterThanOrEqual(1);
+    run(200);
+    expect(inside()).toBe(0);
   }, 120000);
 });
