@@ -438,6 +438,12 @@ export const Tuning = {
   // by someone who steps in and out: the scout then looks twice round
   // before the crew goes back.
   REMOTE_RAID_REPEAT_TICKS: 1500,
+  // More remote sources than the income target asks for are looked for
+  // only while those worked have brought home at least what their crews
+  // cost. Judged once the books cover this many ticks and this much
+  // energy spent on remote crews.
+  REMOTE_PROOF_TICKS: 1500,
+  REMOTE_PROOF_SPENT: 2000,
   // How long the scouts remember a room the colony dug in.
   CHECK_DUG_MEMORY: 5000,
   // A neighbouring room is looked at again when what is known is this old,
