@@ -59,6 +59,7 @@ All are in `src/processes/colony/`. Each name in the tree ends with the room.
 | Scout | Keeps one 50-energy creep (a single MOVE part) looking at rooms. First the rooms the colony has a use for (next door, rooms that could be claimed, highway rooms), each again after 3,000 ticks. Then the wide sweep: from controller level 2, every room within 5 rooms that the game lets us walk to, each again after 20,000 ticks. No room is left out: a league member's or ally's room is looked at every 6,000 ticks, any other player's room every 30,000, since their towers may shoot the scout. See "Scouting and what is recorded" below. | A room nobody has looked at is never used, and a neighbour five rooms off who is never seen arrives as a surprise. A look costs 50 energy at worst. |
 | Observer | At level 8 the colony builds an observer. Every 10 ticks it looks at the room within 7 rooms that has gone unseen longest (224 rooms in about 2,240 ticks). It sees across zone walls and into any room. Scouts are no longer sent to rooms it covers. | The same knowledge without a creep, and of rooms no creep can reach. |
 | Outposts | Decides how many remote sources the colony should have, picks them from the scout's notes, keeps a miner and haulers on each, and pulls them home when armed enemies appear. See "Harvesting other rooms" below. | A room with one source cannot grow on that alone. |
+| Keepers | Keeps the lairs clear in Source Keeper rooms the colony harvests: one hunter per room kills each keeper as it appears. Does nothing until such a room is worked (level 7). | Whether a keeper room is worked is one more return-on-investment decision in Outposts, so the hunter is only a cost added there; the fighting is separate so that Outposts stays about digging and carrying. |
 | Bank | From level 8, picks a power bank in the highway rooms that is worth its creeps, orders attacker and healer pairs and carriers, and directs them. See "Power: banks and the power spawn" below. | Power is the only way to power creeps. |
 | Power | Runs the power spawn: one power and 50 energy a tick into account power level, while storage can spare the energy. | Power only counts once processed. |
 | Reserve | Keeps the rooms the colony harvests in reserved when the Outposts process has worked out that it pays, by ordering a reserver each time the reservation runs low. See "Reserving outpost rooms" below. | A reserved room's sources hold twice as much. |
@@ -395,9 +396,11 @@ not used. `explain("Intel")` lists everything known about other rooms.
 The rooms around the middle of each sector have three sources of 4,000
 energy (an owned room's hold 3,000), a mineral, and no controller. Each
 source and the mineral is guarded by a Source Keeper that comes out of a
-lair. The bot does not work these rooms yet. What exists is the plan
-they will be judged and worked by, `src/keepers/KeeperPlan.ts`, built
-from the game engine's own rules:
+lair. A colony harvests such a room once its spawn can make a creep that
+beats a keeper (5,600 energy, level 7), it has storage, and the room
+pays with that creep counted.
+
+The rules, from the game engine's own code:
 
 - **The keeper.** 5,000 hits, 10 ATTACK and 10 RANGED_ATTACK behind 30
   parts of armour. It walks from its lair to its source and stays
@@ -406,36 +409,49 @@ from the game engine's own rules:
   heals.
 - **Striking back.** A creep struck hand to hand strikes back with all
   its ATTACK parts. That works for both sides, so a fighter with 20
-  ATTACK hurts a keeper for 1,200 a tick, not 600, and takes 700. The
-  fight lasts about 7 ticks.
+  ATTACK hurts a keeper for 1,200 a tick, not 600, and takes 700.
 - **The lair's clock** starts when its keeper is first hurt, not when
   it dies. 300 ticks later a fresh keeper appears.
-- **The hunter.** `KeeperPlan.hunter(energy, lairs)` plays that fight
-  for every body the spawn could make and picks the cheapest one that
-  wins with at least 1,000 hits left and can fight, mend and walk to
-  the next lair within its share of the 300 ticks. One MOVE per other
-  part. Nothing under 2,900 energy wins at all, so this starts at
-  controller level 7 (5,600 energy). For three lairs the pick is a
-  3,500-energy creep that shoots from 3 tiles and heals as it shoots;
-  hand-to-hand bodies win faster but need more HEAL to be ready again.
-- **The miner.** `KeeperPlan.miner` gives it enough WORK to dig the
-  4,000 in the ticks it is not standing clear of the keeper.
-- **Keeping clear.** `KeeperPlan.clear` tells a worker to leave before
-  the keeper appears (the lair shows the count) and to stay away while
-  one lives. `KeeperPlan.next` sends the hunter to a live keeper, or to
-  the lair whose keeper comes soonest.
-- **Whether it pays.** `KeeperPlan.room` uses the same sum as any
-  remote source, energy home over a miner's life against crew and
-  upkeep, and adds the hunter's cost for the whole room. It also takes
-  off a fifth of the income for the time Invader groups keep the crews
-  at home (`KEEPER_RAID_UPTIME`, a guess until measured). With today's
-  haulers of 800 capacity and no road, three sources about 50 tiles
-  away return about twice their cost; at 100 tiles it is under the 1.5
-  the bot asks for.
+
+How the bot works such a room:
+
+- **Whether it pays** is decided in Outposts, like every remote source.
+  Each source is scored with a miner big enough to dig its 4,000 in the
+  ticks it is not standing clear. Then the room is judged whole
+  (`KeeperPlan.room`): the sources that would be worked, the hunter's
+  cost for the whole room, and a fifth of the income taken off for the
+  time Invader groups keep the crews at home (`KEEPER_RAID_UPTIME`, a
+  guess until measured). Every source of the room then competes with
+  that one return. `explain("Outposts ROOM")` shows the line "ROOM is a
+  Source Keeper room: ...". With today's haulers of 800 capacity and no
+  road, three sources about 50 tiles away return about twice their
+  cost; at 100 tiles it is under the 1.5 the bot asks for.
+- **The hunter** (`KeeperPlan.hunter`, `src/keepers/KeeperPlan.ts`).
+  The fight is played for every body the spawn could make, and the
+  cheapest is taken that wins with at least 1,000 hits left and can
+  fight, mend and walk on within its share of the 300 ticks. For three
+  lairs that is a 3,500-energy creep that shoots from 3 tiles and heals
+  as it shoots; nothing under 2,900 energy wins at all. The Keepers
+  process orders one per room, only once Outposts has ordered a miner
+  for the room, and directs it: to a live keeper first, otherwise to
+  the lair whose keeper comes next. Before a fight it mends until it
+  would end the fight with its margin. It leaves the mineral's lair
+  alone. `explain("Keepers ROOM")` shows each lair's state and the
+  number of keepers killed.
+- **Miners and haulers** are the Outposts process's, with one rule
+  added: a creep bound for a source keeps 5 tiles from the source, the
+  lair and the keeper while a keeper lives and from a few ticks before
+  one appears (the lair shows the count). A loaded hauler carries its
+  load home instead of waiting. Routes go round every lair and its
+  source where they can, and wider round a live keeper
+  (`KeeperWatch.priced`, used by the walking code).
+- **Invaders.** Keepers themselves do not mark the room as unsafe.
+  Invader creeps do, and then the crews and the hunter go home, as from
+  any outpost. An Invader stronghold in the room shuts it.
 
 Nothing can be built in such a room but roads and containers. An
 extractor cannot be built there, so the mineral is only worth a look
-where one already stands.
+where one already stands; the bot does not mine it yet.
 
 ## Scouting and what is recorded
 
@@ -1412,7 +1428,7 @@ is removed once a live check has seen it work.
 | Siege: nukes and power creeps | Level 8 with a loaded nuker, outside respawn areas, and you type `nuke("ROOM", "launch")`; power creeps: a named room that uses them | A "Nuke:" line in `siegeplan`; "our nuke lands there" in `explain("Siege")`; no creep of ours in the room at the landing | 0050 |
 | Siege: wearing towers down from the border | A named room that can be neither entered nor drained, a home of level 6 or more, and towers that fire at the border | "probing the border", then "bouncing at X,Y: the towers have spent about N energy on it, we M" in `explain("Siege")` | 0052 |
 | Siege: raiding outposts | You type `besiege("ROOM", "outposts")` | Two `siegeRaid` creeps at most; "raiding ROOM: N of OWNER's creeps there" in `explain("Siege")`; a notification when it ends, with what each side lost | 0053 |
-| Source Keeper rooms: the plan only | Nothing runs it yet; the process that works a keeper room comes next | - | 0061 |
+| Source Keeper rooms | Level 7 (5,600 spawn energy) with storage, a keeper room on record, and remote sources wanted | In `explain("Outposts ROOM")` the line "ROOM is a Source Keeper room: ... return N times the cost"; a `hunter` creep ordered right after the first miner for that room; in `explain("Keepers ROOM")` each lair with "keeper alive" or "next keeper in", and the kill count rising; miners standing 5 tiles back while a keeper lives; no miner or hauler dying there | 0069 |
 | Siege: forming up, and raids as the fallback | A named room; the fallback when it cannot be entered, drained or worn down | "raiding its outposts meanwhile" in `explain("Siege")`; a squad that waits just inside the border for its last creep | 0060 |
 | Siege: watching a beaten room | You type `besiege("ROOM", "claim")` and its towers and spawns have fallen | "beaten: no tower or spawn ... free in about N ticks" in `explain("Siege")`; later a notification "its controller is free" | 0065 |
 | Siege: blocking safe mode | A besieged room with a safe mode in hand and a controller that can be walked up to | One creep with CLAIM made after the squad is complete; a notification "its safe mode is blocked for 1000 ticks" | 0064 |

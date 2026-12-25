@@ -30,6 +30,7 @@ flowchart TD
   C --> OP[Outposts<br/>normal]
   C --> RS[Reserve<br/>normal]
   C --> GU[Guard<br/>high]
+  C --> KE[Keepers<br/>high, idle until a keeper room is worked]
   C --> LI[Links<br/>high]
   C --> WA[Walls<br/>low, every 20 ticks]
 

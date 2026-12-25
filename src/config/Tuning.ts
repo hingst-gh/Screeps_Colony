@@ -929,6 +929,20 @@ export const Tuning = {
   // The share of the time a keeper room is worked: Invader groups there
   // are strong, and the crews wait at home until they are gone.
   KEEPER_RAID_UPTIME: 0.8,
+  // A keeper room is judged with a hunter able to keep this many lairs
+  // clear: its three sources. The mineral's lair is left alone.
+  KEEPER_LAIRS_PLANNED: 3,
+  // A hunter is ordered just ahead of the remote miners it makes room for.
+  SPAWN_PRIORITY_HUNTER: 47,
+  // Ticks added to the time a hunter's successor is ordered ahead.
+  KEEPER_HUNTER_LEAD_EXTRA: 100,
+  // What a tile within a keeper's reach costs a working creep's route
+  // (open ground is 1 or 2, swamp 5 or 10), and how long before a keeper
+  // appears the tiles round its lair and source start to cost that.
+  KEEPER_REACH_COST: 30,
+  // What the tiles round a lair and its source cost at other times.
+  KEEPER_ZONE_COST: 10,
+  KEEPER_PATH_LEAD_TICKS: 25,
   // Power. Banks in the highway rooms are broken by pairs of an attacker
   // and a healer; the power is carried home and the power spawn turns it
   // into account power level, one power and 50 energy at a time.
