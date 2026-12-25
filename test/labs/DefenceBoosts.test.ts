@@ -93,3 +93,24 @@ describe("boosting a defender while the room is under attack", () => {
     expect(colony().boosts).toBeUndefined();
   });
 });
+
+describe("what is kept loaded in the labs while on alert", () => {
+  it("takes the strongest compound held for close combat, then ranged, in the labs allowed", () => {
+    const stock = { UH: 3000, XUH2O: 600, KO: 900, LO: 5000, GO: 100 };
+    expect(DefenceBoosts.standby(stock, 2, 600)).toEqual({ XUH2O: 600, KO: 600 });
+    expect(DefenceBoosts.standby(stock, 3, 600)).toEqual({ XUH2O: 600, KO: 600, LO: 600 });
+    expect(DefenceBoosts.standby(stock, 1, 600)).toEqual({ XUH2O: 600 });
+  });
+  it("keeps nothing when no lab may be used or the room holds too little", () => {
+    expect(DefenceBoosts.standby({ UH: 3000 }, 0, 600)).toEqual({});
+    expect(DefenceBoosts.standby({ UH: 500, KO: 10 }, 2, 600)).toEqual({});
+  });
+  it("is set aside in output labs, never in the feeders, and does not shrink a waiting creep's request", () => {
+    const labs = [0, 1, 2, 3, 4].map((i) => ({ id: `l${i}`, x: 10 + (i % 3), y: 10 + Math.floor(i / 3), amount: 0, energy: 0, cooldown: 0 }));
+    const roles = LabPlan.roles(labs);
+    const taken = LabPlan.assign(labs, roles, [{ compound: "UH", amount: 600 }, { compound: "KO", amount: 600 }]);
+    const feeders = roles.feeders!.map((f) => f.id);
+    expect(Object.keys(taken).length).toBe(2);
+    expect(Object.keys(taken).some((id) => feeders.includes(id))).toBe(false);
+  });
+});

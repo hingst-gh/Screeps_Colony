@@ -137,7 +137,7 @@ const SOLID = ["spawn", "extension", "link", "storage", "tower", "observer", "po
 const DOWNGRADE: Record<number, number> = { 1: 20000, 2: 10000, 3: 20000, 4: 40000, 5: 80000, 6: 120000, 7: 150000, 8: 200000 };
 const LEVEL_PROGRESS: Record<number, number> = { 1: 200, 2: 45000, 3: 135000, 4: 405000 };
 const SITE_COST: Record<string, number> = { extension: 3000, container: 5000, tower: 5000, spawn: 15000, road: 300, rampart: 1, storage: 30000, link: 5000, terminal: 100000, extractor: 5000, factory: 100000, lab: 50000, observer: 8000, powerSpawn: 100000, nuker: 100000 };
-const STORE_CAPACITY: Record<string, number> = { spawn: 300, extension: 50, tower: 1000, container: 2000, storage: 1000000, link: 800, lab: 2000, powerSpawn: 5000, nuker: 300000 };
+const STORE_CAPACITY: Record<string, number> = { spawn: 300, extension: 50, tower: 1000, container: 2000, storage: 1000000, link: 800, lab: 2000, powerSpawn: 5000, nuker: 300000, terminal: 300000, factory: 50000 };
 const HITS: Record<string, number> = { spawn: 5000, extension: 1000, tower: 3000, container: 250000, road: 5000, storage: 10000, invaderCore: 100000, keeperLair: 1000000 };
 
 export class SimPos {

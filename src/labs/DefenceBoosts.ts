@@ -30,6 +30,19 @@ export class DefenceBoosts {
     return need;
   }
 
+  // What to keep loaded in the labs before any defender asks: for close
+  // combat first, then ranged, healing and armour, the strongest compound
+  // the room holds `amount` of. `labs` is how many labs may be used.
+  static standby(stock: Record<string, number>, labs: number, amount: number = Tuning.LAB_STANDBY_AMOUNT): { [compound: string]: number } {
+    const keep: { [compound: string]: number } = {};
+    for (const tiers of Object.values(DefenceBoosts.TIERS)) {
+      if (Object.keys(keep).length >= labs) break;
+      const compound = tiers.find((c) => (stock[c] ?? 0) >= amount);
+      if (compound) keep[compound] = amount;
+    }
+    return keep;
+  }
+
   // Called each tick for the room's defenders while dangerous attackers
   // are about. Returns how many are on their way to the labs.
   static run(view: RoomView, colony: ColonyMemory, defenders: Creep[]): number {

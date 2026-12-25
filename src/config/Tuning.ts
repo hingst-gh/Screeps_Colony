@@ -22,6 +22,12 @@ export const Tuning = {
   PIXEL_SETTLE_TICKS: 100,
   TIGHT_FACTOR: 0.7,
   FULL_BONUS: 0.15,
+  // The CPU account (cpu() in the console): weight of the newest tick in
+  // its averages, ticks before it says how many more colonies fit, and
+  // the share of the limit that estimate keeps free.
+  CPU_ACCOUNT_ALPHA: 0.01,
+  CPU_ACCOUNT_SETTLE_TICKS: 100,
+  CPU_KEEP_FREE: 0.2,
   // A process that has waited this many ticks past the moment it wanted to
   // run is treated as one tier more important, so nothing waits forever.
   AGING_TICKS: 50,
@@ -621,6 +627,13 @@ export const Tuning = {
   // that already works it keeps it unless another is nearer by more than
   // this many tiles, so a source is not passed back and forth.
   REMOTE_SHIFT_MARGIN: 15,
+  // On alert (an enemy about, or at war with a player) labs are kept
+  // loaded with the room's best fighting compounds, so a new defender is
+  // boosted at once instead of waiting for the keeper. This much of each
+  // (30 boosts one part), in at most this many labs; one output lab is
+  // always left to make compounds.
+  LAB_STANDBY_AMOUNT: 600,
+  LAB_STANDBY_LABS: 2,
   GUARDS_MAX: 2,
   // Raiders of a player who has attacked us, seen in a room where we dig
   // within this many ticks, are answered with ranged guards. After that

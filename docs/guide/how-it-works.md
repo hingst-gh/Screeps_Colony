@@ -708,6 +708,15 @@ with what it holds (change note 0054). Minerals are never bought; other rooms of
 send what this room does not dig (next section). Details and limits:
 change note 0051.
 
+**Ready before the fight.** While the room is on alert (an enemy is
+about, or we are at war with a player), the labs keep the room's
+strongest fighting compounds loaded before any defender asks: close
+combat first, then ranged, 600 of each (enough for 20 parts), in at most
+two labs. One output lab is always left to make compounds, and the
+feeder labs are never used for this. When the alert ends the keeper
+carries the compounds back. `explain("Labs ROOM")` names what is kept
+loaded.
+
 ## Sharing between our rooms
 
 Once two of our rooms have a terminal, `Share` sends base minerals to
@@ -1253,6 +1262,19 @@ Three refinements:
 
 Inside a level, whoever has waited longest goes first.
 
+### Where the CPU goes
+
+`cpu()` in the console shows the account (`src/kernel/CpuAccount.ts`):
+the average CPU of a tick; what each colony costs (its processes and
+its creeps carrying out tasks); what each kind of creep costs, in all
+and per creep; what reading Memory and walking cost; and how many more
+colonies like the present ones fit under the limit with a fifth of it
+kept free. The kernel and the creep runner report every piece as it
+runs, and the sums are averaged per tick, so a process that runs every
+tenth tick shows a tenth of its cost. The numbers live in the heap and
+are relearned after new code is loaded; the estimate of further
+colonies appears after 100 ticks.
+
 ## When something goes wrong
 
 - **A rampart has just been built.** The game builds it with 1 hit and
@@ -1301,6 +1323,7 @@ why("hauler_1234_1")           what one creep is doing, who told it, why
 stages()                       each colony's stage and aim
 usage()                        what the spawn's time and energy go to, per job
 usage("W24S27")                the same for one colony
+cpu()                          where the CPU goes: per colony, per kind of creep, and how many more colonies fit
 walking()                      how creeps walk and what it costs; walking("stock") falls back to the game's own moveTo
 players()                      every player on record, their stance and what they did
 ally("name")                   treat a player as cooperative
@@ -1496,3 +1519,4 @@ is removed once a live check has seen it work.
 | Center rooms get a larger miner | A room on record with sources of 4,000 and no lairs is chosen as a remote room, and the spawn holds 1,100 energy or more | The `remoteMiner` for that room has 7 or 8 WORK parts, and its source runs empty just before each refill | 0072 |
 | Safe modes from ghodium; level 8 rooms feed younger rooms | A keeper (level 6), 1,000 ghodium and fewer than 3 safe modes in stock; a level 8 room with over 300,000 energy and a younger room with a terminal | `explain("Trade ROOM")` shows "Safe modes in stock" and the move "1000 G from storage to controller", then the decision "Made a safe mode"; `explain("Share")` lists a 20,000 energy send to the younger room | 0069 |
 | One colony per remote source, the nearer one | We own two or more rooms within reach of the same source | `explain("Outposts ROOM")` of the farther colony says "left to our colony X"; no source has miners from two colonies | 0071 |
+| Defence compounds kept loaded in labs while on alert | Labs with at least two output labs, a fighting compound in stock (600 or more), and an enemy about or a war | `explain("Labs ROOM")` says "Kept loaded for defenders while on alert"; a new defender is boosted within a few ticks of leaving the spawn | 0072 |

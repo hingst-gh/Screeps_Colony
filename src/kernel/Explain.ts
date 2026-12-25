@@ -1,4 +1,5 @@
 import { TradeProcess } from "../processes/colony/TradeProcess";
+import { CpuAccount } from "./CpuAccount";
 import { Pixels } from "./Pixels";
 import { Mover } from "../movement/Mover";
 import { SpawnReport } from "../colony/SpawnReport";
@@ -161,6 +162,8 @@ export class Explain {
       if (mode) Mover.recount();
       return show(Mover.describe());
     };
+    // Where the CPU goes, per colony and per kind of creep, and how many more colonies fit.
+    g.cpu = () => show(CpuAccount.describe(Object.keys(Memory.colonies ?? {}).length));
     g.usage = (room?: string) => show((room ? SpawnReport.lines(room) : SpawnReport.all()).join("\n"));
     g.log = {
       level: (level: LogLevel, tag?: string) => {
