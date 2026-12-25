@@ -1,4 +1,5 @@
 import { Tuning } from "../config/Tuning";
+import { Logger } from "../kernel/Logger";
 import { KeeperWatch } from "../keepers/KeeperWatch";
 import { Footings } from "./Footing";
 import { Lanes } from "./Lanes";
@@ -82,6 +83,8 @@ export class Mover {
   static stats: MoveStats = { searches: 0, ops: 0, steps: 0, pushes: 0, waits: 0, detours: 0, yields: 0 };
 
   private static since = 0; // tick the counts above start from
+  static faults = 0; // times a creep's step threw and the game's own moveTo was used instead
+  private static faultSaid = -Infinity;
   private static wants = new Map<string, Want>();
   private static trips = new Map<string, Trip>();
   private static still = new Map<string, { x: number; y: number; room: string; since: number; yielded?: number }>(); // where each creep has stood, and since when
@@ -108,6 +111,7 @@ export class Mover {
         : "Walking: the bot's own (paths kept in the heap, creeps trade places and step aside). walking(\"stock\") switches to the game's own moveTo.",
       `Over the last ${ticks} ticks, a tick: ${per(st.steps)} move orders, ${per(st.searches)} path searches (${per(st.detours)} of them for a way round other creeps), ${per(st.pushes)} idle creeps asked to step aside, ${per(st.yields)} that left a road or a passage unasked, ${per(st.waits)} steps held back because they could not succeed.`,
       `About ${cpu.toFixed(2)} CPU a tick goes on walking (0.2 for each move order, 0.001 for each unit of search work).`,
+      ...(Mover.faults > 0 ? [`${Mover.faults} times since the code was loaded a creep's step failed and the game's own moveTo was used; the log has the error.`] : []),
     ].join("\n");
   }
 
@@ -152,7 +156,13 @@ export class Mover {
         const plan = Mover.prepare(want, round);
         if (plan) round.plans.set(want.creep.name, plan);
       } catch (error) {
-        // One creep's bad path must not stop the others.
+        // One creep's bad path must not stop the others. Said out loud,
+        // though: a fault here would otherwise hide behind the fallback.
+        Mover.faults++;
+        if (Game.time - Mover.faultSaid >= Tuning.MOVE_FAULT_SAY_TICKS) {
+          Mover.faultSaid = Game.time;
+          Logger.error("Walking", `${want.creep.name} fell back to the game's own moveTo (${Mover.faults} such faults so far): ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
+        }
         Mover.trips.delete(want.creep.name);
         want.creep.moveTo(want.to, { reusePath: 5, range: want.range });
       }
@@ -320,8 +330,7 @@ export class Mover {
         if (round.pushed.has(other.name)) free = true;
         else if (round.plans.has(other.name)) free = Mover.resolve(other.name, round); // walking too: follow it, or trade places
         else if (other.fatigue > 0 || Mover.wants.has(other.name)) free = false; // resting or held up itself
-        else if (Standing.movable(other)) {
-          Mover.push(other, creep, plan.trip, round);
+        else if (Standing.movable(other) && Mover.push(other, creep, plan.trip, round)) {
           round.pushed.add(other.name);
         } else {
           free = false;
@@ -483,7 +492,7 @@ export class Mover {
   // Ask an idle creep to make room. It steps to a free tile beside it,
   // by choice one where it can go on working and off the road, and never
   // onto the walker's own path. With no such tile the two trade places.
-  private static push(idle: Creep, walker: Creep, trip: Trip, round: Round): void {
+  private static push(idle: Creep, walker: Creep, trip: Trip, round: Round): boolean {
     const room = idle.pos.roomName;
     const terrain = Game.map.getRoomTerrain(room);
     const costs = RoomCosts.of(room);
@@ -511,10 +520,16 @@ export class Mover {
     // Stepping aside would take it from its work, and trading places
     // would not: trade.
     const tradeKeeps = reach !== undefined && Math.max(Math.abs(reach.pos.x - walker.pos.x), Math.abs(reach.pos.y - walker.pos.y)) <= reach.range;
+    // A creep at work is only ever moved to a tile from which it can go
+    // on working. Without one it stays, and the walker goes round or
+    // waits. (Two creeps after the same digging spot would otherwise
+    // trade places on it every tick, each working every other tick.)
+    if (reach && bestScore < 2 && !tradeKeeps) return false;
     if (!best || (bestScore < 2 && tradeKeeps)) best = walker.pos;
     round.claimed.set(Mover.tile(best), idle.name);
     Mover.order(idle, best);
     Mover.stats.pushes++;
     Mover.trips.delete(idle.name);
+    return true;
   }
 }

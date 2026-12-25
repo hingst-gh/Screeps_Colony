@@ -272,3 +272,24 @@ describe("crossing a room border", () => {
     expect(onEdge).toBeLessThan(trips * 2 * 3);
   });
 });
+
+describe("two creeps after one digging spot", () => {
+  it("do not trade places on it every tick", () => {
+    // A source at 3,1 with one open tile beside it, 3,2, reached by a corridor.
+    const grid = new Grid({ W1N1: ["#######", "###.###", "###.###", "###.###", "###.###", "#######"] });
+    const source = grid.build("source", 3, 1, "W1N1");
+    const miner = grid.add("miner", 3, 2, "W1N1", ["move", "work", "work"], { role: "miner" });
+    miner.memory.task = { t: "mine", id: source.id };
+    const pioneer = grid.add("pioneer", 3, 3, "W1N1", ["work", "carry", "move"], { role: "pioneer" });
+    pioneer.memory.task = { t: "harvest", id: source.id };
+    for (let t = 0; t < 40; t++) {
+      Mover.go(pioneer as unknown as Creep, source.pos as unknown as RoomPosition, 1);
+      Mover.settle();
+      grid.tick();
+      expect([miner.pos.x, miner.pos.y]).toEqual([3, 2]);
+    }
+    expect(Mover.stats.pushes).toBe(0);
+    // It waits, and not at an order a tick.
+    expect(grid.orders).toBeLessThan(10);
+  });
+});

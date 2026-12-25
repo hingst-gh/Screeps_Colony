@@ -341,6 +341,8 @@ export const Tuning = {
   // the second number of ticks.
   MOVE_IDLE_TICKS: 3,
   MOVE_YIELD_REST: 25,
+  // A fault in the walking code is logged at most this often.
+  MOVE_FAULT_SAY_TICKS: 50,
   // The walking account shown by walking() starts afresh this often.
   MOVE_ACCOUNT_TICKS: 3000,
   // How often paths of creeps that have died are cleared from the heap.
