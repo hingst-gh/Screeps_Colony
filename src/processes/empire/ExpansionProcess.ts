@@ -50,6 +50,19 @@ export class ExpansionProcess extends Process {
   // EXPAND_RANGE_NAMED away. A named room counts even while another
   // player owns it (it is where we are going), but nothing is reached
   // through it.
+  // Rooms walked from one room to another by a way creeps may take,
+  // kept for a while. Nothing when there is no such way.
+  private static walks = new Map<string, { at: number; rooms: number | undefined }>();
+  static walk(from: string, to: string): number | undefined {
+    const key = `${from}>${to}`;
+    const kept = ExpansionProcess.walks.get(key);
+    if (kept && Game.time >= kept.at && Game.time - kept.at < Tuning.SCOUT_NAMED_LEAST_TICKS) return kept.rooms;
+    const route = Game.map.findRoute(from, to, { routeCallback: (room: string) => (room === to || SafeRoute.passable(from, room) ? 1 : Infinity) });
+    const rooms = Array.isArray(route) && route.length > 0 ? route.length : undefined;
+    ExpansionProcess.walks.set(key, { at: Game.time, rooms });
+    return rooms;
+  }
+
   //   look: for a scout, which may cross a room another player owns.
   static reachOf(home: string, look = false): Map<string, number> {
     const named = ExpansionProcess.named();
@@ -146,6 +159,20 @@ export class ExpansionProcess extends Process {
       return best;
     };
 
+    const strongest = (room: string): { parent: string; distance: number } | undefined => {
+      let top: { parent: string; distance: number; worth: number } | undefined;
+      for (const colony of facts) {
+        const parent = colony.name;
+        // By the rooms actually walked, as far as a named room may be:
+        // the usual reach for claiming is too short for this.
+        const distance = parent === room || colony.spawns === 0 || colony.threat >= 2 ? undefined : ExpansionProcess.walk(parent, room);
+        if (distance === undefined || distance > Tuning.EXPAND_RANGE_NAMED) continue;
+        const work = Bodies.build("worker", colony.capacity).filter((p) => p === "work").length;
+        const worth = work * Math.max(0, CREEP_LIFE_TIME - distance * 60);
+        if (worth > 0 && (!top || worth > top.worth)) top = { parent, distance, worth };
+      }
+      return top;
+    };
     // 1. Settlers for young colonies, from the nearest colony able to send them.
     const settling = new Map<string, string>(); // parent wish key -> parent
     // A young colony under attack gets nobody sent: it has no tower and
@@ -211,9 +238,16 @@ export class ExpansionProcess extends Process {
       // A settler fills up at the parent's storage before it leaves:
       // energy carried in gets the new controller to level 2, and with
       // it a safe mode, much sooner than digging there would.
-      const store = Game.rooms[from.parent]?.storage;
+      // Settlers for a room without a spawn come from the colony that
+      // gets the most work there, not simply the nearest: WORK parts of
+      // its workers times the life they have left after the walk. (Seen
+      // live: a parent two rooms away with 550 capacity sent workers of
+      // one WORK while a spawn of 1,300 six rooms away stood idle.)
+      // Miners still come from the nearest.
+      const best = young.spawns === 0 ? (strongest(young.name) ?? from) : from;
+      const store = Game.rooms[best.parent]?.storage;
       for (const creep of Object.values(Game.creeps)) {
-        if (creep.memory.colony !== young.name || creep.memory.loaded || creep.spawning || creep.pos.roomName !== from.parent) continue;
+        if (creep.memory.colony !== young.name || creep.memory.loaded || creep.spawning || creep.pos.roomName !== best.parent) continue;
         creep.memory.loaded = true;
         if (!store || store.store[RESOURCE_ENERGY] < Tuning.SETTLER_LOAD_ABOVE || creep.store.getFreeCapacity(RESOURCE_ENERGY) === 0 || !creep.body.some((p) => p.type === "carry")) continue;
         creep.memory.task = { t: "withdraw", id: store.id, by: this.label, why: `filling up at storage before leaving for ${young.name}` };
@@ -221,7 +255,7 @@ export class ExpansionProcess extends Process {
       // A young colony without a spawn is fed from the parent's storage:
       // a settler that has stood empty and without work for a few ticks
       // (its one source is taken) walks back, fills up and returns.
-      if (young.spawns === 0 && store && store.store[RESOURCE_ENERGY] >= Tuning.SETTLER_LOAD_ABOVE) {
+      if (young.spawns === 0 && best.distance <= 2 && store && store.store[RESOURCE_ENERGY] >= Tuning.SETTLER_LOAD_ABOVE) {
         const idle = ((this.state.idle as Record<string, number> | undefined) ??= {});
         this.state.idle = idle;
         for (const creep of Object.values(Game.creeps)) {
@@ -233,35 +267,44 @@ export class ExpansionProcess extends Process {
           idle[creep.name] = (idle[creep.name] ?? 0) + 1;
           if (idle[creep.name] < Tuning.SETTLER_IDLE_TICKS) continue;
           delete idle[creep.name];
-          creep.memory.task = { t: "withdraw", id: store.id, by: this.label, why: `nothing to carry in ${young.name}: fetching energy from ${from.parent}'s storage` };
+          creep.memory.task = { t: "withdraw", id: store.id, by: this.label, why: `nothing to carry in ${young.name}: fetching energy from ${best.parent}'s storage` };
         }
         for (const name of Object.keys(idle)) if (!Game.creeps[name]) delete idle[name];
       }
       const key = `settle:${young.name}`;
-      settling.set(`${from.parent}|${key}`, from.parent);
+      settling.set(`${best.parent}|${key}`, best.parent);
       // A besieged parent with an empty storage keeps its energy: a
       // young colony that has its own spawn can wait for settlers.
-      const strapped = (ColonyStore.of(from.parent).siege ?? 0) > Game.time && young.spawns > 0 && (store?.store[RESOURCE_ENERGY] ?? 0) < Tuning.SIEGE_STORAGE_FLOOR;
+      const strapped = (ColonyStore.of(best.parent).siege ?? 0) > Game.time && young.spawns > 0 && (store?.store[RESOURCE_ENERGY] ?? 0) < Tuning.SIEGE_STORAGE_FLOOR;
       if (strapped) {
-        lines.push(`${from.parent} is under siege with little in storage, so it sends ${young.name} no settlers or miners for now.`);
+        lines.push(`${best.parent} is under siege with little in storage, so it sends ${young.name} no settlers or miners for now.`);
         continue;
       }
-      const far = Math.max(1, Game.map.getRoomLinearDistance(from.parent, young.name)) * 50;
-      const settlerLead = Lifecycle.lead(Bodies.build("worker", Game.rooms[from.parent]?.energyCapacityAvailable ?? 300), far);
-      ColonyStore.request(from.parent, {
+      const far = Math.max(1, Game.map.getRoomLinearDistance(best.parent, young.name)) * 50;
+      const settlerLead = Lifecycle.lead(Bodies.build("worker", Game.rooms[best.parent]?.energyCapacityAvailable ?? 300), far);
+      // Without a spawn the room lives on what the settlers build: as
+      // many as carry SETTLER_WORK_PARTS between them.
+      const settlerWork = Math.max(1, Bodies.build("worker", Game.rooms[best.parent]?.energyCapacityAvailable ?? 300).filter((p) => p === "work").length);
+      const settlers = young.spawns === 0 ? Math.max(Tuning.SETTLERS, Math.min(Tuning.SETTLERS_MAX, Math.ceil(Tuning.SETTLER_WORK_PARTS / settlerWork))) : Tuning.SETTLERS;
+      // While fewer than the base number are alive there, they come
+      // before the parent's own pioneers and builders: a room whose
+      // crew dies out before its spawn stands loses everything built.
+      const alive = Object.values(Game.creeps).filter((c) => c.memory.colony === young.name && c.memory.role === "pioneer" && (c.ticksToLive ?? 1500) > settlerLead).length;
+      const urgent = young.spawns === 0 && alive < Tuning.SETTLERS;
+      ColonyStore.request(best.parent, {
         key,
         role: "pioneer",
         kind: "worker",
-        want: Tuning.SETTLERS,
+        want: settlers,
         for: young.name,
         // Replaced ahead of the walk to the new room, not of a short one.
         lead: settlerLead,
         // A parent with an enemy force at its door settles its refuge
         // before it makes more defenders or builders: the new room
         // matters more than a wall that force may take down anyway.
-        priority: (ColonyStore.of(from.parent).siege ?? 0) > Game.time ? Tuning.SPAWN_PRIORITY_DEFENDER + 1 : Tuning.SPAWN_PRIORITY_SETTLER,
+        priority: (ColonyStore.of(best.parent).siege ?? 0) > Game.time ? Tuning.SPAWN_PRIORITY_DEFENDER + 1 : urgent ? Tuning.SPAWN_PRIORITY_PIONEER + 1 : young.spawns === 0 ? Tuning.SPAWN_PRIORITY_BUILDER + 1 : Tuning.SPAWN_PRIORITY_SETTLER,
         by: this.label,
-        reason: `${young.name} is a new colony ${young.spawns === 0 ? "without a spawn" : "that cannot make its own miners yet"}; settlers build it up`,
+        reason: `${young.name} is a new colony ${young.spawns === 0 ? `without a spawn; ${settlers} settlers of ${settlerWork} WORK each build it${urgent ? `, and only ${alive} are there` : ""}` : "that cannot make its own miners yet; settlers build it up"}`,
       });
       // A miner for each source as well. Settlers alone take turns on
       // the digging spots and leave most of a source in the ground; a
@@ -293,7 +336,7 @@ export class ExpansionProcess extends Process {
         });
       }
       ColonyStore.of(young.name).minersSent = sent;
-      lines.push(`${from.parent} keeps ${Tuning.SETTLERS} settlers and a miner per source in ${young.name} until it has a spawn and ${Tuning.STAGE2_CAPACITY} spawn capacity.`);
+      lines.push(`${from.parent} keeps ${settlers} settlers and a miner per source in ${young.name} until it has a spawn and ${Tuning.STAGE2_CAPACITY} spawn capacity.`);
     }
 
     // 2. A room to claim, while the account may own another.

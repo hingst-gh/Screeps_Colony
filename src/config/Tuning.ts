@@ -944,6 +944,12 @@ export const Tuning = {
   // Settlers a parent keeps in a young colony until it stands on its own
   // (a spawn and stage-2 capacity).
   SETTLERS: 3,
+  // A room without a spawn gets settlers by their WORK parts, not by
+  // their number: three from a small parent build almost nothing
+  // (seen live: 1 WORK each, 4 energy a tick on a 15,000 spawn). Enough
+  // are sent to carry this many WORK parts, up to the second number.
+  SETTLER_WORK_PARTS: 12,
+  SETTLERS_MAX: 8,
   // Settlers leave for a room before it is ours once its claimer has
   // this share of the way behind it: they arrive soon after the claim,
   // and little is lost if the claimer never gets that far.
