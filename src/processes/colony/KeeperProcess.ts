@@ -629,6 +629,13 @@ export class KeeperProcess extends ColonyChild {
     // Decided once per group, at full strength or not at all: a fight
     // given up half way has only cost hits.
     if (fights[creep.name] === undefined || !fights[creep.name]) {
+      // Too hurt to begin: a hunter that left nearly dead is not counted
+      // back in on a companion's strength before it has mended.
+      if (creep.hits < Tuning.KEEPER_HITS_MARGIN) {
+        fights[creep.name] = false;
+        this.state.fights = fights;
+        return false;
+      }
       const can = ((this.state.sortie as Record<string, number> | undefined) ?? {})[room] !== undefined || KeeperPlan.repels(body, group, hits);
       if (fights[creep.name] !== can) this.decide(`${creep.name} ${can ? "takes on" : "leaves"} ${armed.length} Invader ${armed.length === 1 ? "creep" : "creeps"} in ${room} (${group.attack} ATTACK, ${group.ranged} RANGED_ATTACK, ${group.heal} HEAL parts at their boosted worth)${can ? "" : ": too strong for one hunter"}`);
       fights[creep.name] = can;
