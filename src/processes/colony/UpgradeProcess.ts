@@ -41,7 +41,11 @@ export class UpgradeProcess extends ColonyChild {
     // The heavy body only pays off once energy is delivered beside the
     // controller. Until then, a general worker.
     const kind = box ? "upgrader" : "worker";
-    const body = Bodies.build(kind, capacity);
+    // At level 8 the game takes at most 15 energy a tick from a room, so
+    // the standing upgrader is held to the body that does exactly that.
+    const capped = (view.room.controller?.level ?? 0) >= 8;
+    const most = capped && kind === "upgrader" ? Math.min(capacity, Tuning.UPGRADER_CAPPED_ENERGY) : capacity;
+    const body = Bodies.build(kind, most);
     const works = body.filter((p) => p === "work").length;
     // Where standard upgraders can stand and never need to move: in reach
     // of the container and of the controller. The tile nearest the spawn
@@ -60,8 +64,6 @@ export class UpgradeProcess extends ColonyChild {
     // that is spent on extra upgrading.
     const reserve = Tuning.EXCESS_RESERVE_ENERGY + (view.storage ? Math.max(Tuning.STORAGE_RESERVE_ENERGY, SiegePlan.reserve(controller.level)) : 0);
     this.state.reserve = reserve;
-    // At level 8 the game takes at most 15 energy a tick from a room.
-    const capped = controller.level >= 8;
     this.state.capped = capped;
     const crew = UpgradePlan.crew(spare, capacity, works, box ? spots.length : 1, reserve, capped, typeof CONTROLLER_MAX_UPGRADE_PER_TICK === "number" ? CONTROLLER_MAX_UPGRADE_PER_TICK : 15);
     // While building holds upgrading back, the upgraders' container gets
@@ -83,6 +85,7 @@ export class UpgradeProcess extends ColonyChild {
         role: "upgrader",
         kind,
         want,
+        max: most,
         priority: Tuning.SPAWN_PRIORITY_UPGRADER,
         lead: Lifecycle.lead(body, walk),
         by: this.label,
