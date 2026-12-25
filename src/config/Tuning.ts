@@ -347,6 +347,10 @@ export const Tuning = {
   // the second number of ticks.
   MOVE_IDLE_TICKS: 3,
   MOVE_YIELD_REST: 25,
+  // What an exit tile costs a path that runs through several rooms (a
+  // road tile costs 1, swamp for a loaded creep 10): enough that a path
+  // touches an exit tile only to cross the border.
+  MOVE_EDGE_COST: 30,
   // A fault in the walking code is logged at most this often.
   MOVE_FAULT_SAY_TICKS: 50,
   // The walking account shown by walking() starts afresh this often.
