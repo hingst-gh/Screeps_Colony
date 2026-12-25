@@ -23,6 +23,12 @@ export interface ClaimContext {
   connected?: boolean; // can a terminal there trade with one of ours? Unknown when not set.
   keepers?: number; // Source Keeper rooms next door
   highway?: number; // rooms to the nearest highway
+  rooms?: number; // rooms the account owns now
+  designated?: boolean; // the owner has named this room as one to claim (console: designate)
+  beside?: string; // a colony of ours that touches it
+  strongPair?: boolean; // it and that colony are both strong enough to stand side by side (see ExpansionPlan.strongPair)
+  shared?: number; // rooms next door that a colony of ours also has next door: remote rooms it would compete for
+  taken?: number; // score points lost for taking a remote mining room from colonies of ours (ExpansionPlan.taken)
 }
 
 export interface ClaimChoice {
@@ -81,7 +87,7 @@ export class ExpansionPlan {
     if (context.now - intel.at > Tuning.EXPAND_INTEL_MAX_AGE) return `it was last seen ${context.now - intel.at} ticks ago`;
     if (intel.owner) return intel.owner === context.me ? "it is already ours" : `${intel.owner} owns it`;
     // RULE: while the owner has allies, only rooms agreed with them.
-    if (context.agreed === false) return "it is not on the list of rooms agreed with our allies";
+    if (context.agreed === false && !context.designated) return "it is not on the list of rooms agreed with our allies";
     // RULE: never take a room another player has reserved or works in.
     if (intel.reserver && intel.reserver !== context.me) return `${intel.reserver} has reserved it`;
     // A room someone works in is theirs to keep: creeps that can dig,
@@ -102,9 +108,41 @@ export class ExpansionPlan {
     if (intel.lairs > 0) return "it is a Source Keeper room";
     if (intel.core) return "an Invader stronghold stands in it";
     if (intel.sources.length === 0) return "it has no sources";
+    // RULE: a claim is scarce while the empire is small. A one-source
+    // room gives half a colony's income for a whole slot, and its
+    // source can be mined from a room next door without claiming it.
+    if (intel.sources.length < 2 && !context.designated && (context.rooms ?? Infinity) < Tuning.EXPAND_ONE_SOURCE_FROM_ROOMS) {
+      return `it has one source, and a claim is too scarce for that while we own fewer than ${Tuning.EXPAND_ONE_SOURCE_FROM_ROOMS} rooms (its source can be mined from next door)`;
+    }
+    // RULE (the owner's): no two claims side by side. A room next door
+    // is mined from the colony it touches, and a claim there takes
+    // remote rooms from that colony. Two exceptions: the owner names
+    // the room himself (as he would in a war of attrition after losing
+    // a claim), or both rooms are very strong.
+    if (context.beside && !context.designated && !context.strongPair) {
+      return `it touches our colony ${context.beside}: claims are spread out, and its sources can be mined from there (designate("ROOM") overrides this)`;
+    }
     if (intel.danger !== undefined && intel.danger > context.now) return "armed enemies were seen there";
     if (context.avoidUntil !== undefined && context.avoidUntil > context.now) return `a claim there failed; not tried again before tick ${context.avoidUntil}`;
     return undefined;
+  }
+
+  // May a room be claimed right beside one of our colonies? Only when
+  // both are very strong: two sources each, a mineral we do not dig
+  // yet, and enough free remote sources around the new room that are
+  // not also next door to a colony of ours. (Open space and how easy
+  // the room is to defend are part of the owner's rule but are not in
+  // the scouts' notes yet; until they are, this stays strict.)
+  static strongPair(intel: RoomIntelMemory, context: ClaimContext, besideSources: number, ownRemotes: number): boolean {
+    return intel.sources.length >= 2 && besideSources >= 2 && ExpansionPlan.newMineral(intel, context) && ownRemotes >= Tuning.EXPAND_REMOTES_COUNTED;
+  }
+
+  // What it costs a colony of ours when a room beside it is claimed:
+  // so much per source there, more the fewer remote sources the colony
+  // has left in its other neighbouring rooms.
+  static taken(sources: number, left: number): number {
+    const short = Math.max(0, Tuning.EXPAND_REMOTES_PLENTY - left) / Tuning.EXPAND_REMOTES_PLENTY;
+    return Math.round(sources * Tuning.EXPAND_SCORE_TAKEN_SOURCE * (1 + 3 * short));
   }
 
   // How good a room is as a colony. Higher is better.
@@ -113,7 +151,9 @@ export class ExpansionPlan {
       intel.sources.length * Tuning.EXPAND_SCORE_SOURCE -
       Math.max(0, context.distance - 1) * Tuning.EXPAND_SCORE_PER_ROOM +
       (context.distance === 1 ? Tuning.EXPAND_SCORE_ADJACENT : 0) -
-      context.worked * Tuning.EXPAND_SCORE_WORKED_SOURCE +
+      context.worked * Tuning.EXPAND_SCORE_WORKED_SOURCE -
+      (context.shared ?? 0) * Tuning.EXPAND_SCORE_SHARED_REMOTE -
+      (context.taken ?? 0) +
       (ExpansionPlan.newMineral(intel, context) ? Tuning.EXPAND_SCORE_NEW_MINERAL : 0) +
       Math.min(context.remotes ?? 0, Tuning.EXPAND_REMOTES_COUNTED) * Tuning.EXPAND_SCORE_REMOTE -
       (context.connected === false ? Tuning.EXPAND_SCORE_UNCONNECTED : 0) +

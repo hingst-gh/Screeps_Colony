@@ -275,13 +275,47 @@ export class ExpansionProcess extends Process {
         return test ? owned.some((o) => test.call(Game.map, name, o.name)) : undefined;
       };
       for (const reach of reaches.values()) for (const name of reach.keys()) if (!ours.has(name)) candidates.add(name);
+      // RULE (the owner's): rooms he has named come first, and a slot
+      // is kept for each of them that is not ours yet, even one that
+      // cannot be claimed now. The bot picks for itself only with
+      // what is left.
+      const designated = (Memory.designated ?? []).filter((name) => !ours.has(name));
+      const ownPick = limit - owned.length > designated.length;
+      if (designated.length > 0) {
+        const out = designated.filter((name) => !candidates.has(name));
+        lines.push(`Rooms you named to claim: ${designated.join(", ")}. ${ownPick ? "A slot is kept for each" : "The remaining slots are kept for them, so the bot picks no room of its own"}.${out.length > 0 ? ` Not within ${ExpansionProcess.range()} rooms of a colony able to found one: ${out.join(", ")}.` : ""}`);
+      }
+      const colonyExits = new Map(owned.map((o) => [o.name, ExpansionProcess.exits(o.name)]));
       for (const name of [...candidates].sort()) {
         const from = nearest(name)!;
         const intel = Intel.of(name);
+        const named = designated.includes(name);
+        if (!named && !ownPick) {
+          lines.push(`  ${name}: not a candidate, the remaining slots are kept for the rooms you named.`);
+          continue;
+        }
+        const around = ExpansionProcess.exits(name);
+        const beside = owned.find((o) => around.includes(o.name))?.name;
+        // Rooms next door that a colony of ours has next door too.
+        const shared = around.filter((n) => !ours.has(n) && [...colonyExits.values()].some((list) => list.includes(n)));
+        // What the claim takes from each colony it touches: that
+        // colony's remote sources elsewhere decide how much it hurts.
+        const sourcesIn = (n: string): number => {
+          const note = Intel.of(n);
+          return !note || note.owner || note.lairs > 0 ? 0 : note.sources.length;
+        };
+        let taken = 0;
+        for (const list of colonyExits.values()) {
+          if (!list.includes(name)) continue;
+          const left = list.filter((n) => n !== name && !ours.has(n)).reduce((sum, n) => sum + sourcesIn(n), 0);
+          taken += ExpansionPlan.taken(intel?.sources.length ?? 0, left);
+        }
+        const ownRemotes = ExpansionPlan.freeRemotes(around.filter((n) => !ours.has(n) && !shared.includes(n)).map((n) => Intel.of(n)), me);
         const foreign = ExpansionProcess.exits(name)
           .map((n) => Intel.of(n)?.owner)
           .find((o) => o !== undefined && o !== me);
-        const context = { me, now: Game.time, distance: from.distance, worked: worked(name), foreignNeighbour: foreign, avoidUntil: memory.avoid?.[name], enemy: ExpansionPlan.nearestEnemy(name, enemyRooms), agreed: league ? (Memory.agreed ?? []).includes(name) : undefined, league: leaguers, minerals, remotes: ExpansionPlan.freeRemotes(ExpansionProcess.exits(name).filter((n) => !ours.has(n)).map((n) => Intel.of(n)), me), connected: linked(name), keepers: ExpansionProcess.exits(name).filter((n) => ExpansionPlan.kind(n) === "keeper").length, highway: ExpansionPlan.toHighway(name) };
+        const context = { me, now: Game.time, distance: from.distance, worked: worked(name), rooms: owned.length, designated: named, beside, shared: shared.length, taken, strongPair: false as boolean, foreignNeighbour: foreign, avoidUntil: memory.avoid?.[name], enemy: ExpansionPlan.nearestEnemy(name, enemyRooms), agreed: league ? (Memory.agreed ?? []).includes(name) : undefined, league: leaguers, minerals, remotes: ExpansionPlan.freeRemotes(ExpansionProcess.exits(name).filter((n) => !ours.has(n)).map((n) => Intel.of(n)), me), connected: linked(name), keepers: ExpansionProcess.exits(name).filter((n) => ExpansionPlan.kind(n) === "keeper").length, highway: ExpansionPlan.toHighway(name) };
+        if (beside && intel) context.strongPair = ExpansionPlan.strongPair(intel, context, Game.rooms[beside]?.find(FIND_SOURCES).length ?? 0, ownRemotes);
         const refusal = (Memory.nogo ?? []).includes(name) ? "it is on the league's no-go list" : ExpansionPlan.refusal(intel, context);
         if (refusal || !intel) {
           lines.push(`  ${name}: not a candidate, ${refusal}.`);
@@ -314,12 +348,25 @@ export class ExpansionProcess extends Process {
       // ...but not for ever: a room no scout can get to must not hold
       // up the choice.
       memory.since ??= Game.time;
-      const unseen = [...candidates].filter((name) => !Intel.of(name)).sort();
+      // A note too old to trust counts as not seen: such a room would
+      // only be refused, and the choice made without it.
+      const fresh = (name: string): boolean => {
+        const note = Intel.of(name);
+        return note !== undefined && Game.time - note.at <= Tuning.EXPAND_INTEL_MAX_AGE;
+      };
+      const unseen = [...candidates].filter((name) => !fresh(name) && !(Memory.nogo ?? []).includes(name)).sort();
       const waited = Game.time - memory.since;
-      const wait = unseen.length > 0 && waited < Tuning.EXPAND_SCOUT_WAIT;
-      if (!target && wait) lines.push(`Waiting for scouts to look at ${unseen.join(", ")} before choosing (${waited} of at most ${Tuning.EXPAND_SCOUT_WAIT} ticks).`);
+      // With a league the rooms we may take are few: each of them is
+      // seen before one is chosen, for much longer.
+      const unseenAgreed = league ? unseen.filter((name) => (Memory.agreed ?? []).includes(name)) : [];
+      const wait = (unseen.length > 0 && waited < Tuning.EXPAND_SCOUT_WAIT) || (unseenAgreed.length > 0 && waited < Tuning.EXPAND_SCOUT_WAIT_AGREED);
+      if (!target && wait) {
+        const named = waited < Tuning.EXPAND_SCOUT_WAIT ? unseen : unseenAgreed;
+        lines.push(`Waiting for scouts to look at ${named.join(", ")} before choosing (${waited} of at most ${waited < Tuning.EXPAND_SCOUT_WAIT ? Tuning.EXPAND_SCOUT_WAIT : Tuning.EXPAND_SCOUT_WAIT_AGREED} ticks).`);
+      }
       if (!target && !wait) {
-        const best = ExpansionPlan.best(choices.filter((c) => c.score > 0));
+        // A room the owner named is taken whatever its score.
+        const best = ExpansionPlan.best(choices.filter((c) => designated.includes(c.room))) ?? ExpansionPlan.best(choices.filter((c) => c.score > 0));
         if (best) {
           target = { room: best.room, parent: best.parent, since: Game.time, score: best.score };
           this.decide(`Chose ${best.room} as the next colony (score ${best.score}, ${best.distance} rooms from ${best.parent})`);
@@ -335,7 +382,10 @@ export class ExpansionProcess extends Process {
       for (const key of Object.keys(spawn)) {
         const stale =
           (key.startsWith("claim:") && !(target && colony.name === target.parent && key === `claim:${target.room}`)) ||
-          (key.startsWith("settle:") && !settling.has(`${colony.name}|${key}`));
+          (key.startsWith("settle:") && !settling.has(`${colony.name}|${key}`)) ||
+          // A miner ordered for a young colony that is no longer one
+          // (it stands on its own, or the room was given up).
+          (key.startsWith("miner:") && spawn[key].by === this.label && !settling.has(`${colony.name}|${key}`));
         if (stale) ColonyStore.withdraw(colony.name, key);
       }
     }

@@ -27,8 +27,8 @@ function run(sim: Sim, kernel: Kernel, ticks: number, each?: () => void): void {
 }
 
 // A room with a single source, and a quiet room with two sources to its right.
-function oneSourceRoom(): Sim {
-  const sim = new Sim("W24S27");
+function oneSourceRoom(memory: object = {}): Sim {
+  const sim = new Sim("W24S27", memory);
   sim.addStructure("spawn", 30, 25, 300);
   sim.addSource(20, 20);
   sim.addRoom("W23S27");
@@ -38,8 +38,10 @@ function oneSourceRoom(): Sim {
 }
 
 describe("founding a second colony", () => {
-  function grown(): Sim {
-    const sim = oneSourceRoom();
+  // The room next door is claimed only on the owner's word (designate):
+  // by itself the bot claims no room beside a colony.
+  function grown(named = true): Sim {
+    const sim = oneSourceRoom(named ? { schema: Tuning.SCHEMA_VERSION, designated: ["W23S27"] } : {});
     sim.controller.level = 4;
     for (let i = 0; i < 20; i++) sim.addStructure("extension", 22 + (i % 10) * 2, 30 + Math.floor(i / 10) * 2, 50);
     return sim;
@@ -65,7 +67,16 @@ describe("founding a second colony", () => {
     expect(Explain.explain(kernel, "Expansion")).toContain("1 kept for the owner to place");
   }, 120000);
 
-  it("claims the best room in reach, builds its spawn with settlers, and lets it run itself", () => {
+  it("does not claim the room next door by itself: its sources are mined from here", () => {
+    const sim = grown(false);
+    sim.gcl = 2;
+    const kernel = newKernel();
+    run(sim, kernel, 4500);
+    expect(sim.spawned.some((n) => n.startsWith("claimer"))).toBe(false);
+    expect(Explain.explain(kernel, "Expansion")).toContain("W23S27: not a candidate, it touches our colony W24S27");
+  }, 240000);
+
+  it("claims the room the owner named, builds its spawn with settlers, and lets it run itself", () => {
     const sim = grown();
     sim.gcl = 2;
     const kernel = newKernel();

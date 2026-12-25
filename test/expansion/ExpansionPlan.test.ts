@@ -87,15 +87,49 @@ describe("rooms that may not be claimed", () => {
 });
 
 describe("choosing between rooms", () => {
-  it("prefers more sources, then nearness, and counts sources we already harvest for less", () => {
-    const two = ExpansionPlan.score(intel(), context());
-    const one = ExpansionPlan.score(intel({ sources: intel().sources.slice(0, 1) }), context());
-    const far = ExpansionPlan.score(intel(), context({ distance: 2 }));
-    const worked = ExpansionPlan.score(intel(), context({ worked: 2 }));
-    expect(two).toBeGreaterThan(far);
-    expect(far).toBeGreaterThan(one);
-    expect(two).toBeGreaterThan(worked);
-    expect(worked).toBeGreaterThan(one);
+  it("prefers more sources and nearer rooms, but not at the price of a colony's remote mining room", () => {
+    const beside = ExpansionPlan.score(intel(), context());
+    const one = ExpansionPlan.score(intel({ sources: intel().sources.slice(0, 1) }), context({ distance: 2 }));
+    const near = ExpansionPlan.score(intel(), context({ distance: 2 }));
+    const far = ExpansionPlan.score(intel(), context({ distance: 4 }));
+    expect(near).toBeGreaterThan(one);
+    // Close is slightly better by itself...
+    expect(beside).toBeGreaterThan(near);
+    expect(near).toBeGreaterThan(far);
+    // ...but taking a remote mining room from a colony costs more, and
+    // most where that colony has few remote sources left.
+    expect(ExpansionPlan.taken(2, 6)).toBe(2 * Tuning.EXPAND_SCORE_TAKEN_SOURCE);
+    expect(ExpansionPlan.taken(2, 3)).toBeGreaterThan(ExpansionPlan.taken(2, 6));
+    expect(ExpansionPlan.taken(2, 0)).toBe(8 * Tuning.EXPAND_SCORE_TAKEN_SOURCE);
+    expect(ExpansionPlan.score(intel(), context({ taken: ExpansionPlan.taken(2, 6) }))).toBeLessThan(near);
+    expect(ExpansionPlan.score(intel(), context({ taken: ExpansionPlan.taken(2, 0) }))).toBeLessThan(0);
+    // A source we already harvest there, and a room next door that a
+    // colony of ours also has next door, both count against a claim.
+    expect(ExpansionPlan.score(intel(), context({ distance: 2, worked: 1 }))).toBe(near - Tuning.EXPAND_SCORE_WORKED_SOURCE);
+    expect(ExpansionPlan.score(intel(), context({ distance: 2, shared: 2 }))).toBe(near - 2 * Tuning.EXPAND_SCORE_SHARED_REMOTE);
+  });
+
+  it("claims no one-source room while the empire is small, and none beside a colony, unless the owner names it", () => {
+    const single = intel({ sources: intel().sources.slice(0, 1) });
+    expect(ExpansionPlan.refusal(single, context({ rooms: 2 }))).toContain("one source");
+    expect(ExpansionPlan.refusal(single, context({ rooms: Tuning.EXPAND_ONE_SOURCE_FROM_ROOMS }))).toBeUndefined();
+    expect(ExpansionPlan.refusal(single, context({ rooms: 2, designated: true }))).toBeUndefined();
+    expect(ExpansionPlan.refusal(intel(), context({ rooms: 2, beside: "W1N1" }))).toContain("touches our colony W1N1");
+    expect(ExpansionPlan.refusal(intel(), context({ rooms: 2, beside: "W1N1", designated: true }))).toBeUndefined();
+    expect(ExpansionPlan.refusal(intel(), context({ rooms: 2, beside: "W1N1", strongPair: true }))).toBeUndefined();
+    // A room the owner names needs no place on the league's agreed list.
+    expect(ExpansionPlan.refusal(intel(), context({ agreed: false }))).toContain("agreed");
+    expect(ExpansionPlan.refusal(intel(), context({ agreed: false, designated: true }))).toBeUndefined();
+  });
+
+  it("lets two colonies stand side by side only when both are very strong", () => {
+    const rich = intel({ min: "H" });
+    const ctx = context({ minerals: ["Z"] });
+    expect(ExpansionPlan.strongPair(rich, ctx, 2, 4)).toBe(true);
+    expect(ExpansionPlan.strongPair(rich, ctx, 1, 4)).toBe(false); // the colony beside it has one source
+    expect(ExpansionPlan.strongPair(rich, ctx, 2, 3)).toBe(false); // too few remote sources of its own
+    expect(ExpansionPlan.strongPair(intel({ min: "Z" }), ctx, 2, 4)).toBe(false); // no new mineral
+    expect(ExpansionPlan.strongPair(intel({ min: "H", sources: intel().sources.slice(0, 1) }), ctx, 2, 4)).toBe(false);
   });
   it("adds for a mineral we do not dig yet and for free sources next door, and takes off for a room our terminals cannot reach", () => {
     const plain = ExpansionPlan.score(intel(), context());
