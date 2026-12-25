@@ -29,7 +29,7 @@ the bot starts at once, and not if nobody notices.
 
 ## Limits
 
-- Walking the creeps out came right after, in note 0079.
+- Walking the creeps out came right after, in note 0080.
 - Safe mode is blocked for 200 ticks after a landing; nothing is done
   about the attack that usually follows beyond the normal defense.
 
