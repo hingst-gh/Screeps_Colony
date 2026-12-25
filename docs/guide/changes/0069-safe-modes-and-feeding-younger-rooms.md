@@ -1,4 +1,4 @@
-# Change NN: safe modes from ghodium, level 8 rooms feed younger rooms
+# Change 69: safe modes from ghodium, level 8 rooms feed younger rooms
 
 Built ahead on 2026-12-24. Safe modes need a keeper (level 6) and
 1,000 ghodium; feeding needs a level 8 room and a second room with a
