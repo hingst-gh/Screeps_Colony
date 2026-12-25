@@ -1,4 +1,4 @@
-# 0075: Towers placed where they cover the rampart line best
+# 0077: Towers placed where they cover the rampart line best
 
 ## What changed
 

@@ -176,4 +176,18 @@ describe("keeping clear", () => {
     expect(KeeperPlan.clear(false, 12, 1)).toBe(false);
     expect(KeeperPlan.clear(false, 12, 2)).toBe(true);
   });
+
+  it("takes on a small Invader group and leaves a boosted one", () => {
+    const hunter = KeeperPlan.hunter(5600, 3)!.body;
+    // One shooter and one healer, as small as the game sends them.
+    expect(KeeperPlan.repels(hunter, { attack: 0, ranged: 3, heal: 5, hits: 2000 })).toBe(true);
+    // Four unboosted shooters and a healer: 120 a tick against 60 healed.
+    expect(KeeperPlan.repels(hunter, { attack: 0, ranged: 12, heal: 5, hits: 5000 })).toBe(false);
+    // A boosted healer mends more than the hunter shoots.
+    expect(KeeperPlan.repels(hunter, { attack: 0, ranged: 3, heal: 20, hits: 2000 })).toBe(false);
+    // Two boosted shooters: 240 a tick.
+    expect(KeeperPlan.repels(hunter, { attack: 0, ranged: 24, heal: 0, hits: 2000 })).toBe(false);
+    // A group it would beat when whole, but it is already down to its margin.
+    expect(KeeperPlan.repels(hunter, { attack: 0, ranged: 9, heal: 0, hits: 3000 }, 1200)).toBe(false);
+  });
 });

@@ -465,8 +465,16 @@ How the bot works such a room:
   source where they can, and wider round a live keeper
   (`KeeperWatch.priced`, used by the walking code).
 - **Invaders.** Keepers themselves do not mark the room as unsafe.
-  Invader creeps do, and then the crews and the hunter go home, as from
-  any outpost. An Invader stronghold in the room shuts it.
+  Invader creeps do, and then the crews go home, as from any outpost.
+  The game sends two to five small Invader creeps to a keeper room,
+  shooters and healers, each boosted half the time. The hunter counts
+  their parts at their boosted worth (`KeeperPlan.repels`): if it
+  out-shoots their healing and would keep its margin of hits, it stays
+  and clears them, healers first, keeping 3 tiles from any that strike
+  and out of the keepers' reach; the room is safe again the tick the
+  last one falls. Otherwise it goes home with the crews. The choice is
+  recorded in `explain("Keepers ROOM")`. An Invader stronghold in the
+  room shuts it.
 
 **The rooms in the middle of a sector** (three sources of 4,000, no
 keepers, no controller) are scored like any other room. Their sources
@@ -790,6 +798,9 @@ order, and the last sale or why none was made.
   and at level 8 XGH2O (2). At level 8 that is the only way past the
   game's 15 a tick. The labs make these three after the fighting
   compounds. This runs from level 6, wherever labs stand.
+  At the end of its life a boosted upgrader walks back to the labs and
+  has the boost taken off, which returns half the compound as a pile;
+  the keeper carries it to storage (change 0075).
 - **Upgrading at level 8.** The game takes at most 15 energy a tick
   from a room at level 8. So one standard upgrader (15 WORK) is kept
   and no excess upgraders are made. It still raises the account level.
@@ -1216,6 +1227,11 @@ with the others in view and gives the move orders.
   it stays, and is not asked again for 25 ticks. Our own creeps could ask
   it to move; a league member's creep passing through cannot, and a
   spawn with every tile around it taken cannot put out a creep.
+- **Borders.** A path may cross a border on a slant, but the game
+  carries a creep straight across, so it can arrive one tile beside its
+  path. It then picks the path up at the first tile inside the room, and
+  it never stands on an exit tile waiting: with nothing better it takes
+  one step into the room.
 - **No order that cannot succeed.** Each move order costs 0.2 CPU
   whether the creep moves or not. A creep whose tile ahead is taken this
   tick is given none.
@@ -1261,6 +1277,11 @@ Three refinements:
   ever promoted to critical.
 
 Inside a level, whoever has waited longest goes first.
+
+The creep runner also watches the game's hard limit for one tick (the
+CPU limit plus the bucket, 500 at most). Within 8 CPU of it the
+remaining creeps keep their tasks and go first next tick, because a
+tick the game cuts off loses its Memory changes.
 
 ### Where the CPU goes
 
@@ -1508,6 +1529,7 @@ is removed once a live check has seen it work.
 | Siege: forming up, and raids as the fallback | A named room; the fallback when it cannot be entered, drained or worn down | "raiding its outposts meanwhile" in `explain("Siege")`; a squad that waits just inside the border for its last creep | 0060 |
 | Siege: watching a beaten room | You type `besiege("ROOM", "claim")` and its towers and spawns have fallen | "beaten: no tower or spawn ... free in about N ticks" in `explain("Siege")`; later a notification "its controller is free" | 0065 |
 | Siege: pull back and return | A squad withdraws from a besieged room and could still win with at most four more creeps | A notification "the squad pulled back: ... goes in again"; "healing next door before going in again" in `explain("Siege")` | 0073 |
+| Siege: the ally leaves | A joint siege (`besiege("ROOM", "ally", ...)`) where the ally's creeps were seen and then none for 200 ticks | A notification "no creep of NAME has been in the room for 200 ticks ... off the siege list" | 0075 |
 | Siege: defenders counted | A named room with creeps of its owner in it | "Defenders seen: N that can fight" in `siegeplan("ROOM")`; more ranged fighters in the squad | 0071 |
 | Siege: blocking safe mode | A besieged room with a safe mode in hand and a controller that can be walked up to | One creep with CLAIM made after the squad is complete; a notification "its safe mode is blocked for 1000 ticks" | 0064 |
 | Siege: joint start and nukes in flight | `besiege("ROOM", "ally", "NAME", TICK)`; any nuke seen in a besieged room | "the joint siege with NAME starts at tick N" or "a nuke lands in ROOM at tick N: waiting next door" in `explain("Siege")` | 0064 |
@@ -1517,10 +1539,12 @@ is removed once a live check has seen it work.
 | Room scoring by mineral, free sources next door and terminal reach | A colony is ready to found another | `explain("Expansion")` lists "mineral X (new to us)" and "N free sources next door" beside each score | 0066 |
 | Haulers of up to 16 sets; hauler numbers from the real path | Spawn capacity 2,300 (level 6); the path measure from stage 2 | `explain("Spawn ROOM")` shows haulers of up to 48 parts and fewer of them; the hauler count changes little in an open room and rises where a wall stands between a source and the spawn | 0068 |
 | Ranged guards against a hostile player's raiders at outposts | A player marked Hostile has fighting creeps in a room where we dig | `explain("Guard ROOM")` says "fighting creeps of a hostile player ... ranged guard wanted"; the guard keeps three tiles off close fighters; harvesting resumes after the kill | 0070 |
+| Hunter clears Invader groups | A keeper room is worked and Invader creeps appear in it (after about 100,000 energy dug there, with a stronghold in the sector) | In `explain("Keepers ROOM")` the decision "hunter_N takes on 2 Invader creeps ..." and then "has cleared the Invader creeps", with the crews back within a few ticks; or "leaves ... too strong for one hunter" and the hunter alive at home | 0076 |
 | Center rooms get a larger miner | A room on record with sources of 4,000 and no lairs is chosen as a remote room, and the spawn holds 1,100 energy or more | The `remoteMiner` for that room has 7 or 8 WORK parts, and its source runs empty just before each refill | 0073 |
 | Safe modes from ghodium; level 8 rooms feed younger rooms | A keeper (level 6), 1,000 ghodium and fewer than 3 safe modes in stock; a level 8 room with over 300,000 energy and a younger room with a terminal | `explain("Trade ROOM")` shows "Safe modes in stock" and the move "1000 G from storage to controller", then the decision "Made a safe mode"; `explain("Share")` lists a 20,000 energy send to the younger room | 0069 |
 | One colony per remote source, the nearer one | We own two or more rooms within reach of the same source | `explain("Outposts ROOM")` of the farther colony says "left to our colony X"; no source has miners from two colonies | 0071 |
 | Defence compounds kept loaded in labs while on alert | Labs with at least two output labs, a fighting compound in stock (600 or more), and an enemy about or a war | `explain("Labs ROOM")` says "Kept loaded for defenders while on alert"; a new defender is boosted within a few ticks of leaving the spawn | 0072 |
 | No new room while CPU is short; Source Keeper room and highway nearby in the room score | Two or more rooms allowed by GCL; the CPU account has settled | `explain("Expansion")` lists "a Source Keeper room next door" or "N rooms from a highway" beside a candidate, and says "the CPU measured leaves no room for another colony" when that stops it | 0073 |
 | Towers shoot a hostile player's power creep first | A power creep of a player marked Hostile is in a room of ours with a tower | Every tower fires on it ahead of other targets; a power that shuts down a spawn, tower, source or terminal of ours shows as a hostile act in `players()` | 0074 |
-| Towers placed where they cover the rampart line best | A tower is allowed and not yet sited (first at level 3) | The tower site is not simply the nearest free tile to the spawn but, of the 16 nearest within 5 tiles, the one nearest the weakest stretch of the line (or of the exits before a line is planned) | 0075 |
+| Towers placed where they cover the rampart line best | A tower is allowed and not yet sited (first at level 3) | The tower site is not simply the nearest free tile to the spawn but, of the 16 nearest within 5 tiles, the one nearest the weakest stretch of the line (or of the exits before a line is planned) | 0077 |
+| Upgraders hand their boost back | A boosted upgrader near the end of its life, labs standing, no enemies | "handed its boost back at the labs" in Upgrade's log; "so far" rising in `explain("Upgrade ROOM")`; the keeper picks up the pile by the labs | 0075 |

@@ -14,12 +14,35 @@ type Outcome = "done" | "busy";
 // processes were skipped. When a task is finished, or its target no longer
 // exists, the task is deleted and the creep's process gives it a new one.
 export class CreepRunner {
+  private static resume = 0; // where to start when the last tick ran out of CPU
+  private static warned = -Infinity;
+  static cutShort = 0; // ticks on which some creeps had to wait for CPU
+
   static runAll(): void {
     let before = Game.cpu.getUsed();
-    for (const creep of Object.values(Game.creeps)) {
+    // The game stops the bot dead when a tick uses more than it may
+    // (the limit plus what is in the bucket, 500 at most), and what the
+    // bot changed in Memory that tick is then lost. So with the end in
+    // sight the remaining creeps keep their tasks for next tick, and
+    // next tick starts with them.
+    const hardLimit = Game.cpu.tickLimit;
+    const creeps = Object.values(Game.creeps);
+    const first = CreepRunner.resume > 0 && CreepRunner.resume < creeps.length ? CreepRunner.resume : 0;
+    CreepRunner.resume = 0;
+    for (let n = 0; n < creeps.length; n++) {
+      const creep = creeps[(first + n) % creeps.length];
       const role = creep.memory.role ?? "idle";
       CpuAccount.head(role);
       if (creep.spawning || !creep.memory.task) continue;
+      if (hardLimit !== undefined && before > hardLimit - Tuning.CPU_TICK_RESERVE) {
+        CreepRunner.resume = (first + n) % creeps.length;
+        CreepRunner.cutShort++;
+        if (Game.time - CreepRunner.warned >= Tuning.CPU_CUT_WARN_TICKS) {
+          CreepRunner.warned = Game.time;
+          Logger.warn("Creeps", `Out of CPU for this tick (${before.toFixed(0)} of ${hardLimit}): ${creeps.length - n} creeps wait a tick. cpu() shows where it goes.`);
+        }
+        break;
+      }
       try {
         if (CreepRunner.run(creep, creep.memory.task) === "done") delete creep.memory.task;
       } catch (error) {

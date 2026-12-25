@@ -178,6 +178,17 @@ export class TradeProcess extends ColonyChild {
     // defenders wait at the labs: the keeper works then too.
     const relief = this.colony.threat >= 2 && (this.colony.boosts !== undefined || jobs.some((j) => j.from === "terminal" && j.to === "storage" && j.resource === "energy"));
     const keepers = ColonyStore.byRole(room, "keeper");
+    // Compounds lying by the labs (an unboosted creep leaves half of
+    // its boost there). Worth a keeper's walk; it fades by the tick.
+    const block = this.colony.labs;
+    const piles = block && block.x >= 0 && desk ? view.room.find(FIND_DROPPED_RESOURCES).filter((r) => r.resourceType !== RESOURCE_ENERGY && r.amount >= Tuning.KEEPER_PILE_MIN && Math.max(Math.abs(r.pos.x - block.x), Math.abs(r.pos.y - block.y)) <= 6) : [];
+    for (const creep of keepers) {
+      if (piles.length === 0 || creep.spawning || creep.memory.job || creep.store.getUsedCapacity() > 0 || (creep.ticksToLive ?? CREEP_LIFE_TIME) < Tuning.KEEPER_LAST_TICKS) continue;
+      if (creep.pickup(piles[0]) === ERR_NOT_IN_RANGE) Mover.go(creep, piles[0], 1);
+      // Marks the keeper as busy this tick; with the pile in hand the
+      // keeper's own rule carries it to storage.
+      creep.memory.job = { f: "pile", t: "storage", r: piles[0].resourceType, n: piles[0].amount };
+    }
     if (jobs.length > 0 && this.stage >= 2 && (this.colony.threat < 2 || relief)) {
       ColonyStore.request(room, {
         key: "keeper",
