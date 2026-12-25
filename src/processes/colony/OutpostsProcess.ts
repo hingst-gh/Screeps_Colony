@@ -3,6 +3,7 @@ import { Mover } from "../../movement/Mover";
 import { ColonyStore } from "../../colony/ColonyStore";
 import { SpawnLedger } from "../../colony/SpawnLedger";
 import { SpawnReport } from "../../colony/SpawnReport";
+import { CpuAccount } from "../../kernel/CpuAccount";
 import { Tuning } from "../../config/Tuning";
 import { Bodies } from "../../creeps/Bodies";
 import { Lifecycle } from "../../creeps/Lifecycle";
@@ -50,7 +51,7 @@ export class OutpostsProcess extends ColonyChild {
     if (!view) return;
     const home = this.roomName;
     const spawn = view.spawns[0];
-    const wanted = spawn ? OutpostPlan.wanted(this.stage, view.sources.length) : 0;
+    let wanted = spawn ? OutpostPlan.wanted(this.stage, view.sources.length) : 0;
     const current = this.colony.outposts?.sources ?? [];
 
     // Keep the notes on rooms we work in fresh every tick: this is also
@@ -89,6 +90,16 @@ export class OutpostsProcess extends ColonyChild {
       lairRoom(room) ? lairMinerBody : rich(held) ? richBody : held > SOURCE_ENERGY_NEUTRAL_CAPACITY ? bigMinerBody : minerBody;
     const haulerBody = Bodies.build("hauler", capacity);
     const roadHaulerBody = Bodies.build("roadHauler", capacity);
+    // From stage 2: as many as the spawn's free time and the CPU carry.
+    if (spawn && this.stage >= 2) {
+      const spawns = Math.max(1, view.spawns.length);
+      const free = Tuning.SPAWN_BUSY_MAX - SpawnReport.plannedWithoutRemotes(home, capacity, spawns);
+      const crew = ((minerBody.length + Tuning.REMOTE_USUAL_HAULERS * haulerBody.length) * CREEP_SPAWN_TIME) / CREEP_LIFE_TIME / spawns;
+      const cpu = CpuAccount.headroom();
+      const base = wanted;
+      wanted = OutpostPlan.wantedBy(base, current.length, crew > 0 ? free / crew : 0, cpu === undefined ? undefined : current.length + cpu / Tuning.REMOTE_SOURCE_CPU);
+      this.state.wantedWhy = `${wanted} remote sources wanted: the income target asks for ${base}, the spawn's free time carries about ${Math.max(0, Math.floor(crew > 0 ? free / crew : 0))} crews${cpu === undefined ? "" : `, the free CPU ${Math.max(0, Math.floor(current.length + cpu / Tuning.REMOTE_SOURCE_CPU))} sources`}.`;
+    } else delete this.state.wantedWhy;
     const boxed = view.storage !== undefined || view.hubContainer !== undefined;
     const hub = view.hub;
     const dropOff = hub && spawn ? new RoomPosition(hub.x, hub.y, home) : spawn?.pos;
@@ -796,6 +807,7 @@ export class OutpostsProcess extends ColonyChild {
     const lines = [
       `In stage ${this.stage} a colony aims for the income of ${target} full sources. This room has ${this.state.own ?? "?"}, and a remote source counts as ${Tuning.REMOTE_SOURCE_WORTH}, so it looks for ${wanted} remote sources (at most ${Tuning.OUTPOST_SOURCES_MAX}).`,
     ];
+    if (this.state.wantedWhy) lines.push(this.state.wantedWhy as string);
     if (wanted === 0) return lines;
     const order = (this.state.roadOrder as string[] | undefined) ?? [];
     for (const s of sources) {
