@@ -37,13 +37,54 @@ export class ExpansionProcess extends Process {
     return Object.values((Game.map.describeExits(room) as Record<string, string> | null) ?? {});
   }
 
-  // Rooms a colony's scouts should look at while a new room is wanted.
+  // Rooms the owner named that are not ours yet.
+  static named(): string[] {
+    return (Memory.designated ?? []).filter((room) => !Game.rooms[room]?.controller?.my);
+  }
+
+  private static kept = new Map<string, { at: number; key: string; reach: Map<string, number> }>();
+
+  // The rooms a colony can found a colony in, with their distance:
+  // those within the usual range, and the rooms the owner named up to
+  // EXPAND_RANGE_NAMED away. A named room counts even while another
+  // player owns it (it is where we are going), but nothing is reached
+  // through it.
+  //   look: for a scout, which may cross a room another player owns.
+  static reachOf(home: string, look = false): Map<string, number> {
+    const named = ExpansionProcess.named();
+    const zone = (room: string): string | undefined => Game.map.getRoomStatus?.(room)?.status;
+    const open = (room: string): boolean => (look ? zone(room) === zone(home) : SafeRoute.passable(home, room));
+    if (named.length === 0) return ExpansionPlan.reach(home, ExpansionProcess.range(), ExpansionProcess.exits, open);
+    const key = `${ExpansionProcess.range()}|${named.join(",")}`;
+    const kept = ExpansionProcess.kept.get(`${home}|${look}`);
+    if (kept && kept.key === key && Game.time >= kept.at && Game.time - kept.at < Tuning.EXPAND_REACH_TICKS) return kept.reach;
+    const far = ExpansionPlan.reach(home, Tuning.EXPAND_RANGE_NAMED, ExpansionProcess.exits, open);
+    const reach = new Map([...far].filter(([, distance]) => distance <= ExpansionProcess.range()));
+    for (const room of named) {
+      let distance = far.get(room);
+      if (distance === undefined && zone(room) === zone(home)) {
+        for (const next of ExpansionProcess.exits(room)) {
+          const via = far.get(next);
+          if (via !== undefined && via + 1 <= Tuning.EXPAND_RANGE_NAMED && (distance === undefined || via + 1 < distance)) distance = via + 1;
+        }
+      }
+      if (distance !== undefined) reach.set(room, distance);
+    }
+    ExpansionProcess.kept.set(`${home}|${look}`, { at: Game.time, key, reach });
+    return reach;
+  }
+
+  // Rooms a colony's scouts should look at: the rooms the owner named,
+  // always, and while a new room is wanted the others it could take.
   static scoutRooms(home: string): string[] {
-    if (!Memory.expansion?.looking) return [];
-    const all = [...ExpansionPlan.reach(home, ExpansionProcess.range(), ExpansionProcess.exits, (room) => SafeRoute.passable(home, room)).keys()].sort();
+    const seen = ExpansionProcess.reachOf(home, true);
+    const named = ExpansionProcess.named().filter((room) => seen.has(room));
+    if (!Memory.expansion?.looking) return named;
+    const reach = ExpansionProcess.reachOf(home);
+    const all = [...reach.keys()].sort();
     // With a league only the agreed rooms can be claimed, so scouts
     // look at those and not at everything four rooms out.
-    return ExpansionProcess.range() === Tuning.EXPAND_RANGE_AGREED ? all.filter((room) => (Memory.agreed ?? []).includes(room)) : all;
+    return ExpansionProcess.range() === Tuning.EXPAND_RANGE_AGREED ? all.filter((room) => (Memory.agreed ?? []).includes(room)).concat(named) : all.concat(named);
   }
 
   run(): void {
@@ -62,10 +103,10 @@ export class ExpansionProcess extends Process {
     const kept = Math.max(0, Memory.keepRooms ?? Tuning.EXPAND_ROOMS_KEPT);
     const limit = Math.max(1, (Game.gcl?.level ?? 1) - kept);
     const lines: string[] = [];
-    const reaches = new Map(ready.map((c) => [c.name, ExpansionPlan.reach(c.name, ExpansionProcess.range(), ExpansionProcess.exits, (room) => SafeRoute.passable(c.name, room))]));
+    const reaches = new Map(ready.map((c) => [c.name, ExpansionProcess.reachOf(c.name)]));
     // Settlers may also come from a colony that is itself under threat.
     const senders = facts.filter((c) => ExpansionPlan.canSend(c));
-    const sendReaches = new Map(senders.map((c) => [c.name, reaches.get(c.name) ?? ExpansionPlan.reach(c.name, ExpansionProcess.range(), ExpansionProcess.exits, (room) => SafeRoute.passable(c.name, room))]));
+    const sendReaches = new Map(senders.map((c) => [c.name, reaches.get(c.name) ?? ExpansionProcess.reachOf(c.name)]));
     const nearest = (room: string): { parent: string; distance: number } | undefined => {
       let best: { parent: string; distance: number } | undefined;
       for (const [parent, reach] of sendReaches) {
@@ -80,7 +121,7 @@ export class ExpansionProcess extends Process {
     // small workers rebuild a spawn, nobody rebuilds it from nothing.
     const rescuers = (): Map<string, Map<string, number>> =>
       ((this.rescue as Map<string, Map<string, number>> | undefined) ??= new Map(
-        facts.filter((c) => c.spawns > 0 && !sendReaches.has(c.name)).map((c) => [c.name, ExpansionPlan.reach(c.name, ExpansionProcess.range(), ExpansionProcess.exits, (room) => SafeRoute.passable(c.name, room))]),
+        facts.filter((c) => c.spawns > 0 && !sendReaches.has(c.name)).map((c) => [c.name, ExpansionProcess.reachOf(c.name)]),
       ));
     this.rescue = undefined;
     const rescuer = (room: string): { parent: string; distance: number } | undefined => {
