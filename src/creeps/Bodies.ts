@@ -1,7 +1,8 @@
 import { Arsenal } from "../siege/Arsenal";
 import { Tuning } from "../config/Tuning";
+import { KeeperPlan } from "../keepers/KeeperPlan";
 
-export type BodyKind = "worker" | "miner" | "hauler" | "roadHauler" | "upgrader" | "defender" | "archer" | "remoteMiner" | "reservedMiner" | "reserver" | "claimer" | "guard" | "scout" | "mineralMiner" | "keeper" | "depositMiner" | SiegeBodyKind;
+export type BodyKind = "worker" | "miner" | "hauler" | "roadHauler" | "upgrader" | "defender" | "archer" | "remoteMiner" | "reservedMiner" | "reserver" | "claimer" | "guard" | "scout" | "mineralMiner" | "keeper" | "depositMiner" | KeeperBodyKind | SiegeBodyKind;
 
 const COST: Record<string, number> = { work: 100, carry: 50, move: 50, attack: 80, ranged_attack: 150, heal: 250, tough: 10, claim: 600 };
 
@@ -28,12 +29,20 @@ export class Bodies {
     if (kind === "mineralMiner") return 350;
     if (kind === "keeper") return 150;
     if (kind === "depositMiner") return 650;
+    // Source Keeper rooms: the cheapest hunter that wins, and a miner of 3 WORK.
+    if (kind.startsWith("hunter")) return KeeperPlan.hunter(Infinity, Number(kind.split("_")[1]) || 4)?.cost ?? Infinity;
+    if (kind.startsWith("lairMiner")) return 450;
     return kind === "worker" ? 200 : kind === "miner" ? 250 : kind === "upgrader" ? 300 : kind === "defender" ? 130 : 150;
   }
 
   static build(kind: BodyKind, energy: number): BodyPartConstant[] {
     if (energy < Bodies.minimumCost(kind)) return [];
     if (kind === "worker") return Bodies.worker(energy);
+    // Source Keeper rooms (keepers/KeeperPlan.ts). A hunter's name ends
+    // in the number of lairs it keeps clear; a lair miner's in the ticks
+    // of each refill it stands clear of the keeper.
+    if (kind.startsWith("hunter")) return KeeperPlan.hunter(energy, Number(kind.split("_")[1]) || 4)?.body ?? [];
+    if (kind.startsWith("lairMiner")) return KeeperPlan.miner(energy, Number(kind.split("_")[1]) || 0);
     if (kind === "miner") return Bodies.miner(energy);
     if (kind === "upgrader") return Bodies.upgrader(energy);
     if (kind === "defender") return Bodies.defender(energy);

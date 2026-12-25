@@ -743,4 +743,23 @@ export const Tuning = {
   // they are fresh enough, and go without if the labs take longer.
   DEFENDER_BOOST_MIN_LIFE: 1000,
   DEFENDER_BOOST_TICKS: 80,
+  // --- Source Keeper rooms (keepers/KeeperPlan.ts) --------------------------
+  // Ticks a hunter is shot at while it walks up to a keeper.
+  KEEPER_APPROACH_TICKS: 2,
+  // A fight that is not over by then is counted as lost.
+  KEEPER_DUEL_MAX_TICKS: 150,
+  // The fewest hits a hunter may be left with in a fight it is built
+  // for: room for an Invader's shot or a second keeper's reach.
+  KEEPER_HITS_MARGIN: 1000,
+  // Ticks to walk from one lair to the next, as planned for.
+  KEEPER_WALK_TICKS: 30,
+  // Ticks a miner needs to walk clear of a keeper, and to walk back.
+  KEEPER_STEP_AWAY_TICKS: 8,
+  // Workers keep this many tiles from a keeper, its lair and its source:
+  // it shoots 3 tiles and walks up to 5 from lair to source.
+  KEEPER_CLEAR_RANGE: 5,
+  KEEPER_CLEAR_MARGIN_TICKS: 4,
+  // The share of the time a keeper room is worked: Invader groups there
+  // are strong, and the crews wait at home until they are gone.
+  KEEPER_RAID_UPTIME: 0.8,
 } as const;
