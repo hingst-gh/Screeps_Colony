@@ -360,7 +360,12 @@ export const Tuning = {
   // A remote source nobody has reserved refills half as much as an owned one.
   REMOTE_SOURCE_WORTH: 0.5,
   // Never more remote sources than this per colony.
-  OUTPOST_SOURCES_MAX: 4,
+  OUTPOST_SOURCES_MAX: 8,
+  // For counting how many crews the spawn's free time carries: a usual
+  // crew is a miner and this many haulers. And what one remote source
+  // costs in CPU a tick, for the same count against the CPU limit.
+  REMOTE_USUAL_HAULERS: 3,
+  REMOTE_SOURCE_CPU: 0.8,
   // The owner's rule: a remote source is only used when the energy expected
   // home over its miner's life is at least this many times the cost of the
   // miner plus the haulers that bring it back.

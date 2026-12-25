@@ -76,6 +76,13 @@ export class CpuAccount {
     return Math.max(0, Math.floor((Game.cpu.limit * (1 - keepFree) - CpuAccount.total) / each));
   }
 
+  // CPU a tick still free under the limit once the given share of it is
+  // kept back. Nothing until there is something to go by.
+  static headroom(keepFree = Tuning.CPU_KEEP_FREE): number | undefined {
+    if (CpuAccount.ticks < Tuning.CPU_ACCOUNT_SETTLE_TICKS || CpuAccount.total <= 0) return undefined;
+    return Game.cpu.limit * (1 - keepFree) - CpuAccount.total;
+  }
+
   private static list(kind: Kind): Array<[string, number]> {
     const out: Array<[string, number]> = [];
     for (const [id, cost] of CpuAccount.average) if (id.startsWith(`${kind}:`)) out.push([id.slice(kind.length + 1), cost]);

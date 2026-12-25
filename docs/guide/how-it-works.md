@@ -322,6 +322,17 @@ pioneers collect it. Home haulers also empty source containers into the
 drop-off container when nobody else needs the energy, and take from it
 for the spawn, towers and upgraders.
 
+### How many remote sources
+
+In stage 1 a colony looks for the sources its income target asks for.
+From stage 2 that target is only a floor: the colony looks for as many
+remote sources as its spawn has free time to crew (a usual crew is a
+miner and three haulers) and the account has free CPU to run (0.8 CPU a
+source, once CPU has been measured), up to 8. Whether each source pays
+is still decided source by source, and a crew that does not fit the
+spawn's time is not ordered. `explain("Outposts ROOM")` gives the count
+and what set it.
+
 ### One colony per remote source
 
 With more than one colony, a remote source is worked by the nearer one.
@@ -1636,4 +1647,5 @@ is removed once a live check has seen it work.
 | Goods moved between factories | Two rooms with terminals, one with a factory that has a level | `explain("Share")` shows a send of a bar or a good "…'s level N factory makes goods from …"; the receiving factory then makes its level's goods | 0076 |
 | Nuke watch: owner told, ramparts raised over key buildings | A nuke is on its way to a room of ours | A game notification with the landing tile and time; `explain("Nukes ROOM")` lists each rampart and its hits against the need; builders say "a nuke is coming" | 0078 |
 | Creeps walk out before a nuke lands; spawn held | A nuke lands in a room of ours within 300 ticks (spawn: 450) | The room empties of our creeps, `explain("Spawn ROOM")` says "a nuke lands here in N ticks", and they are back at work a few ticks after the landing | 0080 |
+| Remote sources counted by spawn time and CPU, up to 8 | Stage 2 with the spawn idle part of the time | `explain("Outposts ROOM")` says "N remote sources wanted: the income target asks for ..., the spawn's free time carries about ... crews"; more than two remote sources worked while the spawn stays under 70% busy | 0082 |
 | Thrift: fewer remote sources while CPU is short | The CPU bucket under 4,000 and lower than 100 ticks before | A log line "The CPU bucket is at N and falling: thrift level 1"; `thrift()` shows the level; `explain("Outposts ROOM")` wants one source fewer; the bucket recovers and the level comes off | 0081 |
