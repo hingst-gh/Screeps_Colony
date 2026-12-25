@@ -321,6 +321,7 @@ interface SiegeOpMemory {
   raid?: { owner: string; rooms: string[]; at?: string; quiet: { [room: string]: number }; avoid: { [room: string]: number }; theirs: number; last: { [creep: string]: { id: string; cost: number; room: string } }; hits: { [creep: string]: number }; counted: string[]; found: number; until?: number }; // outposts: the rooms looked at, where the raiders are, and what the owner has lost
   note?: string; // why the room itself cannot be taken, kept while its outposts are raided instead
   block?: { x: number; y: number; no?: boolean; until?: number; asked?: boolean }; // the tile next to the controller from which a CLAIM creep blocks safe mode; `no`: not worth it or not reachable; `until`: blocked up to this tick
+  walk?: number; // ticks the scout took from the spawn to the target
   incoming?: number[]; // landing ticks of nukes seen in flight there, anybody's
   formed?: number; // the fight (by its starting tick) whose first group has met inside the room
   mode?: "drain" | "break" | "attrition" | "raid"; // "drain": healers empty the towers first; "break": the towers are empty, the wreckers follow
