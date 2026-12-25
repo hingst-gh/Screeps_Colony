@@ -82,17 +82,11 @@ export class SpawnReport {
   }
 
   // The share of the spawns' time the colony's wishes plan for, leaving
-  // out the remote sources (their crews are weighed one by one) and the
-  // creeps that only spend energy nobody else is using. Income comes
-  // before optional spending: if those counted here, a colony with
-  // unused energy would give up the remote sources that bring it in,
-  // and less income never frees the time again.
-  static readonly OPTIONAL: string[] = ["excessUpgrader"];
-
+  // out the remote sources (their crews are weighed one by one).
   static plannedWithoutRemotes(roomName: string, capacity: number, spawns: number): number {
     const planned = SpawnLedger.planned(Object.values(ColonyStore.of(roomName).spawn), capacity);
     let sum = 0;
-    for (const [job, share] of Object.entries(planned)) if (!job.startsWith("remote:") && !SpawnReport.OPTIONAL.includes(job)) sum += share;
+    for (const [job, share] of Object.entries(planned)) if (!job.startsWith("remote:")) sum += share;
     return sum / Math.max(1, spawns);
   }
 }

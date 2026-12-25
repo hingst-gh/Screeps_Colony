@@ -1,4 +1,4 @@
-import { Battle, BattleSim, Order, Orders, Part, Policy, Unit } from "../combat/BattleSim";
+import { Battle, BattleSim, Order, Orders, Policy, Unit } from "../combat/BattleSim";
 import { Playbooks } from "../combat/Playbooks";
 import { Tuning } from "../config/Tuning";
 import { Tile } from "./EntryScore";
@@ -106,14 +106,9 @@ export class SquadBrain {
       state.hits = {};
       for (const u of mine) state.hits[u.id] = u.hits;
 
-      // By what the body was made of, not by what is left of it. Parts
-      // die from the front: a wrecker of 25 WORK and 25 MOVE has no WORK
-      // left at half its hits, which is exactly when it must step back;
-      // sorted by living parts it had no role then and got no orders.
-      const made = (u: Unit, kind: Part): boolean => u.body.includes(kind);
-      const wreckers = mine.filter((u) => made(u, "work"));
-      const healers = mine.filter((u) => made(u, "heal") && !made(u, "work") && !made(u, "ranged"));
-      const shooters = mine.filter((u) => made(u, "ranged") && !made(u, "work"));
+      const wreckers = mine.filter((u) => BattleSim.parts(u, "work") > 0);
+      const healers = mine.filter((u) => BattleSim.parts(u, "heal") > 0 && BattleSim.parts(u, "work") === 0 && BattleSim.parts(u, "ranged") === 0);
+      const shooters = mine.filter((u) => BattleSim.parts(u, "ranged") > 0 && BattleSim.parts(u, "work") === 0);
 
       let way = plan.ways[state.way];
       if (!state.done && way && !battle.ramparts[way.wall]) {
@@ -287,10 +282,7 @@ export class SquadBrain {
         const full = w.body.length * 100;
         if (w.hits < full * Tuning.SIEGE_SWAP_BELOW) state.resting[w.id] = true;
         else if (w.hits >= full * Tuning.SIEGE_SWAP_BACK) delete state.resting[w.id];
-        // A hurt front creep steps back behind the healers, where they
-        // reach it, not all the way to where the squad came in.
-        if (leaving) go(w, order, plan.retreat);
-        else if (state.resting[w.id]) go(w, order, besidePosts(Object.values(healerSlot).filter((t): t is Tile => t !== undefined)) ?? plan.retreat);
+        if (leaving || state.resting[w.id]) go(w, order, plan.retreat);
         else if (way && !state.done) {
           const to = wreckerSlot[w.id] ?? slot(w, way.stand);
           // Arrive as one block: never further ahead than the healers.

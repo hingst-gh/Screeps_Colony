@@ -65,17 +65,6 @@ export class UpgradePlan {
     return { budget, standard, excess: UpgradePlan.excess(budget - standard * standardWorks, capacity) };
   }
 
-  // How many standard upgraders a pair of links can keep working. A
-  // link sends at most its 800 (less the 3% lost) once per cooldown,
-  // which is one tick per tile between the two, plus the ticks a
-  // hauler takes to load it again. More WORK parts than that at the
-  // controller would stand idle.
-  static linkFed(distance: number, standardWorks: number, loadTicks: number, capacity = 800, loss = 0.03): number {
-    if (standardWorks <= 0) return 1;
-    const rate = (capacity * (1 - loss)) / (Math.max(1, distance) + loadTicks);
-    return Math.max(1, Math.round(rate / standardWorks));
-  }
-
   // Excess upgraders for a number of WORK parts: as few creeps as the
   // spawn's capacity allows, each no bigger than its share needs.
   static excess(works: number, capacity: number): ExcessPlan {

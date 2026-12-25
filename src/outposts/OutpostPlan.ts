@@ -182,17 +182,14 @@ export class OutpostPlan {
     let room = spawnRoom;
     for (const crew of crews) {
       const share = crew.share ?? 0;
-      // A source with creeps at work keeps its place in the plan even
-      // when time is short: its other creeps are alive and paid for.
-      // Only a source nobody works yet is refused for lack of time.
-      if (share > room && crew.miners + crew.haulers === 0) {
+      if (share > room) {
         result.push({
           id: crew.id,
           wait: `the spawn has no time left for it: its crew needs ${Math.round(share * 100)}% of the spawn's time and ${Math.max(0, Math.round(room * 100))}% is free`,
         });
         continue;
       }
-      room = Math.max(0, room - share);
+      room -= share;
       const lacking =
         Math.max(0, 1 - crew.miners) * crew.minerCost + Math.max(0, crew.wanted - crew.haulers) * crew.haulerCost;
       let wait: string | undefined;

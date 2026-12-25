@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Battle, BattleSim, Unit } from "../../src/combat/BattleSim";
 import { Arsenal } from "../../src/siege/Arsenal";
 import { SiegeSim } from "../../src/siege/SiegeSim";
-import { SquadBrain, SquadPlan, WayIn } from "../../src/siege/SquadBrain";
+import { SquadPlan, WayIn } from "../../src/siege/SquadBrain";
 
 // A wall along x = 25 with the defender to the east. Our squad comes
 // from the west.
@@ -148,24 +148,6 @@ describe("siege squad in the battle model", () => {
     const { outcome, state } = charge(3, 25, 4);
     expect(state.retreating).toMatch(/healing has been below/);
     expect(outcome.left[1]).toBe(11);
-  });
-
-  it("gives a wrecker with no WORK part left its orders: back behind the healers, and out when the squad leaves", () => {
-    const arsenal = Arsenal.of(5600, 0);
-    const units = SiegeSim.squad(arsenal, { wreckers: 3, healers: 4, ranged: 0 }, { x: 22, y: 25 });
-    // At the wall, at 40% of its hits: parts die from the front, so no WORK is alive.
-    const hurt = units[0];
-    Object.assign(hurt, { x: 24, y: 25, hits: Math.floor(hurt.body.length * 100 * 0.4) });
-    expect(BattleSim.parts(hurt, "work")).toBe(0);
-    const battle: Battle = { units, towers: [], ramparts: wallLine(400_000) };
-    const plan: SquadPlan = { ways: [way(25)], retreat };
-    const state = SquadBrain.start();
-    const back = SquadBrain.policy(plan, state)(battle, 1).units[hurt.id]?.move;
-    expect(back, "it steps back").toBeDefined();
-    expect(back!.x, "away from the wall, not to the far way out").toBeGreaterThan(18);
-    expect(back!.x).toBeLessThan(24);
-    state.retreating = "made up for the test";
-    expect(SquadBrain.policy(plan, state)(battle, 1).units[hurt.id]?.move).toEqual(retreat);
   });
 
   it("pulls a badly hurt front creep back to be healed and sends it forward again", () => {

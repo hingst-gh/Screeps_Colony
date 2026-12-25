@@ -1175,7 +1175,6 @@ describe.runIf(!!process.env.STRESS2)("stress2", () => {
         const hit = inside.filter((c) => c.pos.getRangeTo(foe!) <= 1).sort((a, b) => a.hits - b.hits)[0];
         if (hit) hurt(hit, k.attack * 30);
       }
-      if (process.env.TRACE && Game.time >= Number(process.env.TRACE) && Game.time < Number(process.env.TRACE) + 30) console.error(Game.time, o?.state, (o?.brain as unknown as { retreating?: string })?.retreating?.slice(0, 20), foe ? `F${foe.pos.x},${foe.pos.y}` : "", mine.map((c) => `${c.body.some((p) => p.type === "work") ? "W" : c.body.some((p) => p.type === "ranged_attack") ? "R" : "H"}${c.pos.roomName === TARGET ? "" : "~"}${c.pos.x},${c.pos.y}:${c.hits}${c.hits < c.hitsMax ? `[f${c.fatigue} t=${c.memory.task?.t ?? "-"} ${c.name}]` : ""}`).join(" "));
       for (const [n, r] of where) if (!mine.some((c) => c.name === n)) { if (r !== HOME) { lost++; if (process.env.DBG) console.error('LOSS', Game.time, n, r, o?.state, o?.mode, o?.why?.slice(0, 120), JSON.stringify(o?.squad)); } where.delete(n); }
       for (const c of mine) where.set(c.name, c.pos.roomName);
       if (foe && !sim.creeps.includes(foe) && k.when === "late") { foe = undefined; } // it comes out again next time
