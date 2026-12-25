@@ -849,6 +849,9 @@ export const Tuning = {
   // An owned room seen with no tower and no spawn within this many
   // ticks may be walked through.
   DEAD_ROOM_NOTE_AGE: 3000,
+  // How long an opening that led into a closed pocket is avoided. Walls
+  // of an earlier owner decay or are taken down, so it is tried again.
+  POCKET_MEMORY_TICKS: 20000,
   // A remote miner or hauler that has had no source for this long, with
   // no other source lacking one like it, is taken apart at the spawn.
   // Longer than a room stays closed for an Invader or a raider.
