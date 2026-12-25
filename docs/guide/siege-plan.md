@@ -582,8 +582,9 @@ Built so far (see `changes/`):
 - The unboosted siege with real creeps: change 45. A room named with
   `besiege` is scouted, judged, and besieged by a squad made from spare
   spawn time and spare energy, with relief and a budget. Not seen live
-  yet. Still missing: the goals "outposts" and the controller part of
-  "claim", moving as a tight block on the walk in.
+  yet. Still missing: the controller part of "claim". Walking in as a
+  block: change 60 (the first group forms up two tiles inside the room,
+  and the wreckers lead on the way to the wall).
 - The boosted version: change 48. Tier chosen from what works and what
   is in stock, boosting before the march, relief boosted too, boosts
   taken off on return. Waits for the labs' side; not seen live.
@@ -776,9 +777,21 @@ long before we could stand at a wall.
 
 Built in change 53 as the goal "outposts": `besiege("ROOM", "outposts")`
 names the player by their room, and the raiders work the rooms around
-it. Not built yet: breaking containers, wearing down a reservation,
-running it by itself ahead of a "threat" siege, and dodging a guard
-instead of leaving the room. The room found empty everywhere is looked
-at again only after 15,000 ticks, so an owner without outposts costs
-one pair of raiders.
+it. Since change 60 a siege that cannot be fought at the room itself
+raids the outposts meanwhile, and a guard that can only strike from
+next to it is kept three tiles away and shot instead of fled from.
+The room found empty everywhere is looked at again only after 15,000
+ticks, so an owner without outposts costs one pair of raiders.
+
+Two things were weighed and left out, by the numbers:
+
+- **Wearing down a reservation.** An attack on a reserved controller
+  takes off 1 tick per CLAIM part per tick. A CLAIM part costs 600 and
+  lives 600 ticks, and the defender's reserver adds its parts back each
+  tick. Killing the reserver costs a few shots, after which the
+  reservation runs out by itself. So the reserver is the target.
+- **Breaking containers.** A container has 250,000 hits and costs 5,000
+  to rebuild. A pair of raiders shoots about 200 a tick: 1,250 ticks,
+  most of both their lives, for 5,000 of the defender's energy. That is
+  near 1 for 1, under the 1.5 the plan asks for.
 

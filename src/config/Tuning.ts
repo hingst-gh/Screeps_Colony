@@ -93,6 +93,25 @@ export const Tuning = {
   TERMINAL_ENERGY: 10000,
   TERMINAL_ENERGY_STEP: 2000,
   TERMINAL_MIN_RESERVE: 30000,
+  // Level 8 buildings that cost 100,000 each (power spawn, nuker) are
+  // only started while storage holds this much energy.
+  LATE_BUILD_ENERGY: 100000,
+  // Buildings of levels 6 to 8 that get a rampart over them, after the
+  // spawns, towers and storage have theirs.
+  RAMPART_OVER_LATE: ["terminal", "factory", "powerSpawn", "nuker"] as string[],
+  // The power spawn is loaded only while storage holds this much energy:
+  // every unit of power processed costs 50. It is topped up when it
+  // holds less than POWER_SPAWN_POWER_LOW power or POWER_SPAWN_ENERGY_LOW
+  // energy.
+  POWER_SPAWN_ABOVE: 100000,
+  POWER_SPAWN_POWER_LOW: 20,
+  POWER_SPAWN_ENERGY_LOW: 2500,
+  // The nuker takes 300,000 energy and 5,000 ghodium. Energy goes in
+  // only from what storage holds above NUKER_FILL_ABOVE; ghodium only
+  // from what the room holds above NUKER_GHODIUM_KEEP, which the labs
+  // keep for their own compounds.
+  NUKER_FILL_ABOVE: 150000,
+  NUKER_GHODIUM_KEEP: 1000,
   // The factory is kept stocked for this many batches of what it makes.
   FACTORY_BATCHES: 5,
   // A keeper with fewer ticks left picks nothing up.
@@ -708,12 +727,18 @@ export const Tuning = {
   // AVOID ticks, one where another player's creep hit ours after
   // ALLY_AVOID. The raiders leave a room when its guards have this share
   // of their strength.
+  // Whether a siege that cannot be fought at the room raids its
+  // outposts meanwhile.
+  SIEGE_RAID_FALLBACK: true,
   SIEGE_RAID_CREEPS: 2,
   SIEGE_RAID_RANGE: 2,
   SIEGE_RAID_REVISIT: 300,
   SIEGE_RAID_AVOID: 300,
   SIEGE_RAID_ALLY_AVOID: 5000,
   SIEGE_RAID_GUARD_SHARE: 0.8,
+  // The first group waits just inside the room for its last creep at
+  // most this long before it advances.
+  SIEGE_FORM_UP_TICKS: 40,
   // Nukes. The squad for a room with a nuke of ours in flight is made
   // this many ticks (plus the walk) before the landing, and waits next
   // door until it has landed. From this much stored energy the defender
@@ -757,4 +782,52 @@ export const Tuning = {
   // they are fresh enough, and go without if the labs take longer.
   DEFENDER_BOOST_MIN_LIFE: 1000,
   DEFENDER_BOOST_TICKS: 80,
+  // --- Source Keeper rooms (keepers/KeeperPlan.ts) --------------------------
+  // Ticks a hunter is shot at while it walks up to a keeper.
+  KEEPER_APPROACH_TICKS: 2,
+  // A fight that is not over by then is counted as lost.
+  KEEPER_DUEL_MAX_TICKS: 150,
+  // The fewest hits a hunter may be left with in a fight it is built
+  // for: room for an Invader's shot or a second keeper's reach.
+  KEEPER_HITS_MARGIN: 1000,
+  // Ticks to walk from one lair to the next, as planned for.
+  KEEPER_WALK_TICKS: 30,
+  // Ticks a miner needs to walk clear of a keeper, and to walk back.
+  KEEPER_STEP_AWAY_TICKS: 8,
+  // Workers keep this many tiles from a keeper, its lair and its source:
+  // it shoots 3 tiles and walks up to 5 from lair to source.
+  KEEPER_CLEAR_RANGE: 5,
+  KEEPER_CLEAR_MARGIN_TICKS: 4,
+  // The share of the time a keeper room is worked: Invader groups there
+  // are strong, and the crews wait at home until they are gone.
+  KEEPER_RAID_UPTIME: 0.8,
+  // Power. Banks in the highway rooms are broken by pairs of an attacker
+  // and a healer; the power is carried home and the power spawn turns it
+  // into account power level, one power and 50 energy at a time.
+  // Processing runs while storage holds at least this much energy.
+  POWER_PROCESS_MIN_ENERGY: 150000,
+  // Banks are worked from this controller level, while storage holds this
+  // much energy, and while the room holds less power than the stock cap.
+  POWER_BANK_FROM_LEVEL: 8,
+  POWER_BANK_MIN_ENERGY: 200000,
+  POWER_STOCK_MAX: 12000,
+  // A bank is worth it when all its creeps cost at most this much energy
+  // for each power brought home.
+  POWER_BANK_MAX_ENERGY_PER_POWER: 15,
+  // At most this many pairs hit one bank at a time.
+  POWER_BANK_MAX_PAIRS: 3,
+  // Walking: ticks allowed per room, plus a margin.
+  POWER_BANK_TICKS_PER_ROOM: 55,
+  POWER_BANK_WALK_MARGIN: 50,
+  // Ticks to make one pair, and what a pair loses waiting for each other.
+  POWER_BANK_PAIR_SPAWN_TICKS: 300,
+  POWER_BANK_PAIR_WAIT: 150,
+  // The bank must be expected to break this long before it decays.
+  POWER_BANK_DECAY_MARGIN: 200,
+  // Ticks to make one carrier, and slack on their arrival.
+  POWER_BANK_HAULER_SPAWN_TICKS: 150,
+  POWER_BANK_HAULER_MARGIN: 100,
+  // An attacker hits only while it has this share of its hits.
+  POWER_BANK_ATTACK_HEALTH: 0.6,
+  SPAWN_PRIORITY_BANK: 23,
 } as const;

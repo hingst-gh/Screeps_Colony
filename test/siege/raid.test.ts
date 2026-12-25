@@ -35,3 +35,11 @@ describe("Raid: rooms, targets and when to move on", () => {
     expect(Raid.next(["A", "B"], {}, { A: 900 }, 200)).toBe("B");
   });
 });
+
+describe("Raid.away", () => {
+  it("steps away from a striker, never into a wall or onto the edge", () => {
+    expect([6, 7, 8]).toContain(Raid.away({ x: 10, y: 10 }, [{ x: 12, y: 10 }], () => false)); // to the left
+    expect([6, 8]).toContain(Raid.away({ x: 10, y: 10 }, [{ x: 12, y: 10 }], (x, y) => x === 9 && y === 10));
+    expect(Raid.away({ x: 1, y: 10 }, [{ x: 3, y: 10 }], () => false)).toBeUndefined();
+  });
+});

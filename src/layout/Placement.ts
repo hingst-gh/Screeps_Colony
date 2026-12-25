@@ -34,6 +34,15 @@ export class Placement {
     return spots;
   }
 
+  // Of the free checkerboard tiles around the spawn, the one nearest to
+  // another point (storage, say). The checkerboard keeps the lanes open,
+  // which a tile picked by distance alone would not.
+  static spotNear(anchor: Point, to: Point, isFree: (x: number, y: number) => boolean, least = 2): Point | undefined {
+    return Placement.extensionSpots(anchor, isFree, 200)
+      .filter((p) => Matcher.range(p, to) >= least)
+      .sort((a, b) => Matcher.range(a, to) - Matcher.range(b, to) || a.y - b.y || a.x - b.x)[0];
+  }
+
   // The colony's drop-off point: the tile where storage will stand, and a
   // tile touching it for the container that takes deliveries until then.
   // Both lie on the tiles the extension checkerboard leaves empty, two to

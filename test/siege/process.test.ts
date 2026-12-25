@@ -58,10 +58,8 @@ creepProto.rangedHeal = function (this: SimCreep, target: SimCreep): number {
 let holdFire = false; // a defender who will not be drained
 let refill = false; // a defender whose haulers keep the tower fed
 // The game's border: a creep left standing on an exit tile changes rooms
-// every tick. On for the tests about bouncing. With it on, the boosted
-// squad's creeps arrive in another order and its stop rule sends it home
-// in one case: walking in as a block is not built yet (siege-plan.md).
-let border = false;
+// every tick. On for every test here.
+let border = !process.env.NOBORDER;
 const HOME = "W24S27";
 const TARGET = "W22S27";
 
@@ -321,13 +319,16 @@ describe("SiegeProcess: a defender who holds fire", () => {
 describe("SiegeProcess: boosted", () => {
   const none = SiegeBoosts.service;
   // These are about boosts alone: wearing down from the border is off.
-  const tuning = Tuning as unknown as Record<string, number>;
+  // These are about boosts alone: wearing down and raiding are off.
+  const tuning = Tuning as unknown as Record<string, number | boolean>;
   const ratio = tuning.SIEGE_ATTRITION_RATIO;
   beforeEach(() => {
     tuning.SIEGE_ATTRITION_RATIO = 99;
+    tuning.SIEGE_RAID_FALLBACK = false;
   });
   afterEach(() => {
     tuning.SIEGE_ATTRITION_RATIO = ratio;
+    tuning.SIEGE_RAID_FALLBACK = true;
     SiegeBoosts.service = none;
     vi.restoreAllMocks();
   });
@@ -444,13 +445,9 @@ describe("SiegeProcess: a nuke of ours in flight", () => {
 });
 
 describe("SiegeProcess: war of attrition", () => {
-  beforeEach(() => {
-    border = true;
-  });
   afterEach(() => {
     holdFire = false;
     refill = false;
-    border = false;
   });
   // A level 6 home cannot stand at the tower, and two sources feed it,
   // so it cannot be drained by standing there either.
@@ -511,14 +508,14 @@ describe("SiegeProcess: war of attrition", () => {
 
 describe("SiegeProcess: raiding a named player's outposts", () => {
   const OUTPOST = "W23S26";
-  const setup = (guard = false): { sim: Sim; kernel: Kernel } => {
+  const setup = (guard?: "melee" | "ranged"): { sim: Sim; kernel: Kernel } => {
     const sim = world({ tower: true, extensions: 20 });
     sim.addRoom(OUTPOST);
     sim.addCreep("foeMiner", ["work", "work", "work", "work", "work", "move"], 30, 30, "Foe", OUTPOST);
     sim.addCreep("foeHauler", ["carry", "carry", "move", "move"], 32, 30, "Foe", OUTPOST);
     sim.addCreep("friendMiner", ["work", "work", "move"], 31, 31, "Friend", OUTPOST);
     sim.addCreep("strangerHauler", ["carry", "move"], 31, 29, "Stranger", OUTPOST);
-    if (guard) sim.addCreep("foeGuard", [...Array<string>(10).fill("attack"), ...Array<string>(10).fill("move")], 29, 30, "Foe", OUTPOST);
+    if (guard) sim.addCreep("foeGuard", guard === "ranged" ? [...Array<string>(14).fill("ranged_attack"), ...Array<string>(14).fill("move")] : [...Array<string>(10).fill("attack"), ...Array<string>(10).fill("move")], 29, 30, "Foe", OUTPOST);
     const kernel = boot(sim);
     run(kernel, sim, 5);
     Conduct.league("Friend");
@@ -553,6 +550,23 @@ describe("SiegeProcess: raiding a named player's outposts", () => {
     expect(kernel.lastTick.crashed).toBe(0);
   });
 
+  it("raids the outposts by itself when the named room cannot be taken", () => {
+    const sim = world({ tower: true, extensions: 20, sources: 2 });
+    sim.addRoom(OUTPOST);
+    sim.addCreep("foeMiner", ["work", "work", "work", "work", "work", "move"], 30, 30, "Foe", OUTPOST);
+    const kernel = boot(sim);
+    run(kernel, sim, 5);
+    SiegeTargets.add(TARGET); // goal "threat"
+    let inTarget = 0;
+    run(kernel, sim, 3000, () => {
+      inTarget += siegeCreeps(sim).filter((c) => c.body.length > 1 && c.pos.roomName === TARGET).length;
+      return (op()?.raid?.theirs ?? 0) >= 550;
+    });
+    expect(op()?.raid?.theirs, `${op()?.state} ${op()?.why}`).toBe(550);
+    expect(inTarget).toBe(0);
+    expect(sim.notifications.join("\n")).toMatch(/A pair of raiders goes for its outposts meanwhile/);
+  });
+
   it("leaves a room where another player's creep hits them, and hits nobody back", () => {
     const { sim, kernel } = setup();
     sim.addCreep("strangerGuard", ["attack", "attack", "move", "move"], 29, 34, "Stranger", OUTPOST);
@@ -567,13 +581,27 @@ describe("SiegeProcess: raiding a named player's outposts", () => {
     expect(sim.notifications.join("\n")).toMatch(/a creep that is not Foe's hit them/);
   });
 
-  it("leaves a room whose guard is stronger than the pair, without a shot", () => {
-    const { sim, kernel } = setup(true);
+  it("keeps a guard that can only strike from close at arm's length, and shoots it first", () => {
+    const { sim, kernel } = setup("melee");
+    let closest = 99;
+    let order = "";
+    run(kernel, sim, 4000, () => {
+      const guard = sim.creeps.find((c) => c.name === "foeGuard" && c.hits > 0);
+      if (guard) for (const c of siegeCreeps(sim)) if (c.pos.roomName === OUTPOST) closest = Math.min(closest, c.pos.getRangeTo(guard));
+      if (!order && !alive(sim, "foeGuard")) order = alive(sim, "foeMiner") ? "guard first" : "miner first";
+      return !alive(sim, "foeGuard") && !alive(sim, "foeMiner");
+    });
+    expect(order).toBe("guard first");
+    expect(closest).toBe(3);
+    expect(Game.time).toBeLessThan(1400);
+  });
+
+  it("leaves a room whose guard shoots further and harder than the pair, without a shot", () => {
+    const { sim, kernel } = setup("ranged");
     run(kernel, sim, 4000, () => op()?.state === "wait");
     expect(op()?.state, op()?.why).toBe("wait");
-    expect(alive(sim, "foeMiner")).toBe(true);
     expect(sim.attacks.filter((a) => />foe/.test(a))).toHaveLength(0);
-    expect(op()!.raid!.theirs).toBe(1300); // the guard the defender had to pay for
+    expect(op()!.raid!.theirs).toBe(2800); // the guard the defender had to pay for
   });
 });
 

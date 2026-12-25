@@ -269,7 +269,7 @@ export class SiegeProcess extends Process {
     }
 
     const raiders = all.filter((c) => /:raid$/.test(c.memory.req ?? ""));
-    if (SiegeTargets.all()[room]?.goal === "outposts" && op.state !== "leave" && op.state !== "wait") return this.raid(room, op, home, raiders, all);
+    if ((SiegeTargets.all()[room]?.goal === "outposts" && op.state !== "leave" && op.state !== "wait") || (op.mode === "raid" && op.state === "raid")) return this.raid(room, op, home, raiders, all);
     if (op.state === "attrit") return this.attrit(room, op, home, bouncers);
     if (op.attr) {
       ColonyStore.withdraw(home, `siege:${room}:probe`);
@@ -413,6 +413,15 @@ export class SiegeProcess extends Process {
       return;
     }
     if (!d.go && worn) d.why = `${d.why}. Wearing down: ${worn.why}`;
+    // Nothing works at the room itself: meanwhile, cut off what feeds
+    // it. Outposts have no towers, so this needs no more than a pair.
+    if (!d.go && Tuning.SIEGE_RAID_FALLBACK && facts.safeMode === 0 && energy >= 500 && (op.raid?.until ?? 0) <= Game.time) {
+      op.mode = "raid";
+      op.note = d.why;
+      this.set(room, op, "raid", `raiding its outposts meanwhile. At the room itself: ${d.why}`);
+      this.tell(room, op, `not started at the room itself. ${d.why}. A pair of raiders goes for its outposts meanwhile.`);
+      return;
+    }
     if (!d.go) {
       this.set(room, op, "wait", d.why);
       op.retry = Game.time + (facts.safeMode > 0 ? facts.safeMode : Tuning.SIEGE_RETRY_TICKS);
@@ -454,7 +463,7 @@ export class SiegeProcess extends Process {
       delete r.at;
       r.until = Game.time + Tuning.SIEGE_RETRY_TICKS * (r.found > 0 ? 2 : 10);
       r.found = 0;
-      this.set(room, op, "leave", why);
+      this.set(room, op, "leave", op.mode === "raid" && op.note ? `${why}. At the room itself: ${op.note}` : why);
       this.tell(room, op, `raid on the outposts ended. ${why}. ${owner} lost about ${r.theirs} energy in creeps, we spent ${op.spent}.`);
     };
     if (ColonyStore.of(home).threat >= 2) return stop(`${home} is under attack and comes first`);
@@ -546,7 +555,13 @@ export class SiegeProcess extends Process {
     // spending, and the raiders go elsewhere.
     const ours = here.reduce((sum, c) => sum + Raid.strength(c), 0);
     const theirs = guards.reduce((sum, c) => sum + Raid.strength(c), 0);
-    if (theirs >= ours * Tuning.SIEGE_RAID_GUARD_SHARE) {
+    // Guards that can only strike from next to us are kept at arm's
+    // length and shot, as long as we are as quick as they are, unhurt,
+    // and shoot more than they heal.
+    const shots = here.reduce((sum, c) => sum + Raid.parts(c, "ranged_attack") * 10, 0);
+    const mended = foes.reduce((sum, c) => sum + Raid.parts(c, "heal") * 12, 0);
+    const kite = guards.length > 0 && guards.every((g) => Raid.parts(g, "ranged_attack") === 0) && here.every((c) => Raid.quick(c) && c.hits >= c.hitsMax * 0.6) && shots > mended;
+    if (theirs >= ours * Tuning.SIEGE_RAID_GUARD_SHARE && !kite) {
       for (const g of guards) {
         if (r.counted.includes(g.id)) continue;
         r.theirs += Raid.cost(g);
@@ -564,8 +579,12 @@ export class SiegeProcess extends Process {
       if (!target) continue;
       const range = c.pos.getRangeTo(target);
       if (range <= 3 && c.rangedAttack(target) === OK) r.last[c.name] = { id: target.id, cost: Raid.cost(target), room: at };
-      if (range > 3) c.moveTo(target, { range: 3, maxRooms: 1 });
-      else if (range < 3 && Raid.parts(target, "attack") > 0) c.move(target.pos.getDirectionTo(c.pos));
+      const close = guards.filter((g) => c.pos.getRangeTo(g) <= 2);
+      if (close.length > 0) {
+        const terrain = there.getTerrain();
+        const step = Raid.away(c.pos, guards.map((g) => g.pos), (x, y) => terrain.get(x, y) === TERRAIN_MASK_WALL);
+        if (step) c.move(step as DirectionConstant);
+      } else if (range > 3) c.moveTo(target, { range: 3, maxRooms: 1 });
     }
     if (op.why.indexOf(at) < 0) this.set(room, op, "raid", `raiding ${at}: ${foes.length} of ${owner}'s creeps there. ${owner} has lost or spent about ${r.theirs} energy, we ${op.spent}`);
   }
@@ -775,6 +794,25 @@ export class SiegeProcess extends Process {
     // Where the squad came in is its way out, whatever it breaks later.
     op.entry ??= { x: Math.max(1, Math.min(48, active[0].pos.x)), y: Math.max(1, Math.min(48, active[0].pos.y)) };
     const hostiles = target.find(FIND_HOSTILE_CREEPS).filter((c) => !SiegeTargets.friend(c.owner.username));
+
+    // Form up first. Creeps cross a border one by one, and a tired one
+    // is thrown back and forth for a few ticks; whoever is in waits two
+    // tiles inside, healing, until the rest of the first group is in.
+    if (op.formed !== op.since && op.mode !== "drain") {
+      const coming = waiting.filter((c) => this.fit(op, c) && (c.pos.roomName === stage || c.memory.task?.room === room)).length;
+      const edge = active.some((c) => c.pos.x === 0 || c.pos.x === 49 || c.pos.y === 0 || c.pos.y === 49);
+      if ((coming > 0 || edge) && Game.time - op.since < Tuning.SIEGE_FORM_UP_TICKS) {
+        const at = new RoomPosition(op.entry.x + Math.sign(25 - op.entry.x) * 2, op.entry.y + (op.entry.x > 3 && op.entry.x < 46 ? Math.sign(25 - op.entry.y) * 2 : 0), room);
+        for (const c of active) {
+          if (c.pos.getRangeTo(at) > 1) c.moveTo(at, { range: 1, maxRooms: 1 });
+          if (!c.body.some((p) => p.type === HEAL)) continue;
+          const hurt = active.filter((o) => o.hits < o.hitsMax && c.pos.getRangeTo(o) <= 3).sort((a, b) => a.hits / a.hitsMax - b.hits / b.hitsMax)[0];
+          if (hurt) c.pos.getRangeTo(hurt) <= 1 ? c.heal(hurt) : c.rangedHeal(hurt);
+        }
+        return;
+      }
+      op.formed = op.since;
+    }
 
     // Where to break in next. Vital buildings that can be reached are
     // taken before any further wall.
