@@ -138,7 +138,15 @@ export class EntryScore {
       if (stand.length === 0) continue;
       const frontKey = stand[stand.length - 1]; // the worst placed of the front creeps
       const front = { x: Math.floor(frontKey / 50), y: frontKey % 50 };
-      const healTiles = outsideNear(front).filter((k) => !stand.includes(k)).sort((p, q) => dmg(p) - dmg(q));
+      // Healers stand no nearer to a tower than the wreckers do. A tower
+      // that fires at the nearest creep must find a wrecker, who has
+      // healers next to it; a healer out in front is healed from a
+      // distance only, at a third.
+      const towerRange = (k: number): number => Math.min(99, ...map.towers.map((t) => range(t, { x: Math.floor(k / 50), y: k % 50 })));
+      const frontRange = Math.min(...stand.map(towerRange));
+      const healTiles = outsideNear(front)
+        .filter((k) => !stand.includes(k) && towerRange(k) >= frontRange)
+        .sort((p, q) => dmg(p) - dmg(q));
       const used = healTiles.slice(0, 3);
       const healerDamage = used.length > 0 ? dmg(used[used.length - 1]) : dmg(frontKey);
 
@@ -180,7 +188,53 @@ export class EntryScore {
       const tile = (k: number): Tile => ({ x: Math.floor(k / 50), y: k % 50 });
       out.push({ ...c, front, stand: stand.map(tile), support: healTiles.map(tile), frontSlots: stand.length, healSlots: healTiles.length, damage: dmg(frontKey) + fromCreeps, healerDamage: healerDamage + (map.shots ?? 0), towerRepair, pathLength: steps.get(frontKey)!, pathDamage, behind, pair, sizing, cost });
     }
-    return out.sort((p, q) => Number(q.sizing.ok) - Number(p.sizing.ok) || p.cost - q.cost || p.hits - q.hits);
+    // Only walls that lead inward: with two rings, or once a hole is
+    // made, a wall of a ring that is already passed is not a way in, even
+    // where it is the cheapest to break.
+    const depth = EntryScore.layers(map);
+    const walled = out.filter((e) => !e.open && depth.has(key(e.x, e.y)));
+    const least = Math.min(...walled.map((e) => depth.get(key(e.x, e.y))!));
+    const inward = out.filter((e) => e.open || !depth.has(key(e.x, e.y)) || depth.get(key(e.x, e.y)) === least);
+    return inward.sort((p, q) => Number(q.sizing.ok) - Number(p.sizing.ok) || p.cost - q.cost || p.hits - q.hits);
+  }
+
+  // For every tile, how many walls or ramparts lie between it and the
+  // nearest tower or spawn (the tile's own wall counted), walking any
+  // way the terrain allows. Empty when the room has neither.
+  static layers(map: SiegeMap): Map<number, number> {
+    const wall = new Set<number>();
+    for (const b of map.barriers) wall.add(key(b.x, b.y));
+    const goals = map.vital.filter((v) => v.type === "tower" || v.type === "spawn");
+    const goal = new Set<number>(goals.map((v) => key(v.x, v.y)));
+    const solid = new Set<number>();
+    for (const t of map.solid) if (!goal.has(key(t.x, t.y))) solid.add(key(t.x, t.y));
+    const depth = new Map<number, number>();
+    // Breadth first, tiles of the same depth before deeper ones.
+    let now: number[] = [...goal];
+    for (const k of now) depth.set(k, 0);
+    let later: number[] = [];
+    while (now.length > 0 || later.length > 0) {
+      if (now.length === 0) {
+        now = later;
+        later = [];
+      }
+      const k = now.pop()!;
+      const d = depth.get(k)!;
+      const x = Math.floor(k / 50);
+      const y = k % 50;
+      for (const [dx, dy] of NEAR) {
+        const nx = x + dx;
+        const ny = y + dy;
+        if (nx < 0 || ny < 0 || nx > 49 || ny > 49) continue;
+        const nk = key(nx, ny);
+        if (solid.has(nk) || (!map.walkable(nx, ny) && !wall.has(nk))) continue;
+        const nd = d + (wall.has(nk) ? 1 : 0);
+        if (depth.has(nk) && depth.get(nk)! <= nd) continue;
+        depth.set(nk, nd);
+        (nd === d ? now : later).push(nk);
+      }
+    }
+    return depth;
   }
 
   // The first choice and the second, which lies well away from the first

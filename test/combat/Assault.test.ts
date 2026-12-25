@@ -142,11 +142,17 @@ describe("attacks on a young room of ours", () => {
   // Three results of the table, kept as tests: if a change to the
   // defence or the siege code moves one of them, the report in
   // docs/guide/attack-test-levels-4-6.md is out of date.
-  it("an unboosted squad of seven is turned away from a level 4 room caught by surprise", () => {
+  // Changed by siege change 88: the squad's wreckers now wait for a
+  // healer beside them, so the squad no longer walks apart under the
+  // tower and withdraws on the approach.
+  it("an unboosted squad of seven breaks the peace walls of a level 4 room caught by surprise, and is turned away by war walls", () => {
     const r = assault(4, 0, SQUADS[2], { war: false, garrison: false });
-    expect(r.breached).toBe(false);
-    expect(r.why).toMatch(/healing has been below/);
+    expect(r.breached).toBe(true);
     expect(r.squadLeft).toBe(7);
+    const war = assault(4, 0, SQUADS[2]);
+    expect(war.breached).toBe(false);
+    expect(war.why).toMatch(/healing has been below/);
+    expect(war.squadLeft).toBe(7);
   });
 
   it("a fully boosted pair breaks a level 4 wall at war strength in under 100 ticks and loses nothing", () => {
