@@ -41,6 +41,9 @@ describe("Bodies", () => {
   it("gives a hauler two CARRY per MOVE, up to 800 capacity, and up to 1,600 from the spawn capacity of level 6", () => {
     expect(Bodies.build("hauler", 300)).toEqual(["carry", "carry", "carry", "carry", "move", "move"]);
     expect(count(Bodies.build("hauler", 1800), "carry")).toBe(16);
+    // The small second hauler of a room with links: 4 sets whatever the spawn holds.
+    expect(Bodies.build("smallHauler", 2300).length).toBe(12);
+    expect(count(Bodies.build("smallHauler", 2300), "carry")).toBe(8);
     expect(count(Bodies.build("hauler", 2300), "carry")).toBe(30);
     expect(count(Bodies.build("hauler", 5000), "carry")).toBe(32);
   });
