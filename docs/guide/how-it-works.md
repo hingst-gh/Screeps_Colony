@@ -1605,13 +1605,18 @@ Core colony:
   exists. If that container is destroyed they walk slowly to the sources.
 - **The stage table is not yet the single switch the design describes.**
   Each process checks the stage itself.
-- The simulator used in tests has simplified movement (no collisions and
-  no fatigue unless a test switches them on), so real timings will be
-  slower than the tests show. It does carry a creep that ends a tick on
-  an exit tile into the room beyond, as the game does, and counts creeps
-  that are carried out and straight back while free to move
-  (`sim.bounces`). Ramparts in it decay as in the game; roads and
-  containers in our own rooms do not.
+- The simulator used in tests has two kinds of world. In the default
+  one creeps share tiles and walk in straight lines through anything,
+  with tiredness only where a test switches it on; real timings are
+  slower than those tests show. With `sim.solid = true` the world is as
+  tight as the game's: creeps block each other, move orders are settled
+  together at the end of the tick the way the engine settles them, the
+  path search is a real one, nothing walks through buildings, sources
+  or rock, and a new creep leaves its spawn onto a free tile or waits.
+  In both, a creep that ends a tick on an exit tile is carried into the
+  room beyond, and creeps carried out and straight back are counted
+  (`sim.bounces`). Ramparts decay as in the game; roads and containers
+  in our own rooms do not.
 
 Kernel:
 
