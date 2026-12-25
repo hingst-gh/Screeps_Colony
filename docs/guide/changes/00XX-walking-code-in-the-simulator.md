@@ -28,7 +28,8 @@ The traffic thread made the safety net report what it catches
   movement.js`): one creep per tile, a creep may follow one that leaves,
   two may trade places, and a creep whose way is shut stays, with the
   whole queue behind it;
-- a real path search over terrain and cost maps, across rooms;
+- a real path search over terrain and cost maps, across rooms, with
+  the game's rules for borders and for how many rooms it may open;
 - buildings, sources, minerals and controllers cannot be walked
   through;
 - a new creep is inside its spawn until done, then leaves onto a free
@@ -36,31 +37,51 @@ The traffic thread made the safety net report what it catches
 
 ## What running the walking code there found
 
-Three faults in the walking code, all sent to the traffic thread, which
-owns it:
+Faults in the walking code, all sent to the traffic thread, which owns
+it:
 
 1. A miner and a pioneer traded places on a single digging spot every
-   tick, for good: 40 ticks gave 40 pushes and 81 move orders, and each
-   dug only every other tick. Fixed in change 79.
-2. A creep that was moved off its path by something other than the
-   walking code (told to step off a building site, or stepping in from
-   a border) while tired was walked straight back onto the tile it had
-   left, again and again. With a builder waiting for that tile to
-   clear, the pair kept at it until the site happened to get finished.
-   In one early-colony test this left twice as much energy lying by
-   the miners.
-3. A path keeps running over a tile for up to 50 ticks after a
-   building site is placed on it.
+   tick, for good. Fixed in change 79.
+2. A tired creep that was moved off its path by something else (told to
+   step off a building site) was walked straight back onto the tile it
+   had left, again and again. Fixed in change 81.
+3. A path kept running over a tile for up to 50 ticks after a building
+   site was placed on it. Fixed in change 81.
+4. The border bounce that was live on the night of December 24. A walk
+   to the room next door let the search use two rooms. The game counts
+   a room the first time the search looks at any tile in it (checked in
+   the game's own source, `pf.cc`), so a creep one step inside a border
+   often spent its second room on the room behind it, got a path that
+   stopped at the border, and was then carried back and forth every two
+   ticks for good. On the colony's real ground the remote miners for
+   rooms two away never arrived. Fixed in the traffic thread's
+   change 84; remote income in that run went from 57,000 to 174,000
+   energy in 12,000 ticks.
+5. Still open, reported: a path may take a slanted step onto an exit
+   tile and a slanted step off it when that costs the same as walking
+   beside it, and the creep is carried out.
 
-And one result that is good news: a whole colony, from one spawn, grows
-to level 3 in the tight world, with a wall and a one-tile gate between
-the spawn and a source, with no jam, no two creeps on one tile and no
-blocked spawn. It digs within 1 % of what the world without collisions
-gives (69,452 against 70,158 energy by tick 4,000).
+One fault in the economy, sent to the planning thread and fixed in its
+change 84: creeps that only spend unused energy were counted as spawn
+time that could not be given up, so a colony's remote crews could die
+of age and never be replaced.
+
+And one good result: a whole colony, from one spawn, grows to level 3
+in the tight world, with a wall and a one-tile gate between the spawn
+and a source, with no jam, no two creeps on one tile and no blocked
+spawn, and digs within 1 % of what the world without collisions gives.
+
+## The colony's real ground
+
+`test/fixtures/liveRoom.ts` holds the terrain of the room the colony
+lives in (rock and swamp only; no bot logic reads it). The room has one
+way out, to the south, so every remote source but one is two rooms
+away. `test/colony/LiveGround.test.ts` plays a colony on that ground in
+the tight world.
 
 ## Tests
 
-`test/colony/TightWorld.test.ts`. One older test
+`test/colony/TightWorld.test.ts` and `test/colony/LiveGround.test.ts`. One older test
 (`Simulation.test.ts`, a source with a single digging spot) now gives
 the miner one tick to receive its task before the pioneer arrives: a
 creep at work keeps its tile, one with no task yet does not.
