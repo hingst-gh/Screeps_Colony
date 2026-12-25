@@ -45,6 +45,14 @@ export class PowerConsole {
       lines.push(`  ${op.name}: level ${op.level}, home ${op.home ?? "none yet"}, ${where}. Powers: ${powers || "none"}.`);
     }
     lines.push(rooms.length > 0 ? `Rooms with a power spawn: ${rooms.map((r) => `${r} (${open.includes(r) ? "open to operators" : `closed: powerRoom("${r}") opens it`})`).join(", ")}.` : "No room of ours has a power spawn yet (controller level 8). A power creep can be created before that, but it cannot enter the world.");
+    // Power in hand and banks being worked, room by room.
+    for (const [name, colony] of Object.entries(Memory.colonies ?? {}).sort((a, b) => a[0].localeCompare(b[0]))) {
+      const room = Game.rooms[name];
+      if (!room?.controller?.my) continue;
+      const stock = (room.storage?.store["power"] ?? 0) + (room.terminal?.store["power"] ?? 0);
+      const job = colony.bank && colony.bank.phase !== "over" ? colony.bank : undefined;
+      if (stock > 0 || job) lines.push(`  ${name}: ${stock} power in store${job ? `; ${job.phase === "break" ? "breaking" : "carrying home"} a bank of ${job.power} in ${job.room}` : ""}.`);
+    }
     const advice = OperatorPlan.advice(gpl.level, ops, rooms);
     if (advice.act === "none") lines.push(`Next step: none. ${advice.why}.`);
     else {
