@@ -837,6 +837,18 @@ export const Tuning = {
   // and is looked at by a scout this often until it is ours.
   EXPAND_RANGE_NAMED: 8,
   SCOUT_NAMED_TICKS: 1500,
+  // A named room whose owner lets it run down: looked at more often as
+  // the tick its controller goes neutral nears (a quarter of what is
+  // left, never under this), and the claimer leaves so as to stand at
+  // the controller this many ticks before that tick.
+  SCOUT_NAMED_LEAST_TICKS: 300,
+  CLAIM_WAIT_AT_CONTROLLER: 100,
+  // The note that says so may be this old at most when the claimer is
+  // sent: the owner may have upgraded in the meantime.
+  CLAIM_VACANT_NOTE_AGE: 1000,
+  // An owned room seen with no tower and no spawn within this many
+  // ticks may be walked through.
+  DEAD_ROOM_NOTE_AGE: 3000,
   EXPAND_REACH_TICKS: 50,
   // How long the choice waits for scouts to see every room in reach.
   EXPAND_SCOUT_WAIT: 3000,
@@ -851,8 +863,9 @@ export const Tuning = {
   EXPAND_OTHERS_MEMORY: 25000,
   // Outside the agreed rooms a room where a league member's worker or
   // reserver was seen stays theirs this long after the last sighting
-  // (two creep lives).
-  LEAGUE_WORK_MEMORY: 3000,
+  // (four creep lives: a crew that died and is rebuilt slowly is still
+  // theirs).
+  LEAGUE_WORK_MEMORY: 6000,
   // In a room the league agreed is ours, a player outside the league
   // counts as working there only this long after last being seen: one
   // creep's life. Their claim to it ended with the agreement.

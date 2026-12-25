@@ -5,6 +5,7 @@ import { Pixels } from "./Pixels";
 import { Mover } from "../movement/Mover";
 import { SpawnReport } from "../colony/SpawnReport";
 import { Conduct } from "../conduct/Conduct";
+import { LeagueMask } from "../conduct/LeagueMask";
 import { Stages } from "../config/Stages";
 import { NukeAdvice } from "../siege/NukeAdvice";
 import { SiegeReport } from "../siege/SiegeReport";
@@ -124,6 +125,17 @@ export class Explain {
       if (!list.includes(room)) list.push(room);
       Memory.agreed = (Memory.agreed ?? []).filter((r) => r !== room);
       return show(`No-go rooms (never claimed or harvested): ${list.join(", ")}.`);
+    };
+    // Rooms masked for a league member: notes kept, no crews sent.
+    g.masked = () => {
+      const allies = Conduct.leaguers();
+      const rows: string[] = [];
+      for (const [room, intel] of Object.entries(Memory.intel ?? {})) {
+        if ((Memory.agreed ?? []).includes(room)) continue;
+        const mask = LeagueMask.check(intel, allies, Game.time);
+        if (mask) rows.push(`${room}: ${mask.why}${mask.until !== undefined ? `; lifts at tick ${mask.until} if they are not seen again` : ""}. ${intel.sources.length} sources, seen ${Game.time - intel.at} ticks ago.`);
+      }
+      return show(rows.length > 0 ? `Rooms masked for the league (not mined by us, notes kept):\n${rows.sort().join("\n")}` : "No room is masked for a league member.");
     };
     g.unnogo = (room: string) => {
       Memory.nogo = (Memory.nogo ?? []).filter((r) => r !== room);

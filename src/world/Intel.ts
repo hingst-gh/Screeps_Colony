@@ -144,6 +144,7 @@ export class Intel {
     if (controller?.owner) {
       intel.lvl = controller.level;
       if (controller.safeMode) intel.safe = Game.time + controller.safeMode;
+      if (!controller.my && controller.ticksToDowngrade !== undefined) intel.down = Game.time + controller.ticksToDowngrade;
       const towers = view.structures.filter((s) => s.structureType === STRUCTURE_TOWER).length;
       const spawns = view.structures.filter((s) => s.structureType === STRUCTURE_SPAWN).length;
       if (towers > 0) intel.tw = towers;

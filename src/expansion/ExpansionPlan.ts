@@ -11,6 +11,7 @@ export interface ColonyFacts {
 export interface ClaimContext {
   me: string;
   now: number;
+  vacant?: boolean; // named room whose owner's controller goes neutral about when a claimer sent now arrives
   distance: number; // rooms from the nearest colony able to found it
   worked: number; // sources there that one of our colonies harvests
   foreignNeighbour?: string; // a player who owns a room touching it
@@ -82,10 +83,36 @@ export class ExpansionPlan {
   }
 
   // Why a room may not be claimed, or nothing when it may.
+  // The tick an owned controller that nobody upgrades goes neutral.
+  // Engine (controllers/tick.js): at each downgrade the level drops by
+  // one and the next downgrade comes after half that level's time plus
+  // one tick; at level 0 the room has no owner.
+  //   level: its level now; down: the tick of its next downgrade.
+  private static readonly DOWNGRADE: Record<number, number> = { 1: 20000, 2: 10000, 3: 20000, 4: 40000, 5: 80000, 6: 120000, 7: 150000, 8: 200000 };
+
+  static neutralAt(level: number, down: number): number {
+    let at = down;
+    for (let next = level - 1; next >= 1; next--) at += (ExpansionPlan.DOWNGRADE[next] ?? 0) / 2 + 1;
+    return at;
+  }
+
+  // When the claimer for such a room should be ordered, so that it
+  // stands at the controller a little before it goes neutral.
+  //   distance: rooms from the parent; life: a claimer's (600).
+  static claimerLeaves(neutral: number, distance: number): number {
+    const body = 3; // CLAIM, MOVE, MOVE at least, at 3 ticks a part (CREEP_SPAWN_TIME)
+    return neutral - Tuning.CLAIM_WAIT_AT_CONTROLLER - distance * 50 - body * 3;
+  }
+
+  // Why a room may not be claimed, or nothing when it may.
   static refusal(intel: RoomIntelMemory | undefined, context: ClaimContext): string | undefined {
     if (!intel) return "nobody has looked at it yet";
     if (context.now - intel.at > Tuning.EXPAND_INTEL_MAX_AGE) return `it was last seen ${context.now - intel.at} ticks ago`;
-    if (intel.owner) return intel.owner === context.me ? "it is already ours" : `${intel.owner} owns it`;
+    if (intel.owner === context.me) return "it is already ours";
+    // A room the owner named, whose controller is about to go neutral
+    // for want of upgrading: the claimer is on its way in time. Nothing
+    // there is attacked; the claim only works once nobody owns it.
+    if (intel.owner && !context.vacant) return `${intel.owner} owns it`;
     // RULE: while the owner has allies, only rooms agreed with them.
     if (context.agreed === false && !context.designated) return "it is not on the list of rooms agreed with our allies";
     // RULE: never take a room another player has reserved or works in.

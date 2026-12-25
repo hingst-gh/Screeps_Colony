@@ -1,3 +1,4 @@
+import { LeagueMask } from "../conduct/LeagueMask";
 import { Tuning } from "../config/Tuning";
 
 export interface Candidate {
@@ -71,20 +72,15 @@ export class OutpostPlan {
     // is left to them, also when we were there first. Inside the agreed
     // rooms we work around them: the source is shared.
     if (league && !league.agreed) {
-      const working = [...new Set(intel.sources.map((s) => s.p).filter((p): p is string => p !== undefined && league.allies.includes(p)))];
-      if (working.length > 0) return `our ally ${working.join(" and ")} works there, and it is not one of the rooms agreed as ours`;
-      // Theirs for a good while after they were last seen at work: a
-      // miner that stood aside for an Invader, a reservation that ran
-      // out, or the days between two of their creeps do not make the
-      // room free (seen live: we took a league member's source the
-      // tick an Invader had pushed its miner off the tile).
-      const lately = Object.entries(intel.seen ?? {})
-        .filter(([player, tick]) => league.allies.includes(player) && now - tick <= Tuning.LEAGUE_WORK_MEMORY)
-        .map(([player]) => player);
-      // A room we already work beside them (a shared room the owner
-      // settled with the league) is not given up for this: there only
-      // their digger at the source itself decides, as above.
-      if (!inUse && lately.length > 0) return `our ally ${lately.join(" and ")} worked there within the last ${Tuning.LEAGUE_WORK_MEMORY} ticks, and it is not one of the rooms agreed as ours`;
+      // One check for every use of a league member's room
+      // (conduct/LeagueMask.ts). A room we already work beside them (a
+      // shared room the owner settled with the league) is given up only
+      // for their digger at the very source.
+      const mask = LeagueMask.check(intel, league.allies, now);
+      const atSource = intel.sources.some((s) => s.p !== undefined && league.allies.includes(s.p));
+      if (mask && (!inUse || atSource)) {
+        return `masked for our ally ${mask.who.join(" and ")}: ${mask.why}, and it is not one of the rooms agreed as ours${mask.until !== undefined ? ` (lifts at tick ${mask.until} if they are not seen again)` : ""}`;
+      }
     }
     // RULE: never work a room another player owns or has reserved.
     if (intel.owner && intel.owner !== me) return `${intel.owner} owns it`;

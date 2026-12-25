@@ -219,6 +219,7 @@ interface RoomIntelMemory {
   dep?: Array<{ id: string; x: number; y: number; type: string; cd: number; until: number }>; // deposits seen there
   lvl?: number; // controller level, when a player owns the room
   safe?: number; // safe mode runs until this tick
+  down?: number; // tick of its controller's next downgrade, as seen at that look
   tw?: number; // towers standing
   sp?: number; // spawns standing
   en?: number; // energy in storage and terminal, in thousands

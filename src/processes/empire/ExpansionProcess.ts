@@ -58,7 +58,7 @@ export class ExpansionProcess extends Process {
     // died at the first tower every time (seen live).
     const shoots = (room: string): boolean => {
       const owner = Intel.of(room)?.owner;
-      return owner !== undefined && !Game.rooms[room]?.controller?.my && Conduct.stanceOf(owner) !== "cooperative";
+      return owner !== undefined && !Game.rooms[room]?.controller?.my && Conduct.stanceOf(owner) !== "cooperative" && !SafeRoute.dead(Intel.of(room)!);
     };
     const open = (room: string): boolean => (look ? zone(room) === zone(home) && !shoots(room) : SafeRoute.passable(home, room));
     if (named.length === 0) return ExpansionPlan.reach(home, ExpansionProcess.range(), ExpansionProcess.exits, open);
@@ -378,7 +378,30 @@ export class ExpansionProcess extends Process {
         const foreign = ExpansionProcess.exits(name)
           .map((n) => Intel.of(n)?.owner)
           .find((o) => o !== undefined && o !== me);
-        const context = { me, now: Game.time, distance: from.distance, worked: worked(name), rooms: owned.length, designated: named, beside, shared: shared.length, taken, strongPair: false as boolean, foreignNeighbour: foreign, avoidUntil: memory.avoid?.[name], enemy: ExpansionPlan.nearestEnemy(name, enemyRooms), agreed: league ? (Memory.agreed ?? []).includes(name) : undefined, league: leaguers, minerals, remotes: ExpansionPlan.freeRemotes(ExpansionProcess.exits(name).filter((n) => !ours.has(n)).map((n) => Intel.of(n)), me), connected: linked(name), keepers: ExpansionProcess.exits(name).filter((n) => ExpansionPlan.kind(n) === "keeper").length, highway: ExpansionPlan.toHighway(name) };
+        // A named room another player still owns: the timers on its
+        // controller, kept at every look, and whether a claimer sent
+        // now would arrive as it goes neutral.
+        let vacant = false;
+        if (named && intel?.owner && intel.owner !== me && intel.lvl !== undefined && intel.down !== undefined) {
+          const neutral = ExpansionPlan.neutralAt(intel.lvl, intel.down);
+          const leaves = ExpansionPlan.claimerLeaves(neutral, from.distance);
+          const watch = ((this.state.watch as Record<string, { lvl: number; neutral: number }> | undefined) ??= {});
+          const before = watch[name];
+          if (before && (intel.lvl > before.lvl || neutral > before.neutral + Tuning.CLAIM_WAIT_AT_CONTROLLER)) {
+            this.decide(`${intel.owner} upgraded ${name}: level ${intel.lvl}, neutral about tick ${neutral} now (was ${before.neutral})`);
+          }
+          watch[name] = { lvl: intel.lvl, neutral };
+          const fresh = Game.time - intel.at <= Tuning.CLAIM_VACANT_NOTE_AGE;
+          vacant = Game.time >= leaves && fresh && Game.time < neutral + CREEP_CLAIM_LIFE_TIME;
+          lines.push(
+            `  ${name} timers (seen ${Game.time - intel.at} ticks ago): ${intel.owner}, level ${intel.lvl}, ${intel.sp ?? 0} spawns, ${intel.tw ?? 0} towers. ` +
+              `${intel.safe !== undefined && intel.safe > Game.time ? `Safe mode until tick ${intel.safe}. ` : "No safe mode. "}` +
+              `Next downgrade at tick ${intel.down}; with no upgrading it has no owner from about tick ${neutral} (in ${Math.max(0, neutral - Game.time)} ticks). ` +
+              `The claimer is ordered at tick ${leaves}, to stand at the controller ${Tuning.CLAIM_WAIT_AT_CONTROLLER} ticks before. Nothing there is attacked.` +
+              `${Game.time >= leaves && !fresh ? " Waiting for a fresh look before it is sent." : ""}`,
+          );
+        }
+        const context = { me, now: Game.time, distance: from.distance, worked: worked(name), rooms: owned.length, designated: named, vacant, beside, shared: shared.length, taken, strongPair: false as boolean, foreignNeighbour: foreign, avoidUntil: memory.avoid?.[name], enemy: ExpansionPlan.nearestEnemy(name, enemyRooms), agreed: league ? (Memory.agreed ?? []).includes(name) : undefined, league: leaguers, minerals, remotes: ExpansionPlan.freeRemotes(ExpansionProcess.exits(name).filter((n) => !ours.has(n)).map((n) => Intel.of(n)), me), connected: linked(name), keepers: ExpansionProcess.exits(name).filter((n) => ExpansionPlan.kind(n) === "keeper").length, highway: ExpansionPlan.toHighway(name) };
         if (beside && intel) context.strongPair = ExpansionPlan.strongPair(intel, context, Game.rooms[beside]?.find(FIND_SOURCES).length ?? 0, ownRemotes);
         const refusal = (Memory.nogo ?? []).includes(name) ? "it is on the league's no-go list" : ExpansionPlan.refusal(intel, context);
         if (refusal || !intel) {

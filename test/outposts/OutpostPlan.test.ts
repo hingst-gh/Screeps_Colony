@@ -66,7 +66,7 @@ describe("which rooms may be harvested", () => {
   it("leaves a room outside the agreed ones to a league member who worked there lately, also when its miner stands aside", () => {
     const league = { allies: ["Friend"], agreed: false };
     // Seen at work 500 ticks ago, nobody at the source now.
-    expect(OutpostPlan.refusal(seen({ seen: { Friend: 600 } }), "me", 1100, false, [], league)).toContain("our ally Friend worked there");
+    expect(OutpostPlan.refusal(seen({ seen: { Friend: 600 } }), "me", 1100, false, [], league)).toContain("masked for our ally Friend: Friend worked there 500 ticks ago");
     // A room we already work beside them is kept.
     expect(OutpostPlan.refusal(seen({ seen: { Friend: 600 } }), "me", 1100, true, [], league)).toBeUndefined();
     // Long gone, or a room agreed as ours: not refused for that.
