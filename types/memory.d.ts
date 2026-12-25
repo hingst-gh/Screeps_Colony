@@ -317,6 +317,7 @@ interface ExpansionMemory {
   avoid?: { [room: string]: number }; // rooms not to try again before this tick
   hold?: { [room: string]: number }; // young colonies under attack: nobody is sent before this tick
   holdSince?: { [room: string]: number }; // tick each such hold began
+  claimed?: { [room: string]: number }; // tick each young colony was claimed: the oldest is settled first
 }
 
 // What a siege of one room is for; it says where the siege stops.
