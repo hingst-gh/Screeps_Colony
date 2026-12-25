@@ -7,6 +7,7 @@ export interface ShareRoom {
   busy: boolean; // already has a send under way
   attacked: boolean; // enemies able to do damage are in the room
   level?: number; // controller level
+  factory?: number; // its factory's level (0: a factory without one); none: no factory
 }
 export interface ShareSend {
   from: string;
@@ -27,6 +28,9 @@ export interface ShareSettings {
   feedAbove?: number; // a level 8 room gives energy above this to a room still growing
   feedBelow?: number; // which takes it while it holds less than this
   feedBatch?: number;
+  recipes?: Record<string, { level?: number; components: Record<string, number> }>; // the factory recipes
+  goodsBatches?: number; // a factory is stocked for this many batches of each of its level's goods
+  barKeep?: number; // a room gives bars only above this
   compounds?: string[]; // boost compounds worth having in every room with a lab
   compoundWant?: number; // such a room wants this much of each (twice that under attack)
   compoundKeep?: number; // a room gives only what it holds above this
@@ -123,6 +127,46 @@ export class SharePlan {
     }
     // 4. Compounds for the other rooms with a lab.
     compounds(false);
+
+    // 6 (placed before feeding, which is the last resort for a
+    //    giver's one send). What a factory with a level needs from
+    //    elsewhere: bars of minerals its room does not dig, and the
+    //    goods of lower levels made in our other rooms. It is stocked
+    //    for a few batches from a room that holds the part and has no
+    //    use for it at its own factory's level.
+    if (s.recipes && (s.goodsBatches ?? 0) > 0) {
+      const uses = (level: number | undefined): Record<string, number> => {
+        const out: Record<string, number> = {};
+        if (!level) return out;
+        for (const recipe of Object.values(s.recipes!)) {
+          if (recipe.level !== level) continue;
+          for (const [part, n] of Object.entries(recipe.components)) {
+            if (part === "energy" || s.minerals.includes(part)) continue;
+            out[part] = Math.max(out[part] ?? 0, n);
+          }
+        }
+        return out;
+      };
+      for (const maker of rooms.filter((r) => (r.factory ?? 0) >= 1 && !r.attacked)) {
+        const need = uses(maker.factory);
+        for (const part of Object.keys(need).sort()) {
+          const want = need[part] * s.goodsBatches!;
+          const have = has(maker, part) + (coming[`${maker.room}|${part}`] ?? 0);
+          if (have >= need[part]) continue;
+          const spare = (r: ShareRoom): number => {
+            const own = uses(r.factory)[part];
+            const keep = own !== undefined ? own * s.goodsBatches! * 2 : part.endsWith("_bar") ? s.barKeep ?? 0 : 0;
+            return has(r, part) - keep;
+          };
+          const giver = rooms.filter((r) => r !== maker && !used.has(r.room) && !r.attacked && spare(r) >= need[part] - have && connected(r.room, maker.room)).sort((a, b) => spare(b) - spare(a))[0];
+          if (!giver) continue;
+          const amount = Math.min(spare(giver), want - have);
+          used.add(giver.room);
+          coming[`${maker.room}|${part}`] = (coming[`${maker.room}|${part}`] ?? 0) + amount;
+          sends.push({ from: giver.room, to: maker.room, resource: part, amount, why: `${maker.room}'s level ${maker.factory} factory makes goods from ${part} and holds ${has(maker, part)}` });
+        }
+      }
+    }
 
     // 5. A room at level 8 can put only 15 energy a tick into its own
     //    controller. What it holds beyond a good stock goes to a room

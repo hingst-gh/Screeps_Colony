@@ -80,6 +80,33 @@ describe("carrying out a send", () => {
     // Without the settings nothing changes.
     expect(SharePlan.sends([room("Old", { energy: 500000, level: 8 }), room("Young", { energy: 120000, level: 6 })], all, S)).toEqual([]);
   });
+  it("stocks a factory with a level with the bars and lower goods its recipes need", () => {
+    const recipes = {
+      composite: { level: 1, components: { utrium_bar: 20, zynthium_bar: 20, energy: 20 } },
+      tube: { level: 1, components: { alloy: 40, zynthium_bar: 16, energy: 8 } },
+      fixtures: { level: 2, components: { composite: 20, alloy: 41, oxidant: 161, energy: 8 } },
+      alloy: { components: { zynthium_bar: 20, metal: 100, energy: 40 } },
+    };
+    const G = { ...S, recipes, goodsBatches: 5, barKeep: 2000 };
+    const rooms = [
+      room("One", { factory: 1, stock: { zynthium_bar: 500, alloy: 10 } }),
+      room("Zero", { factory: 0, stock: { alloy: 300, utrium_bar: 2300 } }),
+      room("Two", { factory: 2, stock: { alloy: 900 } }),
+    ];
+    const sends = SharePlan.sends(rooms, all, G);
+    // Alloy from the room that can best spare it (Two keeps ten batches for itself);
+    // utrium bars from above what their room keeps. One send per giver.
+    expect(sends.map((x) => [x.from, x.to, x.resource, x.amount])).toEqual([
+      ["Two", "One", "alloy", 190],
+      ["Zero", "One", "utrium_bar", 100],
+    ]);
+    // A room that needs the part itself gives none of its ten batches.
+    rooms[2].stock.alloy = 400;
+    expect(SharePlan.sends(rooms, all, G).map((x) => [x.from, x.resource])).toEqual([["Zero", "alloy"]]);
+    // No factory level, no recipes given, or stocked already: nothing.
+    expect(SharePlan.sends([room("A", { factory: 0, stock: {} }), room("B", { stock: { alloy: 900, utrium_bar: 9000 } })], all, G)).toEqual([]);
+    expect(SharePlan.sends(rooms, all, S)).toEqual([]);
+  });
   it("has the keeper bring the goods, then the energy, then sends", () => {
     expect(SharePlan.step(order, { energy: 10000 }, { H: 20000, energy: 50000 }, 300, 0)).toEqual({ do: "stage", resource: "H", amount: 3000 });
     expect(SharePlan.step(order, { H: 3000, energy: 100 }, { energy: 50000 }, 300, 0)).toEqual({ do: "stage", resource: "energy", amount: 200 });
