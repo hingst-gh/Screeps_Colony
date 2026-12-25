@@ -646,6 +646,10 @@ export const Tuning = {
   EXPAND_SCORE_KEEPER: 4,
   EXPAND_SCORE_HIGHWAY: 2,
   EXPAND_HIGHWAY_REACH: 2,
+  // A tower goes on one of this many free tiles nearest the spawn, no
+  // further than this from it: the one that covers the rampart line best.
+  TOWER_SPOT_CHOICES: 16,
+  TOWER_SPOT_RANGE: 5,
   GUARDS_MAX: 2,
   // Raiders of a player who has attacked us, seen in a room where we dig
   // within this many ticks, are answered with ranged guards. After that
