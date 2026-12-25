@@ -1,4 +1,4 @@
-# Change NN: goods moved between factories
+# Change 76: goods moved between factories
 
 Built ahead on 2026-12-24. Needs two rooms with terminals and a
 factory that an operator has given a level, so level 7 and a power
