@@ -418,6 +418,8 @@ export class SiegeProcess extends Process {
       for (const c of op.regroup ? this.cover(room, op, fighters) : fighters) this.send(c, stage, `meeting in ${stage} before ${room}`);
       this.guard(room, fighters);
       if (op.regroup) this.wishes(room, op, !this.spare(home));
+      const met = fighters.length > 0 && fighters.every((c) => c.pos.roomName === stage && !c.memory.task);
+      if (op.regroup && !met) this.block(room, op, home, all);
       if (fighters.length === 0) this.set(room, op, "leave", "no creep of the squad is left");
       else if (fighters.every((c) => c.pos.roomName === stage && !c.memory.task)) {
         if (op.regroup) {
@@ -1058,7 +1060,14 @@ export class SiegeProcess extends Process {
     }
     const stage = op.stage ?? home;
     const waitFor = due && !blockers.some((creep) => creep.pos.roomName === stage || creep.pos.roomName === room);
+    // Alone in the room it is the towers' only target: when the squad
+    // walks out, it walks out too, and comes back in with the squad.
+    const out = op.state !== "fight" || !!op.brain?.retreating;
     for (const creep of blockers) {
+      if (creep.pos.roomName === room && out) {
+        this.send(creep, stage, `leaving ${room} with the squad`);
+        continue;
+      }
       if (creep.pos.roomName !== room) {
         // Waits next door until the squad is inside.
         if (formed) this.send(creep, room, `to the controller of ${room}, to block its safe mode`);
