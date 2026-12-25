@@ -72,6 +72,12 @@ export class BuildProcess extends ColonyChild {
     if (this.stage >= 2 && (sites.length > 0 || weakRamparts > 0 || worn > 0 || siege)) {
       // More builders only once safe mode is over: until then nothing
       // can be damaged, and the spawn is making defenders.
+      // Before storage: energy lying unused in the containers buys
+      // more hands, so the sites are done sooner and the miners do not
+      // dig into full containers.
+      const unused = view.storage ? 0 : view.containers.reduce((sum, c) => sum + c.store[RESOURCE_ENERGY], 0);
+      const extra = sites.length > 0 ? Math.min(Tuning.BUILDERS_SPARE_MAX - Tuning.BUILDERS, Math.floor(unused / Tuning.BUILDER_PER_SPARE)) : 0;
+      this.state.extra = extra;
       const wanted = siege && !((view.room.controller?.safeMode ?? 0) > 0)
         ? view.storage && view.storage.store[RESOURCE_ENERGY] < Tuning.SIEGE_STORAGE_FLOOR
           ? Tuning.SIEGE_BUILDERS_LOW
@@ -80,7 +86,7 @@ export class BuildProcess extends ColonyChild {
           ? 1
           : war && weakRamparts > 0
             ? Tuning.WAR_BUILDERS
-            : Tuning.BUILDERS;
+            : Tuning.BUILDERS + extra;
       // Never more builders than the stock can feed, whatever the
       // threat: one, and one more for every BUILDER_PER_STORED in
       // storage. A builder without energy mends nothing.
@@ -98,7 +104,7 @@ export class BuildProcess extends ColonyChild {
           siege
             ? "an enemy force is here or next door: mending the ramparts they attack"
             : sites.length > 0
-            ? `${sites.length} construction sites to build`
+            ? `${sites.length} construction sites to build` + (extra > 0 ? `, and ${extra} more builders because ${unused} energy lies unused in the containers` : "")
             : weakRamparts > 0
               ? `${weakRamparts} ramparts below their goal${war ? " (raised: at war)" : ""}`
               : `${worn} roads or containers need mending`,
