@@ -4,6 +4,7 @@ import { DefenceChoice, DefencePlan } from "../../combat/DefencePlan";
 import { ColonyStore } from "../../colony/ColonyStore";
 import { Conduct } from "../../conduct/Conduct";
 import { EventReader } from "../../conduct/EventReader";
+import { GuardPlan } from "../../defense/GuardPlan";
 import { Rules } from "../../conduct/Rules";
 import { DefenceBoosts } from "../../labs/DefenceBoosts";
 import { Tuning } from "../../config/Tuning";
@@ -308,10 +309,12 @@ export class DefenseProcess extends ColonyChild {
   private runCivilians(view: RoomView, allowed: Creep[]): void {
     const fighters = allowed.filter((h) => DefenseProcess.count(h, "attack") + DefenseProcess.count(h, "ranged_attack") > 0);
     let fleeing = 0;
+    // Where nothing of ours can fight back, workers keep twice the distance.
+    const reach = GuardPlan.helpless(view.towers.length, view.room.energyCapacityAvailable) ? 2 * Tuning.FLEE_RANGE : Tuning.FLEE_RANGE;
     if (fighters.length > 0) {
       for (const creep of ColonyStore.creeps(this.roomName)) {
         if (creep.spawning || creep.memory.role === "defender" || creep.room.name !== this.roomName) continue;
-        const near = fighters.find((h) => creep.pos.getRangeTo(h) <= Tuning.FLEE_RANGE);
+        const near = fighters.find((h) => creep.pos.getRangeTo(h) <= reach);
         if (!near) continue;
         fleeing++;
         if (creep.memory.task?.t === "flee" && creep.memory.task.id === near.id) continue;
@@ -439,6 +442,18 @@ export class DefenseProcess extends ColonyChild {
       reason = "";
       this.state.saving = true;
     } else delete this.state.saving;
+    // RULE: a young colony with no tower and a 300-energy spawn makes
+    // no defenders while another room of ours can send a real guard.
+    // One part of ATTACK at a time only feeds the attacker.
+    const helped =
+      GuardPlan.helpless(view.towers.length, capacity) &&
+      Object.values(Game.rooms).some((r) => r.controller?.my && r.name !== this.roomName && r.energyCapacityAvailable >= Tuning.STAGE2_CAPACITY);
+    if (helped && melee + ranged > 0) {
+      if (!this.state.helped) this.decide(`No defenders are made here: the spawn holds ${capacity} energy and there is no tower. Guards come from a grown colony, and the workers keep their distance`);
+      this.state.helped = true;
+      melee = 0;
+      ranged = 0;
+    } else if (melee + ranged === 0) delete this.state.helped;
     if (melee > 0) {
       ColonyStore.request(this.roomName, { key: "defender", role: "defender", kind: "defender", want: melee, priority: Tuning.SPAWN_PRIORITY_DEFENDER, lead, fullOnly, by: this.label, reason });
     }
