@@ -168,6 +168,30 @@ describe("siege squad in the battle model", () => {
     expect(SquadBrain.policy(plan, state)(battle, 1).units[hurt.id]?.move).toEqual(retreat);
   });
 
+  it("told to shoot, breaks the wall from three tiles away with nobody at it, and a wrecker that came along waits at the entry", () => {
+    const arsenal = Arsenal.of(5600, 0);
+    const battle: Battle = { units: SiegeSim.squad(arsenal, { wreckers: 1, healers: 2, ranged: 3 }, { x: 8, y: 25 }), towers: [], ramparts: wallLine(30_000) };
+    const far: WayIn = { wall: key(25, 25), stand: [{ x: 22, y: 24 }, { x: 22, y: 25 }, { x: 22, y: 26 }], support: [{ x: 21, y: 24 }, { x: 21, y: 25 }, { x: 21, y: 26 }] };
+    const { outcome, state, battle: end } = SiegeSim.play(battle, { ways: [far], retreat, minHealers: 1, shoot: true }, SiegeSim.defender(), 400);
+    expect(state.done).toBe(true);
+    expect(state.retreating).toBeUndefined();
+    expect(outcome.left[1]).toBe(6);
+    // 30,000 at 3 fighters: far slower than a wrecker, and still done.
+    expect(outcome.ticks).toBeGreaterThan(40);
+    const ours = end.units.filter((u) => u.side === 1);
+    for (const u of ours) expect(u.x, `${u.id} keeps two tiles off the wall`).toBeLessThanOrEqual(23);
+    const wrecker = ours.find((u) => u.body.includes("work"))!;
+    expect([wrecker.x, wrecker.y]).toEqual([retreat.x, retreat.y]);
+  });
+
+  it("told to shoot with no ranged fighter left, withdraws", () => {
+    const arsenal = Arsenal.of(5600, 0);
+    const battle: Battle = { units: SiegeSim.squad(arsenal, { wreckers: 0, healers: 2, ranged: 0 }, { x: 8, y: 25 }), towers: [], ramparts: wallLine(30_000) };
+    const far: WayIn = { wall: key(25, 25), stand: [{ x: 22, y: 25 }], support: [{ x: 21, y: 25 }] };
+    const { state } = SiegeSim.play(battle, { ways: [far], retreat, minHealers: 1, shoot: true }, SiegeSim.defender(), 50);
+    expect(state.retreating).toBe("no ranged fighter left");
+  });
+
   it("pulls a badly hurt front creep back to be healed and sends it forward again", () => {
     const arsenal = Arsenal.of(5600, 0);
     const units = SiegeSim.squad(arsenal, { wreckers: 3, healers: 4, ranged: 0 }, { x: 22, y: 25 });
