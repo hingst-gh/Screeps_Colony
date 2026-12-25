@@ -714,6 +714,12 @@ beside storage is always first. The others are built in the order of
 what they save: steps from storage times the energy through them each
 tick (10 for a source, 15 for the controller).
 
+A hauler's task at the link beside storage names an amount: it loads
+only what the controller's link has room for and takes out only what
+is beyond that. From storage it takes only what is asked for
+elsewhere. Without the amounts a large hauler filled the link, and the
+rest was carried back out again (change NOTE_NO).
+
 `explain("Links W24S27")` shows the plan, or what has been sent.
 
 ## Level 6: terminal and the mineral
