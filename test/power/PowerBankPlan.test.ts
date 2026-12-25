@@ -63,6 +63,14 @@ describe("whether a power bank is worth breaking", () => {
     expect(PowerBankPlan.judge(bank(5000), crew, 1000, { unsafe: true }).refusal).toContain("armed enemies");
     expect(PowerBankPlan.judge(bank(5000), crew, 1000, { taken: true }).refusal).toContain("another of our rooms");
   });
+  it("pays less with other players' strong rooms near the bank, and leaves one near an enemy's room", () => {
+    // 3,000 power next door costs about 12.6 each: fine alone, too dear with two rivals near.
+    expect(PowerBankPlan.judge(bank(3000), crew, 1000).refusal).toBeUndefined();
+    const crowded = PowerBankPlan.judge(bank(3000), crew, 1000, { rivals: 2 });
+    expect(crowded.refusal).toContain("2 strong rooms of other players near it");
+    expect(PowerBankPlan.judge(bank(5000), crew, 1000, { rivals: 2 }).refusal).toBeUndefined();
+    expect(PowerBankPlan.judge(bank(5000), crew, 1000, { enemy: "Raider" }).refusal).toContain("Raider, who has attacked us");
+  });
   it("costs more for each power the further away it is, and picks the cheapest", () => {
     const near = { offer: bank(4000), verdict: PowerBankPlan.judge(bank(4000), crew, 1000) };
     const farOffer = { ...bank(4000), room: "W30S25", rooms: 3 };
