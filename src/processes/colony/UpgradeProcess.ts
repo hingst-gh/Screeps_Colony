@@ -7,6 +7,7 @@ import { Lifecycle } from "../../creeps/Lifecycle";
 import { WorkerDuties } from "../../creeps/WorkerDuties";
 import { Matcher } from "../../hauling/Matcher";
 import { UpgradePlan } from "../../upgrade/UpgradePlan";
+import { Downgrade } from "../../upgrade/Downgrade";
 import { ColonyChild } from "./ColonyChild";
 
 // Keeps the controller upgrading, with two kinds of creep.
@@ -63,9 +64,9 @@ export class UpgradeProcess extends ColonyChild {
     // While building holds upgrading back, the upgraders' container gets
     // no energy, so no upgrader is ordered either: one would stand idle.
     // Those alive stay and use what is left.
-    const kept = SiegePlan.holdUpgrading(this.colony, view.storage?.store[RESOURCE_ENERGY], controller.ticksToDowngrade, Game.time);
+    const kept = SiegePlan.holdUpgrading(this.colony, view.storage?.store[RESOURCE_ENERGY], controller.ticksToDowngrade, Game.time, Downgrade.guardBelow(controller.level));
     this.state.kept = kept ?? "";
-    const held = kept ? 1 : BuildOrder.holding(view.sites, view.storage?.store[RESOURCE_ENERGY], controller.ticksToDowngrade);
+    const held = kept ? 1 : BuildOrder.holding(view.sites, view.storage?.store[RESOURCE_ENERGY], controller.ticksToDowngrade, Downgrade.guardBelow(controller.level));
     this.state.held = held;
     const excess = held > 0 ? { count: 0, works: 0, energy: 0 } : crew.excess;
     let want = 0;
@@ -136,7 +137,7 @@ export class UpgradeProcess extends ColonyChild {
       // stays, and haulers hand it energy there (HaulingProcess).
       const fed = ColonyStore.byRole(room, "hauler").length > 0;
       for (const creep of [...upgraders, ...roamers]) {
-        if (creep.memory.task?.t === "upgrade" && controller.ticksToDowngrade >= Tuning.CONTROLLER_GUARD_TICKS) delete creep.memory.task;
+        if (creep.memory.task?.t === "upgrade" && controller.ticksToDowngrade >= Downgrade.guardBelow(controller.level)) delete creep.memory.task;
         const stays = fed && creep.pos.getRangeTo(site) <= 3;
         WorkerDuties.assign(creep, view, ["guard", "build"], { by: this.label, allowHarvest, topUp: true, only: stays ? { x: creep.pos.x, y: creep.pos.y, range: 1 } : undefined });
       }

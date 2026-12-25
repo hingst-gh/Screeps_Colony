@@ -114,6 +114,7 @@ const C = {
   NUKER_GHODIUM_CAPACITY: 5000,
   CONTROLLER_MAX_UPGRADE_PER_TICK: 15,
 };
+const DOWNGRADE: Record<number, number> = { 1: 20000, 2: 10000, 3: 20000, 4: 40000, 5: 80000, 6: 120000, 7: 150000, 8: 200000 };
 const LEVEL_PROGRESS: Record<number, number> = { 1: 200, 2: 45000, 3: 135000, 4: 405000 };
 const SITE_COST: Record<string, number> = { extension: 3000, container: 5000, tower: 5000, spawn: 15000, road: 300, rampart: 1, storage: 30000, link: 5000, terminal: 100000, extractor: 5000, factory: 100000, lab: 50000, observer: 8000, powerSpawn: 100000, nuker: 100000 };
 const STORE_CAPACITY: Record<string, number> = { spawn: 300, extension: 50, tower: 1000, container: 2000, storage: 1000000, link: 800, lab: 2000, powerSpawn: 5000, nuker: 300000 };
@@ -211,6 +212,8 @@ export class SimCreep implements SimObject {
     if (controller.owner || (controller.reservation && controller.reservation.username !== this.owner.username)) return C.ERR_INVALID_TARGET;
     const owned = 1 + [...this.sim.remoteControllers.values()].filter((c) => c.my).length;
     if (owned >= this.sim.gcl) return C.ERR_GCL_NOT_ENOUGH;
+    // In a novice area the game stops at three rooms whatever the level.
+    if (this.sim.noviceLimit !== undefined && owned >= this.sim.noviceLimit) return C.ERR_FULL;
     controller.my = true;
     controller.owner = { username: this.owner.username };
     controller.level = 1;
@@ -540,13 +543,20 @@ export class SimController implements SimObject {
   }
   addProgress(amount: number): void {
     this.progress += amount;
-    this.ticksToDowngrade = Math.min(20000, this.ticksToDowngrade + 100);
+    // As in the game: upgrading adds 100 ticks, up to the level's full
+    // timer, and a new level starts it at half.
+    this.ticksToDowngrade = Math.min(DOWNGRADE[this.level] ?? 20000, this.ticksToDowngrade + 100);
     if (this.progress >= this.progressTotal) {
       this.progress -= this.progressTotal;
       this.level++;
+      this.ticksToDowngrade = (DOWNGRADE[this.level] ?? 20000) / 2;
     }
   }
+  // The game's refusals: none in stock, cooling down, or the downgrade
+  // timer under half its length minus 5,000.
   activateSafeMode(): number {
+    if (this.safeModeAvailable <= 0) return C.ERR_NOT_ENOUGH_RESOURCES;
+    if (this.safeModeCooldown || this.ticksToDowngrade < (DOWNGRADE[this.level] ?? 20000) / 2 - 5000) return C.ERR_TIRED;
     this.safeMode = 20000;
     this.safeModeAvailable--;
     return C.OK;
@@ -775,6 +785,7 @@ export class Sim {
     return room === this.roomName || this.remoteControllers.get(room)?.my === true;
   }
   gcl = 1;
+  noviceLimit?: number; // rooms the zone allows; unset outside a novice area
   roomOf(name: string): unknown {
     return this.rooms.get(name);
   }
