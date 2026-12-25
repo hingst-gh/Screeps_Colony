@@ -162,6 +162,35 @@ describe("roads in a colony's own room", () => {
   }, 90000);
 });
 
+describe("haulers that fall behind", () => {
+  it("get one more while energy lies uncollected, somebody waits for it and no hauler is free", () => {
+    // Room for one more: this small room's estimate is already at the usual most.
+    const tuning = Tuning as unknown as Record<string, number>;
+    const usual = tuning.HAULERS_MAX;
+    tuning.HAULERS_MAX = 10;
+    const sim = bareRoom();
+    const kernel = newKernel();
+    run(sim, kernel, 4000);
+    const wish = (): { want: number; reason: string } => Memory.colonies!.W24S27.spawn.hauler as { want: number; reason: string };
+    const before = wish().want;
+    expect(wish().reason).not.toContain("uncollected");
+    const spawn = sim.structures.find((x) => x.structureType === "spawn")!;
+    let most = 0;
+    let said = false;
+    run(sim, kernel, 60, () => {
+      // More than the crew can move: a pile by a source, and a spawn that stays empty.
+      sim.drop(new SimPos(11, 21, "W24S27"), 3000);
+      spawn.store!.energy = 0;
+      most = Math.max(most, wish().want);
+      if (wish().reason.includes("uncollected")) said = true;
+    });
+    tuning.HAULERS_MAX = usual;
+    expect(before).toBeLessThan(10);
+    expect(most).toBe(before + 1);
+    expect(said).toBe(true);
+  }, 120000);
+});
+
 describe("upgraders in a room with energy to spare", () => {
   it("stands standard upgraders on their own tiles by the controller, fed only from its container", () => {
     const sim = bareRoom();

@@ -1,5 +1,7 @@
 import { ColonyStore } from "../../colony/ColonyStore";
 import { Mover } from "../../movement/Mover";
+import { Bodies } from "../../creeps/Bodies";
+import { Lifecycle } from "../../creeps/Lifecycle";
 import { Conduct } from "../../conduct/Conduct";
 import { CpuAccount } from "../../kernel/CpuAccount";
 import { Tuning } from "../../config/Tuning";
@@ -170,12 +172,16 @@ export class ExpansionProcess extends Process {
         lines.push(`${from.parent} is under siege with little in storage, so it sends ${young.name} no settlers or miners for now.`);
         continue;
       }
+      const far = Math.max(1, Game.map.getRoomLinearDistance(from.parent, young.name)) * 50;
+      const settlerLead = Lifecycle.lead(Bodies.build("worker", Game.rooms[from.parent]?.energyCapacityAvailable ?? 300), far);
       ColonyStore.request(from.parent, {
         key,
         role: "pioneer",
         kind: "worker",
         want: Tuning.SETTLERS,
         for: young.name,
+        // Replaced ahead of the walk to the new room, not of a short one.
+        lead: settlerLead,
         // A parent with an enemy force at its door settles its refuge
         // before it makes more defenders or builders: the new room
         // matters more than a wall that force may take down anyway.
@@ -196,6 +202,7 @@ export class ExpansionProcess extends Process {
           kind: "remoteMiner",
           want: 1,
           for: young.name,
+          lead: settlerLead,
           memory: { src: source.id },
           priority: (ColonyStore.of(from.parent).siege ?? 0) > Game.time ? Tuning.SPAWN_PRIORITY_DEFENDER + 1 : Tuning.SPAWN_PRIORITY_BUILDER + 1,
           by: this.label,
