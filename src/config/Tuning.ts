@@ -504,6 +504,11 @@ export const Tuning = {
   // ...or when an enemy CLAIM creep is this close to the controller
   // during an attack. One that reaches it blocks safe mode.
   SAFE_MODE_CLAIM_RANGE: 6,
+  // ...or when a rampart of the line would fall within this many ticks
+  // at the rate it is losing hits, and the battle model has nothing of
+  // ours kill the force first. Short, so safe mode is not spent on a
+  // probe: a fully boosted pair takes 100,000 hits in about 26 ticks.
+  SAFE_MODE_BREACH_TICKS: 15,
   // An enemy force that stepped out of the room is counted as still
   // there for this long. Border-hoppers come back every few ticks.
   SIEGE_MEMORY_TICKS: 300,

@@ -869,12 +869,41 @@ export class DefenseProcess extends ColonyChild {
       attackers,
       vital: vital.map((s) => ({ pos: s.pos, type: s.structureType, health: s.hits / s.hitsMax })),
       controller: controller.pos,
+      breach: level >= 3 ? this.breach(view, attackers) : undefined,
     });
     if (!reason) return;
     if (controller.activateSafeMode() === OK) {
       this.decide(`Safe mode activated: ${reason}`);
       Logger.notify(`Safe mode activated in ${view.room.name}: ${reason}.`);
     }
+  }
+
+  // The rampart of the line that an attacker is breaking: how long it
+  // lasts at the rate it lost hits since the last tick (our repairs
+  // counted), and what the battle model said of this force.
+  private static worn: Record<string, { id: string; hits: number; at: number }> = {};
+  private breach(view: RoomView, attackers: Attacker[]): { ticks: number; held: boolean } | undefined {
+    const line = this.colony.wall?.t;
+    if (!line || line.length === 0) return undefined;
+    const breakers = attackers.filter((a) => a.work + a.attack + a.ranged > 0);
+    if (breakers.length === 0) return undefined;
+    const tiles = new Set(line);
+    let weakest: Structure | undefined;
+    for (const s of view.structures) {
+      if (s.structureType !== STRUCTURE_RAMPART || !(s as StructureRampart).my || !tiles.has(s.pos.x * 50 + s.pos.y)) continue;
+      if (!breakers.some((a) => Math.max(Math.abs(a.pos.x - s.pos.x), Math.abs(a.pos.y - s.pos.y)) <= (a.work + a.attack > 0 ? 1 : 3))) continue;
+      if (!weakest || s.hits < weakest.hits) weakest = s;
+    }
+    const before = DefenseProcess.worn[this.roomName];
+    if (!weakest) {
+      delete DefenseProcess.worn[this.roomName];
+      return undefined;
+    }
+    DefenseProcess.worn[this.roomName] = { id: weakest.id, hits: weakest.hits, at: Game.time };
+    if (!before || before.id !== weakest.id || before.at !== Game.time - 1) return undefined;
+    const rate = before.hits - weakest.hits;
+    if (rate <= 0) return undefined;
+    return { ticks: weakest.hits / rate, held: DefenseProcess.choices[this.roomName]?.choice.wins ?? false };
   }
 
   override status(): string {

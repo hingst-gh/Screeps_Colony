@@ -17,6 +17,10 @@ export interface SafeModeFacts {
   attackers: Attacker[]; // those in the room the bot may fire on
   vital: Array<{ pos: Point; type: string; health: number }>; // spawns, towers, storage; health as a share of full
   controller: Point;
+  // The rampart of the line that is being broken: at the rate measured,
+  // the ticks until it falls, and whether the battle model has our
+  // towers and defenders kill the force first.
+  breach?: { ticks: number; held: boolean };
 }
 
 // The rules for a room an enemy keeps coming back to. A raid that walks
@@ -70,7 +74,9 @@ export class SiegePlan {
   // the controller blocks safe mode altogether. So it goes on when
   //   - a spawn, tower or storage is under half health with danger here;
   //   - the towers cannot hold and a dangerous creep is close to one;
-  //   - an enemy CLAIM creep nears the controller during an attack.
+  //   - an enemy CLAIM creep nears the controller during an attack;
+  //   - the towers cannot hold, the battle model finds no defenders that
+  //     win, and a rampart of the line is about to fall.
   static safeMode(facts: SafeModeFacts): string | undefined {
     if (facts.level < 2) return undefined;
     const failing = facts.vital.find((v) => v.health < Tuning.SAFE_MODE_HEALTH);
@@ -78,6 +84,12 @@ export class SiegePlan {
     const claimer = facts.attackers.find((a) => (a.claim ?? 0) > 0 && Matcher.range(a.pos, facts.controller) <= Tuning.SAFE_MODE_CLAIM_RANGE);
     if (claimer) return "an enemy CLAIM creep is nearing the controller during an attack, and it would block safe mode";
     if (facts.level < 3) return undefined;
+    // A wall that falls lets a boosted squad at everything at once, and
+    // safe mode keeps the wall to be repaired behind. Only when nothing
+    // we have can kill them: a force that can be beaten is fought.
+    if (facts.breach && !facts.breach.held && facts.breach.ticks <= Tuning.SAFE_MODE_BREACH_TICKS) {
+      return `a rampart of the line falls in about ${Math.ceil(facts.breach.ticks)} ticks and the battle model finds nothing that kills the force first`;
+    }
     for (const a of facts.attackers) {
       if (!ThreatModel.isDangerous(a)) continue;
       const near = facts.vital.find((v) => Matcher.range(a.pos, v.pos) <= Tuning.SAFE_MODE_CORE_RANGE);
