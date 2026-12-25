@@ -919,6 +919,11 @@ export const Tuning = {
   // by at least this much, or they are being fed as fast as they fire.
   SIEGE_DRAIN_CHECK_TICKS: 300,
   SIEGE_DRAIN_MIN_FALL: 300,
+  // Shooting a wall down from a distance, where defenders strike too
+  // hard at the wall itself: at most this many ranged fighters, and the
+  // wall must fall within this share of the squad's working time.
+  SIEGE_SHOOT_MAX: 6,
+  SIEGE_SHOOT_SHARE: 0.6,
   // Holding ground to shoot down defenders who came out: the creep they
   // hit must last this many times longer than the kill is reckoned to take.
   SIEGE_HOLD_MARGIN: 1.5,

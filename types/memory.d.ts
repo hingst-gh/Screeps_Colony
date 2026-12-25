@@ -318,6 +318,8 @@ interface SiegeOpMemory {
   home?: string; // the colony that makes the squad
   stage?: string; // the room where the squad meets before going in
   squad?: { w: number; h: number; r: number }; // wreckers, healers, ranged fighters wanted
+  shoot?: boolean; // the squad shoots the wall down from a distance instead of breaking it at the wall
+  arrived?: { since: number; at: number }; // when the first creep of this entry was inside (`since` names the entry)
   cost?: number; // energy of one such squad
   spent: number; // energy of all siege creeps made so far
   seen: string[]; // names of creeps already counted in `spent`

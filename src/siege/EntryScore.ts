@@ -239,6 +239,118 @@ export class EntryScore {
 
   // The first choice and the second, which lies well away from the first
   // when such a way in exists.
+  // Ground a squad can walk and stand on without a fighter in a rampart
+  // being able to strike it: reached from the room's edge over tiles
+  // that are at least two tiles from every wall and rampart.
+  static safeGround(map: SiegeMap): Set<number> {
+    const blocked = new Set<number>();
+    for (const b of map.barriers) for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) blocked.add(key(b.x + dx, b.y + dy));
+    for (const s of map.solid) blocked.add(key(s.x, s.y));
+    const free = (x: number, y: number): boolean => x >= 0 && y >= 0 && x <= 49 && y <= 49 && !blocked.has(key(x, y)) && map.walkable(x, y);
+    const safe = new Set<number>();
+    const queue: number[] = [];
+    for (let i = 0; i <= 49; i++) {
+      for (const [x, y] of [[i, 0], [i, 49], [0, i], [49, i]]) {
+        if (!free(x, y) || safe.has(key(x, y))) continue;
+        safe.add(key(x, y));
+        queue.push(key(x, y));
+      }
+    }
+    for (let head = 0; head < queue.length; head++) {
+      const x = Math.floor(queue[head] / 50);
+      const y = queue[head] % 50;
+      for (const [dx, dy] of NEAR) {
+        const nk = key(x + dx, y + dy);
+        if (!free(x + dx, y + dy) || safe.has(nk)) continue;
+        safe.add(nk);
+        queue.push(nk);
+      }
+    }
+    return safe;
+  }
+
+  // What a squad that shoots from a distance takes down next, and from
+  // where. A tower or spawn it can reach from safe ground comes first.
+  // Else the wall or rampart nearest to one, and then its neighbours:
+  // a gap three tiles wide can be walked through out of reach of the
+  // ramparts on either side. `stand` is for the ranged fighters,
+  // `support` for the healers beside them.
+  static shootNext(map: SiegeMap, near: Tile, count: number): { target: Tile; hits: number; open: boolean; stand: Tile[]; support: Tile[]; damage: number } | undefined {
+    const safe = EntryScore.safeGround(map);
+    const from = (c: Tile): Tile[] => {
+      const list: Tile[] = [];
+      for (let dx = -3; dx <= 3; dx++) {
+        for (let dy = -3; dy <= 3; dy++) {
+          const t = { x: c.x + dx, y: c.y + dy };
+          if (t.x > 0 && t.y > 0 && t.x < 49 && t.y < 49 && safe.has(key(t.x, t.y))) list.push(t);
+        }
+      }
+      return list;
+    };
+    const walls = new Map<number, number>();
+    for (const b of map.barriers) walls.set(key(b.x, b.y), (walls.get(key(b.x, b.y)) ?? 0) + b.hits);
+    const main = map.vital.filter((v) => v.type === "tower" || v.type === "spawn");
+    const goals = main.length > 0 ? main : map.vital;
+    if (goals.length === 0) return undefined;
+    let target: (Tile & { hits: number; open: boolean }) | undefined;
+    const open = goals.filter((v) => !walls.has(key(v.x, v.y)) && from(v).length > 0).sort((p, q) => range(p, near) - range(q, near))[0];
+    if (open) target = { x: open.x, y: open.y, hits: open.hits, open: true };
+    else {
+      let bestScore = Infinity;
+      for (const [k, hits] of walls) {
+        const t = { x: Math.floor(k / 50), y: k % 50 };
+        if (from(t).length === 0) continue;
+        const score = Math.min(...goals.map((v) => range(v, t))) * 1e9 + range(t, near) * 1e7 + hits;
+        if (score < bestScore) {
+          bestScore = score;
+          target = { ...t, hits, open: false };
+        }
+      }
+    }
+    if (!target) return undefined;
+    const dmg = (t: Tile): number => EntryScore.damageAt(map, t);
+    const all = from(target).sort((p, q) => range(p, near) - range(q, near) || dmg(p) - dmg(q));
+    const first = all[0];
+    const stand = all.sort((p, q) => range(p, first) - range(q, first) || dmg(p) - dmg(q)).slice(0, count);
+    const taken = new Set(stand.map((t) => key(t.x, t.y)));
+    const touching = (t: Tile): number => stand.filter((o) => range(o, t) === 1).length;
+    const support: Tile[] = [];
+    const seen = new Set<number>();
+    for (const st of stand) {
+      for (const [dx, dy] of NEAR) {
+        const t = { x: st.x + dx, y: st.y + dy };
+        const k = key(t.x, t.y);
+        if (taken.has(k) || seen.has(k) || !safe.has(k) || t.x <= 0 || t.y <= 0 || t.x >= 49 || t.y >= 49) continue;
+        seen.add(k);
+        support.push(t);
+      }
+    }
+    // Healers behind the fighters: further from the target first.
+    support.sort((p, q) => touching(q) - touching(p) || range(q, target!) - range(p, target!) || dmg(p) - dmg(q));
+    return { target: { x: target.x, y: target.y }, hits: target.hits, open: target.open, stand, support, damage: Math.max(...stand.map(dmg)) };
+  }
+
+  // All of it played through on the map: how much there is to shoot
+  // down before a tower or spawn has fallen, and the worst fire taken.
+  static shootTotal(map: SiegeMap, near: Tile, count: number): { hits: number; damage: number; walls: number; first: NonNullable<ReturnType<typeof EntryScore.shootNext>> } | undefined {
+    let barriers = map.barriers;
+    let at = near;
+    let hits = 0;
+    let damage = 0;
+    let first: ReturnType<typeof EntryScore.shootNext>;
+    for (let n = 0; n < 12; n++) {
+      const next = EntryScore.shootNext({ ...map, barriers }, at, count);
+      if (!next || next.stand.length < count) return undefined;
+      first ??= next;
+      hits += next.hits;
+      damage = Math.max(damage, next.damage);
+      if (next.open) return { hits, damage, walls: n, first: first! };
+      barriers = barriers.filter((b) => b.x !== next.target.x || b.y !== next.target.y);
+      at = next.target;
+    }
+    return undefined;
+  }
+
   static choose(entries: Entry[]): { best?: Entry; alternative?: Entry } {
     const best = entries[0];
     if (!best) return {};

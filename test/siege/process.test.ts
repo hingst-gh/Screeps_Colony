@@ -514,6 +514,93 @@ describe("SiegeProcess: going in again after pulling back", () => {
   });
 });
 
+describe("SiegeProcess: a strong fighter in the ramparts", () => {
+  afterEach(() => {
+    refill = false;
+  });
+  const play = (tower: boolean): { took: number; won: boolean; killed: number; struck: number; made: string[]; why: string; notes: string } => {
+    const sim = world({ extensions: 100, spawns: 2 });
+    const ring: [number, number][] = [];
+    for (let x = 26; x <= 38; x++) for (let y = 26; y <= 34; y++) if (x === 26 || x === 38 || y === 26 || y === 34) ring.push([x, y]);
+    for (const [x, y] of ring) sim.addStructure("rampart", x, y, 0, TARGET).hits = 60_000;
+    if (tower) sim.addStructure("tower", 34, 30, 1000, TARGET);
+    refill = true;
+    // Seen by the scout: 25 ATTACK, 750 a tick on whoever stands at the wall.
+    const foe = sim.addCreep("foeGuard", [...Array<string>(25).fill("attack"), ...Array<string>(25).fill("move")], 26, 30, "Foe", TARGET);
+    const kernel = boot(sim);
+    run(kernel, sim, 5);
+    Memory.siege = { targets: { [TARGET]: { goal: "threat", at: Game.time } } };
+    let killed = 0;
+    let struck = 0;
+    let why = "";
+    const made = new Set<string>();
+    const seen = new Map<string, { room: string; life: number }>();
+    const took = run(kernel, sim, 5000, () => {
+      const mine = siegeCreeps(sim).filter((c) => c.body.length > 1);
+      for (const [name, was] of seen) {
+        if (mine.some((c) => c.name === name)) continue;
+        if (was.room === TARGET && was.life > 2) killed++;
+        seen.delete(name);
+      }
+      for (const c of mine) {
+        seen.set(c.name, { room: c.pos.roomName, life: c.ticksToLive ?? 1500 });
+        if (c.body.length > 20) made.add(`${c.name}:${c.body.some((p) => p.type === "work") ? "W" : c.body.some((p) => p.type === "ranged_attack") ? "R" : "H"}`);
+      }
+      if (op()?.state === "gather") why = op()!.why;
+      const inside = mine.filter((c) => c.pos.roomName === TARGET);
+      const tiles = ring.filter(([x, y]) => sim.structures.some((st) => st.structureType === "rampart" && st.pos.roomName === TARGET && st.pos.x === x && st.pos.y === y));
+      if (sim.creeps.includes(foe)) {
+        foe.ticksToLive = 1000;
+        // It stands in the rampart nearest to one of ours and strikes.
+        const near = tiles.map(([x, y]) => ({ x, y, d: Math.min(99, ...inside.map((c) => Math.max(Math.abs(c.pos.x - x), Math.abs(c.pos.y - y)))) })).sort((p, q) => p.d - q.d)[0];
+        if (near && near.d <= 6) foe.pos = new SimPos(near.x, near.y, TARGET);
+        const hit = inside.filter((c) => c.pos.getRangeTo(foe) <= 1).sort((p, q) => p.hits - q.hits)[0];
+        if (hit) {
+          hurt(hit, 750);
+          struck++;
+        }
+      }
+      return Memory.siege === undefined || op()?.state === "wait";
+    });
+    const won = !sim.structures.some((x) => x.pos.roomName === TARGET && (x.structureType === "tower" || x.structureType === "spawn"));
+    return { took, won, killed, struck, made: [...made].map((m) => m.split(":")[1]).sort(), why, notes: sim.notifications.join("\n") };
+  };
+
+  it("shoots the wall down from out of its reach: a gap wide enough to walk through, then the spawn, and the fighter never lands a blow", () => {
+    const r = play(false);
+    expect(r.why).toMatch(/shot down from out of the defenders' reach/);
+    expect(r.made.includes("W"), "no wreckers are made").toBe(false);
+    expect(r.won, r.notes).toBe(true);
+    expect(r.struck).toBe(0);
+    expect(r.killed).toBe(0);
+  });
+
+  it("is not tried under a working tower: filing through the gap under its fire does not work yet", () => {
+    const sim = world({ extensions: 100, spawns: 2 });
+    for (let x = 26; x <= 38; x++) for (let y = 26; y <= 34; y++) if (x === 26 || x === 38 || y === 26 || y === 34) sim.addStructure("rampart", x, y, 0, TARGET).hits = 60_000;
+    sim.addStructure("tower", 34, 30, 1000, TARGET);
+    sim.addCreep("foeGuard", [...Array<string>(25).fill("attack"), ...Array<string>(25).fill("move")], 26, 30, "Foe", TARGET);
+    const facts = SiegeScan.scan(sim.roomOf(TARGET) as Room);
+    const d = SiegeProcess.decide(facts, 5600, 1000, 2);
+    expect(d.go).toBe(false);
+    expect(d.why).toMatch(/towers would fire on the squad as it files through the gap/);
+    // The same room with its towers empty is taken on.
+    const silent = SiegeProcess.decide({ ...facts, map: { ...facts.map, towers: [] } }, 5600, 1000, 2);
+    expect(silent.go, silent.why).toBe(true);
+    expect(silent.shoot).toBe(true);
+    expect(silent.squad).toMatchObject({ w: 0 });
+  });
+
+  it("says no where the walls are more than ranged fighters shoot down in time", () => {
+    const sim = world({ extensions: 100, spawns: 2 });
+    for (let x = 26; x <= 38; x++) for (let y = 26; y <= 34; y++) if (x === 26 || x === 38 || y === 26 || y === 34) sim.addStructure("rampart", x, y, 0, TARGET).hits = 300_000;
+    sim.addCreep("foeGuard", [...Array<string>(25).fill("attack"), ...Array<string>(25).fill("move")], 26, 30, "Foe", TARGET);
+    const d = SiegeProcess.decide(SiegeScan.scan(sim.roomOf(TARGET) as Room), 5600, 1000, 2);
+    expect(d.go).toBe(false);
+    expect(d.why).toMatch(/Shooting the wall from a distance: .* hits of wall/);
+  });
+});
+
 describe("SiegeProcess: a defender who shows its fighter only at the wall", () => {
   it("is met once: the next look counts the fighter though it is out of sight, and sends no second squad into it", () => {
     const sim = world({ extensions: 100, spawns: 2 });
