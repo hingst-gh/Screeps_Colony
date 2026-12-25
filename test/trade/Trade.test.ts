@@ -34,7 +34,71 @@ describe("what the factory makes", () => {
   });
 });
 
+describe("the factory beyond the first goods", () => {
+  const full: Record<string, Recipe> = {
+    ...recipes,
+    battery: { amount: 50, cooldown: 10, components: { energy: 600 } },
+    energy: { amount: 500, cooldown: 10, components: { battery: 50 } },
+    oxidant: { amount: 100, cooldown: 20, components: { O: 500, energy: 200 } },
+    switch: { amount: 5, cooldown: 70, level: 1, components: { wire: 40, oxidant: 95, utrium_bar: 35, energy: 20 } },
+    transistor: { amount: 1, cooldown: 59, level: 2, components: { switch: 4, wire: 15, reductant: 85, energy: 8 } },
+  };
+  it("finds the bar a mineral is pressed into", () => {
+    expect(FactoryPlan.barOf(full, "Z")).toBe("zynthium_bar");
+    expect(FactoryPlan.barOf(full, "O")).toBe("oxidant");
+    expect(FactoryPlan.barOf(full, "metal")).toBeUndefined();
+  });
+  it("presses a mineral the room has too much of, after any goods", () => {
+    expect(FactoryPlan.pick(full, { Z: 70000, energy: 100000 }, { press: ["Z"] })).toBe("zynthium_bar");
+    expect(FactoryPlan.pick(full, { Z: 70000, energy: 100000, zynthium_bar: 100, metal: 300 }, { press: ["Z"] })).toBe("alloy");
+    expect(FactoryPlan.pick(full, { Z: 70000, energy: 100000 })).toBeUndefined();
+  });
+  it("opens bars again when the labs are short of the mineral, before anything else", () => {
+    expect(FactoryPlan.pick(full, { zynthium_bar: 300, energy: 100000, metal: 300 }, { unpack: ["Z"] })).toBe("Z");
+    expect(FactoryPlan.pick(full, { zynthium_bar: 50, energy: 100000 }, { unpack: ["Z"] })).toBeUndefined();
+  });
+  it("makes batteries from too much energy and opens them when energy is low", () => {
+    expect(FactoryPlan.pick(full, { energy: 700000 }, { batteries: "make" })).toBe("battery");
+    expect(FactoryPlan.pick(full, { energy: 10, battery: 400 }, { batteries: "open" })).toBe("energy");
+    expect(FactoryPlan.pick(full, { energy: 700000 })).toBeUndefined();
+  });
+  it("makes the goods of its level only while a power creep runs it, and what they wait for", () => {
+    const stock = { wire: 100, oxidant: 100, utrium_bar: 100, energy: 100000 };
+    expect(FactoryPlan.pick(full, stock, { level: 1, powered: true })).toBe("switch");
+    expect(FactoryPlan.pick(full, stock, { level: 1, powered: false })).toBeUndefined();
+    expect(FactoryPlan.pick(full, stock, { level: 2, powered: true })).toBeUndefined();
+    // Oxidant is missing: it is pressed from oxygen first.
+    expect(FactoryPlan.pick(full, { wire: 100, O: 3000, utrium_bar: 100, energy: 100000 }, { level: 1, powered: true })).toBe("oxidant");
+    // Wire is missing and so is the silicon for it: nothing toward the switch.
+    expect(FactoryPlan.pick(full, { oxidant: 100, utrium_bar: 100, energy: 100000 }, { level: 1, powered: true })).toBeUndefined();
+    // Composite is kept up to a small stock, after the chain goods.
+    expect(FactoryPlan.pick(full, { utrium_bar: 100, zynthium_bar: 100, energy: 100000 }, { level: 1, powered: true, commonsKeep: 1000 })).toBe("composite");
+    expect(FactoryPlan.pick(full, { utrium_bar: 100, zynthium_bar: 100, composite: 1000, energy: 100000 }, { level: 1, powered: true, commonsKeep: 1000 })).toBeUndefined();
+  });
+  it("asks for pressing above the high mark, or above the market's keep when bars pay more", () => {
+    const facts = { energy: 100000, labs: 3, minerals: ["Z", "U", "O"], unpackBelow: 1000, pressAbove: 60000, sellAbove: 20000, barPays: () => false, batteryAbove: 600000, batteryBelow: 50000 };
+    expect(FactoryPlan.wishes(full, { Z: 61000, U: 30000, O: 5000 }, facts)).toEqual({ unpack: [], press: ["Z"], batteries: undefined });
+    expect(FactoryPlan.wishes(full, { Z: 61000, U: 30000, O: 5000 }, { ...facts, barPays: (m) => m === "U" }).press).toEqual(["Z", "U"]);
+    expect(FactoryPlan.wishes(full, { Z: 100 }, facts).unpack).toEqual(["Z"]);
+    expect(FactoryPlan.wishes(full, { Z: 100 }, { ...facts, labs: 0 }).unpack).toEqual([]);
+    expect(FactoryPlan.wishes(full, {}, { ...facts, energy: 700000 }).batteries).toBe("make");
+    expect(FactoryPlan.wishes(full, {}, { ...facts, energy: 20000 }).batteries).toBe("open");
+  });
+  it("sells the first goods unless a factory of ours takes them further, and then what that factory makes", () => {
+    expect(FactoryPlan.finished(full, [])).toEqual(["alloy", "wire", "cell", "condensate"]);
+    expect(FactoryPlan.finished(full, [1])).toEqual(["alloy", "cell", "condensate", "composite", "switch"]);
+    expect(FactoryPlan.finished(full, [1, 2])).toEqual(["alloy", "cell", "condensate", "composite", "transistor"]);
+  });
+});
+
 describe("the keeper's moves", () => {
+  it("fetches what the factory made for storage once a load has gathered, but not what it is using", () => {
+    const state = { storage: { energy: 100000 }, terminal: { energy: Tuning.TERMINAL_ENERGY }, made: ["zynthium_bar", "battery", "energy"] };
+    expect(StockPlan.jobs({ ...state, factory: { zynthium_bar: 400, battery: 600, energy: 4000, metal: 900 } }).map((j) => [j.resource, j.amount, j.to])).toEqual([["battery", 600, "storage"]]);
+    const alloy = { product: "alloy", recipe: recipes.alloy };
+    expect(StockPlan.jobs({ ...state, making: alloy, factory: { zynthium_bar: 900, metal: 900, energy: 9000 } })).toEqual([]);
+    expect(StockPlan.jobs({ ...state, factory: { energy: 9000 } })[0]).toMatchObject({ resource: "energy", amount: 4000, from: "factory", to: "storage" });
+  });
   const making = { product: "alloy", recipe: recipes.alloy };
   it("takes finished goods to the terminal first", () => {
     const jobs = StockPlan.jobs({ storage: { energy: 100000 }, terminal: { energy: 10000 }, factory: { alloy: 6 } });

@@ -7,6 +7,8 @@ import { ColonyChild } from "./ColonyChild";
 // The resource itself, spelled out: the test world does not define it.
 const POWER: RESOURCE_POWER = "power";
 import { DepositProcess } from "./DepositProcess";
+import { ObserverProcess } from "./ObserverProcess";
+import { PowerTuning } from "../../power/PowerTuning";
 
 // Breaks power banks in the highway rooms near the colony and brings the
 // power home. One bank at a time: pairs of an attacker and a healer hit
@@ -56,6 +58,10 @@ export class BankProcess extends ColonyChild {
           power: (storage?.store[POWER] ?? 0) + (room.terminal?.store[POWER] ?? 0),
           use: room.terminal !== undefined || view.structures.some((s) => s.structureType === "powerSpawn"),
         }) ?? (crew ? undefined : "the spawn cannot make a pair strong enough");
+      // Looking for a bank is not needed every tick.
+      const due = Game.time >= ((this.state.next as number | undefined) ?? 0);
+      if (!why && crew && !due) return this.retire(storage);
+      this.state.next = Game.time + PowerTuning.BANK_CHOOSE_TICKS;
       const pick = why || !crew ? undefined : this.choose(crew, lines);
       if (pick) {
         const { offer, verdict } = pick;
@@ -91,9 +97,29 @@ export class BankProcess extends ColonyChild {
     const taken = new Set<string>();
     for (const [name, colony] of Object.entries(Memory.colonies ?? {})) if (name !== home && colony.bank && colony.bank.phase !== "over") taken.add(colony.bank.room);
     const choices: Array<{ offer: BankOffer; verdict: BankVerdict }> = [];
+    // Our other rooms that could work a bank now: the nearest one takes it.
+    const others = Object.keys(Memory.colonies ?? {})
+      .filter((name) => name !== home && (Game.rooms[name]?.controller?.level ?? 0) >= Tuning.POWER_BANK_FROM_LEVEL && !(Memory.colonies?.[name].bank && Memory.colonies[name].bank?.phase !== "over"))
+      .map((name) => DepositProcess.highways(name));
+    let stale = false;
     for (const [room, rooms] of DepositProcess.highways(home)) {
-      const note = Intel.of(room)?.pb;
+      const intel = Intel.of(room);
+      // Keep the highway rooms looked at: a bank found late is lost.
+      const old = Game.time - (intel?.at ?? -Infinity);
+      const looking = old > PowerTuning.BANK_LOOK_TICKS && ObserverProcess.ask(room);
+      const note = intel?.pb;
       if (!note || note.until <= Game.time) continue;
+      // No crew on an old note while an observer can look again first:
+      // the bank may be half broken by someone else, or gone.
+      if (old > PowerTuning.BANK_NOTE_FRESH_TICKS && (looking || ObserverProcess.ask(room))) {
+        lines.push(`${room}: ${note.p} power, last seen ${old} ticks ago; the observer looks again before anything is sent.`);
+        stale = true;
+        continue;
+      }
+      if (others.some((reach) => (reach.get(room) ?? Infinity) < rooms)) {
+        lines.push(`${room}: ${note.p} power left to another of our rooms, which is nearer.`);
+        continue;
+      }
       const offer = { room, rooms, note };
       const verdict = PowerBankPlan.judge(offer, crew, Game.time, {
         unsafe: Intel.unsafe(room),
@@ -104,6 +130,11 @@ export class BankProcess extends ColonyChild {
       if (verdict.refusal) lines.push(`${room}: ${note.p} power left alone, ${verdict.refusal}.`);
       else lines.push(`${room}: ${note.p} power, ${rooms} rooms away, ${verdict.perPower} energy for each power.`);
       choices.push({ offer, verdict });
+    }
+    // With a look still pending, wait for it: it may show a better bank.
+    if (stale) {
+      this.state.next = Game.time + 2;
+      return undefined;
     }
     return PowerBankPlan.best(choices);
   }
@@ -148,6 +179,9 @@ export class BankProcess extends ColonyChild {
       // to them rather than race or fight for it.
       const rival = bank ? Intel.of(job.room)?.pb?.by : undefined;
       if (rival && attackers.every((a) => a.pos.roomName !== job.room)) return this.end(job, `${rival} is working it now`);
+    } else if (job.phase === "break" && Game.time % PowerTuning.BANK_WATCH_TICKS === 0 && ObserverProcess.ask(job.room)) {
+      // Nobody of ours is there: the observer keeps an eye on it, so a
+      // rival crew or a bank that is gone is known before ours arrives.
     } else if (job.phase === "carry") {
       // Nobody of ours is there any more: done once every carrier is home.
       if (haulers.every((h) => h.store.getUsedCapacity() === 0) && ColonyStore.byRole(home, "bankHauler").every((h) => !h.spawning)) {

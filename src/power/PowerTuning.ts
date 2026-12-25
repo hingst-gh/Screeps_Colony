@@ -27,4 +27,17 @@ export const PowerTuning = {
   EFFECT_RENEW_TICKS: 20,
   // REGEN_SOURCE is renewed earlier: the operator has to walk there.
   REGEN_RENEW_TICKS: 40,
+  // Power banks. The highway rooms in reach are looked at by the observer
+  // this often while the room is ready to work a bank (a bank lasts 5,000
+  // ticks, and one found late needs more creeps or is lost).
+  BANK_LOOK_TICKS: 400,
+  // A crew is only sent on a note this fresh, when an observer can look.
+  BANK_NOTE_FRESH_TICKS: 50,
+  // Banks are looked for this often, and a bank being worked is looked
+  // at this often while none of our creeps is there.
+  BANK_CHOOSE_TICKS: 20,
+  BANK_WATCH_TICKS: 25,
+  // The power spawn rests while the CPU bucket is under this: processing
+  // is the first thing the colony can do without.
+  PROCESS_MIN_BUCKET: 2000,
 } as const;
