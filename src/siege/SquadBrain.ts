@@ -317,11 +317,12 @@ export class SquadBrain {
       }
 
       // Wreckers that came along with a squad now shooting from a distance
-      // keep behind the healers.
+      // wait where the squad came in: a tile beside the healers may be
+      // next to a rampart, and no tower fires where this is tried.
       if (plan.shoot) {
         for (const u of mine.filter((m) => made(m, "work"))) {
           const order: Order = {};
-          go(u, order, leaving ? plan.retreat : (besidePosts(Object.values(healerSlot).filter((t): t is Tile => t !== undefined)) ?? plan.retreat));
+          go(u, order, plan.retreat);
           orders.units[u.id] = order;
         }
       }

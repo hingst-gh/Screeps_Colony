@@ -1,4 +1,4 @@
-# 0095: A siege can shoot a wall down from out of a rampart fighter's reach
+# 0096: A siege can shoot a wall down from out of a rampart fighter's reach
 
 Nothing changes in the live bot: the siege code runs only after the owner
 names a target with `besiege("ROOM")`.
@@ -63,3 +63,14 @@ door. A larger squad used to arrive with that time already spent.
   1,400 ticks; the defender lands no blow and nobody is lost.
 - New tests for the two refusals (working tower; walls too strong).
 - All tests pass.
+
+## Added the same night
+
+- This note was first numbered 0095, a number another change took at the
+  same minute; it is 0096 now.
+- Wreckers that are with a squad told to shoot (after a pull-back) wait
+  where the squad came in. Before, they were sent to a tile beside the
+  healers, which can be next to a rampart.
+- Unit tests for the parts: safe ground, the choice of what to shoot
+  (one gap, tile beside tile, then the spawn), the sum beforehand, and
+  the squad's orders in the battle model.
