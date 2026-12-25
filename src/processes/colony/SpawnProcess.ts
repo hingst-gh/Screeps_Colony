@@ -2,6 +2,7 @@ import { ColonyStore } from "../../colony/ColonyStore";
 import { SpawnChoice } from "../../colony/SpawnChoice";
 import { SpawnLedger } from "../../colony/SpawnLedger";
 import { Tuning } from "../../config/Tuning";
+import { Logger } from "../../kernel/Logger";
 import { Lifecycle } from "../../creeps/Lifecycle";
 import { ColonyChild } from "./ColonyChild";
 
@@ -105,7 +106,21 @@ export class SpawnProcess extends ColonyChild {
       }
     }
 
-    if (view.spawns.length === 0) lines.push("This room has no spawn.");
+    // A room that had a spawn and has none: the owner is told, once.
+    // (A newly claimed room has not had one yet.)
+    if (view.spawns.length > 0) {
+      this.state.had = true;
+      delete this.state.told;
+    } else {
+      lines.push("This room has no spawn.");
+      if (this.state.had && !this.state.told) {
+        this.state.told = Game.time;
+        const others = Object.values(Game.spawns).length;
+        Logger.notify(
+          `${room} has lost its spawn. ${creeps.length} of its creeps are alive; those that can build are rebuilding it${others > 0 ? ", and another of our rooms sends settlers" : ". It is our only spawn: if they die first, the colony cannot recover by itself"}.`,
+        );
+      }
+    }
     this.state.lines = lines;
     this.state.queue = requests
       .filter((r) => (alive[r.key] ?? 0) < r.want)
