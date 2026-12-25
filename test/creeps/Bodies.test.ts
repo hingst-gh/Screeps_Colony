@@ -38,9 +38,11 @@ describe("Bodies", () => {
     expect(Bodies.build("miner", 3000)).not.toContain("carry");
   });
 
-  it("gives a hauler two CARRY per MOVE, up to 800 capacity", () => {
+  it("gives a hauler two CARRY per MOVE, up to 800 capacity, and up to 1,600 from the spawn capacity of level 6", () => {
     expect(Bodies.build("hauler", 300)).toEqual(["carry", "carry", "carry", "carry", "move", "move"]);
-    expect(count(Bodies.build("hauler", 5000), "carry")).toBe(16);
+    expect(count(Bodies.build("hauler", 1800), "carry")).toBe(16);
+    expect(count(Bodies.build("hauler", 2300), "carry")).toBe(30);
+    expect(count(Bodies.build("hauler", 5000), "carry")).toBe(32);
   });
 
   it("puts nearly all of an upgrader's cost into WORK", () => {

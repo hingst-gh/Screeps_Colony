@@ -277,6 +277,10 @@ describe("links at controller level 5", () => {
     // The link touches the miner's tile.
     const box = [...sim.structures, ...sim.sites].find((x) => x.structureType === "container" && x.pos.getRangeTo(far) <= 1)!;
     expect(box.pos.getRangeTo(sourceLink)).toBe(1);
+    // And it does not stand on the way in from storage.
+    const storage = sim.structures.find((x) => x.structureType === "storage")!;
+    const way = storage.pos.findPathTo(box.pos, { range: 0 });
+    expect(way.some((t) => t.x === sourceLink.pos.x && t.y === sourceLink.pos.y)).toBe(false);
     let handed = 0;
     let unloaded = 0;
     run(sim, kernel, 2500, () => {

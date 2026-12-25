@@ -156,7 +156,12 @@ export class Bodies {
   // Two CARRY per MOVE: full speed on roads, half speed loaded on plains,
   // which is the cheapest way to move energy. Up to 8 sets (800 capacity).
   private static hauler(energy: number): BodyPartConstant[] {
-    const sets = Math.min(8, Math.floor(energy / 150));
+    // From the spawn capacity of controller level 6 up to 16 sets: one
+    // large hauler moves what two small ones did for the same energy and
+    // half the CPU. Below that, 8 keeps several in a small room, so that
+    // the spawn is not left waiting on a single creep.
+    const most = energy >= Tuning.HAULER_LARGE_FROM_CAPACITY ? 16 : 8;
+    const sets = Math.min(most, Math.floor(energy / 150));
     return Bodies.repeat(["carry", "carry", "move"], sets);
   }
 

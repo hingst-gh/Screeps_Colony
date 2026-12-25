@@ -205,6 +205,13 @@ export const Tuning = {
   // ground or in source containers, up to PIONEERS_MAX.
   PIONEER_PER_SPARE_ENERGY: 150,
   HAULERS_MAX: 6,
+  // Spawn capacity from which haulers are built up to 16 sets instead of
+  // 8 (level 6 gives 2,300), and the fewest haulers a room keeps then.
+  HAULER_LARGE_FROM_CAPACITY: 2300,
+  HAULERS_MIN_LARGE: 2,
+  // The walk from each source to the spawn and the controller is
+  // measured along the real path, and measured again this often.
+  HAUL_PATH_TICKS: 5000,
   // Haulers are sized for a round trip this much longer than the straight
   // distance, to allow for detours, loading and waiting.
   HAUL_DETOUR: 1.3,

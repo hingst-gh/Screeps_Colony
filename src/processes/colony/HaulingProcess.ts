@@ -266,11 +266,27 @@ export class HaulingProcess extends ColonyChild {
     if (capacity === 0) return 1;
     const ends = [view.spawns[0]?.pos, view.room.controller?.pos].filter((p): p is RoomPosition => p !== undefined);
     let carryNeeded = 0;
-    for (const source of view.sources) {
-      const distance = Math.max(...ends.map((p) => Matcher.range(source.pos, p)), 1);
-      carryNeeded += 10 * 2 * distance * Tuning.HAUL_DETOUR;
+    // The walk is measured along the real path, not as the crow flies:
+    // round a wall the two differ by far more than a fixed allowance.
+    // Measured once and kept, since pathfinding costs CPU.
+    let walks = this.state.walks as { at: number; d: Record<string, number> } | undefined;
+    if (!walks || Game.time - walks.at > Tuning.HAUL_PATH_TICKS || view.sources.some((s) => walks!.d[s.id] === undefined)) {
+      walks = { at: Game.time, d: {} };
+      for (const source of view.sources) {
+        const steps = ends.map((p) => p.findPathTo(source.pos, { ignoreCreeps: true, range: 1 }).length);
+        const straight = Math.max(...ends.map((p) => Matcher.range(source.pos, p)), 1);
+        // No path found (the simulator, or a source walled in): the old estimate.
+        walks.d[source.id] = Math.max(...steps, 0) >= straight ? Math.max(...steps) + Tuning.REMOTE_TURNAROUND_TICKS / 2 : straight * Tuning.HAUL_DETOUR;
+      }
+      this.state.walks = walks;
     }
-    return Math.max(1, Math.min(Tuning.HAULERS_MAX, Math.ceil(carryNeeded / capacity)));
+    for (const source of view.sources) {
+      // A source whose link takes what its miner digs needs no hauler.
+      if (view.sourceLink(source.id)) continue;
+      carryNeeded += 10 * 2 * walks.d[source.id];
+    }
+    const least = view.room.energyCapacityAvailable >= Tuning.HAULER_LARGE_FROM_CAPACITY ? Tuning.HAULERS_MIN_LARGE : 1;
+    return Math.max(least, Math.min(Tuning.HAULERS_MAX, Math.ceil(carryNeeded / capacity)));
   }
 
   override status(): string {
