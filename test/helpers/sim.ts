@@ -9,7 +9,7 @@
 // on), so timings are optimistic, but the
 // bot's decisions are exercised for real.
 
-import { SimMatrix, defaultCosts, search as solidSearch, settle as solidSettle, shut as solidShut } from "./solid";
+import { OBSTACLES, SimMatrix, defaultCosts, search as solidSearch, settle as solidSettle, shut as solidShut } from "./solid";
 import { afterEach } from "vitest";
 import { Mover } from "../../src/movement/Mover";
 
@@ -192,6 +192,33 @@ export class SimPos {
   }
   // The nearest tile of one edge of the room: here, its middle.
   findClosestByPath(side: number): SimPos | null {
+    const sim = Sim.current!;
+    if (sim.solid && [1, 3, 5, 7].includes(side)) {
+      // The nearest open tile of that edge by the walk to it, rock and
+      // buildings in the way counted.
+      const shut = new Set(sim.structures.filter((s) => s.pos.roomName === this.roomName && OBSTACLES.includes(s.structureType)).map((s) => `${s.pos.x},${s.pos.y}`));
+      const on = (x: number, y: number): boolean => (side === 1 ? y === 0 : side === 3 ? x === 49 : side === 5 ? y === 49 : x === 0);
+      const seen = new Set([`${this.x},${this.y}`]);
+      let ring: Array<[number, number]> = [[this.x, this.y]];
+      while (ring.length > 0) {
+        const next: Array<[number, number]> = [];
+        for (const [x, y] of ring) {
+          if (on(x, y)) return new SimPos(x, y, this.roomName);
+          // An exit tile leads out of the room, not along its edge.
+          if (x === 0 || x === 49 || y === 0 || y === 49) continue;
+          for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+            const nx = x + dx;
+            const ny = y + dy;
+            const k = `${nx},${ny}`;
+            if (nx < 0 || nx > 49 || ny < 0 || ny > 49 || seen.has(k) || shut.has(k) || sim.isWall(this.roomName, nx, ny)) continue;
+            seen.add(k);
+            next.push([nx, ny]);
+          }
+        }
+        ring = next;
+      }
+      return null;
+    }
     if (side === 1) return new SimPos(25, 0, this.roomName);
     if (side === 3) return new SimPos(49, 25, this.roomName);
     if (side === 5) return new SimPos(25, 49, this.roomName);

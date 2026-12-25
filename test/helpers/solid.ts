@@ -32,6 +32,7 @@ export interface SearchOpts {
   swampCost?: number;
   maxOps?: number;
   maxRooms?: number;
+  heuristicWeight?: number;
   roomCallback?: (room: string) => SimMatrix | false | undefined;
 }
 
@@ -98,7 +99,9 @@ export function search(sim: Sim, from: SimPos, goal: { pos: SimPos; range: numbe
   const g0 = world(goal.pos);
   const estimate = (p: SimPos): number => {
     const w = world(p);
-    return Math.max(0, Math.max(Math.abs(w.x - g0.x), Math.abs(w.y - g0.y)) - goal.range) * Math.min(plain, 1);
+    // Weighted as in the game (1.2 unless told otherwise): it leans
+    // toward the goal and breaks most ties that way.
+    return Math.max(0, Math.max(Math.abs(w.x - g0.x), Math.abs(w.y - g0.y)) - goal.range) * Math.min(plain, 1) * (opts.heuristicWeight ?? 1.2);
   };
   const done = (p: SimPos): boolean => p.roomName === goal.pos.roomName && Math.max(Math.abs(p.x - goal.pos.x), Math.abs(p.y - goal.pos.y)) <= goal.range;
   const best = new Map<string, number>([[key(from), 0]]);
