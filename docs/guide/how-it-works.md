@@ -1038,6 +1038,7 @@ explain("Walls W24S27")        the rampart line and how far it is built
 explain(2)                     the same, by process number
 siegeplan("W24S27")            what breaking a room in sight would take; on our own room, where it is weakest
 besiege("W1N1", "threat")      name a room for a siege: the bot scouts it and sends a squad if it can; unsiege calls it off, sieges lists
+besiege("W1N1", "ally", "NAME", 75800000)  a joint siege with a league member, walking in at that game tick
 nuke("W1N1")                   what a nuke on a listed room would do; nuke("W1N1", "launch") launches it and cannot be taken back
 log.level("debug")             show more detail from everything
 log.level("debug", "Colony")   more detail from names starting with "Colony"
@@ -1184,4 +1185,6 @@ is removed once a live check has seen it work.
 | Siege: raiding outposts | You type `besiege("ROOM", "outposts")` | Two `siegeRaid` creeps at most; "raiding ROOM: N of OWNER's creeps there" in `explain("Siege")`; a notification when it ends, with what each side lost | 0053 |
 | Source Keeper rooms: the plan only | Nothing runs it yet; the process that works a keeper room comes next | - | 0061 |
 | Siege: forming up, and raids as the fallback | A named room; the fallback when it cannot be entered, drained or worn down | "raiding its outposts meanwhile" in `explain("Siege")`; a squad that waits just inside the border for its last creep | 0060 |
+| Siege: blocking safe mode | A besieged room with a safe mode in hand and a controller that can be walked up to | One creep with CLAIM made after the squad is complete; a notification "its safe mode is blocked for 1000 ticks" | 0064 |
+| Siege: joint start and nukes in flight | `besiege("ROOM", "ally", "NAME", TICK)`; any nuke seen in a besieged room | "the joint siege with NAME starts at tick N" or "a nuke lands in ROOM at tick N: waiting next door" in `explain("Siege")` | 0064 |
 | More builders for unused energy; extensions before ramparts in quiet times | Before storage, with sites waiting and over 1,500 energy unused in containers; any time no enemy is about | Builders rise above 2 (at most 5) only then; at level 3 the new extensions are finished before the rampart line | 0059 |

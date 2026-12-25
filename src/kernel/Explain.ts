@@ -144,7 +144,7 @@ export class Explain {
       show(Conduct.unally(name) ? `${name} is neutral again.` : `${name} was not cooperative.`);
     g.stages = () => show(Explain.stages());
     // Siege planning (src/siege/). These only read and list; nothing is sent.
-    g.besiege = (room: string, goal?: SiegeGoal, ally?: string) => show(SiegeTargets.add(room, goal, ally));
+    g.besiege = (room: string, goal?: SiegeGoal, ally?: string, start?: number) => show(SiegeTargets.add(room, goal, ally, start));
     g.unsiege = (room: string) => show(SiegeTargets.remove(room));
     g.sieges = () => show(SiegeTargets.describe());
     g.siegeplan = (room: string, energy?: number, tier?: 0 | 1 | 2 | 3) => show(SiegeReport.forRoom(room, energy, tier));
