@@ -21,6 +21,7 @@ export class Bodies {
     if (kind === "scout") return 50;
     if (kind.startsWith("siegeBounce")) return 50;
     if (kind === "siegeRaid") return 500;
+    if (kind === "siegeBlock") return 650;
     if (kind.startsWith("siegeWrecker")) return 150;
     if (kind.startsWith("siegeHealer")) return 300;
     if (kind.startsWith("siegeRanged")) return 200;
@@ -84,6 +85,12 @@ export class Bodies {
     if (kind === "scout") return ["move"];
     // Siege creeps: the biggest body of each kind, shaped for the boost
     // tier its name ends in, if any (siege/Arsenal.ts).
+    // One CLAIM to block a besieged room's safe mode (siege/SafeModeBlock.ts).
+    if (kind === "siegeBlock") {
+      if (energy < 650) return [];
+      const tough = Math.max(0, Math.min(5, Math.floor((energy - 650) / 60)));
+      return [...Bodies.repeat(["tough"], tough), ...Bodies.repeat(["move"], tough + 1), "claim"];
+    }
     // A raider: ranged attack with the MOVE to keep its speed, and one
     // HEAL for itself. Up to 10 RANGED_ATTACK.
     if (kind === "siegeRaid") {

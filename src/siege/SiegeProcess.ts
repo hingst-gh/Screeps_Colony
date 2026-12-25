@@ -1,4 +1,5 @@
 import { ColonyStore } from "../colony/ColonyStore";
+import { BLOCK, SafeModeBlock } from "./SafeModeBlock";
 import { Tuning } from "../config/Tuning";
 import { Process } from "../kernel/Process";
 import { Intel } from "../world/Intel";
@@ -222,8 +223,8 @@ export class SiegeProcess extends Process {
     const all = this.squadOf(room);
     // Bouncers and probes of a war of attrition are not part of a squad.
     const bouncers = all.filter((c) => /:(bounce|probe)$/.test(c.memory.req ?? ""));
-    const fighters = all.filter((c) => c.body.length > 1 && !bouncers.includes(c) && !/:raid$/.test(c.memory.req ?? ""));
-    this.count(op, [...fighters, ...bouncers, ...all.filter((c) => /:raid$/.test(c.memory.req ?? ""))]);
+    const fighters = all.filter((c) => c.body.length > 1 && !bouncers.includes(c) && !/:(raid|block)$/.test(c.memory.req ?? ""));
+    this.count(op, [...fighters, ...bouncers, ...all.filter((c) => /:(raid|block)$/.test(c.memory.req ?? ""))]);
     const seen = Game.rooms[room];
     if (seen && !seen.controller?.my) Intel.observe(seen);
     // Who owns the room is only certain once it is seen: an ally's or
@@ -236,28 +237,38 @@ export class SiegeProcess extends Process {
 
     // A nuke of ours on its way there (the owner's command, NukeChoice).
     // The squad is timed to walk in right after it lands, and nobody is
-    // in the room when it does: a nuke kills every creep.
+    // in the room when it does: a nuke kills every creep. A joint siege
+    // with a start tick agreed with an ally is timed the same way.
     const target = SiegeTargets.all()[room];
     if (target?.nuke && Game.time > target.nuke.at + 1) delete target.nuke;
+    if (target?.start !== undefined && Game.time > target.start) delete target.start;
     const nuke = target?.nuke;
-    if (nuke && op.state !== "leave") {
-      const left = nuke.at - Game.time;
+    const timed = Math.max(nuke?.at ?? 0, target?.start ?? 0);
+    if (timed > 0 && op.state !== "leave") {
+      const left = timed - Game.time;
       const lead = Tuning.SIEGE_NUKE_LEAD_TICKS + this.travelTicks(home ?? room, room);
+      const what = nuke && nuke.at === timed ? `our nuke lands there at tick ${nuke.at}` : `the joint siege${target?.ally ? ` with ${target.ally}` : ""} starts at tick ${timed}`;
       if (left > lead && (op.state === "scout" || op.state === "wait")) {
-        this.set(room, op, "wait", `our nuke lands there at tick ${nuke.at}; the squad is made in time to walk in after it`);
-        op.retry = nuke.at - lead;
+        this.set(room, op, "wait", `${what}; the squad is made in time to walk in then`);
+        op.retry = timed - lead;
         return;
       }
-      // Until it has landed the squad waits next door, whatever the state.
-      if (left >= 0 && (op.state === "fight" || op.state === "march")) {
-        const stage = op.stage ?? home ?? room;
-        for (const c of all) if (c.pos.roomName !== stage || c.pos.x < 2 || c.pos.x > 47 || c.pos.y < 2 || c.pos.y > 47) c.memory.task = { t: "travel", id: "", room: stage, x: 25, y: 25, by: this.label, why: `out of ${room} before our nuke lands` };
-        if (op.state === "march") this.set(room, op, "fight", "waiting next door for our nuke to land");
-        delete op.plan;
-        delete op.brain;
-        delete op.entry;
-        return;
-      }
+      // Until then the squad waits next door, whatever the state.
+      if (left >= 0 && (op.state === "fight" || op.state === "march")) return this.holdOut(room, op, home, all, `${what}: waiting next door`);
+    }
+    // Anybody's nuke seen in flight there, an ally's included: every
+    // creep of ours is out of the room when it lands, and goes back in
+    // afterwards.
+    if (seen) {
+      const flying = seen.find(FIND_NUKES);
+      if (flying.length > 0) op.incoming = flying.map((n) => Game.time + n.timeToLand).sort((a, b) => a - b);
+      else delete op.incoming;
+    }
+    if (op.incoming) op.incoming = op.incoming.filter((t) => t + 1 >= Game.time);
+    const next = op.incoming?.[0];
+    if (next !== undefined && next - Game.time <= Tuning.SIEGE_NUKE_CLEAR_TICKS && (op.state === "fight" || op.state === "march" || op.state === "attrit" || op.state === "scout")) {
+      this.tell(room, op, `a nuke lands there at tick ${next}. Our creeps wait next door until it has.`);
+      return this.holdOut(room, op, home, all, `a nuke lands in ${room} at tick ${next}: waiting next door`);
     }
 
     // Breaking a room's towers and spawns ends the goals "threat" and
@@ -327,17 +338,25 @@ export class SiegeProcess extends Process {
       const stage = op.stage ?? home;
       for (const c of fighters) this.send(c, stage, `meeting in ${stage} before ${room}`);
       if (fighters.length === 0) this.set(room, op, "leave", "no creep of the squad is left");
-      else if (fighters.every((c) => c.pos.roomName === stage && !c.memory.task)) this.set(room, op, "fight", `the squad met in ${stage} and goes in together`);
+      else if (fighters.every((c) => c.pos.roomName === stage && !c.memory.task)) {
+        // The creep that blocks the safe mode is made now, the squad being
+        // complete, and the squad gives it a little time to catch up.
+        const blocker = this.block(room, op, home, all);
+        if (!blocker || Game.time - op.since > Tuning.SIEGE_BLOCK_WAIT_TICKS) this.set(room, op, "fight", `the squad met in ${stage} and goes in together`);
+        else op.why = `the squad met in ${stage} and waits for the creep that will block the safe mode`;
+      }
       return;
     }
 
     if (op.state === "fight") {
+      this.block(room, op, home, all);
       this.fight(room, op, home, fighters);
       return;
     }
 
     // leave
     this.wishes(room, op, false);
+    ColonyStore.withdraw(home, `siege:${room}:block`);
     ColonyStore.withdraw(home, `siege:${room}:raid`);
     ColonyStore.withdraw(home, `siege:${room}:scout`);
     this.goHome(room, op, this.cover(room, op, all));
@@ -355,6 +374,8 @@ export class SiegeProcess extends Process {
   // the border; else wait.
   private choose(room: string, op: Op, home: string, facts: SiegeFacts): void {
     const energy = Game.rooms[home]?.energyCapacityAvailable ?? 0;
+    delete op.block;
+    this.planBlock(room, op, home);
     const spawns = Object.values(Game.spawns).filter((sp) => sp.pos.roomName === home).length;
     const working = Math.min(Tuning.SIEGE_WORKING_TICKS, Math.max(0, 1500 - this.travelTicks(home, room) - 50));
     // Without boosts if that works; else the lowest tier that does and
@@ -755,6 +776,81 @@ export class SiegeProcess extends Process {
     }
   }
 
+  // Everybody out of the target and into the room where the squad met,
+  // off its edge tiles. The way in is planned afresh afterwards.
+  private holdOut(room: string, op: Op, home: string | undefined, all: Creep[], why: string): void {
+    const stage = op.stage ?? (home && home !== room ? this.stagingRoom(home, room) : home) ?? room;
+    for (const c of all) if (c.pos.roomName !== stage || c.pos.x < 2 || c.pos.x > 47 || c.pos.y < 2 || c.pos.y > 47) c.memory.task = { t: "travel", id: "", room: stage, x: 25, y: 25, by: this.label, why: `out of ${room}: ${why}` };
+    if (op.state === "march") this.set(room, op, "fight", why);
+    else op.why = why;
+    delete op.plan;
+    delete op.brain;
+    delete op.entry;
+  }
+
+  // Denying the safe mode (SafeModeBlock.ts). Once the squad has formed
+  // up inside and holds the towers' attention, one CLAIM creep walks to
+  // the controller and attacks it. Made last, because CLAIM lives 600
+  // ticks, and again only when the 1,000 ticks are about to run out.
+  // Whether the safe mode can and need be blocked, judged with the room
+  // in sight: a safe mode in hand, and a tile next to the controller
+  // that can be walked to from outside.
+  private planBlock(room: string, op: Op, home: string): void {
+    const target = Game.rooms[room];
+    const c = target?.controller;
+    if (!c) return;
+    const energy = Game.rooms[home]?.energyCapacityAvailable ?? 0;
+    const lead = this.travelTicks(home, room) + 150;
+    const tile = Tuning.SIEGE_BLOCK_SAFE_MODE && energy >= BLOCK.MIN_ENERGY && lead < BLOCK.LIFE - 100 && SafeModeBlock.worth(c, Tuning.SIEGE_WORKING_TICKS) ? SafeModeBlock.tile(SiegeScan.scan(target).map, c.pos) : undefined;
+    op.block = tile ? { x: tile.x, y: tile.y } : { x: 0, y: 0, no: true };
+  }
+
+  // Returns true while a blocker is wanted and not yet next door.
+  private block(room: string, op: Op, home: string, all: Creep[]): boolean {
+    const key = `siege:${room}:block`;
+    const blockers = all.filter((c) => /:block$/.test(c.memory.req ?? ""));
+    const target = Game.rooms[room];
+    const c = target?.controller;
+    if (c && (c.upgradeBlocked ?? 0) > 0 && op.block) op.block.until = Game.time + c.upgradeBlocked;
+    if (c && !op.block) this.planBlock(room, op, home);
+    const b = op.block;
+    const formed = op.state === "fight" && op.formed === op.since;
+    const lead = this.travelTicks(home, room) + 150;
+    const due = b !== undefined && !b.no && op.mode !== "drain" && (b.until ?? 0) - Game.time < lead && !this.spare(home);
+    if (due) ColonyStore.request(home, { key, role: "siege", kind: "siegeBlock", want: 1, priority: Tuning.SIEGE_SPAWN_PRIORITY, fullOnly: true, memory: { siege: room }, by: this.label, reason: `blocking the safe mode of ${room}, named by the owner` });
+    else ColonyStore.withdraw(home, key);
+    if (due && b && !b.asked) {
+      b.asked = true;
+      this.tell(room, op, "its controller can be walked up to, and it has a safe mode in hand. A creep with CLAIM goes with the squad to block that safe mode.");
+    }
+    if (!b || b.no) {
+      this.goHome(room, op, blockers);
+      return false;
+    }
+    const stage = op.stage ?? home;
+    const waitFor = due && !blockers.some((creep) => creep.pos.roomName === stage || creep.pos.roomName === room);
+    for (const creep of blockers) {
+      if (creep.pos.roomName !== room) {
+        // Waits next door until the squad is inside.
+        if (formed) this.send(creep, room, `to the controller of ${room}, to block its safe mode`);
+        else this.send(creep, op.stage ?? home, `waiting for the squad to be inside ${room}`);
+        continue;
+      }
+      if (!c) continue;
+      delete creep.memory.task;
+      if (!creep.pos.isNearTo(c)) {
+        creep.moveTo(new RoomPosition(b.x, b.y, room), { range: 0, maxRooms: 1, reusePath: 5 });
+        continue;
+      }
+      if ((b.until ?? 0) > Game.time + 1) continue;
+      if (creep.attackController(c) === OK) {
+        b.until = Game.time + BLOCK.TICKS;
+        this.tell(room, op, `its safe mode is blocked for ${BLOCK.TICKS} ticks: our creep reached the controller.`);
+      }
+    }
+    return waitFor;
+  }
+
   private fight(room: string, op: Op, home: string, fighters: Creep[]): void {
     const budget = op.budget ?? (op.cost ?? 0) * Tuning.SIEGE_BUDGET_SQUADS;
     const no = this.spare(home);
@@ -888,6 +984,16 @@ export class SiegeProcess extends Process {
     if (op.brain!.way >= op.plan.ways.length) op.brain!.way = 0;
     const orders = SquadBrain.policy(op.plan, op.brain!)(battle, 1);
     SiegeAdapter.applyAll(active, orders);
+    // In a joint siege a healer with nobody of ours to heal heals the
+    // ally's creep in its reach that is hurt most.
+    if (SiegeTargets.all()[room]?.goal === "ally") {
+      const guests = target.find(FIND_HOSTILE_CREEPS).filter((c) => SiegeTargets.friend(c.owner.username) && c.hits < c.hitsMax);
+      for (const c of guests.length > 0 ? active : []) {
+        if (orders.units[c.id]?.heal || !c.body.some((p) => p.type === HEAL && p.hits > 0)) continue;
+        const hurt = guests.filter((g) => c.pos.getRangeTo(g) <= 3).sort((a, b) => a.hits / a.hitsMax - b.hits / b.hitsMax)[0];
+        if (hurt) c.pos.isNearTo(hurt) ? c.heal(hurt) : c.rangedHeal(hurt);
+      }
+    }
     if (op.brain!.retreating) {
       this.tell(room, op, `the squad withdrew: ${op.brain!.retreating}.`);
       this.set(room, op, "leave", op.brain!.retreating);

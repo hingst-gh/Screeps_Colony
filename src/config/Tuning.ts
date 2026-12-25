@@ -118,6 +118,43 @@ export const Tuning = {
   KEEPER_LAST_TICKS: 30,
   // How often the terminal looks for a buyer.
   TRADE_SELL_INTERVAL: 25,
+  // The market. A price is trusted once the game's history shows this
+  // many days of trade and this much traded; it is read again every
+  // MARKET_GUIDE_TICKS.
+  MARKET_MIN_DAYS: 5,
+  MARKET_MIN_VOLUME: 1000,
+  MARKET_GUIDE_TICKS: 1000,
+  // Selling: to a buy order only at this share of the usual price,
+  MARKET_SELL_FLOOR: 0.85,
+  // or at this share while we hold fewer credits than the reserve and
+  // cannot pay the fee of a sell order.
+  MARKET_BOOT_FLOOR: 0.5,
+  // Our own sell orders start at the usual price and drop by a step for
+  // every MARKET_ASK_TICKS they stand unsold, down to the floor. The
+  // game takes MARKET_ORDER_FEE of an order's value when it is placed;
+  // one order's fee uses at most MARKET_FEE_SHARE of our credits.
+  MARKET_ASK: 1,
+  MARKET_ASK_STEP: 0.05,
+  MARKET_ASK_TICKS: 5000,
+  MARKET_ORDER_FEE: 0.05,
+  MARKET_FEE_SHARE: 0.2,
+  // What is for sale: a base mineral above MARKET_MINERAL_KEEP in the
+  // room, a bar above MARKET_BAR_KEEP, finished goods entirely; at most
+  // MARKET_BATCH of one kind at a time.
+  MARKET_MINERAL_KEEP: 20000,
+  MARKET_BAR_KEEP: 2000,
+  MARKET_BATCH: 5000,
+  // Buying: only base minerals a room's labs are short of (under
+  // MARKET_BUY_BELOW, bought up to MARKET_BUY_TO), only at this share
+  // of the usual price or less, never with credits under the reserve,
+  // and one purchase uses at most MARKET_BUY_SHARE of the credits above
+  // it. Looked at every MARKET_BUY_INTERVAL ticks.
+  MARKET_BUY_CEILING: 1.15,
+  MARKET_CREDIT_RESERVE: 10000,
+  MARKET_BUY_SHARE: 0.2,
+  MARKET_BUY_BELOW: 1000,
+  MARKET_BUY_TO: 3000,
+  MARKET_BUY_INTERVAL: 200,
   // The mineral is dug only while storage holds at least this much energy,
   MINERAL_MIN_ENERGY: 20000,
   // and until the colony holds this much of it.
@@ -731,6 +768,15 @@ export const Tuning = {
   // AVOID ticks, one where another player's creep hit ours after
   // ALLY_AVOID. The raiders leave a room when its guards have this share
   // of their strength.
+  // How long before anybody's nuke lands in a besieged room our creeps
+  // leave it. The walk out is at most 50 tiles.
+  SIEGE_NUKE_CLEAR_TICKS: 80,
+  // A CLAIM creep attacks the controller of a besieged room that has a
+  // safe mode in hand, where the controller can be walked up to: no
+  // safe mode can start for 1,000 ticks after that.
+  SIEGE_BLOCK_SAFE_MODE: true,
+  // How long a complete squad waits next door for that creep.
+  SIEGE_BLOCK_WAIT_TICKS: 150,
   // Whether a siege that cannot be fought at the room raids its
   // outposts meanwhile.
   SIEGE_RAID_FALLBACK: true,
