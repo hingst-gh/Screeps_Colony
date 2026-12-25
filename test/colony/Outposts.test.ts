@@ -6,7 +6,7 @@ import { Explain } from "../../src/kernel/Explain";
 import { Kernel } from "../../src/kernel/Kernel";
 import { ProcessRegistry } from "../../src/kernel/ProcessRegistry";
 import { registerAll } from "../../src/processes/registerAll";
-import { Sim, SimPos } from "../helpers/sim";
+import { Sim, SimCreep, SimPos } from "../helpers/sim";
 
 function newKernel(): Kernel {
   const kernel = new Kernel(registerAll(new ProcessRegistry()), "empire", "Empire");
@@ -316,5 +316,36 @@ describe("a remote source's container and road", () => {
     const text = Explain.explain(kernel, "Outposts W24S27");
     expect(text).toContain("Return with a container and no road");
     expect(text).toMatch(/Road: (wanted|not wanted|built|kept)/);
+  }, 120000);
+});
+
+describe("a remote miner whose source was given up", () => {
+  it("leaves it and digs at the source it is moved to, so that source is not left without a miner", () => {
+    const sim = oneSourceRoom();
+    const kernel = newKernel();
+    const miners = (): SimCreep[] => sim.creeps.filter((c) => c.my && c.memory.role === "remoteMiner" && !c.spawning);
+    let moved: SimCreep | undefined;
+    let from = "";
+    let arrived = false;
+    run(sim, kernel, 6000, () => {
+      const sources = Memory.colonies?.W24S27?.outposts?.sources ?? [];
+      // Both containers stand: nothing but the move ends a digging task.
+      const boxes = sim.structures.filter((x) => x.structureType === "container" && x.pos.roomName === "W23S27" && x.hits > x.hitsMax * 0.9).length;
+      if (!moved && sources.length === 2 && boxes === 2) {
+        const first = miners().find((c) => c.memory.src === sources[0].id && c.memory.task?.t === "mine");
+        const second = miners().find((c) => c.memory.src === sources[1].id && c.memory.task?.t === "mine" && c.ticksToLive > 400);
+        if (first && second) {
+          // The first source loses its miner; the second miner's source
+          // is no longer in the plan.
+          first.ticksToLive = 1;
+          from = second.memory.src!;
+          second.memory.src = "given-up";
+          moved = second;
+        }
+      }
+      if (moved && moved.memory.src !== "given-up" && moved.memory.src !== from && moved.memory.task?.t === "mine" && moved.memory.task.id === moved.memory.src) arrived = true;
+    });
+    expect(moved).toBeDefined();
+    expect(arrived).toBe(true);
   }, 120000);
 });
