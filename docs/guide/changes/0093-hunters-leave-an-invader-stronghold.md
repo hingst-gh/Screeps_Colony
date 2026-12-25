@@ -1,4 +1,4 @@
-# Change 92: hunters leave a room with an Invader stronghold
+# Change 93: hunters leave a room with an Invader stronghold
 
 Part of the Source Keeper room work Drenin asked for on 2026-12-24.
 
