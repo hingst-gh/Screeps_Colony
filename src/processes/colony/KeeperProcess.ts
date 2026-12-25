@@ -35,7 +35,8 @@ interface LairMineralNote {
 // One hunter per room. It waits at the lair whose keeper comes next,
 // fights it, mends itself, and walks on. It does nothing while no
 // keeper room is worked, which is the case until a colony can make a
-// creep that beats a keeper (level 7).
+// creep that beats a keeper (level 7), or two that beat it together
+// (level 6).
 export class KeeperProcess extends ColonyChild {
   static readonly TYPE = "keepers";
   // Hunter name -> tick its room went off the list while it stood there.
@@ -83,7 +84,7 @@ export class KeeperProcess extends ColonyChild {
           key: `hunter:${room}`,
           role: "hunter",
           kind: `hunter_${count}`,
-          want: 1,
+          want: choice.count,
           priority: Tuning.SPAWN_PRIORITY_HUNTER,
           memory: { out: room },
           // Ordered early: the spawn often has to gather the energy for
@@ -98,7 +99,7 @@ export class KeeperProcess extends ColonyChild {
       const mine = hunters.filter((h) => h.memory.out === room);
       const kills = ((this.state.kills as Record<string, number> | undefined) ?? {})[room] ?? 0;
       lines.push(
-        `${room}: ${count} ${count === 1 ? "lair" : "lairs"} to keep clear for ${worked.length} ${worked.length === 1 ? "source" : "sources"}. The hunter is ${choice.body.length} parts for ${choice.cost} energy; it ${choice.close ? "fights hand to hand" : "shoots from 3 tiles and heals as it shoots"}, wins in about ${choice.duel.ticks} ticks and mends in ${choice.duel.mend}. ${mine.length} alive, ${kills} keepers killed.` +
+        `${room}: ${count} ${count === 1 ? "lair" : "lairs"} to keep clear for ${worked.length} ${worked.length === 1 ? "source" : "sources"}. ${choice.count === 2 ? `Two hunters of ${choice.body.length} parts for ${choice.cost} energy each fight side by side (one creep of this spawn cannot win alone); they shoot from 3 tiles and heal whichever the keeper shoots, win` : `The hunter is ${choice.body.length} parts for ${choice.cost} energy; it ${choice.close ? "fights hand to hand" : "shoots from 3 tiles and heals as it shoots"}, wins`} in about ${choice.duel.ticks} ticks and ${choice.count === 2 ? "mend" : "mends"} in ${choice.duel.mend}. ${mine.length} alive, ${kills} keepers killed.` +
           (unsafe ? " Armed Invaders were seen there or on the way, so the hunter waits at home with the crews." : "") +
           (calm ? "" : " The home room is under attack, so no hunter is ordered."),
       );
@@ -205,6 +206,11 @@ export class KeeperProcess extends ColonyChild {
     for (const lair of lairs) this.count(lair, creep.pos.roomName, lair.keeper !== undefined);
     const body = creep.body.map((p) => p.type) as HunterPart[];
     const close = body.includes("attack");
+    // A body that cannot win alone is half of a pair.
+    if (!KeeperProcess.solo(body, close)) {
+      this.pairUp(creep, lairs);
+      return;
+    }
     const live = (type: BodyPartConstant): boolean => creep.body.some((p) => p.type === type && p.hits > 0);
     const target = KeeperPlan.next(lairs.map((l) => ({ ...l, keeper: l.keeper !== undefined, state: l, range: KeeperWatch.range(creep.pos, l.keeper?.pos ?? l) })))?.state as LairState | undefined;
     if (!target) {
@@ -249,6 +255,116 @@ export class KeeperProcess extends ColonyChild {
       const away = KeeperWatch.stepAway(creep, [keeper.pos], 3);
       if (away) creep.move(away);
     }
+  }
+
+  // Whether one creep of this body beats a keeper by itself.
+  private static solos = new Map<string, boolean>();
+  private static solo(body: HunterPart[], close: boolean): boolean {
+    const key = body.join();
+    let known = KeeperProcess.solos.get(key);
+    if (known === undefined) {
+      const duel = KeeperPlan.duel(body, close);
+      known = duel.wins && duel.left >= Tuning.KEEPER_HITS_MARGIN;
+      KeeperProcess.solos.set(key, known);
+    }
+    return known;
+  }
+
+  // One hunter of a pair, one tick, in its room. The one whose name
+  // comes first leads: it picks the lair and keeps 3 tiles from the
+  // keeper. The other stays beside it, also 3 tiles from the keeper.
+  // Both shoot, and both heal whichever of the two is hurt more. A
+  // fight with a fresh keeper starts only when both are there and whole;
+  // one alone keeps out of every keeper's reach and waits.
+  private pairUp(creep: Creep, lairs: LairState[]): void {
+    const room = creep.pos.roomName;
+    const live = (type: BodyPartConstant): boolean => creep.body.some((p) => p.type === type && p.hits > 0);
+    const keepers = KeeperWatch.lairs(creep.room).flatMap((l) => (l.keeper ? [{ x: l.keeper.pos.x, y: l.keeper.pos.y }] : []));
+    const mate = ColonyStore.byRole(this.roomName, "hunter")
+      .filter((h) => h.name !== creep.name && !h.spawning && h.memory.out === creep.memory.out && h.pos.roomName === room)
+      .sort((a, b) => creep.pos.getRangeTo(a) - creep.pos.getRangeTo(b))[0] as Creep | undefined;
+    const share = (c: Creep): number => c.hits / c.hitsMax;
+    let shot = false;
+    const shoot = (keeper: Creep | undefined): void => {
+      if (keeper && live(RANGED_ATTACK) && creep.pos.getRangeTo(keeper) <= 3) {
+        creep.rangedAttack(keeper);
+        shot = true;
+      }
+    };
+    const mend = (): void => {
+      if (!live(HEAL)) return;
+      const patient = mate && share(mate) < share(creep) ? mate : creep;
+      if (patient.hits >= patient.hitsMax) return;
+      const range = creep.pos.getRangeTo(patient);
+      if (range <= 1) creep.heal(patient);
+      // Shooting and healing at a distance exclude each other.
+      else if (range <= 3 && !shot) creep.rangedHeal(patient);
+      else if (creep.hits < creep.hitsMax) creep.heal(creep);
+    };
+    const clear = (): void => {
+      const away = KeeperWatch.stepAway(creep, keepers, Tuning.KEEPER_CLEAR_RANGE);
+      if (away) creep.move(away);
+      else if (creep.pos.x < 2 || creep.pos.x > 47 || creep.pos.y < 2 || creep.pos.y > 47) creep.moveTo(new RoomPosition(25, 25, room), { reusePath: 5, range: 20 });
+    };
+    if (!mate) {
+      mend();
+      clear();
+      return;
+    }
+    const lead = creep.name < mate.name;
+    const leader = lead ? creep : mate;
+    const target = KeeperPlan.next(lairs.map((l) => ({ ...l, keeper: l.keeper !== undefined, state: l, range: KeeperWatch.range(leader.pos, l.keeper?.pos ?? l) })))?.state as LairState | undefined;
+    const keeper = target?.keeper;
+    shoot(keeper);
+    mend();
+    if (!target) return;
+    const together = creep.pos.getRangeTo(mate) <= 1;
+    const whole = share(creep) >= Tuning.KEEPER_PAIR_READY && share(mate) >= Tuning.KEEPER_PAIR_READY;
+    // Not into a fresh fight apart or hurt, and out of one when nearly dead.
+    if (keeper && ((keeper.hits >= keeper.hitsMax && !(together && whole)) || share(creep) < Tuning.KEEPER_PAIR_FLEE)) {
+      if (!together && creep.pos.getRangeTo(mate) > 1 && KeeperWatch.range(creep.pos, keeper.pos) >= Tuning.KEEPER_CLEAR_RANGE) creep.moveTo(mate, { reusePath: 0, range: 1 });
+      else clear();
+      return;
+    }
+    if (!lead) {
+      // Beside the leader, and 3 tiles from the keeper where there is one.
+      const spot = this.beside(creep, leader, keeper);
+      if (spot) {
+        if (spot.x !== creep.pos.x || spot.y !== creep.pos.y) creep.moveTo(new RoomPosition(spot.x, spot.y, room), { reusePath: 0, range: 0 });
+      } else if (!together) creep.moveTo(leader, { reusePath: 0, range: 1 });
+      return;
+    }
+    // The leader does not walk off without its mate.
+    if (creep.pos.getRangeTo(mate) > 2) return;
+    const goal = keeper?.pos ?? new RoomPosition(target.x, target.y, room);
+    const range = KeeperWatch.range(creep.pos, goal);
+    if (range > 3) creep.moveTo(goal, { reusePath: keeper ? 3 : 10, range: 3 });
+    else if (range < 3 && keeper) {
+      const away = KeeperWatch.stepAway(creep, [keeper.pos], 3);
+      if (away) creep.move(away);
+    }
+  }
+
+  // The free tile beside the leader that suits the follower: 3 tiles
+  // from the keeper if one lives (never nearer), the nearest such tile.
+  private beside(creep: Creep, leader: Creep, keeper: Creep | undefined): { x: number; y: number } | undefined {
+    const terrain = Game.map.getRoomTerrain(creep.pos.roomName);
+    const taken = new Set(creep.room.find(FIND_MY_CREEPS).filter((c) => c.name !== creep.name).map((c) => `${c.pos.x},${c.pos.y}`));
+    let best: { x: number; y: number; score: number } | undefined;
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        if (dx === 0 && dy === 0) continue;
+        const x = leader.pos.x + dx;
+        const y = leader.pos.y + dy;
+        if (x < 1 || x > 48 || y < 1 || y > 48 || terrain.get(x, y) === TERRAIN_MASK_WALL || taken.has(`${x},${y}`)) continue;
+        const toKeeper = keeper ? KeeperWatch.range({ x, y }, keeper.pos) : 3;
+        if (toKeeper < 3) continue;
+        // In range to shoot first, then the shortest walk.
+        const score = (toKeeper === 3 ? 0 : 100) + KeeperWatch.range({ x, y }, creep.pos);
+        if (!best || score < best.score) best = { x, y, score };
+      }
+    }
+    return best;
   }
 
   private notes(): Record<string, LairMineralNote> {
@@ -388,12 +504,15 @@ export class KeeperProcess extends ColonyChild {
       group.heal += parts(h, HEAL);
       group.hits += h.hits;
     }
-    const body = creep.body.map((p) => p.type);
     const room = creep.pos.roomName;
+    // A pair is judged together.
+    const side = [creep, ...ColonyStore.byRole(this.roomName, "hunter").filter((h) => h.name !== creep.name && !h.spawning && h.pos.roomName === room)];
+    const body = side.flatMap((c) => c.body.map((p) => p.type));
+    const hits = side.reduce((sum, c) => sum + c.hits, 0) - (side.length - 1) * Tuning.KEEPER_HITS_MARGIN;
     // Decided once per group, at full strength or not at all: a fight
     // given up half way has only cost hits.
     if (fights[creep.name] === undefined || !fights[creep.name]) {
-      const can = KeeperPlan.repels(body, group, creep.hits);
+      const can = KeeperPlan.repels(body, group, hits);
       if (fights[creep.name] !== can) this.decide(`${creep.name} ${can ? "takes on" : "leaves"} ${armed.length} Invader ${armed.length === 1 ? "creep" : "creeps"} in ${room} (${group.attack} ATTACK, ${group.ranged} RANGED_ATTACK, ${group.heal} HEAL parts at their boosted worth)${can ? "" : ": too strong for one hunter"}`);
       fights[creep.name] = can;
       this.state.fights = fights;
@@ -470,7 +589,7 @@ export class KeeperProcess extends ColonyChild {
       "Keeps the lairs clear in Source Keeper rooms this colony harvests: one hunter per room kills each keeper as it appears. Whether such a room is worked at all is decided in Outposts, by the same return as any remote source with the hunter's cost added.",
       "Miners and haulers there step back before a keeper appears and return when it is dead; that is done in Outposts.",
       "Where the game has put an extractor on the room's mineral, one miner digs it and carries each load home itself, and the hunter keeps that lair clear as well.",
-      ...(lines.length > 0 ? lines : ["No keeper room is worked. A colony needs 5,600 spawn energy (level 7) to make a hunter that wins, and the room has to pay with the hunter counted."]),
+      ...(lines.length > 0 ? lines : ["No keeper room is worked. A colony needs 2,300 spawn energy (level 6) for a pair of hunters that win together, or level 7 for one that wins alone, and the room has to pay with the hunter counted."]),
     ];
   }
 }

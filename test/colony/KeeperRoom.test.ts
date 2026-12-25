@@ -4,9 +4,9 @@ import { CreepRunner } from "../../src/creeps/CreepRunner";
 import { Explain } from "../../src/kernel/Explain";
 import { Kernel } from "../../src/kernel/Kernel";
 import { ProcessRegistry } from "../../src/kernel/ProcessRegistry";
-import { KeeperPlan } from "../../src/keepers/KeeperPlan";
 import { registerAll } from "../../src/processes/registerAll";
-import { Sim, SimCreep, SimPos, SimStructure } from "../helpers/sim";
+import { Keepers } from "../helpers/keepers";
+import { Sim, SimCreep, SimPos } from "../helpers/sim";
 
 function newKernel(): Kernel {
   const kernel = new Kernel(registerAll(new ProcessRegistry()), "empire", "Empire");
@@ -15,49 +15,6 @@ function newKernel(): Kernel {
 }
 
 const KEEPER_ROOM = "W23S27";
-const KEEPER_BODY = [...Array(17).fill("tough"), ...Array(13).fill("move"), ...Array(10).fill(["attack", "ranged_attack"]).flat()] as string[];
-
-// The game's keepers, played by the engine's rules: a lair starts its
-// count when its keeper is first hurt or missing, and 300 ticks later a
-// fresh one stands on the lair. A keeper walks to its source, strikes
-// the weakest creep beside it and shoots the weakest within 3 tiles.
-class Keepers {
-  timers = new Map<string, number>();
-  shotAt = new Map<string, number>(); // creep name -> times a keeper hurt it
-  constructor(private sim: Sim, private lairs: Array<{ lair: SimStructure; source: SimPos }>) {}
-  step(): void {
-    const sim = this.sim;
-    for (const { lair, source } of this.lairs) {
-      const name = `Keeper${lair.id}`;
-      let keeper = sim.creeps.find((c) => c.name === name && c.hits > 0);
-      if (!this.timers.has(lair.id) && (!keeper || keeper.hits < 5000)) this.timers.set(lair.id, sim.time + 300);
-      const due = this.timers.get(lair.id);
-      if (due !== undefined && sim.time >= due - 1) {
-        sim.creeps = sim.creeps.filter((c) => c.name !== name);
-        keeper = sim.addCreep(name, KEEPER_BODY, lair.pos.x, lair.pos.y, "Source Keeper", KEEPER_ROOM);
-        this.timers.delete(lair.id);
-      }
-      const left = this.timers.get(lair.id);
-      lair.ticksToSpawn = left === undefined ? undefined : left - sim.time;
-      if (!keeper) continue;
-      if (keeper.pos.getRangeTo(source) > 1) {
-        keeper.pos = new SimPos(keeper.pos.x + Math.sign(source.x - keeper.pos.x), keeper.pos.y + Math.sign(source.y - keeper.pos.y), KEEPER_ROOM);
-      }
-      const near = (range: number): SimCreep | undefined =>
-        sim.creeps.filter((c) => c.my && !c.spawning && c.pos.roomName === KEEPER_ROOM && c.pos.getRangeTo(keeper!) <= range).sort((a, b) => a.hits - b.hits)[0];
-      const hit = (target: SimCreep | undefined, damage: number): void => {
-        if (!target) return;
-        target.hits -= damage;
-        this.shotAt.set(target.name, (this.shotAt.get(target.name) ?? 0) + 1);
-      };
-      // Its weapons are its last parts and die as it loses hits.
-      const arms = KeeperPlan.keeperArms(keeper.hits);
-      hit(near(1), arms.attack * 30);
-      hit(near(3), arms.ranged * 10);
-    }
-  }
-}
-
 describe("a Source Keeper room next door", () => {
   it("is refused while the spawn cannot make a hunter, and worked with one at level 7", () => {
     const sim = new Sim("W24S27");
@@ -81,7 +38,7 @@ describe("a Source Keeper room next door", () => {
     sim.minerals.push({ id: "mineralK", pos: new SimPos(40, 40, KEEPER_ROOM), mineralType: "O", mineralAmount: 60000 });
     sim.addStructure("extractor", 40, 40, 0, KEEPER_ROOM);
     lairs.push({ lair: sim.addStructure("keeperLair", 43, 43, 0, KEEPER_ROOM), source: new SimPos(40, 40, KEEPER_ROOM) });
-    const keepers = new Keepers(sim, lairs);
+    const keepers = new Keepers(sim, lairs, KEEPER_ROOM);
     const kernel = newKernel();
     const log: string[] = [];
     const run = (ticks: number): void => {
