@@ -125,7 +125,10 @@ export class ExpansionPlan {
     // when we need it), but a player outside the league counts only
     // while their creeps can still be alive.
     const partner = (player: string): boolean => (context.league ?? []).includes(player);
-    const memory = (player: string): number => (context.agreed === true && !partner(player) ? Tuning.EXPAND_AGREED_OTHERS_MEMORY : Tuning.EXPAND_OTHERS_MEMORY);
+    // A room the owner named is ours by his word with the league: there
+    // anyone, a league partner's fighters with WORK parts included,
+    // counts only while their creeps can still be alive.
+    const memory = (player: string): number => (context.designated || (context.agreed === true && !partner(player)) ? Tuning.EXPAND_AGREED_OTHERS_MEMORY : Tuning.EXPAND_OTHERS_MEMORY);
     const lately = Object.entries(intel.seen ?? {}).filter(([player, tick]) => player !== context.me && context.now - tick <= memory(player));
     if (context.agreed === true && lately.length > 0 && lately.every(([player]) => partner(player))) return `our league partner ${lately.map(([player]) => player).join(" and ")} works there`;
     if (lately.length > 0) return `${lately.map(([player]) => player).join(" and ")} ${lately.length === 1 ? "has" : "have"} worked there in the last ${Tuning.EXPAND_OTHERS_MEMORY} ticks`;

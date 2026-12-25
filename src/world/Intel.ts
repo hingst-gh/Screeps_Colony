@@ -91,6 +91,16 @@ export class Intel {
       byPlayer = true;
     }
 
+    // League members' creeps are no threat and are kept out of the
+    // list above, but they use the room like anyone else: without this
+    // a league member's miners left no trace, and the room looked free
+    // (seen live: no note of Psyche's crew in a room it had worked for
+    // days).
+    for (const creep of view.allied) {
+      players.add(creep.owner.username);
+      if (creep.body.some((p) => p.type === WORK || p.type === CLAIM)) users.add(creep.owner.username);
+    }
+
     const controller = room.controller;
     const intel: RoomIntelMemory = {
       at: Game.time,
@@ -98,7 +108,7 @@ export class Intel {
         const note: RoomIntelMemory["sources"][number] = { id: s.id, x: s.pos.x, y: s.pos.y, spots: view.spotsAt(s), capacity: s.energyCapacity };
         // Another player's diggers beside it: the source is shared.
         const by: { [player: string]: number } = {};
-        for (const creep of view.hostiles) {
+        for (const creep of [...view.hostiles, ...view.allied]) {
           const owner = creep.owner.username;
           if (Rules.isNpcEnemy(owner) || Rules.isProtectedNpc(owner) || creep.pos.getRangeTo(s) > 1) continue;
           const works = creep.body.filter((p) => p.type === WORK && p.hits > 0).length;
