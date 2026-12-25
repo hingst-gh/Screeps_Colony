@@ -792,4 +792,33 @@ export const Tuning = {
   // The share of the time a keeper room is worked: Invader groups there
   // are strong, and the crews wait at home until they are gone.
   KEEPER_RAID_UPTIME: 0.8,
+  // Power. Banks in the highway rooms are broken by pairs of an attacker
+  // and a healer; the power is carried home and the power spawn turns it
+  // into account power level, one power and 50 energy at a time.
+  // Processing runs while storage holds at least this much energy.
+  POWER_PROCESS_MIN_ENERGY: 150000,
+  // Banks are worked from this controller level, while storage holds this
+  // much energy, and while the room holds less power than the stock cap.
+  POWER_BANK_FROM_LEVEL: 8,
+  POWER_BANK_MIN_ENERGY: 200000,
+  POWER_STOCK_MAX: 12000,
+  // A bank is worth it when all its creeps cost at most this much energy
+  // for each power brought home.
+  POWER_BANK_MAX_ENERGY_PER_POWER: 15,
+  // At most this many pairs hit one bank at a time.
+  POWER_BANK_MAX_PAIRS: 3,
+  // Walking: ticks allowed per room, plus a margin.
+  POWER_BANK_TICKS_PER_ROOM: 55,
+  POWER_BANK_WALK_MARGIN: 50,
+  // Ticks to make one pair, and what a pair loses waiting for each other.
+  POWER_BANK_PAIR_SPAWN_TICKS: 300,
+  POWER_BANK_PAIR_WAIT: 150,
+  // The bank must be expected to break this long before it decays.
+  POWER_BANK_DECAY_MARGIN: 200,
+  // Ticks to make one carrier, and slack on their arrival.
+  POWER_BANK_HAULER_SPAWN_TICKS: 150,
+  POWER_BANK_HAULER_MARGIN: 100,
+  // An attacker hits only while it has this share of its hits.
+  POWER_BANK_ATTACK_HEALTH: 0.6,
+  SPAWN_PRIORITY_BANK: 23,
 } as const;

@@ -59,6 +59,8 @@ All are in `src/processes/colony/`. Each name in the tree ends with the room.
 | Scout | Keeps one 50-energy creep (a single MOVE part) looking at rooms. First the rooms the colony has a use for (next door, rooms that could be claimed, highway rooms), each again after 3,000 ticks. Then the wide sweep: from controller level 2, every room within 5 rooms that the game lets us walk to, each again after 20,000 ticks. No room is left out: a league member's or ally's room is looked at every 6,000 ticks, any other player's room every 30,000, since their towers may shoot the scout. See "Scouting and what is recorded" below. | A room nobody has looked at is never used, and a neighbour five rooms off who is never seen arrives as a surprise. A look costs 50 energy at worst. |
 | Observer | At level 8 the colony builds an observer. Every 10 ticks it looks at the room within 7 rooms that has gone unseen longest (224 rooms in about 2,240 ticks). It sees across zone walls and into any room. Scouts are no longer sent to rooms it covers. | The same knowledge without a creep, and of rooms no creep can reach. |
 | Outposts | Decides how many remote sources the colony should have, picks them from the scout's notes, keeps a miner and haulers on each, and pulls them home when armed enemies appear. See "Harvesting other rooms" below. | A room with one source cannot grow on that alone. |
+| Bank | From level 8, picks a power bank in the highway rooms that is worth its creeps, orders attacker and healer pairs and carriers, and directs them. See "Power: banks and the power spawn" below. | Power is the only way to power creeps. |
+| Power | Runs the power spawn: one power and 50 energy a tick into account power level, while storage can spare the energy. | Power only counts once processed. |
 | Reserve | Keeps the rooms the colony harvests in reserved when the Outposts process has worked out that it pays, by ordering a reserver each time the reservation runs low. See "Reserving outpost rooms" below. | A reserved room's sources hold twice as much. |
 | Defense | Reads the event log for hostile acts, watches for staging, rates the threat, directs towers, moves workers away from attackers, orders and directs defenders, uses safe mode as a last resort. | Asks the conduct rules before any shot. |
 
@@ -711,6 +713,62 @@ trip could pay, when armed enemies were seen in its room, and always
 when a keeper lair stands in that room. `explain("Deposits ROOM")` lists
 every deposit known and what was decided about it.
 
+## Power: banks and the power spawn
+
+Power is the resource behind power creeps. It comes from power banks,
+which appear in the highway rooms, and it only counts once a power spawn
+has processed it.
+
+**Banks.** From controller level 8, `Bank ROOM` looks at the power banks
+the scouts and the observer have noted in the highway rooms within 3
+rooms. A bank holds 500 to 5,000 power behind 2,000,000 hits, hits back
+with half of every blow it takes, and decays 5,000 ticks after it
+appears. The bot works out what breaking each one takes:
+
+- **The pair.** An attacker (20 ATTACK, 20 MOVE at level 8) with a healer
+  (25 HEAL, 25 MOVE). The attacker carries only as much ATTACK as its
+  healer can heal away, so the pair can hit for its whole life. One pair
+  does 600 damage a tick, so a bank takes about three pairs' lives.
+- **How many at once.** The fewest pairs hitting together (at most 3, and
+  no more than the free tiles beside the bank) that still break it 200
+  ticks before it decays. A fresh bank needs one pair at a time; a bank
+  found late needs two or three, or is left.
+- **Carriers.** One 25 CARRY carrier for each 1,250 power. They are
+  ordered when the time left to break the bank equals their way there.
+- **The price.** All those creeps, in energy, divided by the power. A
+  bank is broken when that is at most 15 energy for each power (about
+  2,700 power or more next door). Power sells for roughly 19 times the
+  price of energy (shard1, December 2026), so this is far on the safe
+  side.
+
+A bank is left alone when another player's fighters or healers stand at
+it, league partner or stranger: the bot never races or fights for a bank.
+If such a crew arrives before ours has reached the bank, ours is called
+off. It is also left when its room is on the no-go list, when armed
+enemies were seen there, when another of our rooms already works it,
+while storage holds under 200,000 energy, while the room is under
+attack, and while the room already holds 12,000 power.
+
+At the bank the healer spawns first and the attacker follows. The
+attacker strikes only with its healer within 3 tiles and at least 60% of
+its hits. Replacements are ordered early enough to arrive as the old
+pair dies, and not at all once the living pairs can finish. When the
+bank is within three blows of breaking and the carriers are not yet
+beside it, the attackers hold the last blows, unless the bank or the
+attacker is about to run out of time. The power falls into a ruin that
+lasts 10 ticks and then onto the ground; carriers take it from either,
+walk home and put it into storage. Fighters are removed when the bank
+breaks, carriers when they have unloaded. `explain("Bank ROOM")` shows
+every bank known, the price worked out for it, and why it was or was not
+taken.
+
+**The power spawn.** `Power ROOM` runs it: each tick one power and 50
+energy become one point of account power level. The keeper loads the
+power spawn (see the factory section). Processing stops while storage
+holds under 150,000 energy or the room is under attack, because 5,000
+power costs 250,000 energy to process. `explain("Power ROOM")` shows the
+account power level and how far the next one is.
+
 ## Pixels
 
 When the CPU bucket is full (10,000) the bot turns it into a pixel,
@@ -1081,6 +1139,8 @@ is removed once a live check has seen it work.
 | Second and third spawn | Level 7 and level 8, storage standing | "Placed a spawn site ... spawn 2 of 2" in Build, on a free base tile near storage; once built, two creeps being made at once in `explain("Spawn ROOM")` | 0060 |
 | Power spawn and nuker | Level 8 and 100,000 energy in storage | A power spawn site near storage, then a nuker site; the keeper's moves "power for the power spawn" and "energy for the nuker" in `explain("Trade ROOM")`; the nuker line there; no launch without your command | 0060 |
 | Upgrading capped at level 8 | Level 8 | One upgrader wanted, no excess upgraders; "at most 15 energy a tick" in `explain("Upgrade ROOM")` | 0060 |
+| Power banks | Level 8, storage with 200,000 energy, a bank of about 2,700 power or more noted within 3 rooms | In `explain("Bank ROOM")` the bank with its price in energy for each power, then "breaking the bank"; a healer made first, then an attacker; the attacker's hits staying above 60%; carriers arriving as the bank falls; the power in storage and the crew gone afterwards | 0062 |
+| Power spawn | Level 8, a power spawn standing and loaded, storage with 150,000 energy | `explain("Power ROOM")` saying "processing power" and the count rising by one a tick; the account power level moving | 0062 |
 | Remote sources beyond next door | Remote sources are wanted and a source further off returns more than one next door, or a place is free | In `explain("Outposts ROOM")` a line for a room that shares no exit with ours, "through ROOM"; its miner and haulers walking through that room; a switch of source only at 1.3 times the return | 0058 |
 | Observer | Level 8 with storage standing | An observer site near the spawn; once built, `explain("Observer ROOM")` counting rooms looked at, rooms far beyond scout reach appearing in `explain("Intel")`, and no scout made for rooms within 7 | 0057 |
 | Scouts crossing a league room, and leaving it | The sweep reaches a room behind a league member's room | The scout walking through, the room behind on record, and the scout not left standing in the member's room | 0057 |
