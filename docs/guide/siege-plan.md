@@ -632,8 +632,6 @@ Built so far (see `changes/`):
   creep with CLAIM is made once the squad is complete, goes in behind
   it and attacks the controller. Made again only when the 1,000 ticks
   run out. Not seen live.
-- A wrecker below half its hits (no WORK part left) keeps its orders,
-  steps back behind the healers and leaves with the squad: change 85.
 - Defenders met in a fight are remembered for 20,000 ticks and counted
   at later looks though out of sight: change 83.
 - Stress runs against walled rooms with fed towers, and four faults
