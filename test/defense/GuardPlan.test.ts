@@ -40,3 +40,26 @@ describe("how many guards a group of Invaders takes", () => {
     expect(GuardPlan.pick([])).toBeUndefined();
   });
 });
+
+describe("a young colony that cannot defend itself", () => {
+  it("is one with no tower and a spawn too small for a real fighter", () => {
+    expect(GuardPlan.helpless(0, 300)).toBe(true);
+    expect(GuardPlan.helpless(0, 500)).toBe(true);
+    expect(GuardPlan.helpless(0, 550)).toBe(false);
+    expect(GuardPlan.helpless(1, 300)).toBe(false);
+  });
+
+  it("gets guards sized for the Invader seen there, boosts counted", () => {
+    const part = (type: BodyPartConstant, boost?: string) => ({ type, hits: 100, boost });
+    // The one seen live: 1 ATTACK, 1 RANGED_ATTACK, 1 WORK, 2 TOUGH, 5 MOVE, boosted.
+    const invader = { hits: 1000, body: [part("tough", "GO"), part("tough", "GO"), part("attack", "UH"), part("ranged_attack", "KO"), part("work", "ZH"), ...Array.from({ length: 5 }, () => part("move"))] };
+    const group = GuardPlan.group([invader, { hits: 100, body: [part("move")] }]);
+    expect(group).toEqual({ n: 1, attack: 2, ranged: 2, heal: 0, hits: 1429 });
+    // A level 3 parent's guard (800 energy) can take it.
+    const want = GuardPlan.needed(group, Bodies.build("guard", 800));
+    expect(want).toBeGreaterThan(0);
+    expect(want).toBeLessThanOrEqual(2);
+    // A 300-energy defender cannot, however many come one by one.
+    expect(GuardPlan.needed(group, Bodies.build("guard", 300), 1)).toBe(0);
+  });
+});

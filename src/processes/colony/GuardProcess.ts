@@ -74,6 +74,22 @@ export class GuardProcess extends ColonyChild {
       }
     }
 
+    // RULE: a room of ours that cannot defend itself (a new colony with
+    // no tower and a 300-energy spawn) is guarded from here. Seen live:
+    // one Invader outlived nine such defenders made one after another.
+    for (const ours of Object.values(Game.rooms)) {
+      if (!ours.controller?.my || ours.name === home) continue;
+      if (Game.map.getRoomLinearDistance(home, ours.name) > Tuning.EXPAND_RANGE_AGREED) continue;
+      const there = RoomView.of(ours);
+      if (!GuardPlan.helpless(there.towers.length, ours.energyCapacityAvailable)) continue;
+      const group = GuardPlan.group(there.hostiles.filter((h) => Rules.isNpcEnemy(h.owner.username)));
+      if (group.n === 0) continue;
+      const want = GuardPlan.needed(group, body);
+      const what = `${group.n} armed Invader ${group.n === 1 ? "creep" : "creeps"} in our young colony ${ours.name}, which cannot defend itself`;
+      if (want > 0) jobs.push({ room: ours.name, want, why: what, kind: "guard" });
+      else lines.push(`${ours.name}: ${what}. Too strong for ${Tuning.GUARDS_MAX} guards of ${body.length} parts.`);
+    }
+
     // Home comes first: no guards are made while the room itself is under attack.
     // A hostile player's fighters next door raise the home room's alarm
     // by themselves, so for them "under attack" means enemies inside it.
