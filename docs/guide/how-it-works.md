@@ -1280,7 +1280,7 @@ is removed once a live check has seen it work.
 
 | What | Runs when | Look for | Change note |
 |---|---|---|---|
-| Factory: bars, batteries, higher goods | A factory (level 7) and a mineral over 60,000, energy over 600,000, or a power creep running the factory | "The factory makes X_bar next" (or battery, or a level's good) in the Trade log; the keeper carrying bars and batteries to storage; bars above 2,000 offered for sale | NOTE_NO |
+| Factory: bars, batteries, higher goods | A factory (level 7) and a mineral over 60,000, energy over 600,000, or a power creep running the factory | "The factory makes X_bar next" (or battery, or a level's good) in the Trade log; the keeper carrying bars and batteries to storage; bars above 2,000 offered for sale | 0066 |
 | Market: selling surplus | A terminal, and finished goods, bars over 2,000 or a base mineral over 20,000 in the room | "Sold N X at P" or "Placed a sell order" in `explain("Trade ROOM")`; no sale under 85% of the usual price once credits exist; `market()` totals rising | 0064 |
 | Market: buying for the labs | Three labs, credits above 10,000, a base mineral under 1,000 | "Bought N X at P ... for the labs" in the log; credits never under the reserve; nothing bought with `market("buy off")` | 0064 |
 | Power creeps | You have an account power level, have typed the `powerDo` steps from `power()`, and opened a room with `powerRoom` | `explain("Operators")` showing the operator spawned at the power spawn, "switching power on", then "making ops"; its ops rising; extensions refilled in one go when spawn energy is low | 0065 |

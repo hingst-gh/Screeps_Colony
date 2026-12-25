@@ -1,4 +1,4 @@
-# Change 65: the factory presses bars, stores energy and follows the chains
+# Change 66: the factory presses bars, stores energy and follows the chains
 
 Built ahead on 2026-12-24. It needs a factory (level 7).
 
