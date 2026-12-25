@@ -79,6 +79,7 @@ export class KeeperProcess extends ColonyChild {
         worked.some((s) => this.colony.spawn[`rminer:${s.id}`] !== undefined) ||
         ColonyStore.byRole(home, "remoteMiner").some((c) => c.memory.out === room);
       if (!crewed) lines.push(`${room}: no miner is ordered for it yet, so no hunter is either.`);
+      ((this.state.kinds ??= {}) as Record<string, string>)[room] = `hunter_${count}`;
       if (calm && !unsafe && crewed) {
         ColonyStore.request(home, {
           key: `hunter:${room}`,
@@ -149,7 +150,12 @@ export class KeeperProcess extends ColonyChild {
       }
       raid.w++;
       if (unsafe) raid.r++;
+      if (unsafe) this.sortie(room, hunters, capacity, calm, lines);
     }
+    const sorties = (this.state.sortie ??= {}) as Record<string, number>;
+    for (const room of Object.keys(sorties)) if (!raid.rooms[room] || !Intel.unsafe(room)) delete sorties[room];
+    const kinds = (this.state.kinds ??= {}) as Record<string, string>;
+    for (const room of Object.keys(kinds)) if (!raid.rooms[room]) delete kinds[room];
     KeeperWatch.uptime.set(home, KeeperPlan.uptime(raid.w, raid.r));
     if (raid.w > 0) {
       lines.push(
@@ -174,7 +180,8 @@ export class KeeperProcess extends ColonyChild {
     if (creep.spawning) return;
     const home = this.roomName;
     // Its room was given up: take another, or wait at home.
-    if (!creep.memory.out || !rooms.includes(creep.memory.out)) {
+    const raided = ((this.state.raid as { rooms?: Record<string, number> } | undefined)?.rooms ?? {}) as Record<string, number>;
+    if (!creep.memory.out || (!rooms.includes(creep.memory.out) && raided[creep.memory.out] === undefined)) {
       if (rooms.length > 0) creep.memory.out = rooms[0];
     }
     const goal = creep.memory.out;
@@ -207,12 +214,19 @@ export class KeeperProcess extends ColonyChild {
         return;
       }
     } else KeeperProcess.dropped.delete(creep.name);
-    const unsafe = !goal || !rooms.includes(goal) || Intel.unsafe(goal) || sources.some((s) => (s.via ?? []).some((r) => Intel.unsafe(r)));
+    // Several hunters going in together against a group too strong for one.
+    const together = goal !== undefined && ((this.state.sortie as Record<string, number> | undefined) ?? {})[goal] !== undefined && ((this.state.fights as Record<string, boolean> | undefined) ?? {})[creep.name] !== false;
+    const unsafe = !goal || (!rooms.includes(goal) && !together) || (Intel.unsafe(goal) && !together) || sources.some((s) => (s.via ?? []).some((r) => Intel.unsafe(r)));
     if (unsafe) {
       if (creep.pos.roomName !== home) {
         const hub = this.colony.hub ?? this.view?.spawns[0]?.pos;
         travel(home, goal && rooms.includes(goal) ? `armed Invaders were seen in ${goal}` : "no keeper room is worked", hub?.x, hub?.y);
       } else if (hurt && heals) creep.heal(creep);
+      else {
+        // Whole again at home: it counts for the next fight.
+        const fights = this.state.fights as Record<string, boolean> | undefined;
+        if (fights && fights[creep.name] === false) delete fights[creep.name];
+      }
       return;
     }
     if (creep.pos.roomName !== goal) {
@@ -504,6 +518,56 @@ export class KeeperProcess extends ColonyChild {
     else creep.harvest(mineral);
   }
 
+  // An Invader group in a keeper room that one hunter cannot clear:
+  // work out how many it takes, order them, and send them in together
+  // once that many are alive.
+  private sortie(room: string, hunters: Creep[], capacity: number, calm: boolean, lines: string[]): void {
+    const home = this.roomName;
+    const intel = Intel.of(room);
+    const sorties = (this.state.sortie ??= {}) as Record<string, number>;
+    const kind = ((this.state.kinds ?? {}) as Record<string, string>)[room];
+    const group = intel?.npc;
+    if (!intel || !intel.dnpc || !group || !kind) {
+      delete sorties[room];
+      return;
+    }
+    const mine = hunters.filter((h) => h.memory.out === room && !h.spawning);
+    const body = (mine[0]?.body.map((p) => p.type) ?? Bodies.build(kind as Parameters<typeof Bodies.build>[0], capacity)) as BodyPartConstant[];
+    const need = body.length > 0 ? KeeperPlan.sortie(body, group) : 0;
+    const what = `${group.n} Invader ${group.n === 1 ? "creep" : "creeps"} in ${room} (${group.attack} ATTACK, ${group.ranged} RANGED_ATTACK, ${group.heal} HEAL parts at their boosted worth)`;
+    const reserve = this.view?.storage?.store[RESOURCE_ENERGY] ?? 0;
+    if (need === 0 || !calm || reserve < Tuning.KEEPER_SORTIE_MIN_ENERGY) {
+      delete sorties[room];
+      lines.push(
+        `${what}: ` +
+          (need === 0
+            ? `too strong for ${Tuning.KEEPER_SORTIE_MAX} hunters together, so the room waits until they die of age.`
+            : !calm
+              ? "no hunters are sent while the home room is under attack."
+              : `storage holds ${reserve} energy, under the ${Tuning.KEEPER_SORTIE_MIN_ENERGY} kept before more hunters are made.`),
+      );
+      return;
+    }
+    if (need > 1 || mine.length === 0) {
+      ColonyStore.request(home, {
+        key: `hunter:${room}`,
+        role: "hunter",
+        kind: kind as Parameters<typeof Bodies.build>[0],
+        want: need,
+        priority: Tuning.SPAWN_PRIORITY_HUNTER,
+        memory: { out: room },
+        fullOnly: true,
+        by: this.label,
+        reason: `clearing ${what}: ${need} ${need === 1 ? "hunter" : "hunters"} together`,
+      });
+    }
+    if (mine.length >= need) {
+      if (sorties[room] === undefined) this.decide(`${mine.length} ${mine.length === 1 ? "hunter goes" : "hunters go"} in together against ${what}`);
+      sorties[room] = need;
+    } else delete sorties[room];
+    lines.push(`${what}: ${need} ${need === 1 ? "hunter" : "hunters"} together can clear them; ${mine.length} alive${mine.length >= need ? ", going in" : ", waiting at home for the rest"}.`);
+  }
+
   // Fight the Invader creeps in the hunter's room, if there are any and
   // it can win. True when it is fighting.
   private repel(creep: Creep): boolean {
@@ -536,7 +600,7 @@ export class KeeperProcess extends ColonyChild {
     // Decided once per group, at full strength or not at all: a fight
     // given up half way has only cost hits.
     if (fights[creep.name] === undefined || !fights[creep.name]) {
-      const can = KeeperPlan.repels(body, group, hits);
+      const can = ((this.state.sortie as Record<string, number> | undefined) ?? {})[room] !== undefined || KeeperPlan.repels(body, group, hits);
       if (fights[creep.name] !== can) this.decide(`${creep.name} ${can ? "takes on" : "leaves"} ${armed.length} Invader ${armed.length === 1 ? "creep" : "creeps"} in ${room} (${group.attack} ATTACK, ${group.ranged} RANGED_ATTACK, ${group.heal} HEAL parts at their boosted worth)${can ? "" : ": too strong for one hunter"}`);
       fights[creep.name] = can;
       this.state.fights = fights;

@@ -325,6 +325,24 @@ export class KeeperPlan {
     return taken <= 0 || taken * ticks <= hits - Tuning.KEEPER_HITS_MARGIN;
   }
 
+  // How many hunters of one body it takes to clear an Invader group
+  // too strong for one, or 0 when even the most allowed would not do.
+  // Counted cautiously: together they have to out-shoot the group's
+  // healing, and any one of them has to stand the whole group shooting
+  // at it alone, with only its own healing, until the last one falls.
+  static sortie(body: BodyPartConstant[], group: { attack: number; ranged: number; heal: number; hits: number }, most: number = Tuning.KEEPER_SORTIE_MAX): number {
+    const count = (type: BodyPartConstant): number => body.filter((p) => p === type).length;
+    const damage = count("attack") * ATTACK_POWER + count("ranged_attack") * RANGED_ATTACK_POWER;
+    const taken = group.attack * ATTACK_POWER + group.ranged * RANGED_ATTACK_POWER - (count("attack") > 0 ? 0 : count("heal") * HEAL_POWER);
+    for (let hunters = 1; hunters <= most; hunters++) {
+      const net = hunters * damage - group.heal * HEAL_POWER;
+      if (net <= 0) continue;
+      const ticks = group.hits / net + Tuning.KEEPER_RAID_APPROACH_TICKS;
+      if (taken <= 0 || taken * ticks <= body.length * 100 - Tuning.KEEPER_HITS_MARGIN) return hunters;
+    }
+    return 0;
+  }
+
   // Which lair the hunter goes to next: one whose keeper is alive, the
   // nearest first; otherwise the one whose keeper comes soonest, to be
   // waiting when it appears.

@@ -222,4 +222,19 @@ describe("keeping clear", () => {
     expect(KeeperPlan.uptime(40000, 39000)).toBe(Tuning.KEEPER_RAID_UPTIME_MIN);
     expect(KeeperPlan.uptime(40000, 0)).toBe(Tuning.KEEPER_RAID_UPTIME_MAX);
   });
+
+  it("works out how many hunters together clear a group too strong for one", () => {
+    const hunter = KeeperPlan.hunter(5600, 4)!.body; // 13 RANGED_ATTACK, 6 HEAL, 3,800 hits
+    // A plain shooter and a healer: one does it.
+    expect(KeeperPlan.sortie(hunter, { attack: 0, ranged: 3, heal: 5, hits: 2000 })).toBe(1);
+    // One boosted shooter, a plain one and a healer: two.
+    expect(KeeperPlan.sortie(hunter, { attack: 0, ranged: 15, heal: 5, hits: 3000 })).toBe(2);
+    // A boosted healer mends 240 a tick: two hunters deal 260, and the
+    // one shooter with it does less than a hunter heals.
+    expect(KeeperPlan.sortie(hunter, { attack: 0, ranged: 3, heal: 20, hits: 2000 })).toBe(2);
+    // Two boosted shooters and a boosted healer: nobody stands 240 a tick that long.
+    expect(KeeperPlan.sortie(hunter, { attack: 0, ranged: 24, heal: 20, hits: 3000 })).toBe(0);
+    // Two boosted healers out-heal three hunters.
+    expect(KeeperPlan.sortie(hunter, { attack: 0, ranged: 3, heal: 40, hits: 3000 })).toBe(0);
+  });
 });
