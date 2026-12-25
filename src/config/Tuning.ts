@@ -849,6 +849,10 @@ export const Tuning = {
   // A room where another player's working creeps (WORK or CLAIM parts)
   // were seen within this many ticks is not claimed (about a day).
   EXPAND_OTHERS_MEMORY: 25000,
+  // Outside the agreed rooms a room where a league member's worker or
+  // reserver was seen stays theirs this long after the last sighting
+  // (two creep lives).
+  LEAGUE_WORK_MEMORY: 3000,
   // In a room the league agreed is ours, a player outside the league
   // counts as working there only this long after last being seen: one
   // creep's life. Their claim to it ended with the agreement.

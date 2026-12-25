@@ -73,6 +73,18 @@ export class OutpostPlan {
     if (league && !league.agreed) {
       const working = [...new Set(intel.sources.map((s) => s.p).filter((p): p is string => p !== undefined && league.allies.includes(p)))];
       if (working.length > 0) return `our ally ${working.join(" and ")} works there, and it is not one of the rooms agreed as ours`;
+      // Theirs for a good while after they were last seen at work: a
+      // miner that stood aside for an Invader, a reservation that ran
+      // out, or the days between two of their creeps do not make the
+      // room free (seen live: we took a league member's source the
+      // tick an Invader had pushed its miner off the tile).
+      const lately = Object.entries(intel.seen ?? {})
+        .filter(([player, tick]) => league.allies.includes(player) && now - tick <= Tuning.LEAGUE_WORK_MEMORY)
+        .map(([player]) => player);
+      // A room we already work beside them (a shared room the owner
+      // settled with the league) is not given up for this: there only
+      // their digger at the source itself decides, as above.
+      if (!inUse && lately.length > 0) return `our ally ${lately.join(" and ")} worked there within the last ${Tuning.LEAGUE_WORK_MEMORY} ticks, and it is not one of the rooms agreed as ours`;
     }
     // RULE: never work a room another player owns or has reserved.
     if (intel.owner && intel.owner !== me) return `${intel.owner} owns it`;

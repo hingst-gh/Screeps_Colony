@@ -120,6 +120,9 @@ export class Intel {
     const seen: { [player: string]: number } = {};
     for (const [player, tick] of Object.entries(old?.seen ?? {})) if (Game.time - tick <= Tuning.EXPAND_OTHERS_MEMORY) seen[player] = tick;
     for (const player of users) seen[player] = Game.time;
+    // Whoever holds the reservation uses the room too.
+    const holder = controller?.reservation?.username;
+    if (holder && holder !== Object.values(Game.spawns)[0]?.owner.username && !Rules.isNpcEnemy(holder)) seen[holder] = Game.time;
     if (Object.keys(seen).length > 0) intel.seen = seen;
     const deposits = room.find(FIND_DEPOSITS);
     if (deposits.length > 0) {
