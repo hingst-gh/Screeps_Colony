@@ -558,8 +558,10 @@ export class KeeperProcess extends ColonyChild {
       delete sorties[room];
       return;
     }
-    const mine = hunters.filter((h) => h.memory.out === room && !h.spawning);
-    const body = (mine[0]?.body.map((p) => p.type) ?? Bodies.build(kind as Parameters<typeof Bodies.build>[0], capacity)) as BodyPartConstant[];
+    // Planned with the body the spawn makes now; an older, smaller
+    // hunter still alive is not counted among them.
+    const body = Bodies.build(kind as Parameters<typeof Bodies.build>[0], capacity) as BodyPartConstant[];
+    const mine = hunters.filter((h) => h.memory.out === room && !h.spawning && h.body.length >= body.length);
     const need = body.length > 0 ? KeeperPlan.sortie(body, group) : 0;
     const what = `${group.n} Invader ${group.n === 1 ? "creep" : "creeps"} in ${room} (${group.attack} ATTACK, ${group.ranged} RANGED_ATTACK, ${group.heal} HEAL parts at their boosted worth)`;
     const reserve = this.view?.storage?.store[RESOURCE_ENERGY] ?? 0;
