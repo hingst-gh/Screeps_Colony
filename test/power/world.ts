@@ -219,11 +219,16 @@ export class World {
   blows = 0;
   walkTicks = 60; // a walk between the two rooms
   spawnEnergy = 12900;
+  lowEnergy = false;
   private spawnBusy = 0;
   private made = 0;
   storage: Thing;
   terminal: Thing;
   decisions: string[] = [];
+  controller: { my: boolean; level: number; pos: Pos; isPowerEnabled: boolean };
+  sources: Array<{ id: string; pos: Pos; effects: Thing["effects"] }> = [];
+  operators: Operator[] = [];
+  gpl = { level: 0, progress: 0, progressTotal: 1000 };
   private records = new Map<number, ProcessRecord>();
 
   constructor(readonly home = "W29S22", readonly level = 8) {
@@ -233,6 +238,7 @@ export class World {
     Object.assign(g, C);
     g.RoomPosition = Pos;
     g.Memory = {};
+    this.controller = { my: true, level, pos: new Pos(40, 10, home), isPowerEnabled: false };
     this.storage = new Thing(this, "storage", new Pos(25, 25, home), 1000000, { energy: 500000 });
     this.terminal = new Thing(this, "terminal", new Pos(27, 25, home), 300000, { energy: 20000 });
     this.publish();
@@ -244,10 +250,10 @@ export class World {
     const here = <T extends { pos: Pos }>(list: T[]): T[] => list.filter((o) => o.pos.roomName === name);
     return {
       name,
-      controller: mine ? { my: true, level: this.level, pos: new Pos(40, 10, name), isPowerEnabled: false } : undefined,
+      controller: mine ? this.controller : undefined,
       storage: mine ? this.storage : undefined,
       terminal: mine ? this.terminal : undefined,
-      energyAvailable: this.spawnEnergy,
+      energyAvailable: this.lowEnergy ? Math.floor(this.spawnEnergy / 10) : this.spawnEnergy,
       energyCapacityAvailable: this.spawnEnergy,
       getTerrain: () => ({ get: () => 0 }),
       getEventLog: () => [],
@@ -257,6 +263,7 @@ export class World {
         if (type === 103) return here(world.creeps).filter((c) => !c.my);
         if (type === 106) return here(world.piles).filter((p) => p.amount > 0);
         if (type === 123) return here(world.ruins);
+        if (type === 105) return here(world.sources);
         return [];
       },
     };
@@ -270,7 +277,16 @@ export class World {
     const creeps: Record<string, FakeCreep> = {};
     for (const creep of this.creeps) if (creep.my) creeps[creep.name] = creep;
     const byId = new Map<string, unknown>();
-    for (const o of [...this.things, ...this.creeps, ...this.piles]) byId.set(o.id, o);
+    for (const o of [...this.things, ...this.creeps, ...this.piles, ...this.sources]) byId.set(o.id, o);
+    const powerCreeps: Record<string, Operator> = {};
+    for (const op of this.operators) powerCreeps[op.name] = op;
+    g.PowerCreep = {
+      create: (name: string) => {
+        if (this.operators.some((o) => o.name === name)) return -3;
+        this.operators.push(new Operator(this, name));
+        return 0;
+      },
+    };
     g.Game = {
       time: this.time,
       rooms,
@@ -278,6 +294,8 @@ export class World {
       spawns: {},
       cpu: { bucket: 10000, limit: 100, getUsed: () => 0 },
       getObjectById: (id: string) => byId.get(id) ?? null,
+      powerCreeps,
+      gpl: this.gpl,
       map: { describeExits: () => ({}), getRoomStatus: () => ({ status: "normal" }), findRoute: () => [], getRoomLinearDistance: () => 1 },
       ...this.extra,
     };
@@ -344,6 +362,11 @@ export class World {
       }
     }
     for (const creep of [...this.creeps]) if (--creep.ticksToLive <= 0) creep.suicide();
+    for (const op of this.operators) op.age();
+    for (const o of [...this.things, ...this.sources]) {
+      for (const e of o.effects) e.ticksRemaining--;
+      o.effects = o.effects.filter((e) => e.ticksRemaining > 0);
+    }
     for (const bank of this.things.filter((t) => t.structureType === "powerBank")) {
       bank.ticksToDecay--;
       if (bank.hits <= 0) this.ruins.push(new Ruin(bank.pos, bank.power, 10));
@@ -357,5 +380,92 @@ export class World {
     }
     this.time++;
     this.publish();
+  }
+}
+
+const OPS_MADE = [1, 2, 4, 6, 8];
+const COOLDOWN: Record<number, number> = { 1: 50, 2: 300, 3: 10, 4: 800, 5: 50, 6: 50, 13: 100, 16: 800, 17: 5 };
+const DURATION: Record<number, number> = { 2: 1000, 3: 100, 4: 1000, 5: 1000, 13: 300, 16: 1000, 17: 1 };
+const COST: Record<number, number> = { 2: 100, 3: 10, 4: 100, 5: 10, 6: 2, 16: 200, 17: 5 };
+
+// A power creep of ours, as far as the bot uses one.
+export class Operator {
+  id: string;
+  level = 0;
+  powers: { [power: number]: { level: number; cooldown: number } } = {};
+  ticksToLive: number | undefined;
+  spawnCooldownTime: number | undefined;
+  pos = new Pos(0, 0, "");
+  store = new Store(100);
+  used: Array<{ power: number; target?: string; tick: number }> = [];
+  renewed = 0;
+  constructor(public world: World, public name: string) {
+    this.id = name;
+  }
+  get room(): unknown {
+    return this.ticksToLive === undefined ? undefined : this.world.room(this.pos.roomName);
+  }
+  upgrade(power: number): number {
+    const now = this.powers[power]?.level ?? 0;
+    this.powers[power] = { level: now + 1, cooldown: 0 };
+    this.level++;
+    this.store = new Store(100 * (this.level + 1), { ops: this.store.getUsedCapacity("ops") });
+    return 0;
+  }
+  spawn(at: Thing): number {
+    this.pos = new Pos(at.pos.x + 1, at.pos.y, at.pos.roomName);
+    this.ticksToLive = 5000;
+    return 0;
+  }
+  renew(at: Thing): number {
+    if (this.pos.getRangeTo(at) > 1) return -9;
+    this.ticksToLive = 5000;
+    this.renewed++;
+    return 0;
+  }
+  enableRoom(controller: { pos: Pos; isPowerEnabled: boolean }): number {
+    if (this.pos.getRangeTo(controller) > 1) return -9;
+    controller.isPowerEnabled = true;
+    return 0;
+  }
+  moveTo(target: Pos | { pos: Pos }, opts: { range?: number } = {}): number {
+    const to = "pos" in target ? target.pos : target;
+    if (this.pos.getRangeTo(to) <= (opts.range ?? 1)) return 0;
+    this.pos = new Pos(this.pos.x + Math.sign(to.x - this.pos.x), this.pos.y + Math.sign(to.y - this.pos.y), this.pos.roomName);
+    return 0;
+  }
+  usePower(power: number, target?: { id: string; pos: Pos; effects: Thing["effects"] }): number {
+    const mine = this.powers[power];
+    if (!mine || mine.level === 0) return -10;
+    if (!this.world.controller.isPowerEnabled) return -10;
+    if (mine.cooldown > 0) return -11;
+    const cost = COST[power] ?? 0;
+    if (this.store.getUsedCapacity("ops") < cost) return -6;
+    if (target && this.pos.getRangeTo(target) > 3) return -9;
+    this.store.add("ops", -cost);
+    if (power === 1) this.store.add("ops", Math.min(OPS_MADE[mine.level - 1], this.store.getFreeCapacity()));
+    if (target && DURATION[power]) target.effects.push({ effect: power, ticksRemaining: DURATION[power], level: mine.level });
+    mine.cooldown = COOLDOWN[power] ?? 0;
+    this.used.push({ power, target: target?.id, tick: this.world.time });
+    return 0;
+  }
+  transfer(to: { pos: Pos; store: Store }, resource: string, amount: number): number {
+    if (this.pos.getRangeTo(to) > 1) return -9;
+    to.store.add(resource, amount);
+    this.store.add(resource, -amount);
+    return 0;
+  }
+  withdraw(from: { pos: Pos; store: Store }, resource: string, amount: number): number {
+    if (this.pos.getRangeTo(from) > 1) return -9;
+    from.store.add(resource, -amount);
+    this.store.add(resource, amount);
+    return 0;
+  }
+  age(): void {
+    for (const p of Object.values(this.powers)) if (p.cooldown > 0) p.cooldown--;
+    if (this.ticksToLive !== undefined && --this.ticksToLive <= 0) {
+      this.ticksToLive = undefined;
+      this.spawnCooldownTime = Date.now() + 8 * 3600 * 1000;
+    }
   }
 }
