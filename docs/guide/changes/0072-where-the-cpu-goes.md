@@ -1,4 +1,4 @@
-# Change 73: where the CPU goes
+# Change 72: where the CPU goes
 
 ## What it does
 
