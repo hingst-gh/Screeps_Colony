@@ -383,6 +383,53 @@ ordered or why not.
 for every neighbouring room either the trip estimate or the reason it is
 not used. `explain("Intel")` lists everything known about other rooms.
 
+## Source Keeper rooms
+
+The rooms around the middle of each sector have three sources of 4,000
+energy (an owned room's hold 3,000), a mineral, and no controller. Each
+source and the mineral is guarded by a Source Keeper that comes out of a
+lair. The bot does not work these rooms yet. What exists is the plan
+they will be judged and worked by, `src/keepers/KeeperPlan.ts`, built
+from the game engine's own rules:
+
+- **The keeper.** 5,000 hits, 10 ATTACK and 10 RANGED_ATTACK behind 30
+  parts of armour. It walks from its lair to its source and stays
+  there. Each tick it strikes the weakest creep beside it for 300 and
+  shoots the weakest within 3 tiles for 100. It never chases and never
+  heals.
+- **Striking back.** A creep struck hand to hand strikes back with all
+  its ATTACK parts. That works for both sides, so a fighter with 20
+  ATTACK hurts a keeper for 1,200 a tick, not 600, and takes 700. The
+  fight lasts about 7 ticks.
+- **The lair's clock** starts when its keeper is first hurt, not when
+  it dies. 300 ticks later a fresh keeper appears.
+- **The hunter.** `KeeperPlan.hunter(energy, lairs)` plays that fight
+  for every body the spawn could make and picks the cheapest one that
+  wins with at least 1,000 hits left and can fight, mend and walk to
+  the next lair within its share of the 300 ticks. One MOVE per other
+  part. Nothing under 2,900 energy wins at all, so this starts at
+  controller level 7 (5,600 energy). For three lairs the pick is a
+  3,500-energy creep that shoots from 3 tiles and heals as it shoots;
+  hand-to-hand bodies win faster but need more HEAL to be ready again.
+- **The miner.** `KeeperPlan.miner` gives it enough WORK to dig the
+  4,000 in the ticks it is not standing clear of the keeper.
+- **Keeping clear.** `KeeperPlan.clear` tells a worker to leave before
+  the keeper appears (the lair shows the count) and to stay away while
+  one lives. `KeeperPlan.next` sends the hunter to a live keeper, or to
+  the lair whose keeper comes soonest.
+- **Whether it pays.** `KeeperPlan.room` uses the same sum as any
+  remote source, energy home over a miner's life against crew and
+  upkeep, and adds the hunter's cost for the whole room. It also takes
+  off a fifth of the income for the time Invader groups keep the crews
+  at home (`KEEPER_RAID_UPTIME`, a guess until measured). With today's
+  haulers of 800 capacity and no road, three sources about 50 tiles
+  away return about twice their cost; at 100 tiles it is under the 1.5
+  the bot asks for.
+
+Nothing can be built in such a room but roads and containers. An
+extractor cannot be built there, so the mineral is only worth a look
+where one already stands.
+
 ## Scouting and what is recorded
 
 Knowing who lives where is the cheapest advantage there is: one MOVE
@@ -1060,5 +1107,6 @@ is removed once a live check has seen it work.
 | Siege: nukes and power creeps | Level 8 with a loaded nuker, outside respawn areas, and you type `nuke("ROOM", "launch")`; power creeps: a named room that uses them | A "Nuke:" line in `siegeplan`; "our nuke lands there" in `explain("Siege")`; no creep of ours in the room at the landing | 0050 |
 | Siege: wearing towers down from the border | A named room that can be neither entered nor drained, a home of level 6 or more, and towers that fire at the border | "probing the border", then "bouncing at X,Y: the towers have spent about N energy on it, we M" in `explain("Siege")` | 0052 |
 | Siege: raiding outposts | You type `besiege("ROOM", "outposts")` | Two `siegeRaid` creeps at most; "raiding ROOM: N of OWNER's creeps there" in `explain("Siege")`; a notification when it ends, with what each side lost | 0053 |
+| Source Keeper rooms: the plan only | Nothing runs it yet; the process that works a keeper room comes next | - | 0061 |
 | Siege: forming up, and raids as the fallback | A named room; the fallback when it cannot be entered, drained or worn down | "raiding its outposts meanwhile" in `explain("Siege")`; a squad that waits just inside the border for its last creep | 0060 |
 | More builders for unused energy; extensions before ramparts in quiet times | Before storage, with sites waiting and over 1,500 energy unused in containers; any time no enemy is about | Builders rise above 2 (at most 5) only then; at level 3 the new extensions are finished before the rampart line | 0059 |
