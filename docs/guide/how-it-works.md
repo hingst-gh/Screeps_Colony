@@ -197,6 +197,10 @@ are wanted, scouts keep the corner rooms and every promising room
 further off looked at every 3,000 ticks. Guards are sent to a room
 further off where we dig, as to a room next door.
 
+A creep crossing a room on the way steps off the edge tile it arrives
+on at once, then walks to the nearest tile of the edge that leads on.
+Standing on an edge tile would carry it back out (change 62).
+
 A source in use gives way to one not in use only when the new one's
 forecast return is 1.3 times better. Its crew walks over. A source
 whose road has been started is never given up this way.

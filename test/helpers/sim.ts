@@ -36,6 +36,10 @@ const C = {
   FIND_MY_CONSTRUCTION_SITES: 114,
   FIND_HOSTILE_CREEPS: 103,
   FIND_MY_CREEPS: 102,
+  FIND_EXIT_TOP: 1,
+  FIND_EXIT_RIGHT: 3,
+  FIND_EXIT_BOTTOM: 5,
+  FIND_EXIT_LEFT: 7,
   FIND_MINERALS: 116,
   FIND_DEPOSITS: 122,
   FIND_TOMBSTONES: 118,
@@ -157,6 +161,14 @@ export class SimPos {
       steps.push({ x, y });
     }
     return steps;
+  }
+  // The nearest tile of one edge of the room: here, its middle.
+  findClosestByPath(side: number): SimPos | null {
+    if (side === 1) return new SimPos(25, 0, this.roomName);
+    if (side === 3) return new SimPos(49, 25, this.roomName);
+    if (side === 5) return new SimPos(25, 49, this.roomName);
+    if (side === 7) return new SimPos(0, 25, this.roomName);
+    return null;
   }
   lookFor(_type: string): unknown[] {
     return Sim.current!.creeps.filter((c) => c.pos.x === this.x && c.pos.y === this.y && c.pos.roomName === this.roomName);
@@ -733,6 +745,11 @@ export class Sim {
           case C.FIND_MY_CREEPS: return here(sim.creeps).filter((c) => c.my);
           default: return [];
         }
+      },
+      // Which edge leads to a room next door, numbered as its exit.
+      findExitTo: (other: string): number => {
+        const found = Object.entries(sim.exitsOf(name)).find(([, room]) => room === other);
+        return found ? Number(found[0]) : -2;
       },
       getTerrain: () => ({ get: (x: number, y: number) => (sim.isWall(name, x, y) ? 1 : 0) }),
       createConstructionSite(x: number, y: number, type: string): number {
