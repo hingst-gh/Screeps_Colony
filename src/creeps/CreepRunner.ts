@@ -221,11 +221,15 @@ export class CreepRunner {
       case "withdraw": {
         const from = target as StructureContainer;
         if (creep.store.getFreeCapacity() === 0 || from.store[RESOURCE_ENERGY] === 0) return "done";
+        // A task may name an amount (the link beside storage: only what
+        // is beyond what goes on to the controller).
+        if (task.n !== undefined) return CreepRunner.act(creep, creep.withdraw(from, RESOURCE_ENERGY, Math.max(1, Math.min(task.n, from.store[RESOURCE_ENERGY], creep.store.getFreeCapacity()))), from, 1, "done");
         return CreepRunner.act(creep, creep.withdraw(from, RESOURCE_ENERGY), from, 1, "done");
       }
       case "transfer": {
         const to = target as StructureSpawn;
         if (energy === 0 || to.store.getFreeCapacity(RESOURCE_ENERGY) === 0) return "done";
+        if (task.n !== undefined) return CreepRunner.act(creep, creep.transfer(to, RESOURCE_ENERGY, Math.max(1, Math.min(task.n, energy, to.store.getFreeCapacity(RESOURCE_ENERGY)))), to, 1, "done");
         return CreepRunner.act(creep, creep.transfer(to, RESOURCE_ENERGY), to, 1, "done");
       }
       case "build": {
