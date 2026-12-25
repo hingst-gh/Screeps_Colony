@@ -154,3 +154,57 @@ describe("Footings", () => {
     expect(Footings.from(5, 1)).toEqual({ road: 1, plain: 2, swamp: 8 });
   });
 });
+
+describe("idle creeps keep off the tiles others need", () => {
+  const stand = (grid: Grid, ticks: number): void => {
+    for (let t = 0; t < ticks; t++) {
+      Mover.settle();
+      grid.tick();
+    }
+  };
+
+  it("steps off a road after a few ticks, and then stays put", () => {
+    const grid = new Grid({ W1N1: ["........", "........", "..====..", "........", "........", "........"] });
+    const idle = grid.add("idle", 3, 2, "W1N1");
+    stand(grid, 3);
+    expect(idle.pos.y).toBe(2); // not at once: it may only be pausing
+    stand(grid, 3);
+    expect(idle.pos.y).not.toBe(2);
+    const settled = `${idle.pos.x},${idle.pos.y}`;
+    stand(grid, 40);
+    expect(`${idle.pos.x},${idle.pos.y}`).toBe(settled);
+    expect(Mover.stats.yields).toBe(1);
+  });
+
+  it("leaves a gate in a wall and the tiles beside a spawn", () => {
+    const grid = new Grid({ W1N1: ["..........", "....#.....", "....#.....", "..........", "....#.....", "....#.....", "..........", ".........."] });
+    grid.build("spawn", 7, 5, "W1N1", { my: true });
+    const inGate = grid.add("gate", 4, 3, "W1N1");
+    const bySpawn = grid.add("spawn-side", 8, 6, "W1N1");
+    stand(grid, 8);
+    expect(inGate.pos.x).not.toBe(4);
+    expect(Math.max(Math.abs(bySpawn.pos.x - 7), Math.abs(bySpawn.pos.y - 5))).toBeGreaterThan(1);
+  });
+
+  it("does not move a creep from its work, a miner from its spot, or a creep with nowhere better to go", () => {
+    const grid = new Grid({ W1N1: ["........", "........", "..====..", "........", "........", "........", "........", "........"] });
+    const site = grid.build("extension", 3, 6, "W1N1");
+    // A builder on the road, in reach of its site from there and from off it: it steps off, toward the site's side.
+    const builder = grid.add("builder", 3, 2, "W1N1", ["work", "carry", "move"]);
+    builder.memory.task = { t: "build", id: site.id };
+    // A miner on its spot on the road stays.
+    const miner = grid.add("miner", 5, 2, "W1N1", ["work", "move"], { role: "miner" });
+    miner.memory.task = { t: "mine", id: "x", x: 5, y: 2 };
+    stand(grid, 8);
+    expect(builder.pos.y).toBe(3);
+    expect(builder.pos.getRangeTo(site.pos)).toBeLessThanOrEqual(3);
+    expect([miner.pos.x, miner.pos.y]).toEqual([5, 2]);
+    // In a corridor every tile is a passage: nowhere better, so it stays and is not asked every tick.
+    Mover.forget();
+    const narrow = new Grid({ W1N1: ["##############", "#............#", "##############"] });
+    const stuck = narrow.add("stuck", 6, 1, "W1N1");
+    stand(narrow, 30);
+    expect(stuck.pos.x).toBe(6);
+    expect(narrow.orders).toBe(0);
+  });
+});

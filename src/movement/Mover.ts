@@ -1,6 +1,7 @@
 import { Tuning } from "../config/Tuning";
 import { KeeperWatch } from "../keepers/KeeperWatch";
 import { Footings } from "./Footing";
+import { Lanes } from "./Lanes";
 import { RoomCosts } from "./RoomCosts";
 import { Standing } from "./Standing";
 import { WorldPos } from "../world/WorldPos";
@@ -51,6 +52,7 @@ export interface MoveStats {
   pushes: number; // idle creeps asked to step aside or trade places
   waits: number; // steps not ordered because they could not succeed
   detours: number; // searches for a way round other creeps
+  yields: number; // idle creeps that stepped off a road or out of a passage unasked
 }
 
 const OFFSETS: Array<[number, number]> = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]];
@@ -77,17 +79,20 @@ export class Mover {
   // simulator lets creeps share tiles, and switches this off.
   static solid = true;
 
-  static stats: MoveStats = { searches: 0, ops: 0, steps: 0, pushes: 0, waits: 0, detours: 0 };
+  static stats: MoveStats = { searches: 0, ops: 0, steps: 0, pushes: 0, waits: 0, detours: 0, yields: 0 };
 
   private static since = 0; // tick the counts above start from
   private static wants = new Map<string, Want>();
   private static trips = new Map<string, Trip>();
+  private static still = new Map<string, { x: number; y: number; room: string; since: number; yielded?: number }>(); // where each creep has stood, and since when
 
   static forget(): void {
     Mover.wants.clear();
     Mover.trips.clear();
+    Mover.still.clear();
     RoomCosts.forget();
-    Mover.stats = { searches: 0, ops: 0, steps: 0, pushes: 0, waits: 0, detours: 0 };
+    Lanes.forget();
+    Mover.stats = { searches: 0, ops: 0, steps: 0, pushes: 0, waits: 0, detours: 0, yields: 0 };
     Mover.since = typeof Game === "undefined" ? 0 : Game.time;
   }
 
@@ -101,14 +106,14 @@ export class Mover {
       Memory.walk === "stock"
         ? "Walking: the game's own moveTo, by the owner's switch. walking(\"new\") goes back to the bot's own."
         : "Walking: the bot's own (paths kept in the heap, creeps trade places and step aside). walking(\"stock\") switches to the game's own moveTo.",
-      `Over the last ${ticks} ticks, a tick: ${per(st.steps)} move orders, ${per(st.searches)} path searches (${per(st.detours)} of them for a way round other creeps), ${per(st.pushes)} idle creeps asked to step aside, ${per(st.waits)} steps held back because they could not succeed.`,
+      `Over the last ${ticks} ticks, a tick: ${per(st.steps)} move orders, ${per(st.searches)} path searches (${per(st.detours)} of them for a way round other creeps), ${per(st.pushes)} idle creeps asked to step aside, ${per(st.yields)} that left a road or a passage unasked, ${per(st.waits)} steps held back because they could not succeed.`,
       `About ${cpu.toFixed(2)} CPU a tick goes on walking (0.2 for each move order, 0.001 for each unit of search work).`,
     ].join("\n");
   }
 
   // Start the account afresh.
   static recount(): void {
-    Mover.stats = { searches: 0, ops: 0, steps: 0, pushes: 0, waits: 0, detours: 0 };
+    Mover.stats = { searches: 0, ops: 0, steps: 0, pushes: 0, waits: 0, detours: 0, yields: 0 };
     Mover.since = Game.time;
   }
 
@@ -132,7 +137,7 @@ export class Mover {
   // decides where creeps go.
   static settle(): void {
     if (Mover.since === 0 || Game.time - Mover.since > Tuning.MOVE_ACCOUNT_TICKS) Mover.recount();
-    if (Mover.wants.size === 0) return;
+    if (Mover.wants.size === 0 && !Mover.solid) return;
     const round: Round = { at: new Map(), claimed: new Map(), pushed: new Set(), others: new Map(), plans: new Map(), verdict: new Map() };
     if (Mover.solid) {
       for (const creep of Object.values(Game.creeps)) {
@@ -157,9 +162,52 @@ export class Mover {
       if (!Mover.solid) Mover.order(want.creep, round.plans.get(want.creep.name)!.next);
       else if (!Mover.resolve(want.creep.name, round)) Mover.stats.waits++;
     }
+    if (Mover.solid) Mover.clearLanes(round);
     Mover.wants.clear();
     if (Game.time % Tuning.MOVE_TIDY_TICKS === 0) {
       for (const name of Mover.trips.keys()) if (!Game.creeps[name]) Mover.trips.delete(name);
+      for (const name of Mover.still.keys()) if (!Game.creeps[name]) Mover.still.delete(name);
+    }
+  }
+
+  // Creeps standing still on a tile others need (see Lanes) step off
+  // it without being asked: to a tile beside them that is no lane, free,
+  // and still in reach of their work. One that has no such tile stays.
+  private static clearLanes(round: Round): void {
+    for (const creep of Object.values(Game.creeps)) {
+      const name = creep.name;
+      const here = creep.pos;
+      const was = Mover.still.get(name);
+      const moving = Mover.wants.has(name) || round.pushed.has(name);
+      if (moving || !was || was.x !== here.x || was.y !== here.y || was.room !== here.roomName) {
+        Mover.still.set(name, { x: here.x, y: here.y, room: here.roomName, since: Game.time, yielded: was?.yielded });
+        continue;
+      }
+      if (Game.time - was.since < Tuning.MOVE_IDLE_TICKS) continue;
+      if (was.yielded !== undefined && Game.time - was.yielded < Tuning.MOVE_YIELD_REST) continue;
+      if (creep.spawning || creep.fatigue > 0 || !Standing.movable(creep)) continue;
+      if (!Lanes.is(here.roomName, here.x, here.y)) continue;
+      const reach = Standing.reach(creep);
+      const terrain = Game.map.getRoomTerrain(here.roomName);
+      const costs = RoomCosts.of(here.roomName);
+      for (const [dx, dy] of OFFSETS) {
+        const x = here.x + dx;
+        const y = here.y + dy;
+        if (x < 1 || x > 48 || y < 1 || y > 48 || terrain.get(x, y) === TERRAIN_MASK_WALL) continue;
+        if (costs && costs.get(x, y) === 255) continue;
+        const spot = `${here.roomName}:${x}:${y}`;
+        if (round.at.has(spot) || round.claimed.has(spot)) continue;
+        if (reach && Math.max(Math.abs(reach.pos.x - x), Math.abs(reach.pos.y - y)) > reach.range) continue;
+        if (Lanes.is(here.roomName, x, y)) continue;
+        round.claimed.set(spot, name);
+        Mover.order(creep, new RoomPosition(x, y, here.roomName));
+        Mover.stats.yields++;
+        was.yielded = Game.time;
+        break;
+      }
+      // Asked once; whether it stepped or had nowhere to go, it is left
+      // alone for a while.
+      was.yielded = Game.time;
     }
   }
 

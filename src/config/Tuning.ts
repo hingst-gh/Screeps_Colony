@@ -323,6 +323,11 @@ export const Tuning = {
   // Search work allowed for one path, for each room it may touch.
   MOVE_SEARCH_OPS: 2000,
   MOVE_SEARCH_OPS_MAX: 16000,
+  // A creep that has stood this many ticks on a road, in a passage, by a
+  // spawn or at the room's edge steps off it; it is not asked again for
+  // the second number of ticks.
+  MOVE_IDLE_TICKS: 3,
+  MOVE_YIELD_REST: 25,
   // The walking account shown by walking() starts afresh this often.
   MOVE_ACCOUNT_TICKS: 3000,
   // How often paths of creeps that have died are cleared from the heap.
