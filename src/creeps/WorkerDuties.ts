@@ -203,7 +203,9 @@ export class WorkerDuties {
       case "build": {
         // The order is in BuildOrder: a nearly finished site, then the most
         // important kind, then the one closest to done.
-        const site = BuildOrder.next(view.sites);
+        const colony = Memory.colonies?.[view.room.name];
+        const quiet = view.hostiles.length === 0 && colony?.war === undefined && !(colony?.siege !== undefined && colony.siege > Game.time);
+        const site = BuildOrder.next(view.sites, quiet);
         if (!site) return undefined;
         return { t: "build", id: site.id, why: `building a ${site.structureType}` };
       }

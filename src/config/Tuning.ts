@@ -134,6 +134,11 @@ export const Tuning = {
   // distance, to allow for detours, loading and waiting.
   HAUL_DETOUR: 1.3,
   BUILDERS: 2,
+  // Before storage stands, with sites waiting: one more builder for each
+  // this much energy lying unused in the containers, up to the limit.
+  // Full containers mean the miners dig for nothing.
+  BUILDER_PER_SPARE: 1500,
+  BUILDERS_SPARE_MAX: 5,
   // Below this spawn capacity the room is too poor for two of each.
   SMALL_ROOM_CAPACITY: 400,
   // Standard upgraders stand by the controller and are fed there. There

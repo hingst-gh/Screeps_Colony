@@ -9,6 +9,17 @@ describe("the order sites are built in", () => {
     expect(next?.id).toBe("b");
   });
 
+  it("in quiet times builds extensions before ramparts, and under threat the other way round", () => {
+    const sites = [
+      { id: "r", structureType: "rampart", progress: 0, progressTotal: 1 },
+      { id: "e", structureType: "extension", progress: 0, progressTotal: 3000 },
+      { id: "c", structureType: "container", progress: 0, progressTotal: 5000 },
+    ];
+    expect(BuildOrder.next(sites, true)?.id).toBe("e");
+    expect(BuildOrder.next(sites)?.id).toBe("r");
+    expect(BuildOrder.next(sites.slice(0, 1).concat(sites.slice(2)), true)?.id).toBe("r");
+  });
+
   it("finishes a nearly done site first, whatever its kind", () => {
     const next = BuildOrder.next([site("a", "extension", 2920, 3000), site("b", "tower", 0, 5000)]);
     expect(next?.id).toBe("a");
