@@ -1,4 +1,4 @@
-# Change 80: keeper rooms one level earlier, with a pair of hunters
+# Change 83: keeper rooms one level earlier, with a pair of hunters
 
 Part of the Source Keeper room work Drenin asked for on 2026-12-24.
 
