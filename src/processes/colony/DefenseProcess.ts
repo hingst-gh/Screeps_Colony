@@ -903,7 +903,11 @@ export class DefenseProcess extends ColonyChild {
     if (!before || before.id !== weakest.id || before.at !== Game.time - 1) return undefined;
     const rate = before.hits - weakest.hits;
     if (rate <= 0) return undefined;
-    return { ticks: weakest.hits / rate, held: DefenseProcess.choices[this.roomName]?.choice.wins ?? false };
+    // The model's winning defenders only hold the wall if they stand
+    // here: one still to be made takes longer than the wall has left.
+    const choice = DefenseProcess.choices[this.roomName]?.choice;
+    const standing = ColonyStore.byRole(this.roomName, "defender").filter((c) => !c.spawning && c.pos.roomName === this.roomName).length;
+    return { ticks: weakest.hits / rate, held: choice !== undefined && choice.wins && standing >= choice.melee + choice.ranged };
   }
 
   override status(): string {

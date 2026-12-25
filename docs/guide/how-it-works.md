@@ -1299,8 +1299,9 @@ towers cannot hold (or no tower). `explain("Defense W24S27")` shows it.
 - **Safe mode** goes on in four cases, always with attackers that can
   do damage: a spawn, tower or storage is under half health; the towers
   cannot hold and an attacker is within 4 tiles of one of those; the
-  towers cannot hold, the battle model finds no defenders that would
-  kill the force, and a rampart of the line would fall within 15 ticks
+  towers cannot hold, the defenders that would kill the force in the
+  battle model do not exist or are not made yet, and a rampart of the
+  line would fall within 15 ticks
   at the rate it is losing hits (so the wall is still there to repair
   when safe mode ends); or an
   enemy CLAIM creep comes within 6 tiles of the controller (one that

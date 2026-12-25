@@ -20,6 +20,7 @@ export interface SafeModeFacts {
   // The rampart of the line that is being broken: at the rate measured,
   // the ticks until it falls, and whether the battle model has our
   // towers and defenders kill the force first.
+  // Defenders the model counts on must be standing in the room.
   breach?: { ticks: number; held: boolean };
 }
 

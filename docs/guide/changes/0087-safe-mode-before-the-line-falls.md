@@ -38,3 +38,10 @@ beat is fought, not shut out.
 ## Not seen live yet
 
 Needs a boosted attack on a room of ours.
+
+## Added the same night
+
+The case also applies when the model does find defenders that win but
+they are not standing in the room yet: a plain squad of seven opens a
+level 4 wall at its peace-time strength in about 50 ticks, and one
+defender takes over 100 to make.
