@@ -12,7 +12,7 @@ interface LogMemory {
   tags: { [tag: string]: LogLevel };
 }
 
-type Role = "pioneer" | "miner" | "hauler" | "builder" | "upgrader" | "excessUpgrader" | "defender" | "remoteMiner" | "remoteHauler" | "reserver" | "claimer" | "guard" | "scout" | "mineralMiner" | "keeper" | "depositMiner" | "siege" | "hunter" | "idle";
+type Role = "pioneer" | "miner" | "hauler" | "builder" | "upgrader" | "excessUpgrader" | "defender" | "remoteMiner" | "remoteHauler" | "reserver" | "claimer" | "guard" | "scout" | "mineralMiner" | "keeper" | "depositMiner" | "siege" | "hunter" | BankBodyKind | "idle";
 
 // One job a creep is carrying out. Written by a process, performed by the
 // creep runner, deleted when finished.
@@ -23,6 +23,9 @@ interface TaskMemory {
   x?: number; // for "mine" and "upgrade": the tile to stand on; for "park": the tile to wait near
   y?: number;
   n?: number; // for "harvest": ticks spent unable to reach a free tile beside the source
+  er?: string; // for "travel" through a room on the way: that room, and the tile of its edge to leave by
+  ex?: number;
+  ey?: number;
   by?: string; // label of the process that gave the task
   why?: string; // its reason, shown by why(creepName)
 }
@@ -50,7 +53,7 @@ interface CreepMemory {
 // A standing wish for creeps of one kind, renewed by the process that needs them.
 // Siege bodies: wrecker, healer or ranged fighter, and the boost tier (1 to
 // 3) they are shaped for; none for an unboosted body (siege/Arsenal.ts).
-type SiegeBodyKind = `siege${"Wrecker" | "Healer" | "Ranged"}${"" | "1" | "2" | "3"}` | "siegeRaid" | `siegeBounce_${number}_${number}_${number}`; // bounce: TOUGH, HEAL and MOVE counts, chosen by siege/Attrition.ts
+type SiegeBodyKind = `siege${"Wrecker" | "Healer" | "Ranged"}${"" | "1" | "2" | "3"}` | "siegeRaid" | "siegeBlock" | `siegeBounce_${number}_${number}_${number}`; // bounce: TOUGH, HEAL and MOVE counts, chosen by siege/Attrition.ts
 
 // Source Keeper rooms: the hunter that kills keepers, named for the lairs
 // it keeps clear, and the miner, named for the ticks of each refill it
@@ -60,7 +63,7 @@ type KeeperBodyKind = `hunter_${number}` | `lairMiner_${number}`;
 interface SpawnRequest {
   key: string; // "hauler", or "miner:<sourceId>"
   role: Role;
-  kind: "worker" | "miner" | "hauler" | "roadHauler" | "upgrader" | "defender" | "archer" | "remoteMiner" | "reservedMiner" | "reserver" | "claimer" | "guard" | "scout" | "mineralMiner" | "keeper" | "depositMiner" | KeeperBodyKind | SiegeBodyKind; // which body recipe
+  kind: "worker" | "miner" | "linkMiner" | "hauler" | "roadHauler" | "upgrader" | "defender" | "archer" | "remoteMiner" | "reservedMiner" | "reserver" | "claimer" | "guard" | "scout" | "mineralMiner" | "keeper" | "depositMiner" | KeeperBodyKind | BankBodyKind | SiegeBodyKind; // which body recipe
   want: number; // how many should be alive
   for?: string; // the colony the creep will belong to, when it is made for another room (settlers)
   priority: number;
@@ -73,11 +76,32 @@ interface SpawnRequest {
   tick: number; // last renewed
 }
 
+// The creeps of a power bank crew: both a role and a body recipe.
+type BankBodyKind = "bankAttacker" | "bankHealer" | "bankHauler";
+
+// One power bank being broken and carried home.
+interface BankJobMemory {
+  room: string;
+  x: number;
+  y: number;
+  rooms: number; // distance in rooms
+  power: number;
+  until: number; // the tick the bank decays
+  pairs: number; // attacker and healer pairs hitting at once
+  haulers: number;
+  hits: number; // the bank's hits at the last look
+  since: number;
+  phase: "break" | "carry" | "over";
+  seen?: number; // tick of the last look at the bank
+  why?: string; // why it ended
+}
+
 interface ColonyMemory {
   stage: number;
   stageSince: number;
   spawn: { [key: string]: SpawnRequest };
   threat: number; // hostiles the bot may fire on, seen last check
+  bank?: BankJobMemory; // the power bank this colony is breaking (processes/colony/BankProcess.ts)
   siege?: number; // an enemy force able to do damage is counted as present (seen here or next door lately); holds until this tick
   war?: number; // tick of the last check that found a hostile player who has attacked this room
   raise?: boolean; // at war: storage holds the defence stock, so walls may be raised past the usual goal
@@ -88,6 +112,7 @@ interface ColonyMemory {
   wall?: { t: number[]; at: number; level: number }; // the rampart line: tiles as x*50+y, when planned, at which level
   core?: { lx: number; ly: number; tx?: number; ty?: number }; // tiles beside storage: its link, and the terminal to come
   clink?: { x: number; y: number; d: number; ok: boolean }; // the controller's link: tile, steps from storage, worth building
+  slinks?: { [sourceId: string]: { x: number; y: number; d: number; ok: boolean } }; // a link beside a source's digging tile: tile, steps from storage, worth building
   ledger?: LedgerMemory;
   share?: { r: string; n: number; to: string; at: number; why: string }; // a send to another of our rooms waiting at the terminal: resource, amount, room, since when
   labs?: { x: number; y: number; r?: [string, string, string] }; // the lab block's top-left tile, and what the labs make: reagent, reagent, product
@@ -193,7 +218,7 @@ interface RoomIntelMemory {
   sp?: number; // spawns standing
   en?: number; // energy in storage and terminal, in thousands
   min?: string; // the room's mineral
-  pb?: { x: number; y: number; p: number; until: number }; // a power bank: where, how much power, the tick it decays
+  pb?: { x: number; y: number; p: number; until: number; h?: number; s?: number; by?: string }; // a power bank: where, how much power, the tick it decays
   port?: boolean; // a portal stands here
 }
 
@@ -252,6 +277,7 @@ interface Memory {
   wanted?: { [room: string]: { at: number; why: string } }; // rooms outside the agreed list the bot would like, for the owner to ask the league about
   agreed?: string[]; // rooms the owner has agreed with allies that we may claim (console: agree, disagree)
   pixels?: { made: number; last?: number; why?: string }; // pixels the bot made from spare CPU
+  market?: { reserve?: number; noBuy?: boolean; earned?: number; spent?: number; fees?: number }; // the owner's market settings (console: market) and running totals in credits
   siege?: SiegeMemory; // rooms the owner has named for a siege (console: besiege, unsiege, sieges)
 }
 
@@ -270,7 +296,7 @@ interface ExpansionMemory {
 type SiegeGoal = "threat" | "claim" | "outposts" | "ally";
 
 interface SiegeMemory {
-  targets: { [room: string]: { goal: SiegeGoal; ally?: string; at: number; nuke?: { at: number; x: number; y: number } } }; // ally: the league member we help there; at: tick it was named; nuke: where and when a nuke of ours lands there
+  targets: { [room: string]: { goal: SiegeGoal; ally?: string; at: number; start?: number; nuke?: { at: number; x: number; y: number } } }; // ally: the league member we help there; at: tick it was named; start: the tick a joint siege begins, as agreed; nuke: where and when a nuke of ours lands there
   ops?: { [room: string]: SiegeOpMemory }; // what the bot is doing about each target (siege/SiegeProcess.ts)
 }
 
@@ -292,6 +318,8 @@ interface SiegeOpMemory {
   attr?: { phase: "probe" | "run"; x: number; y: number; next: string; damage: number; towers: number; body: [number, number, number]; probe: number; passes: number; theirs: number; last: { [creep: string]: number }; mark: number; markTheirs: number; onStation: number; arrived?: boolean }; // war of attrition: the exit tile bounced on, the room next door, the body in use, and what the towers have spent on it
   raid?: { owner: string; rooms: string[]; at?: string; quiet: { [room: string]: number }; avoid: { [room: string]: number }; theirs: number; last: { [creep: string]: { id: string; cost: number; room: string } }; hits: { [creep: string]: number }; counted: string[]; found: number; until?: number }; // outposts: the rooms looked at, where the raiders are, and what the owner has lost
   note?: string; // why the room itself cannot be taken, kept while its outposts are raided instead
+  block?: { x: number; y: number; no?: boolean; until?: number; asked?: boolean }; // the tile next to the controller from which a CLAIM creep blocks safe mode; `no`: not worth it or not reachable; `until`: blocked up to this tick
+  incoming?: number[]; // landing ticks of nukes seen in flight there, anybody's
   formed?: number; // the fight (by its starting tick) whose first group has met inside the room
   mode?: "drain" | "break" | "attrition" | "raid"; // "drain": healers empty the towers first; "break": the towers are empty, the wreckers follow
   budget?: number; // energy this siege may cost in all

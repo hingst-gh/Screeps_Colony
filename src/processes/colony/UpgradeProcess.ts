@@ -7,6 +7,7 @@ import { Lifecycle } from "../../creeps/Lifecycle";
 import { WorkerDuties } from "../../creeps/WorkerDuties";
 import { Matcher } from "../../hauling/Matcher";
 import { UpgradePlan } from "../../upgrade/UpgradePlan";
+import { Downgrade } from "../../upgrade/Downgrade";
 import { ColonyChild } from "./ColonyChild";
 
 // Keeps the controller upgrading, with two kinds of creep.
@@ -56,13 +57,16 @@ export class UpgradeProcess extends ColonyChild {
     // that is spent on extra upgrading.
     const reserve = Tuning.EXCESS_RESERVE_ENERGY + (view.storage ? Math.max(Tuning.STORAGE_RESERVE_ENERGY, SiegePlan.reserve(controller.level)) : 0);
     this.state.reserve = reserve;
-    const crew = UpgradePlan.crew(spare, capacity, works, box ? spots.length : 1, reserve);
+    // At level 8 the game takes at most 15 energy a tick from a room.
+    const capped = controller.level >= 8;
+    this.state.capped = capped;
+    const crew = UpgradePlan.crew(spare, capacity, works, box ? spots.length : 1, reserve, capped, typeof CONTROLLER_MAX_UPGRADE_PER_TICK === "number" ? CONTROLLER_MAX_UPGRADE_PER_TICK : 15);
     // While building holds upgrading back, the upgraders' container gets
     // no energy, so no upgrader is ordered either: one would stand idle.
     // Those alive stay and use what is left.
-    const kept = SiegePlan.holdUpgrading(this.colony, view.storage?.store[RESOURCE_ENERGY], controller.ticksToDowngrade, Game.time);
+    const kept = SiegePlan.holdUpgrading(this.colony, view.storage?.store[RESOURCE_ENERGY], controller.ticksToDowngrade, Game.time, Downgrade.guardBelow(controller.level));
     this.state.kept = kept ?? "";
-    const held = kept ? 1 : BuildOrder.holding(view.sites, view.storage?.store[RESOURCE_ENERGY], controller.ticksToDowngrade);
+    const held = kept ? 1 : BuildOrder.holding(view.sites, view.storage?.store[RESOURCE_ENERGY], controller.ticksToDowngrade, Downgrade.guardBelow(controller.level));
     this.state.held = held;
     const excess = held > 0 ? { count: 0, works: 0, energy: 0 } : crew.excess;
     let want = 0;
@@ -81,6 +85,8 @@ export class UpgradeProcess extends ColonyChild {
         by: this.label,
         reason: held > 0
           ? `none ordered while ${held} spawn, tower, extension or storage sites wait to be built`
+          : capped
+          ? "level 8: the game takes at most 15 energy a tick from a room, which one upgrader does"
           : box
           ? `a budget of ${crew.budget} WORK parts (${spare} energy unused), ${works} on each standard upgrader, with room for ${spots.length} to stand at the controller`
           : "upgrading until the container by the controller is built",
@@ -131,7 +137,7 @@ export class UpgradeProcess extends ColonyChild {
       // stays, and haulers hand it energy there (HaulingProcess).
       const fed = ColonyStore.byRole(room, "hauler").length > 0;
       for (const creep of [...upgraders, ...roamers]) {
-        if (creep.memory.task?.t === "upgrade" && controller.ticksToDowngrade >= Tuning.CONTROLLER_GUARD_TICKS) delete creep.memory.task;
+        if (creep.memory.task?.t === "upgrade" && controller.ticksToDowngrade >= Downgrade.guardBelow(controller.level)) delete creep.memory.task;
         const stays = fed && creep.pos.getRangeTo(site) <= 3;
         WorkerDuties.assign(creep, view, ["guard", "build"], { by: this.label, allowHarvest, topUp: true, only: stays ? { x: creep.pos.x, y: creep.pos.y, range: 1 } : undefined });
       }
@@ -182,6 +188,7 @@ export class UpgradeProcess extends ColonyChild {
     } else if ((this.state.held as number) > 0) {
       lines.push(`No upgraders are ordered for now: ${this.state.held} spawn, tower, extension or storage sites are waiting, and builders get the energy first. Upgraders already alive use what is left.`);
     }
+    if (this.state.capped) lines.push("Level 8: the game lets a room put at most 15 energy a tick into its controller, so one standard upgrader is kept and no excess upgraders. That still counts toward the account's level. Unused energy goes to walls, the nuker, the power spawn, other rooms and the market.");
     lines.push(
       this.stage < 2
         ? "Stage 1: pioneers upgrade when nothing else needs doing, so no upgraders are ordered."

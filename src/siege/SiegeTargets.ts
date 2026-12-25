@@ -44,17 +44,21 @@ export class SiegeTargets {
   }
 
   // The owner's word. Returns what to tell them.
-  static add(room: string, goal: SiegeGoal = "threat", ally?: string): string {
+  // `start`: for a joint siege, the game tick agreed with the ally. The
+  // squad is made in time and walks in at that tick, not before.
+  static add(room: string, goal: SiegeGoal = "threat", ally?: string, start?: number): string {
     if (!(goal in SiegeTargets.GOALS)) return `Unknown goal "${goal}". Goals: ${Object.keys(SiegeTargets.GOALS).join(", ")}.`;
     const no = SiegeTargets.refusal(room);
     if (no) return `Refused. ${no}`;
     if (goal === "ally" && !SiegeTargets.friend(ally)) return `Refused. Goal "ally" needs the name of an ally or league member as third argument${ally ? `; ${ally} is neither` : ""}.`;
+    if (start !== undefined && (!Number.isFinite(start) || start <= Game.time)) return `Refused. The start tick ${start} is not in the future; it is tick ${Game.time} now.`;
     const memory = (Memory.siege ??= { targets: {} });
-    memory.targets[room] = { goal, at: Game.time, ...(goal === "ally" ? { ally } : {}) };
+    memory.targets[room] = { goal, at: Game.time, ...(goal === "ally" ? { ally } : {}), ...(start !== undefined ? { start: Math.floor(start) } : {}) };
     const owner = SiegeTargets.ownerOf(room);
     return [
       `${room} is on the siege list. Goal: ${SiegeTargets.GOALS[goal]}.`,
       owner ? `Owner as known: ${owner}.` : "Its owner has not been seen yet; it is checked again before anything is sent.",
+      ...(start !== undefined ? [`Start agreed for tick ${Math.floor(start)}, ${Math.floor(start) - Game.time} ticks from now: the squad is made in time and waits next door until then.`] : []),
       `The bot now scouts it, and sends a squad only if the numbers work and the home room has energy to spare. explain("Siege") shows where it stands, siegeplan("${room}") what it would take. unsiege("${room}") calls it off.`,
     ].join("\n");
   }
@@ -69,7 +73,7 @@ export class SiegeTargets {
   static describe(): string {
     const lines = Object.entries(SiegeTargets.all()).map(([room, t]) => {
       const no = SiegeTargets.refusal(room);
-      return `  ${room}: ${t.goal}${t.ally ? ` with ${t.ally}` : ""}, named at tick ${t.at}${no ? `. ON HOLD: ${no}` : ""}`;
+      return `  ${room}: ${t.goal}${t.ally ? ` with ${t.ally}` : ""}${t.start ? `, starting at tick ${t.start}` : ""}, named at tick ${t.at}${no ? `. ON HOLD: ${no}` : ""}`;
     });
     return lines.length > 0 ? ["Siege list (named by you):", ...lines].join("\n") : 'Siege list: empty. besiege("W1N1", "threat") names a room; goals are threat, claim, outposts, ally.';
   }

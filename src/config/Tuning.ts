@@ -93,12 +93,68 @@ export const Tuning = {
   TERMINAL_ENERGY: 10000,
   TERMINAL_ENERGY_STEP: 2000,
   TERMINAL_MIN_RESERVE: 30000,
+  // Level 8 buildings that cost 100,000 each (power spawn, nuker) are
+  // only started while storage holds this much energy.
+  LATE_BUILD_ENERGY: 100000,
+  // Buildings of levels 6 to 8 that get a rampart over them, after the
+  // spawns, towers and storage have theirs.
+  RAMPART_OVER_LATE: ["terminal", "factory", "powerSpawn", "nuker"] as string[],
+  // The power spawn is loaded only while storage holds this much energy:
+  // every unit of power processed costs 50. It is topped up when it
+  // holds less than POWER_SPAWN_POWER_LOW power or POWER_SPAWN_ENERGY_LOW
+  // energy.
+  POWER_SPAWN_ABOVE: 100000,
+  POWER_SPAWN_POWER_LOW: 20,
+  POWER_SPAWN_ENERGY_LOW: 2500,
+  // The nuker takes 300,000 energy and 5,000 ghodium. Energy goes in
+  // only from what storage holds above NUKER_FILL_ABOVE; ghodium only
+  // from what the room holds above NUKER_GHODIUM_KEEP, which the labs
+  // keep for their own compounds.
+  NUKER_FILL_ABOVE: 150000,
+  NUKER_GHODIUM_KEEP: 1000,
   // The factory is kept stocked for this many batches of what it makes.
   FACTORY_BATCHES: 5,
   // A keeper with fewer ticks left picks nothing up.
   KEEPER_LAST_TICKS: 30,
   // How often the terminal looks for a buyer.
   TRADE_SELL_INTERVAL: 25,
+  // The market. A price is trusted once the game's history shows this
+  // many days of trade and this much traded; it is read again every
+  // MARKET_GUIDE_TICKS.
+  MARKET_MIN_DAYS: 5,
+  MARKET_MIN_VOLUME: 1000,
+  MARKET_GUIDE_TICKS: 1000,
+  // Selling: to a buy order only at this share of the usual price,
+  MARKET_SELL_FLOOR: 0.85,
+  // or at this share while we hold fewer credits than the reserve and
+  // cannot pay the fee of a sell order.
+  MARKET_BOOT_FLOOR: 0.5,
+  // Our own sell orders start at the usual price and drop by a step for
+  // every MARKET_ASK_TICKS they stand unsold, down to the floor. The
+  // game takes MARKET_ORDER_FEE of an order's value when it is placed;
+  // one order's fee uses at most MARKET_FEE_SHARE of our credits.
+  MARKET_ASK: 1,
+  MARKET_ASK_STEP: 0.05,
+  MARKET_ASK_TICKS: 5000,
+  MARKET_ORDER_FEE: 0.05,
+  MARKET_FEE_SHARE: 0.2,
+  // What is for sale: a base mineral above MARKET_MINERAL_KEEP in the
+  // room, a bar above MARKET_BAR_KEEP, finished goods entirely; at most
+  // MARKET_BATCH of one kind at a time.
+  MARKET_MINERAL_KEEP: 20000,
+  MARKET_BAR_KEEP: 2000,
+  MARKET_BATCH: 5000,
+  // Buying: only base minerals a room's labs are short of (under
+  // MARKET_BUY_BELOW, bought up to MARKET_BUY_TO), only at this share
+  // of the usual price or less, never with credits under the reserve,
+  // and one purchase uses at most MARKET_BUY_SHARE of the credits above
+  // it. Looked at every MARKET_BUY_INTERVAL ticks.
+  MARKET_BUY_CEILING: 1.15,
+  MARKET_CREDIT_RESERVE: 10000,
+  MARKET_BUY_SHARE: 0.2,
+  MARKET_BUY_BELOW: 1000,
+  MARKET_BUY_TO: 3000,
+  MARKET_BUY_INTERVAL: 200,
   // The mineral is dug only while storage holds at least this much energy,
   MINERAL_MIN_ENERGY: 20000,
   // and until the colony holds this much of it.
@@ -175,6 +231,10 @@ export const Tuning = {
   // --- Work ---------------------------------------------------------------
   // Below this many ticks to downgrade, saving the controller comes first.
   CONTROLLER_GUARD_TICKS: 5000,
+  // The game refuses safe mode once the downgrade timer is under half
+  // its full length minus 5,000 (upgrade/Downgrade.ts). The timer is
+  // topped up when it comes within this many ticks of that line.
+  SAFE_MODE_DOWNGRADE_MARGIN: 3000,
   // Piles smaller than this are not worth a trip.
   MIN_PICKUP: 50,
   // A partly full pioneer between two jobs stops for loose energy within
@@ -560,6 +620,15 @@ export const Tuning = {
   // of what it carries per step of distance (its body, over its life, for
   // the trip there and back). So a link pays from about 15 steps.
   LINK_MIN_DISTANCE: 15,
+  // Which links are built first when the level allows fewer than are
+  // worth having: the saving of a link grows with the distance and with
+  // the energy that goes through it each tick. A source gives 10; the
+  // controller takes about this much.
+  LINK_CONTROLLER_FLOW: 15,
+  LINK_SOURCE_FLOW: 10,
+  // The link beside storage is emptied into storage once it holds this
+  // much that the controller's link will not take.
+  LINK_UNLOAD_MIN: 200,
   // A link sends when it holds at least this much and the other has room for it.
   LINK_SEND_MIN: 400,
 
@@ -699,6 +768,15 @@ export const Tuning = {
   // AVOID ticks, one where another player's creep hit ours after
   // ALLY_AVOID. The raiders leave a room when its guards have this share
   // of their strength.
+  // How long before anybody's nuke lands in a besieged room our creeps
+  // leave it. The walk out is at most 50 tiles.
+  SIEGE_NUKE_CLEAR_TICKS: 80,
+  // A CLAIM creep attacks the controller of a besieged room that has a
+  // safe mode in hand, where the controller can be walked up to: no
+  // safe mode can start for 1,000 ticks after that.
+  SIEGE_BLOCK_SAFE_MODE: true,
+  // How long a complete squad waits next door for that creep.
+  SIEGE_BLOCK_WAIT_TICKS: 150,
   // Whether a siege that cannot be fought at the room raids its
   // outposts meanwhile.
   SIEGE_RAID_FALLBACK: true,
@@ -778,9 +856,40 @@ export const Tuning = {
   KEEPER_LAIRS_PLANNED: 3,
   // A hunter is ordered just ahead of the remote miners it makes room for.
   SPAWN_PRIORITY_HUNTER: 47,
+  // Ticks added to the time a hunter's successor is ordered ahead.
+  KEEPER_HUNTER_LEAD_EXTRA: 100,
   // What a tile within a keeper's reach costs a working creep's route
   // (open ground is 1 or 2, swamp 5 or 10), and how long before a keeper
   // appears the tiles round its lair and source start to cost that.
   KEEPER_REACH_COST: 30,
   KEEPER_PATH_LEAD_TICKS: 25,
+  // Power. Banks in the highway rooms are broken by pairs of an attacker
+  // and a healer; the power is carried home and the power spawn turns it
+  // into account power level, one power and 50 energy at a time.
+  // Processing runs while storage holds at least this much energy.
+  POWER_PROCESS_MIN_ENERGY: 150000,
+  // Banks are worked from this controller level, while storage holds this
+  // much energy, and while the room holds less power than the stock cap.
+  POWER_BANK_FROM_LEVEL: 8,
+  POWER_BANK_MIN_ENERGY: 200000,
+  POWER_STOCK_MAX: 12000,
+  // A bank is worth it when all its creeps cost at most this much energy
+  // for each power brought home.
+  POWER_BANK_MAX_ENERGY_PER_POWER: 15,
+  // At most this many pairs hit one bank at a time.
+  POWER_BANK_MAX_PAIRS: 3,
+  // Walking: ticks allowed per room, plus a margin.
+  POWER_BANK_TICKS_PER_ROOM: 55,
+  POWER_BANK_WALK_MARGIN: 50,
+  // Ticks to make one pair, and what a pair loses waiting for each other.
+  POWER_BANK_PAIR_SPAWN_TICKS: 300,
+  POWER_BANK_PAIR_WAIT: 150,
+  // The bank must be expected to break this long before it decays.
+  POWER_BANK_DECAY_MARGIN: 200,
+  // Ticks to make one carrier, and slack on their arrival.
+  POWER_BANK_HAULER_SPAWN_TICKS: 150,
+  POWER_BANK_HAULER_MARGIN: 100,
+  // An attacker hits only while it has this share of its hits.
+  POWER_BANK_ATTACK_HEALTH: 0.6,
+  SPAWN_PRIORITY_BANK: 23,
 } as const;

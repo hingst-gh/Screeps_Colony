@@ -59,3 +59,48 @@ describe("remote sources beyond the rooms next door", () => {
     expect(sim.remoteHarvested).toBeGreaterThan(before);
   });
 });
+
+describe("a creep on the edge of a room it is only crossing", () => {
+  it("knows which edge it is on and which tiles lead into the room", () => {
+    expect(CreepRunner.edgeOf({ x: 37, y: 0 })).toBe("1");
+    expect(CreepRunner.edgeOf({ x: 49, y: 20 })).toBe("3");
+    expect(CreepRunner.edgeOf({ x: 12, y: 49 })).toBe("5");
+    expect(CreepRunner.edgeOf({ x: 0, y: 20 })).toBe("7");
+    expect(CreepRunner.edgeOf({ x: 10, y: 10 })).toBeUndefined();
+    // Straight in first, then the tile to either side; directions as the game numbers them.
+    expect(CreepRunner.inward({ x: 37, y: 0 }, "1")).toEqual([
+      { x: 37, y: 1, direction: 5 },
+      { x: 36, y: 1, direction: 6 },
+      { x: 38, y: 1, direction: 4 },
+    ]);
+    expect(CreepRunner.inward({ x: 49, y: 20 }, "3").map((t) => t.direction)).toEqual([7, 8, 6]);
+    expect(CreepRunner.inward({ x: 12, y: 49 }, "5").map((t) => t.direction)).toEqual([1, 8, 2]);
+    expect(CreepRunner.inward({ x: 0, y: 20 }, "7").map((t) => t.direction)).toEqual([3, 2, 4]);
+    // Never onto another edge tile.
+    expect(CreepRunner.inward({ x: 1, y: 0 }, "1").map((t) => t.x)).toEqual([1, 2]);
+  });
+
+  it("steps into the room it crosses instead of standing on its edge, and walks on to the far side", () => {
+    const sim = new Sim("W24S27");
+    sim.fatigue = true;
+    sim.addStructure("spawn", 40, 25, 300);
+    sim.addRoom("W23S27");
+    sim.addRoom("W23S28");
+    const creep = sim.addCreep("walker", ["move"], 48, 25);
+    creep.memory = { role: "hauler", task: { t: "travel", id: "", room: "W23S28" } };
+    const seen: string[] = [];
+    for (let i = 0; i < 120 && CreepRunner.run(creep as unknown as Creep, creep.memory.task!) !== "done"; i++) {
+      seen.push(`${creep.pos.roomName}:${creep.pos.x},${creep.pos.y}`);
+      sim.step();
+    }
+    // Carried into the room between, one step in from its edge, then on.
+    expect(seen).toContain("W23S27:0,25");
+    expect(seen).toContain("W23S27:1,25");
+    expect(creep.pos.roomName).toBe("W23S28");
+    // It never went back into the room it came from.
+    const firstOut = seen.findIndex((s) => s.startsWith("W23S27"));
+    expect(seen.slice(firstOut).some((s) => s.startsWith("W24S27"))).toBe(false);
+    // The way out of the room between was found once and kept.
+    expect(seen.some((s) => s === "W23S27:25,49")).toBe(true);
+  });
+});

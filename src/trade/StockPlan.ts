@@ -1,7 +1,7 @@
 import { Tuning } from "../config/Tuning";
 import { FactoryPlan, Recipe, Stock } from "./FactoryPlan";
 
-export type Place = "storage" | "terminal" | "factory";
+export type Place = "storage" | "terminal" | "factory" | "powerSpawn" | "nuker";
 export interface StockJob {
   from: Place;
   to: Place;
@@ -17,6 +17,11 @@ export interface StockState {
   making?: { product: string; recipe: Recipe };
   // Energy the terminal must hold for a send that is being prepared.
   holdEnergy?: number;
+  // Surplus the market offers: it must stand in the terminal.
+  selling?: Array<{ resource: string; amount: number }>;
+  // Room left in the power spawn and the nuker, when they stand.
+  powerSpawn?: { stock: Stock; power: number; energy: number };
+  nuker?: { energy: number; ghodium: number };
 }
 
 // What the keeper carries between storage, the terminal and the factory.
@@ -59,12 +64,46 @@ export class StockPlan {
         if (has(storage, good) > 0) jobs.push({ from: "storage", to: "terminal", resource: good, amount: has(storage, good), why: "goods are sold from the terminal" });
       }
     }
+    //    So does surplus that is offered on the market.
+    if (terminal && storage) {
+      for (const offer of state.selling ?? []) {
+        const short = offer.amount - has(terminal, offer.resource);
+        if (short > 0 && has(storage, offer.resource) > 0 && !FactoryPlan.GOODS.includes(offer.resource)) {
+          jobs.push({ from: "storage", to: "terminal", resource: offer.resource, amount: Math.min(short, has(storage, offer.resource)), why: "surplus is sold from the terminal" });
+        }
+      }
+    }
     // 5. Energy that arrived from another of our rooms: what the
     //    terminal holds beyond its own needs goes into storage.
     if (terminal && storage) {
       const keep = Math.max(Tuning.TERMINAL_ENERGY, state.holdEnergy ?? 0);
       const extra = has(terminal, "energy") - keep;
       if (extra >= Tuning.TERMINAL_ENERGY_STEP) jobs.push({ from: "terminal", to: "storage", resource: "energy", amount: extra, why: "energy beyond what the terminal needs goes into storage" });
+    }
+    // 6. The power spawn: power, and the 50 energy each unit costs to
+    //    process. Only from a storage that holds plenty.
+    const ps = state.powerSpawn;
+    if (ps && storage && has(storage, "energy") >= Tuning.POWER_SPAWN_ABOVE) {
+      const from: Place | undefined = has(storage, "power") > 0 ? "storage" : has(terminal, "power") > 0 ? "terminal" : undefined;
+      if (from && has(ps.stock, "power") < Tuning.POWER_SPAWN_POWER_LOW && ps.power > 0) {
+        jobs.push({ from, to: "powerSpawn", resource: "power", amount: Math.min(ps.power, has(from === "storage" ? storage : terminal, "power")), why: "power for the power spawn to process" });
+      }
+      if ((from || has(ps.stock, "power") > 0) && has(ps.stock, "energy") < Tuning.POWER_SPAWN_ENERGY_LOW && ps.energy > 0) {
+        jobs.push({ from: "storage", to: "powerSpawn", resource: "energy", amount: ps.energy, why: "processing a unit of power costs 50 energy" });
+      }
+    }
+    // 7. The nuker, last of all: ghodium the labs do not need, and
+    //    energy from what storage holds above a high mark. It is kept
+    //    loaded; nothing here fires it.
+    const nuker = state.nuker;
+    if (nuker && storage) {
+      const g = has(storage, "G") + has(terminal, "G") - Tuning.NUKER_GHODIUM_KEEP;
+      if (nuker.ghodium > 0 && g > 0) {
+        const from: Place = has(storage, "G") > 0 ? "storage" : "terminal";
+        jobs.push({ from, to: "nuker", resource: "G", amount: Math.min(nuker.ghodium, g, has(from === "storage" ? storage : terminal, "G")), why: "ghodium for the nuker" });
+      }
+      const spare = has(storage, "energy") - Tuning.NUKER_FILL_ABOVE;
+      if (nuker.energy > 0 && spare > 0) jobs.push({ from: "storage", to: "nuker", resource: "energy", amount: Math.min(nuker.energy, spare), why: "energy for the nuker, from what storage holds above its mark" });
     }
     return jobs;
   }

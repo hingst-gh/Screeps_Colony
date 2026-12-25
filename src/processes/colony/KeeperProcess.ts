@@ -63,7 +63,9 @@ export class KeeperProcess extends ColonyChild {
           want: 1,
           priority: Tuning.SPAWN_PRIORITY_HUNTER,
           memory: { out: room },
-          lead: Lifecycle.lead(choice.body, distance),
+          // Ordered early: the spawn often has to gather the energy for
+          // so dear a body first, and a room without its hunter earns nothing.
+          lead: Lifecycle.lead(choice.body, distance) + Tuning.KEEPER_HUNTER_LEAD_EXTRA,
           // A smaller body would lose the fight: the full one or none.
           fullOnly: true,
           by: this.label,

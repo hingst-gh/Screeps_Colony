@@ -60,6 +60,8 @@ All are in `src/processes/colony/`. Each name in the tree ends with the room.
 | Observer | At level 8 the colony builds an observer. Every 10 ticks it looks at the room within 7 rooms that has gone unseen longest (224 rooms in about 2,240 ticks). It sees across zone walls and into any room. Scouts are no longer sent to rooms it covers. | The same knowledge without a creep, and of rooms no creep can reach. |
 | Outposts | Decides how many remote sources the colony should have, picks them from the scout's notes, keeps a miner and haulers on each, and pulls them home when armed enemies appear. See "Harvesting other rooms" below. | A room with one source cannot grow on that alone. |
 | Keepers | Keeps the lairs clear in Source Keeper rooms the colony harvests: one hunter per room kills each keeper as it appears. Does nothing until such a room is worked (level 7). | Whether a keeper room is worked is one more return-on-investment decision in Outposts, so the hunter is only a cost added there; the fighting is separate so that Outposts stays about digging and carrying. |
+| Bank | From level 8, picks a power bank in the highway rooms that is worth its creeps, orders attacker and healer pairs and carriers, and directs them. See "Power: banks and the power spawn" below. | Power is the only way to power creeps. |
+| Power | Runs the power spawn: one power and 50 energy a tick into account power level, while storage can spare the energy. | Power only counts once processed. |
 | Reserve | Keeps the rooms the colony harvests in reserved when the Outposts process has worked out that it pays, by ordering a reserver each time the reservation runs low. See "Reserving outpost rooms" below. | A reserved room's sources hold twice as much. |
 | Defense | Reads the event log for hostile acts, watches for staging, rates the threat, directs towers, moves workers away from attackers, orders and directs defenders, uses safe mode as a last resort. | Asks the conduct rules before any shot. |
 
@@ -88,7 +90,9 @@ All are in `src/processes/colony/`. Each name in the tree ends with the room.
 |---|---|---|
 | 1 Bootstrap | a spawn and little else | Pioneers do everything: fill the spawn, build 5 extensions, upgrade to level 2. |
 | 2 Foundation | level 2 and 550 spawn capacity (5 extensions) | One full miner per source on a container, haulers, builders while there is building, upgraders fed from a container by the controller, towers at level 3. |
-| 3 to 5 | storage, terminal, level 8 | Recognised, but they behave as stage 2 until their features are built. |
+| 3 Developing | storage built | Storage as the hub, links, ramparts, outposts. |
+| 4 Established | terminal built | Minerals, labs and boosts, factory, selling, sharing between our rooms; a second spawn at level 7. |
+| 5 Mature | level 8 | One upgrader at the game's limit, three spawns, six towers, observer, power spawn, stocked nuker. |
 
 Type `stages()` to see each colony's stage.
 
@@ -195,6 +199,10 @@ home when armed enemies are seen in any of them. While remote sources
 are wanted, scouts keep the corner rooms and every promising room
 further off looked at every 3,000 ticks. Guards are sent to a room
 further off where we dig, as to a room next door.
+
+A creep crossing a room on the way steps off the edge tile it arrives
+on at once, then walks to the nearest tile of the edge that leads on.
+Standing on an edge tile would carry it back out (change 62).
 
 A source in use gives way to one not in use only when the new one's
 forecast return is 1.3 times better. Its crew walks over. A source
@@ -627,6 +635,23 @@ carrying to the controller, the Links process sends 400 or more at a
 time, and standard upgraders stand around the controller's link and
 draw from it. The container by the controller is then left to wear out.
 
+### Links at the sources
+
+A source 15 steps or more from storage gets a link too, on a free tile
+touching its miner's tile (the container). Its miner is then built with
+two CARRY parts and hands over what it digs; what does not fit still
+falls into the container, and haulers fetch that as before. The source's
+link sends to the controller's link while that has room, and otherwise
+to the link beside storage, which haulers empty into storage.
+
+Because other links now send to the controller as well, haulers load the
+link beside storage only with what the controller's link has room for.
+
+The game allows 2 links at level 5, 3 at 6, 4 at 7 and 6 at 8. The link
+beside storage is always first. The others are built in the order of
+what they save: steps from storage times the energy through them each
+tick (10 for a source, 15 for the controller).
+
 `explain("Links W24S27")` shows the plan, or what has been sent.
 
 ## Level 6: terminal and the mineral
@@ -679,14 +704,64 @@ storage, so storage, terminal and factory stand side by side.
   needs for five batches, and energy into the terminal (10,000, taken
   only from what storage holds above 30,000). It is ordered only while
   there is something to move.
-- **Selling.** Every 25 ticks the terminal looks for buy orders for the
-  goods it holds, among the orders it can reach through the terminal
-  nodes. It takes the highest price, then the cheapest to reach, and
-  sells as much as the order takes and its energy can pay for. It never
-  buys and never places orders.
+- **Selling.** See "The market" below.
 
 `explain("Trade ROOM")` lists what is being made, the keeper's moves in
 order, and the last sale or why none was made.
+
+## Levels 7 and 8: more spawns, power spawn, nuker, capped upgrading
+
+- **Spawns.** Level 7 allows a second spawn and level 8 a third. Each is
+  placed one at a time on the free tile of the base nearest storage.
+  The spawn process already gives every free spawn the next wish.
+- **Power spawn.** At level 8, near storage, once storage holds 100,000
+  energy. The keeper loads it with power (when it holds under 20) and
+  energy (when under 2,500) while storage holds 100,000. Processing the
+  power is the Power process's job.
+- **Nuker.** After the power spawn, also only from 100,000 in storage.
+  The keeper fills it with ghodium the room holds above 1,000 and with
+  energy storage holds above 150,000. It is kept loaded as a deterrent.
+  Nothing in the economy code fires it; that takes `nuke("ROOM",
+  "launch")` typed by you.
+- **Ramparts.** Terminal, factory, power spawn and nuker get a rampart
+  over them, after the spawns, towers and storage.
+- **Upgrading at level 8.** The game takes at most 15 energy a tick
+  from a room at level 8. So one standard upgrader (15 WORK) is kept
+  and no excess upgraders are made. It still raises the account level.
+  Energy beyond that goes to walls, nuker, power, other rooms and the
+  market.
+
+## The market
+
+From level 6 the terminal trades with other players. `market()` in the
+console shows the limits and totals; `explain("Trade ROOM")` shows what
+each room is doing about each thing it sells or wants.
+
+- **The usual price.** For each resource the bot reads the game's
+  14-day price history and takes the middle one of the daily averages.
+  One day of odd trades does not move it. With fewer than 5 days or
+  under 1,000 units traded there is no usual price, and then nothing is
+  bought and only finished goods are sold.
+- **What is for sale.** Finished goods entirely, bars above 2,000, a
+  base mineral above 20,000 in the room, 5,000 of a kind at a time.
+  Boost compounds, power, ghodium and energy are never sold.
+- **How it sells.** To a buy order only at 85% of the usual price or
+  better, after the energy the send costs (counted at the usual price
+  of energy). Otherwise it places its own sell order at the usual
+  price and lowers it 5% every 5,000 ticks unsold, never under 85%.
+  The game charges 5% of an order's value; one order's fee uses at
+  most a fifth of our credits. With no credits at all it takes a buy
+  order at half the usual price or better, to get started, and stops
+  doing so once 10,000 credits are earned.
+- **What it buys.** Only base minerals a room's labs hold less than
+  1,000 of, which the room does not dig and no other room of ours can
+  send. Only from sell orders at 115% of the usual price or less,
+  energy for the send counted in. Never with credits at or under the
+  reserve of 10,000, and one purchase uses at most a fifth of the
+  credits above it. Not while the room is under attack.
+  `market("buy off")` stops all buying; `market("reserve", N)` sets
+  the reserve.
+- It places no buy orders and makes no trades for resale.
 
 ## Deposits in the highway rooms
 
@@ -701,6 +776,62 @@ A deposit is left alone when each dig already waits more than 80 ticks
 trip could pay, when armed enemies were seen in its room, and always
 when a keeper lair stands in that room. `explain("Deposits ROOM")` lists
 every deposit known and what was decided about it.
+
+## Power: banks and the power spawn
+
+Power is the resource behind power creeps. It comes from power banks,
+which appear in the highway rooms, and it only counts once a power spawn
+has processed it.
+
+**Banks.** From controller level 8, `Bank ROOM` looks at the power banks
+the scouts and the observer have noted in the highway rooms within 3
+rooms. A bank holds 500 to 5,000 power behind 2,000,000 hits, hits back
+with half of every blow it takes, and decays 5,000 ticks after it
+appears. The bot works out what breaking each one takes:
+
+- **The pair.** An attacker (20 ATTACK, 20 MOVE at level 8) with a healer
+  (25 HEAL, 25 MOVE). The attacker carries only as much ATTACK as its
+  healer can heal away, so the pair can hit for its whole life. One pair
+  does 600 damage a tick, so a bank takes about three pairs' lives.
+- **How many at once.** The fewest pairs hitting together (at most 3, and
+  no more than the free tiles beside the bank) that still break it 200
+  ticks before it decays. A fresh bank needs one pair at a time; a bank
+  found late needs two or three, or is left.
+- **Carriers.** One 25 CARRY carrier for each 1,250 power. They are
+  ordered when the time left to break the bank equals their way there.
+- **The price.** All those creeps, in energy, divided by the power. A
+  bank is broken when that is at most 15 energy for each power (about
+  2,700 power or more next door). Power sells for roughly 19 times the
+  price of energy (shard1, December 2026), so this is far on the safe
+  side.
+
+A bank is left alone when another player's fighters or healers stand at
+it, league partner or stranger: the bot never races or fights for a bank.
+If such a crew arrives before ours has reached the bank, ours is called
+off. It is also left when its room is on the no-go list, when armed
+enemies were seen there, when another of our rooms already works it,
+while storage holds under 200,000 energy, while the room is under
+attack, and while the room already holds 12,000 power.
+
+At the bank the healer spawns first and the attacker follows. The
+attacker strikes only with its healer within 3 tiles and at least 60% of
+its hits. Replacements are ordered early enough to arrive as the old
+pair dies, and not at all once the living pairs can finish. When the
+bank is within three blows of breaking and the carriers are not yet
+beside it, the attackers hold the last blows, unless the bank or the
+attacker is about to run out of time. The power falls into a ruin that
+lasts 10 ticks and then onto the ground; carriers take it from either,
+walk home and put it into storage. Fighters are removed when the bank
+breaks, carriers when they have unloaded. `explain("Bank ROOM")` shows
+every bank known, the price worked out for it, and why it was or was not
+taken.
+
+**The power spawn.** `Power ROOM` runs it: each tick one power and 50
+energy become one point of account power level. The keeper loads the
+power spawn (see the factory section). Processing stops while storage
+holds under 150,000 energy or the room is under attack, because 5,000
+power costs 250,000 energy to process. `explain("Power ROOM")` shows the
+account power level and how far the next one is.
 
 ## Pixels
 
@@ -923,6 +1054,17 @@ Inside a level, whoever has waited longest goes first.
   the upgraders' container gets nothing. The controller is still kept
   from losing a level. With several rooms, the nearest one with a spawn
   also sends settlers.
+- **A room is lost.** Its processes stop, its creeps join the nearest
+  room we still own, and what Memory held about it is cleared. The record
+  of the last room is kept while we own nothing: that is how a respawn
+  is recognised.
+- **The controller's downgrade timer.** The game refuses safe mode once
+  the timer is under half its full length minus 5,000 ticks (15,000 at
+  level 4, 95,000 at level 8), and a new level starts the timer at
+  exactly half. So whoever carries energy tops the timer up as soon as
+  it comes within 3,000 ticks of that line, before building, and nothing
+  holds upgrading back below it. `why(creep)` then says "keeping the
+  downgrade timer above ...".
 - **A global reset.** The game discards all in-memory objects from time to
   time. The kernel rebuilds every process from the saved table on the next
   tick. Nothing should behave differently.
@@ -956,6 +1098,7 @@ explain("Walls W24S27")        the rampart line and how far it is built
 explain(2)                     the same, by process number
 siegeplan("W24S27")            what breaking a room in sight would take; on our own room, where it is weakest
 besiege("W1N1", "threat")      name a room for a siege: the bot scouts it and sends a squad if it can; unsiege calls it off, sieges lists
+besiege("W1N1", "ally", "NAME", 75800000)  a joint siege with a league member, walking in at that game tick
 nuke("W1N1")                   what a nuke on a listed room would do; nuke("W1N1", "launch") launches it and cannot be taken back
 log.level("debug")             show more detail from everything
 log.level("debug", "Colony")   more detail from names starting with "Colony"
@@ -1069,6 +1212,13 @@ is removed once a live check has seen it work.
 
 | What | Runs when | Look for | Change note |
 |---|---|---|---|
+| Market: selling surplus | A terminal, and finished goods, bars over 2,000 or a base mineral over 20,000 in the room | "Sold N X at P" or "Placed a sell order" in `explain("Trade ROOM")`; no sale under 85% of the usual price once credits exist; `market()` totals rising | 0064 |
+| Market: buying for the labs | Three labs, credits above 10,000, a base mineral under 1,000 | "Bought N X at P ... for the labs" in the log; credits never under the reserve; nothing bought with `market("buy off")` | 0064 |
+| Second and third spawn | Level 7 and level 8, storage standing | "Placed a spawn site ... spawn 2 of 2" in Build, on a free base tile near storage; once built, two creeps being made at once in `explain("Spawn ROOM")` | 0060 |
+| Power spawn and nuker | Level 8 and 100,000 energy in storage | A power spawn site near storage, then a nuker site; the keeper's moves "power for the power spawn" and "energy for the nuker" in `explain("Trade ROOM")`; the nuker line there; no launch without your command | 0060 |
+| Upgrading capped at level 8 | Level 8 | One upgrader wanted, no excess upgraders; "at most 15 energy a tick" in `explain("Upgrade ROOM")` | 0060 |
+| Power banks | Level 8, storage with 200,000 energy, a bank of about 2,700 power or more noted within 3 rooms | In `explain("Bank ROOM")` the bank with its price in energy for each power, then "breaking the bank"; a healer made first, then an attacker; the attacker's hits staying above 60%; carriers arriving as the bank falls; the power in storage and the crew gone afterwards | 0062 |
+| Power spawn | Level 8, a power spawn standing and loaded, storage with 150,000 energy | `explain("Power ROOM")` saying "processing power" and the count rising by one a tick; the account power level moving | 0062 |
 | Remote sources beyond next door | Remote sources are wanted and a source further off returns more than one next door, or a place is free | In `explain("Outposts ROOM")` a line for a room that shares no exit with ours, "through ROOM"; its miner and haulers walking through that room; a switch of source only at 1.3 times the return | 0058 |
 | Observer | Level 8 with storage standing | An observer site near the spawn; once built, `explain("Observer ROOM")` counting rooms looked at, rooms far beyond scout reach appearing in `explain("Intel")`, and no scout made for rooms within 7 | 0057 |
 | Scouts crossing a league room, and leaving it | The sweep reaches a room behind a league member's room | The scout walking through, the room behind on record, and the scout not left standing in the member's room | 0057 |
@@ -1097,4 +1247,7 @@ is removed once a live check has seen it work.
 | Siege: raiding outposts | You type `besiege("ROOM", "outposts")` | Two `siegeRaid` creeps at most; "raiding ROOM: N of OWNER's creeps there" in `explain("Siege")`; a notification when it ends, with what each side lost | 0053 |
 | Source Keeper rooms | Level 7 (5,600 spawn energy) with storage, a keeper room on record, and remote sources wanted | In `explain("Outposts ROOM")` the line "ROOM is a Source Keeper room: ... return N times the cost"; a `hunter` creep ordered right after the first miner for that room; in `explain("Keepers ROOM")` each lair with "keeper alive" or "next keeper in", and the kill count rising; miners standing 5 tiles back while a keeper lives; no miner or hauler dying there | 0065 |
 | Siege: forming up, and raids as the fallback | A named room; the fallback when it cannot be entered, drained or worn down | "raiding its outposts meanwhile" in `explain("Siege")`; a squad that waits just inside the border for its last creep | 0060 |
+| Siege: blocking safe mode | A besieged room with a safe mode in hand and a controller that can be walked up to | One creep with CLAIM made after the squad is complete; a notification "its safe mode is blocked for 1000 ticks" | 0064 |
+| Siege: joint start and nukes in flight | `besiege("ROOM", "ally", "NAME", TICK)`; any nuke seen in a besieged room | "the joint siege with NAME starts at tick N" or "a nuke lands in ROOM at tick N: waiting next door" in `explain("Siege")` | 0064 |
 | More builders for unused energy; extensions before ramparts in quiet times | Before storage, with sites waiting and over 1,500 energy unused in containers; any time no enemy is about | Builders rise above 2 (at most 5) only then; at level 3 the new extensions are finished before the rampart line | 0059 |
+| Links at far sources | Level 5 with storage, a source 15 or more steps from storage | `explain("Links ROOM")` lists the source with its link tile; its next miner has 2 CARRY; "from sources to the controller" and "to storage" count up; fewer haulers walk to that source | 0063 |

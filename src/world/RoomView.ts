@@ -164,6 +164,16 @@ export class RoomView {
     if (!at || !this.hubLink) return undefined;
     return this.links.find((l) => l.pos.x === at.x && l.pos.y === at.y);
   }
+  // The link beside a source's digging tile, once the link beside
+  // storage stands too: alone it could send nowhere.
+  sourceLink(sourceId: string): StructureLink | undefined {
+    const at = Memory.colonies?.[this.room.name]?.slinks?.[sourceId];
+    if (!at || !at.ok || !this.hubLink) return undefined;
+    return this.links.find((l) => l.pos.x === at.x && l.pos.y === at.y);
+  }
+  get sourceLinks(): StructureLink[] {
+    return this.sources.map((s) => this.sourceLink(s.id)).filter((l): l is StructureLink => l !== undefined);
+  }
   get storage(): StructureStorage | undefined {
     return this.room.storage && this.room.storage.my ? this.room.storage : undefined;
   }

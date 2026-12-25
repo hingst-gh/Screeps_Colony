@@ -34,6 +34,15 @@ export class Placement {
     return spots;
   }
 
+  // Of the free checkerboard tiles around the spawn, the one nearest to
+  // another point (storage, say). The checkerboard keeps the lanes open,
+  // which a tile picked by distance alone would not.
+  static spotNear(anchor: Point, to: Point, isFree: (x: number, y: number) => boolean, least = 2): Point | undefined {
+    return Placement.extensionSpots(anchor, isFree, 200)
+      .filter((p) => Matcher.range(p, to) >= least)
+      .sort((a, b) => Matcher.range(a, to) - Matcher.range(b, to) || a.y - b.y || a.x - b.x)[0];
+  }
+
   // The colony's drop-off point: the tile where storage will stand, and a
   // tile touching it for the container that takes deliveries until then.
   // Both lie on the tiles the extension checkerboard leaves empty, two to
@@ -186,6 +195,20 @@ export class Placement {
       }
     }
     return spots.sort((a, b) => Matcher.range(a, hubTile) - Matcher.range(b, hubTile) || a.y - b.y || a.x - b.x);
+  }
+
+  // The tile for a source's link: a free tile touching the miner's
+  // tile (the source's container), the one nearest storage.
+  static sourceLinkSpot(box: Point, storage: Point, isFree: (x: number, y: number) => boolean): Point | undefined {
+    let best: Point | undefined;
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        const at = { x: box.x + dx, y: box.y + dy };
+        if ((dx === 0 && dy === 0) || at.x < 2 || at.x > 47 || at.y < 2 || at.y > 47 || !isFree(at.x, at.y)) continue;
+        if (!best || Matcher.range(at, storage) < Matcher.range(best, storage)) best = at;
+      }
+    }
+    return best;
   }
 
   // The tile for the controller's link: the free tile with the most

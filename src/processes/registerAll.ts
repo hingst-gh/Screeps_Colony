@@ -9,6 +9,8 @@ import { ExpansionProcess } from "./empire/ExpansionProcess";
 import { GuardProcess } from "./colony/GuardProcess";
 import { KeeperProcess } from "./colony/KeeperProcess";
 import { DepositProcess } from "./colony/DepositProcess";
+import { BankProcess } from "./colony/BankProcess";
+import { PowerProcess } from "./colony/PowerProcess";
 import { LabProcess } from "./colony/LabProcess";
 import { MineralProcess } from "./colony/MineralProcess";
 import { TradeProcess } from "./colony/TradeProcess";
@@ -60,6 +62,8 @@ export function registerAll(registry: ProcessRegistry): ProcessRegistry {
   registry.register(KeeperProcess.TYPE, KeeperProcess);
   registry.register(MineralProcess.TYPE, MineralProcess);
   registry.register(DepositProcess.TYPE, DepositProcess);
+  registry.register(BankProcess.TYPE, BankProcess);
+  registry.register(PowerProcess.TYPE, PowerProcess);
   registry.register(LabProcess.TYPE, LabProcess);
   registry.register(TradeProcess.TYPE, TradeProcess);
   registry.register(ExpansionProcess.TYPE, ExpansionProcess);

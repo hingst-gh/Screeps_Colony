@@ -33,6 +33,8 @@ export class ColonyProcess extends ColonyChild {
     ["labs", "Labs", "low"],
     ["trade", "Trade", "low"],
     ["deposits", "Deposits", "low"],
+    ["bank", "Bank", "normal"],
+    ["power", "Power", "low"],
   ];
 
   run(): void {

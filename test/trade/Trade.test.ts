@@ -63,6 +63,37 @@ describe("the keeper's moves", () => {
   });
 });
 
+describe("the keeper's moves at level 8", () => {
+  const full = Tuning.POWER_SPAWN_ABOVE;
+  it("loads the power spawn with power and energy while storage holds plenty", () => {
+    const jobs = StockPlan.jobs({ storage: { energy: full, power: 500 }, powerSpawn: { stock: {}, power: 100, energy: 5000 } });
+    expect(jobs.map((j) => [j.resource, j.amount, j.from, j.to])).toEqual([
+      ["power", 100, "storage", "powerSpawn"],
+      ["energy", 5000, "storage", "powerSpawn"],
+    ]);
+  });
+  it("takes power from the terminal when storage has none, and leaves a stocked power spawn alone", () => {
+    const fromTerminal = StockPlan.jobs({ storage: { energy: full }, terminal: { energy: Tuning.TERMINAL_ENERGY, power: 40 }, powerSpawn: { stock: { energy: 5000 }, power: 100, energy: 0 } });
+    expect(fromTerminal).toEqual([expect.objectContaining({ from: "terminal", to: "powerSpawn", resource: "power", amount: 40 })]);
+    expect(StockPlan.jobs({ storage: { energy: full, power: 500 }, powerSpawn: { stock: { power: 60, energy: 4000 }, power: 40, energy: 1000 } })).toEqual([]);
+  });
+  it("does not load the power spawn from a storage that is not well filled, or with no power in the room", () => {
+    expect(StockPlan.jobs({ storage: { energy: full - 1, power: 500 }, powerSpawn: { stock: {}, power: 100, energy: 5000 } })).toEqual([]);
+    expect(StockPlan.jobs({ storage: { energy: full }, powerSpawn: { stock: {}, power: 100, energy: 5000 } })).toEqual([]);
+  });
+  it("fills the nuker with energy above storage's mark and with ghodium the labs do not need", () => {
+    const jobs = StockPlan.jobs({ storage: { energy: Tuning.NUKER_FILL_ABOVE + 7000, G: Tuning.NUKER_GHODIUM_KEEP + 300 }, nuker: { energy: 300000, ghodium: 5000 } });
+    expect(jobs.map((j) => [j.resource, j.amount, j.from, j.to])).toEqual([
+      ["G", 300, "storage", "nuker"],
+      ["energy", 7000, "storage", "nuker"],
+    ]);
+  });
+  it("leaves the nuker alone when storage is at its mark, ghodium is short, or it is full", () => {
+    expect(StockPlan.jobs({ storage: { energy: Tuning.NUKER_FILL_ABOVE, G: Tuning.NUKER_GHODIUM_KEEP }, nuker: { energy: 300000, ghodium: 5000 } })).toEqual([]);
+    expect(StockPlan.jobs({ storage: { energy: 900000, G: 9000 }, nuker: { energy: 0, ghodium: 0 } })).toEqual([]);
+  });
+});
+
 describe("selling", () => {
   const cost = (amount: number, room: string): number => Math.ceil(amount * (room === "far" ? 0.5 : 0.1));
   it("takes the highest price, cut to what the order wants", () => {

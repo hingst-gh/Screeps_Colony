@@ -36,6 +36,10 @@ const C = {
   FIND_MY_CONSTRUCTION_SITES: 114,
   FIND_HOSTILE_CREEPS: 103,
   FIND_MY_CREEPS: 102,
+  FIND_EXIT_TOP: 1,
+  FIND_EXIT_RIGHT: 3,
+  FIND_EXIT_BOTTOM: 5,
+  FIND_EXIT_LEFT: 7,
   FIND_MINERALS: 116,
   FIND_DEPOSITS: 122,
   FIND_TOMBSTONES: 118,
@@ -110,11 +114,22 @@ const C = {
     factory: { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 1, 8: 1 },
     lab: { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 3, 7: 6, 8: 10 },
     observer: { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 8: 1 },
+    spawn: { 0: 0, 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 7: 2, 8: 3 },
+    powerSpawn: { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 8: 1 },
+    nuker: { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 8: 1 },
   },
+  STRUCTURE_POWER_SPAWN: "powerSpawn",
+  STRUCTURE_NUKER: "nuker",
+  RESOURCE_POWER: "power",
+  RESOURCE_GHODIUM: "G",
+  NUKER_ENERGY_CAPACITY: 300000,
+  NUKER_GHODIUM_CAPACITY: 5000,
+  CONTROLLER_MAX_UPGRADE_PER_TICK: 15,
 };
+const DOWNGRADE: Record<number, number> = { 1: 20000, 2: 10000, 3: 20000, 4: 40000, 5: 80000, 6: 120000, 7: 150000, 8: 200000 };
 const LEVEL_PROGRESS: Record<number, number> = { 1: 200, 2: 45000, 3: 135000, 4: 405000 };
-const SITE_COST: Record<string, number> = { extension: 3000, container: 5000, tower: 5000, spawn: 15000, road: 300, rampart: 1, storage: 30000, link: 5000, terminal: 100000, extractor: 5000, factory: 100000, lab: 50000, observer: 8000 };
-const STORE_CAPACITY: Record<string, number> = { spawn: 300, extension: 50, tower: 1000, container: 2000, storage: 1000000, link: 800, lab: 2000 };
+const SITE_COST: Record<string, number> = { extension: 3000, container: 5000, tower: 5000, spawn: 15000, road: 300, rampart: 1, storage: 30000, link: 5000, terminal: 100000, extractor: 5000, factory: 100000, lab: 50000, observer: 8000, powerSpawn: 100000, nuker: 100000 };
+const STORE_CAPACITY: Record<string, number> = { spawn: 300, extension: 50, tower: 1000, container: 2000, storage: 1000000, link: 800, lab: 2000, powerSpawn: 5000, nuker: 300000 };
 const HITS: Record<string, number> = { spawn: 5000, extension: 1000, tower: 3000, container: 250000, road: 5000, storage: 10000, invaderCore: 100000, keeperLair: 1000000 };
 
 export class SimPos {
@@ -155,6 +170,14 @@ export class SimPos {
       steps.push({ x, y });
     }
     return steps;
+  }
+  // The nearest tile of one edge of the room: here, its middle.
+  findClosestByPath(side: number): SimPos | null {
+    if (side === 1) return new SimPos(25, 0, this.roomName);
+    if (side === 3) return new SimPos(49, 25, this.roomName);
+    if (side === 5) return new SimPos(25, 49, this.roomName);
+    if (side === 7) return new SimPos(0, 25, this.roomName);
+    return null;
   }
   lookFor(_type: string): unknown[] {
     return Sim.current!.creeps.filter((c) => c.pos.x === this.x && c.pos.y === this.y && c.pos.roomName === this.roomName);
@@ -209,6 +232,8 @@ export class SimCreep implements SimObject {
     if (controller.owner || (controller.reservation && controller.reservation.username !== this.owner.username)) return C.ERR_INVALID_TARGET;
     const owned = 1 + [...this.sim.remoteControllers.values()].filter((c) => c.my).length;
     if (owned >= this.sim.gcl) return C.ERR_GCL_NOT_ENOUGH;
+    // In a novice area the game stops at three rooms whatever the level.
+    if (this.sim.noviceLimit !== undefined && owned >= this.sim.noviceLimit) return C.ERR_FULL;
     controller.my = true;
     controller.owner = { username: this.owner.username };
     controller.level = 1;
@@ -557,13 +582,20 @@ export class SimController implements SimObject {
   }
   addProgress(amount: number): void {
     this.progress += amount;
-    this.ticksToDowngrade = Math.min(20000, this.ticksToDowngrade + 100);
+    // As in the game: upgrading adds 100 ticks, up to the level's full
+    // timer, and a new level starts it at half.
+    this.ticksToDowngrade = Math.min(DOWNGRADE[this.level] ?? 20000, this.ticksToDowngrade + 100);
     if (this.progress >= this.progressTotal) {
       this.progress -= this.progressTotal;
       this.level++;
+      this.ticksToDowngrade = (DOWNGRADE[this.level] ?? 20000) / 2;
     }
   }
+  // The game's refusals: none in stock, cooling down, or the downgrade
+  // timer under half its length minus 5,000.
   activateSafeMode(): number {
+    if (this.safeModeAvailable <= 0) return C.ERR_NOT_ENOUGH_RESOURCES;
+    if (this.safeModeCooldown || this.ticksToDowngrade < (DOWNGRADE[this.level] ?? 20000) / 2 - 5000) return C.ERR_TIRED;
     this.safeMode = 20000;
     this.safeModeAvailable--;
     return C.OK;
@@ -751,6 +783,11 @@ export class Sim {
           default: return [];
         }
       },
+      // Which edge leads to a room next door, numbered as its exit.
+      findExitTo: (other: string): number => {
+        const found = Object.entries(sim.exitsOf(name)).find(([, room]) => room === other);
+        return found ? Number(found[0]) : -2;
+      },
       getTerrain: () => ({ get: (x: number, y: number) => (sim.isWall(name, x, y) ? 1 : 0) }),
       createConstructionSite(x: number, y: number, type: string): number {
         // In a room nobody owns only roads and containers can be built.
@@ -792,6 +829,7 @@ export class Sim {
     return room === this.roomName || this.remoteControllers.get(room)?.my === true;
   }
   gcl = 1;
+  noviceLimit?: number; // rooms the zone allows; unset outside a novice area
   roomOf(name: string): unknown {
     return this.rooms.get(name);
   }
@@ -851,7 +889,7 @@ export class Sim {
     return [...this.creeps, ...this.structures, ...this.sites, ...this.piles.filter((p) => p.amount > 0), ...this.sources, this.controller, ...([...this.remoteControllers.values()] as unknown as SimObject[])];
   }
   energyHolders(room = this.roomName): SimStructure[] {
-    return this.structures.filter((s) => (s.structureType === "spawn" || s.structureType === "extension") && s.pos.roomName === room);
+    return this.structures.filter((s) => (s.structureType === "spawn" || s.structureType === "extension") && s.pos.roomName === room && s.my !== false);
   }
   spend(cost: number, room = this.roomName): void {
     for (const s of this.energyHolders(room)) {

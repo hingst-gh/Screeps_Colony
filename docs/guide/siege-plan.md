@@ -556,9 +556,11 @@ if there is one.
   Our squad takes a different entry from the one the ally is at. That
   is "two entries at once" (section 7) for free, and it is the most
   useful thing a second force can do.
-- **Never fire where an ally stands.** Mass attack hits only hostile
-  things, but blocking an ally's retreat path is as bad as shooting.
-  Our block never stands in a corridor an ally uses.
+- **Never fire where an ally stands.** A mass attack hits every creep
+  that is not ours, an ally's included, so the squad never uses it: it
+  shoots one named target at a time. Blocking an ally's retreat path
+  is as bad as shooting; our block never stands in a corridor an ally
+  uses.
 - **Fill the gap.** Before sizing, the scout looks at what the ally
   brought. If they lack ranged fighters against blockers, bring those;
   if they lack healing, bring healers and stay out of the breach.
@@ -568,6 +570,15 @@ if there is one.
   capacity like any other siege. If we have none, the bot reports that
   to the owner instead of sending a token force.
 - **Nukes** at a joint target are agreed with the ally by landing tick.
+
+Built in change 64: `besiege("ROOM", "ally", "NAME", TICK)` takes the
+agreed start as a game tick. The squad is made in time, waits next
+door, and walks in at that tick and not before. Healers with nobody of
+ours to heal heal the ally's creep in reach that is hurt most. A nuke
+seen in flight there, whoever's, clears every creep of ours out of the
+room 80 ticks before it lands, and they go back in afterwards. Not
+built: choosing a different entry from the ally's, bringing what the
+ally lacks, and withdrawing when the ally does.
 
 ---
 
@@ -593,6 +604,13 @@ Built so far (see `changes/`):
   the squad waits next door until a nuke of ours has landed. Tower
   power and held walls are read from what is seen, and a defender's
   power creep is a target. Not seen live; needs level 8.
+- Blocking safe mode: change 64. Where the room has a safe mode in hand
+  and a tile next to its controller can be walked to from outside, one
+  creep with CLAIM is made once the squad is complete, goes in behind
+  it and attacks the controller. Made again only when the 1,000 ticks
+  run out. Not seen live.
+- Joint siege with an agreed start tick, and staying clear of
+  anybody's nuke: change 64 (section 10).
 - War of attrition, bouncing on the border (section 15.1): change 52.
   Not seen live.
 - Cutting off outposts (section 15.2): change 53, the goal "outposts".
@@ -695,8 +713,15 @@ have, roughly in order of value:
   comparison of section 8 when nothing has been traded yet.
 - The power creep answers in section 9 are reasoned from the rules, not
   seen in a fight. The first real sighting should be written up here.
-- How a joint siege is told to the bot in practice: a console command,
-  a flag in the room, or a setting. Any of them works; none exists yet.
+- A joint siege is told to the bot by console (change 64). What an
+  ally's bot does next to ours has not been seen; the first joint
+  siege should be written up here.
+- Cutting a target's terminal supply (an idea from the research on the
+  season's terminal nodes, not checked): two terminals trade only if
+  their rooms touch or a chain of active nodes links them, and a
+  destroyed node stays away for about 5,500 ticks. A target whose
+  rooms do not touch each other could be cut off from energy and boost
+  deliveries that way. Needs a test of what damages a node.
 
 ## 15. Siege as a war of attrition
 

@@ -211,7 +211,7 @@ export class KeeperPlan {
     // One hunter has to be there the whole time: the next is made and
     // walks over while the last still lives, so each serves its life
     // less that overlap.
-    const serving = CREEP_LIFE_TIME - walk - hunter.parts * CREEP_SPAWN_TIME;
+    const serving = CREEP_LIFE_TIME - walk - hunter.parts * CREEP_SPAWN_TIME - Tuning.KEEPER_HUNTER_LEAD_EXTRA;
     if (serving <= 0) return { ...none, why: "too far for a hunter to arrive with any life left" };
     const hunting = (hunter.cost * CREEP_LIFE_TIME) / serving;
     // Invaders come to a room after about 100,000 energy is dug there,

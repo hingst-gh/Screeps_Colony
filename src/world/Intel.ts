@@ -148,7 +148,12 @@ export class Intel {
     const mineral = room.find(FIND_MINERALS)[0];
     if (mineral) intel.min = mineral.mineralType;
     const bank = view.structures.find((s) => s.structureType === "powerBank") as StructurePowerBank | undefined;
-    if (bank) intel.pb = { x: bank.pos.x, y: bank.pos.y, p: bank.power, until: Game.time + bank.ticksToDecay };
+    if (bank) {
+      intel.pb = { x: bank.pos.x, y: bank.pos.y, p: bank.power, until: Game.time + bank.ticksToDecay, h: bank.hits, s: view.spotsAt(bank as unknown as Source) };
+      // Another player's fighters or healers beside it: the bank is taken.
+      const crew = [...view.allied, ...view.hostiles].find((c) => !Rules.isNpcEnemy(c.owner.username) && !Rules.isProtectedNpc(c.owner.username) && c.pos.getRangeTo(bank) <= 4 && c.body.some((p) => p.type === ATTACK || p.type === RANGED_ATTACK || p.type === HEAL));
+      if (crew) intel.pb.by = crew.owner.username;
+    }
     if (view.structures.some((s) => s.structureType === "portal")) intel.port = true;
     Intel.noteChanges(room.name, old, intel);
     if (npc.n > 0) intel.npc = npc;

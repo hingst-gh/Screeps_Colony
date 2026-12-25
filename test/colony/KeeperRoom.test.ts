@@ -106,9 +106,11 @@ describe("a Source Keeper room next door", () => {
     const hub = Memory.colonies!.W24S27.hub!;
     sim.controller.level = 7;
     if (!sim.structures.some((s) => s.structureType === "storage")) sim.addStructure("storage", hub.sx, hub.sy, 300000);
-    const holders = sim.energyHolders();
-    const each = Math.ceil((5600 - 300) / Math.max(1, holders.length - 1));
-    for (const s of holders) if (s.structureType === "extension") s.enlarge(each);
+    // All 50 extensions of level 7 stand, 100 energy each, so the room
+    // is not busy building them (remote crews wait for extensions).
+    sim.sites = sim.sites.filter((s) => s.structureType !== "extension");
+    for (let i = sim.energyHolders().length - 1; i < 50; i++) sim.addStructure("extension", 2 + (i % 20), 44 + Math.floor(i / 20), 0);
+    for (const s of sim.energyHolders()) if (s.structureType === "extension") s.enlarge(106);
     expect(sim.room.energyCapacityAvailable).toBeGreaterThanOrEqual(5600);
 
     let hunterSeen = false;

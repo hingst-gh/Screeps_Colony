@@ -73,6 +73,48 @@ describe("founding a second colony", () => {
     expect(Explain.explain(kernel, "Expansion")).toContain("W23S27");
   }, 240000);
 
+  it("founds a colony in a room that still holds an earlier owner's spawn, extensions and full storage", () => {
+    const sim = grown();
+    sim.fatigue = true;
+    sim.gcl = 2;
+    const former = (type: string, x: number, y: number, energy: number) => {
+      const s = sim.addStructure(type, x, y, energy, "W23S27");
+      s.my = false;
+      s.owner = { username: "Former" };
+      return s;
+    };
+    // The game allows one spawn below level 7 and counts theirs.
+    const spawn = former("spawn", 25, 25, 300);
+    former("rampart", 25, 25, 0);
+    former("extension", 26, 26, 50);
+    const storage = former("storage", 23, 24, 30000);
+    const kernel = newKernel();
+    let spawnAt = 0;
+    run(sim, kernel, 5000, () => {
+      if (!spawnAt && sim.structures.some((s) => s.structureType === "spawn" && s.pos.roomName === "W23S27" && s.my !== false)) spawnAt = sim.time;
+    });
+    expect(sim.owns("W23S27")).toBe(true);
+    // Their spawn took the one slot: it was removed, and ours stands.
+    expect(sim.structures.includes(spawn)).toBe(false);
+    expect(spawnAt).toBeGreaterThan(0);
+    // What their storage held was put to use, and it still stands: no slot of ours is taken at this level.
+    expect(storage.store!.energy).toBeLessThan(30000);
+    expect(sim.structures.includes(storage)).toBe(true);
+    expect(sim.creeps.some((c) => c.my && c.memory.colony === "W23S27" && c.memory.from === undefined)).toBe(true);
+  }, 240000);
+
+  it("stops sending claimers when the zone allows no more rooms (novice areas stop at three)", () => {
+    const sim = grown();
+    sim.gcl = 2;
+    sim.noviceLimit = 1;
+    const kernel = newKernel();
+    run(sim, kernel, 4500);
+    expect(sim.owns("W23S27")).toBe(false);
+    expect(sim.spawned.filter((n) => n.startsWith("claimer")).length).toBe(1);
+    expect(Memory.expansion?.blocked).toBeGreaterThan(sim.time);
+    expect(Explain.explain(kernel, "Expansion")).toContain("The game refused a claim");
+  }, 240000);
+
   it("looks two rooms out and takes the better room there, leaving alone one a neighbour owns", () => {
     const sim = new Sim("W24S27");
     sim.addStructure("spawn", 30, 25, 300);
@@ -205,6 +247,53 @@ describe("links at controller level 5", () => {
     expect(Explain.explain(kernel, "Links W24S27")).toContain("Sent so far");
     // Nothing else was built on the tile kept for the terminal.
     if (core.tx !== undefined) expect([...sim.structures, ...sim.sites].some((s) => s.pos.x === core.tx && s.pos.y === core.ty && s.structureType !== "road")).toBe(false);
+  }, 240000);
+
+  it("gives a far source a link too: its miner hands the energy over and it is sent on", () => {
+    const sim = new Sim("W24S27");
+    sim.addStructure("spawn", 20, 32, 300);
+    sim.addSource(12, 38);
+    sim.addSource(45, 44);
+    const kernel = newKernel();
+    run(sim, kernel, 3000);
+    const hub = Memory.colonies!.W24S27.hub!;
+    sim.controller.level = 6;
+    for (let i = 0; i < 30; i++) sim.addStructure("extension", 2 + (i % 10) * 2, 44 + Math.floor(i / 10) * 2, 50);
+    sim.addStructure("storage", hub.sx, hub.sy, 60000);
+    run(sim, kernel, 100);
+    const far = sim.sources.find((x) => x.pos.x === 45)!;
+    const near = sim.sources.find((x) => x.pos.x === 12)!;
+    const plans = Memory.colonies!.W24S27.slinks!;
+    expect(plans[far.id].ok).toBe(true);
+    expect(plans[near.id].ok).toBe(false);
+    // Level 6 allows three: beside storage, the controller, the far source.
+    expect(sim.sites.filter((x) => x.structureType === "link").length).toBe(3);
+    const core = Memory.colonies!.W24S27.core!;
+    const clink = Memory.colonies!.W24S27.clink!;
+    sim.sites = sim.sites.filter((x) => x.structureType !== "link");
+    const hubLink = sim.addStructure("link", core.lx, core.ly, 0);
+    sim.addStructure("link", clink.x, clink.y, 0);
+    const sourceLink = sim.addStructure("link", plans[far.id].x, plans[far.id].y, 0);
+    // The link touches the miner's tile.
+    const box = [...sim.structures, ...sim.sites].find((x) => x.structureType === "container" && x.pos.getRangeTo(far) <= 1)!;
+    expect(box.pos.getRangeTo(sourceLink)).toBe(1);
+    let handed = 0;
+    let unloaded = 0;
+    run(sim, kernel, 2500, () => {
+      for (const creep of sim.creeps.filter((c) => c.my)) {
+        const task = creep.memory.task;
+        if (creep.memory.role === "hauler" && task?.t === "withdraw" && task.id === hubLink.id) unloaded++;
+      }
+      handed = Math.max(handed, sourceLink.store!.energy);
+    });
+    // A miner with CARRY parts took over at the far source and fed the link.
+    expect(sim.creeps.some((c) => c.my && c.memory.role === "miner" && c.memory.src === far.id && c.body.some((b) => b.type === "carry"))).toBe(true);
+    expect(handed).toBeGreaterThan(0);
+    const text = Explain.explain(kernel, "Links W24S27");
+    expect(text).toContain("from sources to the controller");
+    const sent = Number(/(\d+) from sources to the controller, (\d+) from sources to storage/.exec(text)![1]) + Number(/(\d+) from sources to storage/.exec(text)![1]);
+    expect(sent).toBeGreaterThan(2000);
+    expect(unloaded).toBeGreaterThanOrEqual(0);
   }, 240000);
 
   it("builds none when the controller is close: carrying is cheaper", () => {

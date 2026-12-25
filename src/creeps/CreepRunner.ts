@@ -30,6 +30,48 @@ export class CreepRunner {
     }
   }
 
+  // Which edge of its room a position is on, as the game numbers exits
+  // (1 top, 3 right, 5 bottom, 7 left), or nothing when it is inside.
+  static edgeOf(p: { x: number; y: number }): "1" | "3" | "5" | "7" | undefined {
+    return p.y === 0 ? "1" : p.x === 49 ? "3" : p.y === 49 ? "5" : p.x === 0 ? "7" : undefined;
+  }
+
+  // The tiles one step into the room from an edge tile, straight in first.
+  static inward(p: { x: number; y: number }, side: "1" | "3" | "5" | "7"): Array<{ x: number; y: number; direction: number }> {
+    const dx = side === "7" ? 1 : side === "3" ? -1 : 0;
+    const dy = side === "1" ? 1 : side === "5" ? -1 : 0;
+    const steps = dx === 0 ? [[0, dy], [-1, dy], [1, dy]] : [[dx, 0], [dx, -1], [dx, 1]];
+    const direction = (x: number, y: number): number => (y < 0 ? (x < 0 ? 8 : x > 0 ? 2 : 1) : y > 0 ? (x < 0 ? 6 : x > 0 ? 4 : 5) : x < 0 ? 7 : 3);
+    return steps
+      .map(([sx, sy]) => ({ x: p.x + sx, y: p.y + sy, direction: direction(sx, sy) }))
+      .filter((t) => t.x >= 1 && t.x <= 48 && t.y >= 1 && t.y <= 48);
+  }
+
+  // One step off an edge tile into the room: onto open ground, and
+  // where possible onto a tile no creep stands on.
+  private static stepIn(creep: Creep, side: "1" | "3" | "5" | "7"): void {
+    const terrain = Game.map.getRoomTerrain(creep.pos.roomName);
+    const open = CreepRunner.inward(creep.pos, side).filter((t) => terrain.get(t.x, t.y) !== TERRAIN_MASK_WALL);
+    const free = open.find((t) => new RoomPosition(t.x, t.y, creep.pos.roomName).lookFor(LOOK_CREEPS).length === 0) ?? open[0];
+    if (free) creep.move(free.direction as DirectionConstant);
+  }
+
+  // The tile of this room's edge to walk to on the way into `via`,
+  // found once per room and kept with the task.
+  private static exitToward(creep: Creep, task: TaskMemory, via: string): RoomPosition | undefined {
+    const here = creep.pos.roomName;
+    if (task.er !== here || task.ex === undefined || task.ey === undefined) {
+      const side = creep.room.findExitTo(via);
+      if (side !== FIND_EXIT_TOP && side !== FIND_EXIT_RIGHT && side !== FIND_EXIT_BOTTOM && side !== FIND_EXIT_LEFT) return undefined;
+      const spot = creep.pos.findClosestByPath(side, { maxRooms: 1, ignoreCreeps: true });
+      if (!spot) return undefined;
+      task.er = here;
+      task.ex = spot.x;
+      task.ey = spot.y;
+    }
+    return new RoomPosition(task.ex, task.ey, here);
+  }
+
   static run(creep: Creep, task: TaskMemory): Outcome {
     if (task.t === "park") {
       // Walk to the waiting area and stand there. The process that parked
@@ -56,8 +98,32 @@ export class CreepRunner {
       // The search is held to this room and the next one. Left free, it
       // can pick a way round through a third room, step out toward it,
       // and be sent straight back: a creep bouncing on the border.
-      if (via && via !== task.room) creep.moveTo(new RoomPosition(25, 25, via), { costCallback: KeeperWatch.costsFor(p.roomName, via), reusePath: 20, range: 20, maxRooms: 2 });
-      else creep.moveTo(goal, { costCallback: KeeperWatch.costsFor(p.roomName, task.room), reusePath: 20, range: 1, maxRooms: p.roomName === task.room ? 1 : 2 });
+      if (p.roomName !== task.room) {
+        const want = via ?? task.room;
+        const side = CreepRunner.edgeOf(p);
+        if (side) {
+          // On an edge tile the creep has just been carried into this
+          // room, or is about to be carried out of it. A path search
+          // from here may open the room behind first and never reach
+          // the one ahead, and a creep that then stands still is carried
+          // back and forth for good. So: the room it wants lies beyond
+          // this edge, and it lets itself be carried; any other edge,
+          // and it steps into the room before anything else.
+          const beyond = (Game.map.describeExits(p.roomName) as Record<string, string> | null)?.[side];
+          if (beyond === want) creep.moveTo(new RoomPosition(25, 25, want), { costCallback: KeeperWatch.costsFor(p.roomName, want), range: 20, maxRooms: 2 });
+          else CreepRunner.stepIn(creep, side);
+          return "busy";
+        }
+        if (via && via !== task.room) {
+          // Crossing a room on the way: straight to the nearest tile of
+          // the edge that leads on, searched in this room alone.
+          const exit = CreepRunner.exitToward(creep, task, via);
+          if (exit) creep.moveTo(exit, { costCallback: KeeperWatch.costsFor(p.roomName), reusePath: 20, maxRooms: 1 });
+          else creep.moveTo(new RoomPosition(25, 25, via), { costCallback: KeeperWatch.costsFor(p.roomName, via), reusePath: 20, range: 20, maxRooms: 2 });
+          return "busy";
+        }
+      }
+      creep.moveTo(goal, { costCallback: KeeperWatch.costsFor(p.roomName, task.room), reusePath: 20, range: 1, maxRooms: p.roomName === task.room ? 1 : 2 });
       return "busy";
     }
     if (task.t === "drop") {

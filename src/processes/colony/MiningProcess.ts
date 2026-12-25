@@ -65,7 +65,12 @@ export class MiningProcess extends ColonyChild {
     // How many miners this source should have, from its digging spots,
     // the WORK already on it and what the room can build (mining/MiningPlan.ts).
     const capacity = view.room.energyCapacityAvailable;
-    const best = Bodies.build("miner", capacity);
+    // With a link beside the digging tile the miner carries two CARRY
+    // parts and hands what it digs to the link.
+    const link = view.sourceLink(source.id);
+    const linked = link !== undefined && Bodies.build("linkMiner", capacity).length > 0;
+    const kind = linked ? "linkMiner" : "miner";
+    const best = Bodies.build(kind, capacity);
     const anchor = view.spawns[0];
     const lead = Lifecycle.lead(best, anchor ? Matcher.range(anchor.pos, source.pos) : Tuning.REPLACE_DEFAULT_DISTANCE);
     const counted = mine.filter((c) => Lifecycle.counts(c, lead));
@@ -79,7 +84,7 @@ export class MiningProcess extends ColonyChild {
       ColonyStore.request(this.roomName, {
         key: `miner:${this.sourceId}`,
         role: "miner",
-        kind: "miner",
+        kind,
         want: plan.want,
         // In stage 1 the first pioneers come first: a miner alone carries
         // nothing. Once enough of them carry, a miner is worth more than
@@ -121,6 +126,21 @@ export class MiningProcess extends ColonyChild {
         why: box ? "digging from the container tile" : "digging beside the source (no container yet)",
       };
     }
+    // Beside a link: hand over what is aboard before it overflows into
+    // the container. Digging and handing over fit in the same tick.
+    if (link) {
+      let room = link.store.getFreeCapacity(RESOURCE_ENERGY);
+      for (const creep of mine) {
+        const aboard = creep.store[RESOURCE_ENERGY];
+        if (creep.spawning || aboard === 0 || room <= 0 || !creep.pos.isNearTo(link)) continue;
+        if (creep.store.getFreeCapacity() > 2 * works(creep)) continue;
+        if (creep.transfer(link, RESOURCE_ENERGY, Math.min(aboard, room)) === OK) {
+          room -= Math.min(aboard, room);
+          this.state.linked = ((this.state.linked as number | undefined) ?? 0) + Math.min(aboard, room + aboard);
+        }
+      }
+    }
+    this.state.link = link ? `holds ${link.store[RESOURCE_ENERGY]}` : "";
     // Keep the standing spot current once a container appears.
     for (const creep of mine) {
       const task = creep.memory.task;
@@ -145,6 +165,7 @@ export class MiningProcess extends ColonyChild {
     const miners = (this.state.miners as string[] | undefined) ?? [];
     const lines = [`Source ${this.sourceId} in ${this.roomName}, ${this.state.energy ?? "?"} energy left in it.`];
     lines.push(`Container: ${this.state.container ?? "unknown"}.`);
+    if (this.state.link) lines.push(`Link beside the digging tile: ${this.state.link}. The miner hands what it digs to the link, which sends it to the controller's link or to the one beside storage; ${this.state.linked ?? 0} handed over so far. What does not fit falls into the container, and haulers fetch it.`);
     if (miners.length > 0) lines.push(`Miners: ${miners.join(", ")} with ${this.state.work ?? 0} WORK together. A source refills what ${MiningPlan.BREAK_EVEN_WORK} WORK dig; the aim is ${MiningPlan.targetWork()}.`);
     lines.push(`Wants ${this.state.want ?? 0} miners: ${this.state.plan ?? "not decided yet"}.`);
     return lines;

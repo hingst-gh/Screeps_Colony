@@ -7,6 +7,7 @@ import { Duty, WorkerDuties } from "../../creeps/WorkerDuties";
 import { Placement } from "../../layout/Placement";
 import { RoadPlan } from "../../layout/RoadPlan";
 import { RoomView } from "../../world/RoomView";
+import { Downgrade } from "../../upgrade/Downgrade";
 import { ColonyChild } from "./ColonyChild";
 
 // Another player's buildings that block the way and can be removed when
@@ -115,7 +116,7 @@ export class BuildProcess extends ColonyChild {
     const allowHarvest = ColonyStore.byRole(room, "miner").length === 0;
     // While energy is kept for defence, a builder with nothing to build
     // does not spend it on the controller either.
-    const kept = SiegePlan.holdUpgrading(this.colony, view.storage?.store[RESOURCE_ENERGY], view.room.controller?.ticksToDowngrade, Game.time);
+    const kept = SiegePlan.holdUpgrading(this.colony, view.storage?.store[RESOURCE_ENERGY], view.room.controller?.ticksToDowngrade, Game.time, Downgrade.guardBelow(view.room.controller?.level ?? 0));
     const duties = kept ? BuildProcess.DUTIES.filter((d) => d !== "upgrade") : BuildProcess.DUTIES;
     // More builders than the stock can feed, and the storage nearly
     // empty: the ones standing empty are taken apart at the spawn, the
@@ -282,7 +283,9 @@ export class BuildProcess extends ColonyChild {
       const covered = new Set(
         view.structures.filter((s) => s.structureType === STRUCTURE_RAMPART).map((s) => `${s.pos.x},${s.pos.y}`),
       );
-      const bare = [...view.spawns, ...view.towers, ...(view.storage ? [view.storage] : [])].find(
+      // The costly buildings of levels 6 to 8 come after those.
+      const late = view.structures.filter((s) => Tuning.RAMPART_OVER_LATE.includes(s.structureType) && (s as OwnedStructure).my === true);
+      const bare = [...view.spawns, ...view.towers, ...(view.storage ? [view.storage] : []), ...late].find(
         (s) => !covered.has(`${s.pos.x},${s.pos.y}`),
       );
       if (bare && room.createConstructionSite(bare.pos.x, bare.pos.y, STRUCTURE_RAMPART) === OK) {
@@ -362,11 +365,37 @@ export class BuildProcess extends ColonyChild {
       }
       const clink = this.colony.clink;
       if (clink) taken.add(`${clink.x},${clink.y}`);
-      if (core && clink?.ok) {
+      // A link beside each source's digging tile (its container), where
+      // the source is far enough from storage for a link to beat carrying.
+      const slinks = (this.colony.slinks ??= {});
+      for (const source of view.sources) {
+        if (!core || slinks[source.id]) continue;
+        const box = [...view.containers, ...allSites.filter((s) => s.structureType === STRUCTURE_CONTAINER)].find((c) => c.pos.isNearTo(source) && !(c.pos.x === hub.x && c.pos.y === hub.y));
+        if (!box) continue;
+        const spot = Placement.sourceLinkSpot(box.pos, view.storage.pos, (x, y) => walkable(x, y) && !taken.has(`${x},${y}`) && ![...view.structures, ...allSites].some((s) => s.pos.x === x && s.pos.y === y && s.structureType !== STRUCTURE_LINK));
+        if (!spot) continue;
+        const steps = view.storage.pos.findPathTo(box.pos, { ignoreCreeps: true, range: 1 }).length;
+        const ok = steps >= Tuning.LINK_MIN_DISTANCE;
+        slinks[source.id] = { x: spot.x, y: spot.y, d: steps, ok };
+        this.decide(
+          ok
+            ? `Planned a link at ${spot.x},${spot.y} beside the digging tile of the source at ${source.pos.x},${source.pos.y}, ${steps} steps from storage`
+            : `No link for the source at ${source.pos.x},${source.pos.y}: it is ${steps} steps from storage, and under ${Tuning.LINK_MIN_DISTANCE} steps carrying costs less`,
+        );
+      }
+      for (const s of Object.values(slinks)) if (s.ok) taken.add(`${s.x},${s.y}`);
+      // The link beside storage first; then the others, as many as the
+      // level allows, by what each saves: distance times energy per tick.
+      const wanted = [
+        ...(clink?.ok ? [{ x: clink.x, y: clink.y, worth: clink.d * Tuning.LINK_CONTROLLER_FLOW, why: `the controller's link, ${clink.d} steps from storage` }] : []),
+        ...Object.values(slinks).filter((s) => s.ok).map((s) => ({ x: s.x, y: s.y, worth: s.d * Tuning.LINK_SOURCE_FLOW, why: `a link beside a source's digging tile, ${s.d} steps from storage` })),
+      ].sort((a, b) => b.worth - a.worth || a.x - b.x || a.y - b.y);
+      if (core && wanted.length > 0) {
         const has = (x: number, y: number): boolean =>
           [...view.structures, ...allSites].some((s) => s.structureType === STRUCTURE_LINK && s.pos.x === x && s.pos.y === y);
-        if (!has(core.lx, core.ly)) place(core.lx, core.ly, STRUCTURE_LINK, "the link beside storage, which sends energy to the controller");
-        if (!has(clink.x, clink.y)) place(clink.x, clink.y, STRUCTURE_LINK, `the controller's link, ${clink.d} steps from storage`);
+        if (!has(core.lx, core.ly)) place(core.lx, core.ly, STRUCTURE_LINK, "the link beside storage, which sends energy to the controller and takes in what the sources' links send");
+        const most = (CONTROLLER_STRUCTURES[STRUCTURE_LINK][level] ?? 0) - 1;
+        for (const link of wanted.slice(0, most)) if (!has(link.x, link.y)) place(link.x, link.y, STRUCTURE_LINK, link.why);
       }
     }
 
@@ -417,6 +446,30 @@ export class BuildProcess extends ColonyChild {
       if (observers > 0 && !built("observer")) {
         const spot = Placement.extensionSpots(anchor.pos, isFree, 1)[0];
         if (spot) place(spot.x, spot.y, "observer" as BuildableStructureConstant, "the observer: looks into rooms up to ten away without sending a creep");
+      }
+      // Levels 7 and 8: a second and a third spawn, one site at a time,
+      // on the free tile of the base nearest storage. More spawns make
+      // more creeps at once; one spawn works 1,500 ticks in 1,500.
+      const table = CONTROLLER_STRUCTURES as Record<string, Record<number, number>>;
+      const count = (type: string): number => [...view.structures, ...allSites].filter((s) => s.structureType === type).length;
+      const stored = view.storage.store[RESOURCE_ENERGY] ?? 0;
+      const spawnsAllowed = table["spawn"]?.[level] ?? 1;
+      if (level >= 7 && spawnsAllowed > count("spawn") && !allSites.some((s) => s.structureType === STRUCTURE_SPAWN)) {
+        const spot = Placement.spotNear(anchor.pos, view.storage.pos, isFree);
+        if (spot) place(spot.x, spot.y, STRUCTURE_SPAWN, `spawn ${count("spawn") + 1} of ${spawnsAllowed}: more creeps made at once`);
+      }
+      // Level 8: the power spawn and the nuker, 100,000 energy each, so
+      // only once storage holds plenty, and one after the other. The
+      // power spawn goes near storage, where the keeper loads it. The
+      // nuker is stocked and never fired by this code.
+      if (stored >= Tuning.LATE_BUILD_ENERGY) {
+        if ((table["powerSpawn"]?.[level] ?? 0) > 0 && !built("powerSpawn")) {
+          const spot = Placement.spotNear(anchor.pos, view.storage.pos, isFree);
+          if (spot) place(spot.x, spot.y, "powerSpawn" as BuildableStructureConstant, "the power spawn, near storage: turns power into power levels");
+        } else if ((table["nuker"]?.[level] ?? 0) > 0 && !built("nuker") && !allSites.some((s) => (s.structureType as string) === "powerSpawn")) {
+          const spot = Placement.spotNear(anchor.pos, view.storage.pos, isFree, 3);
+          if (spot) place(spot.x, spot.y, "nuker" as BuildableStructureConstant, "the nuker: kept loaded as a deterrent, fired only on the owner's command");
+        }
       }
       const mineral = room.find(FIND_MINERALS)[0];
       if (mineral && (CONTROLLER_STRUCTURES[STRUCTURE_EXTRACTOR][level] ?? 0) > 0 && !built(STRUCTURE_EXTRACTOR)) {

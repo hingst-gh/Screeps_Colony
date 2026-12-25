@@ -51,19 +51,21 @@ flowchart TD
 | Outposts ROOM | Colony | normal | every tick | Choose remote sources by forecast return from every room on record, next door or further; order and direct remote miners and haulers, call them home from danger. |
 | Reserve ROOM | Colony | normal | every tick | Order a reserver when a planned room's reservation runs low; direct reservers. |
 | Guard ROOM | Colony | high | every tick | Order guards against Invader creeps and weak Invader cores next door and wherever we dig; direct their fight. |
-| Links ROOM | Colony | high | every tick | Send energy from the link beside storage to the controller's link. |
+| Links ROOM | Colony | high | every tick | Send energy from the sources' links to the controller's link or to the link beside storage, and from the link beside storage to the controller's link. |
 | Walls ROOM | Colony | low | every 20 ticks | Plan the rampart line around the base and place its sites, a few at a time. |
 | Minerals ROOM | Colony | low | every tick | Decide whether the mineral is dug, order its one miner and direct it. |
 | Labs ROOM | Colony | low | every tick (sleeps 50 without labs) | Choose which compound the labs make, run the reaction, keep labs ready for creeps waiting for a boost. |
-| Trade ROOM | Colony | low | every tick | Choose what the factory makes, direct the keeper between storage, terminal, labs and factory, sell goods. |
+| Trade ROOM | Colony | low | every tick | Choose what the factory makes, direct the keeper between storage, terminal, labs, factory, power spawn and nuker; sell surplus and buy lab minerals on the market within its price and credit limits. |
 | Deposits ROOM | Colony | low | every tick | Choose a deposit in the highway rooms nearby, order one harvester and direct it. |
+| Bank ROOM | Colony | normal | every tick (sleeps 50 below level 8) | Choose a power bank worth its creeps, order attacker and healer pairs and carriers, direct them, bring the power to storage. |
+| Power ROOM | Colony | low | every tick (sleeps 100 without a power spawn) | Process one power and 50 energy in the power spawn while storage can spare it. |
 | Defense ROOM | Colony | critical | every tick | Record hostile acts and staging, rate the threat (a force waiting over the border included), mark siege and war for the other processes, direct towers, move workers away, order close-combat and ranged defenders by the force sighted and post them on the ramparts (they walk only behind the wall), safe mode. |
 | Spawn ROOM | Colony | critical | every tick | Make the most important missing creep. |
 | Pioneers ROOM | Colony | critical | every tick | Direct pioneers; order them in stage 1, fewer where miners hold the digging tiles and more while energy lies unused. |
 | Mining ROOM A, B | Colony | high | every tick | Keep one miner on the source (stage 2). |
 | Hauling ROOM | Colony | high | every tick | Size the hauler fleet; hand out contracts. |
 | Build ROOM | Colony | normal | every tick, plans every 25 | Place sites, roads last; direct builders. |
-| Upgrade ROOM | Colony | normal | every tick | Direct and size upgraders. |
+| Upgrade ROOM | Colony | normal | every tick | Direct and size upgraders; at level 8 one upgrader at the game's limit of 15 a tick. |
 | Stage ROOM | Colony | normal | every 10 ticks | Work out the colony's stage. |
 
 ## How the colony's processes work together

@@ -6,6 +6,7 @@ import { Demand, Matcher, Supply } from "../../hauling/Matcher";
 import { Bodies } from "../../creeps/Bodies";
 import { Parking } from "../../layout/Parking";
 import { RoomView } from "../../world/RoomView";
+import { Downgrade } from "../../upgrade/Downgrade";
 import { ColonyChild } from "./ColonyChild";
 
 // Moves energy from where it piles up to where it is needed. Each trip is a
@@ -72,12 +73,12 @@ export class HaulingProcess extends ColonyChild {
     // container is filled last: the drop-off container, where builders
     // load, comes first. Not when the controller is close to losing a
     // level, and storage, once there is one, serves builders regardless.
-    const waiting = BuildOrder.holding(view.sites, view.storage?.store[RESOURCE_ENERGY], view.room.controller?.ticksToDowngrade);
+    const waiting = BuildOrder.holding(view.sites, view.storage?.store[RESOURCE_ENERGY], view.room.controller?.ticksToDowngrade, Downgrade.guardBelow(view.room.controller?.level ?? 0));
     const held = waiting > 0;
     this.state.held = waiting;
     // Under attack, or at war with too little in store, the upgraders
     // get nothing: the energy is kept for defence.
-    const kept = SiegePlan.holdUpgrading(this.colony, view.storage?.store[RESOURCE_ENERGY], view.room.controller?.ticksToDowngrade, Game.time);
+    const kept = SiegePlan.holdUpgrading(this.colony, view.storage?.store[RESOURCE_ENERGY], view.room.controller?.ticksToDowngrade, Game.time, Downgrade.guardBelow(view.room.controller?.level ?? 0));
     this.state.kept = kept ?? "";
     // A room rebuilding its only spawn feeds no upgrading at all: every
     // load goes to the creeps building it, handed over where they stand,
@@ -90,12 +91,18 @@ export class HaulingProcess extends ColonyChild {
         demands.push({ id: creep.id, pos: creep.pos, need: creep.store.getFreeCapacity(RESOURCE_ENERGY) - view.incoming(creep.id), priority: 8, what: "a creep building the new spawn" });
       }
     }
-    const rebuilding = spawnSite !== undefined && (view.room.controller?.ticksToDowngrade ?? 0) >= Tuning.CONTROLLER_GUARD_TICKS;
+    const rebuilding = spawnSite !== undefined && (view.room.controller?.ticksToDowngrade ?? 0) >= Downgrade.guardBelow(view.room.controller?.level ?? 0);
     if (upgradeBox && !kept && !rebuilding) {
       demands.push({
         id: upgradeBox.id,
         pos: upgradeBox.pos,
-        need: upgradeBox.store.getFreeCapacity(RESOURCE_ENERGY) - view.incoming(upgradeBox.id),
+        // Through links, the link beside storage is loaded only with what
+        // the controller's link has room for beyond what it holds: links
+        // at the sources send there too.
+        need:
+          (viaLink
+            ? Math.min(upgradeBox.store.getFreeCapacity(RESOURCE_ENERGY), Math.max(0, view.controllerLink!.store.getFreeCapacity(RESOURCE_ENERGY) - upgradeBox.store[RESOURCE_ENERGY]))
+            : upgradeBox.store.getFreeCapacity(RESOURCE_ENERGY)) - view.incoming(upgradeBox.id),
         priority: held ? 0 : 3,
         what: viaLink
           ? "the link that feeds the upgraders"
@@ -168,6 +175,16 @@ export class HaulingProcess extends ColonyChild {
     }
     if (oldBox) {
       supplies.push({ id: oldBox.id, pos: oldBox.pos, available: oldBox.store[RESOURCE_ENERGY] - view.reserved(oldBox.id), decays: false });
+    }
+    // What links at the sources sent to the link beside storage, beyond
+    // what the controller's link will take from it: into storage.
+    const hubLink = view.storage && view.sourceLinks.length > 0 ? view.hubLink : undefined;
+    if (hubLink && view.storage) {
+      const onward = view.controllerLink && !kept ? view.controllerLink.store.getFreeCapacity(RESOURCE_ENERGY) : 0;
+      const surplus = hubLink.store[RESOURCE_ENERGY] - onward - view.reserved(hubLink.id);
+      if (surplus >= Tuning.LINK_UNLOAD_MIN) {
+        supplies.push({ id: hubLink.id, pos: hubLink.pos, available: surplus, decays: false });
+      }
     }
     if (hubBox) {
       supplies.push({ id: hubBox.id, pos: hubBox.pos, available: hubBox.store[RESOURCE_ENERGY] - view.reserved(hubBox.id), decays: false });
