@@ -148,6 +148,16 @@ describe("breaking a power bank", () => {
     expect(Memory.colonies!.W29S22.bank!.room).toBe(HIGHWAY);
   });
 
+  it("counts other players' strong rooms near the bank, and names an enemy's room", () => {
+    setup();
+    const owned = (owner: string, lvl: number): RoomIntelMemory => ({ at: 1000, sources: [], lairs: 0, core: false, others: [], owner, lvl });
+    Memory.intel = { W31S21: owned("Stranger", 8), W32S22: owned("Small", 4), W35S22: owned("Far", 8), W30S24: owned("Psyche", 8) };
+    expect(BankProcess.neighbours(HIGHWAY)).toEqual({ rivals: 2 });
+    Memory.players = { Raider: { weight: 5, at: Game.time, acts: [] } } as unknown as Memory["players"];
+    Memory.intel.W33S22 = owned("Raider", 5);
+    expect(BankProcess.neighbours(HIGHWAY)).toEqual({ rivals: 2, enemy: "Raider" });
+  });
+
   it("ends the job when the bank decays unbroken", () => {
     const { world, process } = setup();
     const bank = world.addBank(HIGHWAY, 20, 20, 5000, 2600);

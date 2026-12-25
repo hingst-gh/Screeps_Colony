@@ -1,7 +1,9 @@
 import { ColonyStore } from "../../colony/ColonyStore";
 import { Tuning } from "../../config/Tuning";
 import { BankCrew, BankOffer, BankVerdict, PowerBankPlan } from "../../power/PowerBankPlan";
+import { Conduct } from "../../conduct/Conduct";
 import { Intel } from "../../world/Intel";
+import { WorldPos } from "../../world/WorldPos";
 import { ColonyChild } from "./ColonyChild";
 
 // The resource itself, spelled out: the test world does not define it.
@@ -126,6 +128,7 @@ export class BankProcess extends ColonyChild {
         nogo: (Memory.nogo ?? []).includes(room),
         league: note.by !== undefined && Memory.players?.[note.by]?.league === true,
         taken: taken.has(room),
+        ...BankProcess.neighbours(room),
       });
       if (verdict.refusal) lines.push(`${room}: ${note.p} power left alone, ${verdict.refusal}.`);
       else lines.push(`${room}: ${note.p} power, ${rooms} rooms away, ${verdict.perPower} energy for each power.`);
@@ -137,6 +140,20 @@ export class BankProcess extends ColonyChild {
       return undefined;
     }
     return PowerBankPlan.best(choices);
+  }
+
+  // Other players' rooms near a bank, from the notes: strong ones that
+  // could break it too, and any owned by a player who has attacked us.
+  static neighbours(room: string): { rivals: number; enemy?: string } {
+    let rivals = 0;
+    let enemy: string | undefined;
+    for (const [name, note] of Object.entries(Intel.all())) {
+      if (!note.owner || Game.rooms[name]?.controller?.my) continue;
+      const apart = WorldPos.roomsApart(name, room);
+      if (apart <= PowerTuning.BANK_ENEMY_RANGE && !Conduct.inLeague(note.owner) && Conduct.isHostile(note.owner)) enemy = note.owner;
+      else if (apart <= PowerTuning.BANK_RIVAL_RANGE && (note.lvl ?? 0) >= PowerTuning.BANK_RIVAL_MIN_LEVEL) rivals++;
+    }
+    return enemy ? { rivals, enemy } : { rivals };
   }
 
   private end(job: BankJobMemory, why: string): void {
@@ -298,7 +315,9 @@ export class BankProcess extends ColonyChild {
     // The partner first; itself when the partner is whole.
     const target = partner && partner.pos.roomName === creep.pos.roomName && (partner.hits < partner.hitsMax || creep.hits === creep.hitsMax) ? partner : creep;
     if (partner && partner.pos.roomName === creep.pos.roomName && creep.pos.getRangeTo(partner) > 1) creep.moveTo(partner, { reusePath: 5, range: 1, maxRooms: 1 });
-    else if (!partner && creep.pos.getRangeTo(job.x, job.y) > 3) creep.moveTo(new RoomPosition(job.x, job.y, job.room), { reusePath: 10, range: 3, maxRooms: 1 });
+    // Alone in the room (its attacker still on the way, or dead): wait
+    // near the bank, never on the exit tile it came in by.
+    else if ((!partner || partner.pos.roomName !== creep.pos.roomName) && creep.pos.getRangeTo(job.x, job.y) > 3) creep.moveTo(new RoomPosition(job.x, job.y, job.room), { reusePath: 10, range: 3, maxRooms: 1 });
     const range = creep.pos.getRangeTo(target);
     if (range <= 1) creep.heal(target);
     else if (range <= 3) creep.rangedHeal(target);

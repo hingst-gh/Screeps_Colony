@@ -40,4 +40,16 @@ export const PowerTuning = {
   // The power spawn rests while the CPU bucket is under this: processing
   // is the first thing the colony can do without.
   PROCESS_MIN_BUCKET: 2000,
+  // Rivals near a bank. Another player's room of this level or more
+  // within this many rooms of the bank could break it too: each such
+  // room lowers the price we will pay by this share, since the trip may
+  // be wasted. League rooms count the same: we yield to their crews.
+  BANK_RIVAL_RANGE: 2,
+  BANK_RIVAL_MIN_LEVEL: 7,
+  BANK_RIVAL_PRICE: 0.25,
+  // A bank within this many rooms of a room owned by a player who has
+  // attacked us is left alone.
+  BANK_ENEMY_RANGE: 3,
+  // Under attack an operator keeps this many tiles from armed enemies.
+  OPERATOR_SAFE_RANGE: 4,
 } as const;

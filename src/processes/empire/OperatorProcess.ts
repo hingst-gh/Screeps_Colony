@@ -27,6 +27,11 @@ export class OperatorProcess extends Process {
     return room.find(FIND_STRUCTURES).find((s) => s.structureType === "powerSpawn" && (s as StructurePowerSpawn).my) as StructurePowerSpawn | undefined;
   }
 
+  // Armed creeps of players outside the league.
+  private static foes(room: Room): Creep[] {
+    return room.find(FIND_HOSTILE_CREEPS).filter((c) => Memory.players?.[c.owner.username]?.league !== true && c.body.some((p) => p.type === "attack" || p.type === "ranged_attack"));
+  }
+
   private static ticks(thing: { effects?: RoomObjectEffect[] }, power: number): number {
     return thing.effects?.find((e) => e.effect === power)?.ticksRemaining ?? 0;
   }
@@ -85,18 +90,26 @@ export class OperatorProcess extends Process {
       return `switching power on in ${home}`;
     }
     const storage = room.storage?.my ? room.storage : undefined;
+    // An operator that dies is gone for 8 hours. Under attack it keeps
+    // away from armed enemies: it steps back toward storage, and uses
+    // only what it can reach without walking toward them.
+    const foe = ColonyStore.of(home).threat >= 2 ? OperatorProcess.foes(room).find((f) => pc.pos.getRangeTo(f) <= PowerTuning.OPERATOR_SAFE_RANGE) : undefined;
+    if (foe && storage) pc.moveTo(storage, { reusePath: 0, range: 1 });
     const choice = OperatorPlan.choose(this.facts(pc, room, spawn, storage));
     if (choice) {
       const target = choice.target ? (Game.getObjectById(choice.target as Id<Structure>) as RoomObject | null) : undefined;
       if (choice.target && !target) return "its target is gone";
       const range = POWER_RULES[choice.power].range;
-      if (target && range !== undefined && pc.pos.getRangeTo(target) > range) pc.moveTo(target, { reusePath: 10, range });
+      const far = target !== undefined && target !== null && range !== undefined && pc.pos.getRangeTo(target) > range;
+      if (far && foe) return `stepping back from ${foe.owner.username}'s creep`;
+      if (far && target) pc.moveTo(target, { reusePath: 10, range });
       else {
         const result = pc.usePower(choice.power as PowerConstant, target ?? undefined);
         if (result === OK) this.state.used = ((this.state.used as number | undefined) ?? 0) + 1;
       }
       return choice.why;
     }
+    if (foe) return `stepping back from ${foe.owner.username}'s creep`;
     // Nothing to use: keep the ops at a sensible number and wait by storage.
     if (storage) {
       const ops = pc.store[OPS] ?? 0;

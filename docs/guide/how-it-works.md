@@ -799,6 +799,12 @@ appears. The bot works out what breaking each one takes:
   price of energy (shard1, December 2026), so this is far on the safe
   side.
 
+**Rivals nearby.** Each room of another player at level 7 or more within
+2 rooms of the bank, league rooms included, lowers the price the bot
+will pay by a fifth (15, then 12, then 10 energy for each power), since
+their crew may get there first and the trip be wasted. A bank within 3
+rooms of a room owned by a player who has attacked us is left alone.
+
 A bank is left alone when another player's fighters or healers stand at
 it, league partner or stranger: the bot never races or fights for a bank.
 If such a crew arrives before ours has reached the bank, ours is called
@@ -898,6 +904,10 @@ most one power:
    OPERATE_STORAGE when storage is 95% full, OPERATE_LAB on a lab that
    is reacting, OPERATE_POWER on a loaded power spawn when ops are
    plentiful.
+
+Under attack an operator keeps 4 tiles from armed enemies: it steps
+back toward storage and uses only what it can reach from there, because
+an operator that dies cannot be spawned again for 8 hours.
 
 Spare ops go into storage and are fetched back when it runs low.
 `explain("Operators")` says what each operator is doing.

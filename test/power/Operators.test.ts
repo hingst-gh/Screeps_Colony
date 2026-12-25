@@ -195,5 +195,13 @@ describe("the owner's power commands and the operator at work", () => {
     const tower = world.things.find((t) => t.structureType === "tower")!;
     expect(op.used.some((u) => u.power === Pwr.OPERATE_TOWER && u.target === tower.id)).toBe(true);
     expect(tower.effects.some((e) => e.effect === Pwr.OPERATE_TOWER)).toBe(true);
+    // An armed enemy comes close: it steps back toward storage instead of walking to a target.
+    op.pos = new Pos(35, 35, "W29S22");
+    world.addCreep("raider", ["attack", "move"], 37, 35, "W29S22", {}, "Raider");
+    world.publish();
+    const before = op.pos.getRangeTo(world.storage);
+    run(world, process, 3);
+    expect(op.pos.getRangeTo(world.storage)).toBeLessThan(before);
+    expect(process.explain().join("\n")).toContain("stepping back from Raider");
   });
 });
