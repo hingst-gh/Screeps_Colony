@@ -17,6 +17,8 @@ export interface StockState {
   making?: { product: string; recipe: Recipe };
   // Energy the terminal must hold for a send that is being prepared.
   holdEnergy?: number;
+  // Surplus the market offers: it must stand in the terminal.
+  selling?: Array<{ resource: string; amount: number }>;
   // Room left in the power spawn and the nuker, when they stand.
   powerSpawn?: { stock: Stock; power: number; energy: number };
   nuker?: { energy: number; ghodium: number };
@@ -60,6 +62,15 @@ export class StockPlan {
     if (terminal && storage) {
       for (const good of FactoryPlan.GOODS) {
         if (has(storage, good) > 0) jobs.push({ from: "storage", to: "terminal", resource: good, amount: has(storage, good), why: "goods are sold from the terminal" });
+      }
+    }
+    //    So does surplus that is offered on the market.
+    if (terminal && storage) {
+      for (const offer of state.selling ?? []) {
+        const short = offer.amount - has(terminal, offer.resource);
+        if (short > 0 && has(storage, offer.resource) > 0 && !FactoryPlan.GOODS.includes(offer.resource)) {
+          jobs.push({ from: "storage", to: "terminal", resource: offer.resource, amount: Math.min(short, has(storage, offer.resource)), why: "surplus is sold from the terminal" });
+        }
       }
     }
     // 5. Energy that arrived from another of our rooms: what the
