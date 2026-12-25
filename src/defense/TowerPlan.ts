@@ -19,6 +19,7 @@ export interface HostileMark extends Mark {
   work?: number;
   heal?: number;
   claim?: number; // CLAIM parts: it can block safe mode at the controller
+  power?: boolean; // an enemy's power creep: it shuts down spawns, towers and terminals
   tough?: number; // hits held by boosted TOUGH parts
   soak?: number; // share of damage they let through
   hits?: number; // health left; with it, towers know whether a shot kills
@@ -77,6 +78,7 @@ export class TowerPlan {
     let enemy: Mark | undefined;
     let bestNet = 0;
     let claimer = false;
+    const operators = new Set(hostiles.filter((h) => h.power).map((h) => h.id));
     for (const candidate of attackers) {
       const net = ThreatModel.netTowerDamage(candidate, attackers, posts) + (options.support?.[candidate.id] ?? 0);
       // A shot that is healed straight away only burns energy, and that
@@ -99,7 +101,11 @@ export class TowerPlan {
       // RULE: an enemy with CLAIM parts dies first. One touch of our
       // controller blocks safe mode for 1,000 ticks, and such a creep
       // has few hits and nothing else to do here.
-      if ((candidate.claim ?? 0) > 0) {
+      // RULE: so does an enemy's power creep. It can switch off a
+      // spawn, a tower or the terminal from 20 tiles away and shield
+      // its own side; it has 1,000 hits a level and cannot heal, and
+      // its owner waits 8 hours to bring it back.
+      if ((candidate.claim ?? 0) > 0 || operators.has(candidate.id)) {
         enemy = candidate;
         claimer = true;
         bestNet = Infinity;
