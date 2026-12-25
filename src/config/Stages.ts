@@ -36,12 +36,12 @@ export class Stages {
     4: {
       name: "Established",
       entered: "terminal built",
-      aims: "Minerals, terminal exchange, labs, Source Keeper outposts. (Not built yet.)",
+      aims: "Minerals, labs and boosts, the factory, selling goods, sharing between our rooms by terminal; at level 7 a second spawn.",
     },
     5: {
       name: "Mature",
       entered: "level 8",
-      aims: "Capped upgrading, maximum defense, exports surplus. (Not built yet.)",
+      aims: "One upgrader at the limit of 15 energy a tick, three spawns, six towers, observer, power spawn and a stocked nuker; surplus goes to the walls, other rooms and the market.",
     },
   };
 

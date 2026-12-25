@@ -7,7 +7,7 @@ import { Place, StockPlan } from "../../trade/StockPlan";
 import { LabDesk } from "../../labs/LabDesk";
 import { ColonyChild } from "./ColonyChild";
 
-type Holder = StructureStorage | StructureTerminal | StructureFactory | StructureLab;
+type Holder = StructureStorage | StructureTerminal | StructureFactory | StructureLab | StructurePowerSpawn | StructureNuker;
 // A move for the keeper. Places are "storage", "terminal", "factory" or "lab:<id>".
 type Move = { from: string; to: string; resource: string; amount: number; why: string };
 
@@ -30,17 +30,17 @@ export class TradeProcess extends ColonyChild {
     const factory = view.structures.find((s): s is StructureFactory => s.structureType === STRUCTURE_FACTORY);
     // The labs' moves are worked out by the lab code; the keeper does them.
     const desk = LabDesk.look(view, this.colony);
-    if (!terminal && !factory && !desk) {
+    const powerSpawn = view.structures.find((s): s is StructurePowerSpawn => s.structureType === STRUCTURE_POWER_SPAWN && s.my);
+    const nuker = view.structures.find((s): s is StructureNuker => s.structureType === STRUCTURE_NUKER && s.my);
+    if (!terminal && !factory && !desk && !powerSpawn && !nuker) {
       this.state.note = "No terminal, labs or factory yet (controller levels 6 and 7).";
+      delete this.state.nuker;
       ColonyStore.withdraw(room, "keeper");
       return;
     }
     delete this.state.note;
     const stockOf = (holder: Holder | undefined): Stock | undefined => {
-      if (!holder) return undefined;
-      const stock: Stock = {};
-      for (const resource of Object.keys(holder.store) as ResourceConstant[]) stock[resource] = holder.store[resource];
-      return stock;
+      return LabDesk.stockOf(holder as { store: StoreDefinition } | undefined);
     };
     const stores = { storage: stockOf(storage), terminal: stockOf(terminal), factory: stockOf(factory) };
 
@@ -63,7 +63,12 @@ export class TradeProcess extends ColonyChild {
     // A send to another of our rooms, ordered by the Share process.
     const order = this.share(terminal, stores.terminal, stores.storage);
     // Labs first: a creep may be waiting for its boost.
-    const jobs: Move[] = [...(desk?.jobs ?? []), ...(order.job ? [order.job] : []), ...StockPlan.jobs({ ...stores, making, holdEnergy: order.hold })];
+    const late = {
+      powerSpawn: powerSpawn ? { stock: stockOf(powerSpawn) ?? {}, power: powerSpawn.store.getFreeCapacity(RESOURCE_POWER) ?? 0, energy: powerSpawn.store.getFreeCapacity(RESOURCE_ENERGY) ?? 0 } : undefined,
+      nuker: nuker ? { energy: nuker.store.getFreeCapacity(RESOURCE_ENERGY) ?? 0, ghodium: nuker.store.getFreeCapacity(RESOURCE_GHODIUM) ?? 0 } : undefined,
+    };
+    this.state.nuker = nuker ? `The nuker holds ${nuker.store[RESOURCE_ENERGY] ?? 0} of ${NUKER_ENERGY_CAPACITY} energy and ${nuker.store[RESOURCE_GHODIUM] ?? 0} of ${NUKER_GHODIUM_CAPACITY} ghodium. It is kept loaded and fired only on the owner's command.` : "";
+    const jobs: Move[] = [...(desk?.jobs ?? []), ...(order.job ? [order.job] : []), ...StockPlan.jobs({ ...stores, making, holdEnergy: order.hold, ...late })];
     // Energy sent to a room under attack must reach storage, and its
     // defenders wait at the labs: the keeper works then too.
     const relief = this.colony.threat >= 2 && (this.colony.boosts !== undefined || jobs.some((j) => j.from === "terminal" && j.to === "storage" && j.resource === "energy"));
@@ -82,7 +87,7 @@ export class TradeProcess extends ColonyChild {
     } else {
       ColonyStore.withdraw(room, "keeper");
     }
-    const fixed: Record<Place, Holder | undefined> = { storage, terminal, factory };
+    const fixed: Record<Place, Holder | undefined> = { storage, terminal, factory, powerSpawn, nuker };
     const labs = new Map<string, StructureLab>((desk?.labs ?? []).map((lab) => [`lab:${lab.id}`, lab]));
     const places = (name: string): Holder | undefined => labs.get(name) ?? fixed[name as Place];
     for (const creep of keepers) if (!creep.spawning) this.keep(creep, jobs, places);
@@ -224,6 +229,7 @@ export class TradeProcess extends ColonyChild {
     lines.push(jobs.length > 0 ? `The keeper's moves, in order:` : "Nothing to move between storage, terminal, labs and factory, so no keeper is ordered.");
     for (const job of jobs) lines.push(`  ${job}`);
     if (this.state.share) lines.push(this.state.share as string);
+    if (this.state.nuker) lines.push(this.state.nuker as string);
     lines.push(`Sold so far: ${this.state.sold ?? 0} goods for ${this.state.credits ?? 0} credits. ${this.state.sale ?? "No sale tried yet."}`);
     lines.push(`It only sells finished goods to buy orders it can reach, checked every ${Tuning.TRADE_SELL_INTERVAL} ticks. It never buys and places no orders.`);
     return lines;
