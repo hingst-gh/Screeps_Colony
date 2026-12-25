@@ -16,6 +16,7 @@ import { WallProcess } from "./colony/WallProcess";
 import { ReserveProcess } from "./colony/ReserveProcess";
 import { PioneerProcess } from "./colony/PioneerProcess";
 import { ScoutProcess } from "./colony/ScoutProcess";
+import { ObserverProcess } from "./colony/ObserverProcess";
 import { SpawnProcess } from "./colony/SpawnProcess";
 import { StageProcess } from "./colony/StageProcess";
 import { UpgradeProcess } from "./colony/UpgradeProcess";
@@ -49,6 +50,7 @@ export function registerAll(registry: ProcessRegistry): ProcessRegistry {
   registry.register(IntelProcess.TYPE, IntelProcess);
   registry.register(HabitsProcess.TYPE, HabitsProcess);
   registry.register(ScoutProcess.TYPE, ScoutProcess);
+  registry.register(ObserverProcess.TYPE, ObserverProcess);
   registry.register(OutpostsProcess.TYPE, OutpostsProcess);
   registry.register(ReserveProcess.TYPE, ReserveProcess);
   registry.register(WallProcess.TYPE, WallProcess);

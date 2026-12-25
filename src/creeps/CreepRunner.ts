@@ -47,7 +47,7 @@ export class CreepRunner {
       if (inside && close) return "done";
       // Further than next door: room by room along a way that avoids
       // Source Keepers, other players' rooms and zone walls.
-      const via = p.roomName === task.room ? undefined : SafeRoute.next(p.roomName, task.room);
+      const via = p.roomName === task.room ? undefined : SafeRoute.next(p.roomName, task.room, creep.memory.role === "scout");
       // The search is held to this room and the next one. Left free, it
       // can pick a way round through a third room, step out toward it,
       // and be sent straight back: a creep bouncing on the border.

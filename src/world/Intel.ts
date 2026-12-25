@@ -127,6 +127,26 @@ export class Intel {
       intel.core = true;
       intel.coreLvl = core.level;
     }
+    // What a player has built here, as far as it says how strong the
+    // room is: level, towers, spawns, energy in store, safe mode.
+    if (controller?.owner) {
+      intel.lvl = controller.level;
+      if (controller.safeMode) intel.safe = Game.time + controller.safeMode;
+      const towers = view.structures.filter((s) => s.structureType === STRUCTURE_TOWER).length;
+      const spawns = view.structures.filter((s) => s.structureType === STRUCTURE_SPAWN).length;
+      if (towers > 0) intel.tw = towers;
+      if (spawns > 0) intel.sp = spawns;
+      const stored = view.structures
+        .filter((s) => s.structureType === STRUCTURE_STORAGE || s.structureType === STRUCTURE_TERMINAL)
+        .reduce((sum, s) => sum + ((s as AnyStoreStructure).store?.[RESOURCE_ENERGY] ?? 0), 0);
+      if (stored >= 1000) intel.en = Math.floor(stored / 1000);
+    }
+    const mineral = room.find(FIND_MINERALS)[0];
+    if (mineral) intel.min = mineral.mineralType;
+    const bank = view.structures.find((s) => s.structureType === "powerBank") as StructurePowerBank | undefined;
+    if (bank) intel.pb = { x: bank.pos.x, y: bank.pos.y, p: bank.power, until: Game.time + bank.ticksToDecay };
+    if (view.structures.some((s) => s.structureType === "portal")) intel.port = true;
+    Intel.noteChanges(room.name, old, intel);
     if (npc.n > 0) intel.npc = npc;
     if (arm.n > 0) intel.arm = arm;
     if (danger) {
@@ -141,6 +161,47 @@ export class Intel {
     }
     notes[room.name] = intel;
     return intel;
+  }
+
+  // Keep a short list of what changed between two looks at a room: a
+  // room changing hands, a new level, safe mode switched on. The owner
+  // reads it with explain("Intel").
+  private static noteChanges(room: string, old: RoomIntelMemory | undefined, now: RoomIntelMemory): void {
+    const changes: string[] = [];
+    if (!old) {
+      if (now.owner) changes.push(`first look: ${now.owner} owns it, level ${now.lvl ?? "?"}${now.tw ? `, ${now.tw} towers` : ""}`);
+      else if (now.pb) changes.push(`first look: a power bank with ${now.pb.p} power`);
+    } else {
+      if (old.owner !== now.owner) {
+        if (old.owner && now.owner) changes.push(`${now.owner} owns it now (level ${now.lvl ?? "?"}); it was ${old.owner}'s`);
+        else if (now.owner) changes.push(`${now.owner} claimed it`);
+        else changes.push(`${old.owner} no longer owns it: the room is free`);
+      } else if (now.owner && old.lvl !== undefined && now.lvl !== undefined && old.lvl !== now.lvl) {
+        changes.push(`${now.owner} ${now.lvl > old.lvl ? "reached" : "fell to"} level ${now.lvl}`);
+      }
+      if (now.owner && now.safe !== undefined && (old.safe === undefined || old.safe < Game.time)) changes.push(`${now.owner} is in safe mode until tick ${now.safe}`);
+      if (old.reserver !== now.reserver && now.reserver && !now.owner) changes.push(`${now.reserver} reserved it`);
+      if (now.pb && !old.pb) changes.push(`a power bank with ${now.pb.p} power appeared`);
+    }
+    if (changes.length === 0) return;
+    const log = (Memory.intelLog ??= []);
+    for (const w of changes) log.push({ t: Game.time, r: room, w });
+    if (log.length > Tuning.INTEL_LOG_MAX) log.splice(0, log.length - Tuning.INTEL_LOG_MAX);
+  }
+
+  // What is known about each other player: the rooms they own with
+  // their levels, and the rooms they have reserved.
+  static players(): { [player: string]: { owned: Array<{ room: string; lvl?: number; tw?: number; at: number }>; reserved: string[] } } {
+    const found: ReturnType<typeof Intel.players> = {};
+    const notes = Intel.all();
+    const me = Object.values(Game.spawns ?? {})[0]?.owner.username;
+    for (const room of Object.keys(notes).sort()) {
+      const n = notes[room];
+      if ((n.owner ?? n.reserver) === me) continue;
+      if (n.owner && !Game.rooms[room]?.controller?.my) (found[n.owner] ??= { owned: [], reserved: [] }).owned.push({ room, lvl: n.lvl, tw: n.tw, at: n.at });
+      else if (n.reserver && !Rules.isNpcEnemy(n.reserver)) (found[n.reserver] ??= { owned: [], reserved: [] }).reserved.push(room);
+    }
+    return found;
   }
 
   static unsafe(room: string): boolean {

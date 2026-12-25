@@ -2,7 +2,10 @@ import { Conduct } from "../../conduct/Conduct";
 import { ColonyStore } from "../../colony/ColonyStore";
 import { Tuning } from "../../config/Tuning";
 import { Intel } from "../../world/Intel";
+import { ExpansionPlan } from "../../expansion/ExpansionPlan";
+import { WorldPos } from "../../world/WorldPos";
 import { ExpansionProcess } from "../empire/ExpansionProcess";
+import { ObserverProcess } from "./ObserverProcess";
 import { ColonyChild } from "./ColonyChild";
 import { DepositProcess } from "./DepositProcess";
 
@@ -24,6 +27,44 @@ export class ScoutProcess extends ColonyChild {
       .sort();
   }
 
+  private static reachKept = new Map<string, { at: number; rooms: string[] }>();
+
+  static forget(): void {
+    ScoutProcess.reachKept.clear();
+  }
+
+  // Every room within SWEEP_RANGE rooms that the game lets a creep walk
+  // to: across exits, never over a zone wall. Whoever owns a room, it
+  // is on the list: looking costs them nothing and us 50 energy.
+  static sweepRooms(home: string): string[] {
+    const kept = ScoutProcess.reachKept.get(home);
+    if (kept && Game.time - kept.at < Tuning.SWEEP_LIST_TICKS) return kept.rooms;
+    const status = (name: string): string | undefined => Game.map.getRoomStatus?.(name)?.status;
+    const exits = (room: string): string[] => Object.values((Game.map.describeExits(room) as Record<string, string> | null) ?? {});
+    const rooms = [...ExpansionPlan.reach(home, Tuning.SWEEP_RANGE, exits, (name) => status(name) === status(home)).keys()].sort();
+    ScoutProcess.reachKept.set(home, { at: Game.time, rooms });
+    return rooms;
+  }
+
+  // How long a note on a room is good for before a scout looks again.
+  //   near: a room the colony has a use for now; else one of the wide sweep
+  // No room is left out for good. What differs is how often: a room
+  // whose owner shoots scouts costs 50 energy a look, so it is looked
+  // at seldom; a league member's room is safe and looked at often.
+  static patience(name: string, intel: RoomIntelMemory | undefined, near: boolean, enemies: string[]): number {
+    const base = near ? Tuning.SCOUT_REFRESH_TICKS : Tuning.SWEEP_REFRESH_TICKS;
+    if (!intel) return base;
+    const holder = intel.owner ?? intel.reserver;
+    const friend = intel.owner !== undefined && Conduct.stanceOf(intel.owner) === "cooperative";
+    const risky = (intel.owner !== undefined && !friend) || (intel.danger !== undefined && !intel.dnpc) || (holder !== undefined && enemies.includes(holder));
+    // A room the league agreed is ours, still owned by a player
+    // outside it, is watched more closely: it is ours to claim the
+    // day they are gone.
+    const promised = intel.owner !== undefined && !Conduct.inLeague(intel.owner) && !enemies.includes(intel.owner) && Conduct.leaguers().length > 0 && (Memory.agreed ?? []).includes(name);
+    const factor = promised ? Tuning.SCOUT_PROMISED_ROOM_FACTOR : risky ? Tuning.SCOUT_OWNED_ROOM_FACTOR : friend ? Tuning.SCOUT_ALLY_ROOM_FACTOR : 1;
+    return Math.max(base, factor * Tuning.SCOUT_REFRESH_TICKS);
+  }
+
   run(): void {
     if (!this.room) return;
     const home = this.roomName;
@@ -33,36 +74,53 @@ export class ScoutProcess extends ColonyChild {
     const looking = (this.colony.outposts?.wanted ?? 0) > 0 || wider.length > 0;
     const rooms = [...new Set([...ScoutProcess.neighbours(home), ...wider])].sort();
     const enemies = Conduct.atWar();
-    const stale = rooms.filter((name) => {
+    // When a scout was last sent to each room. One that died on the way
+    // left no note, and the room is not tried again at once.
+    const tried = ((this.state.tried as Record<string, number> | undefined) ??= {});
+    for (const name of Object.keys(tried)) if (Game.time - tried[name] > Tuning.SCOUT_OWNED_ROOM_FACTOR * Tuning.SWEEP_REFRESH_TICKS) delete tried[name];
+    const due = (name: string, near: boolean): boolean => {
       if (Game.rooms[name]) return false; // being watched right now
+      if (ObserverProcess.covers(name)) return false; // an observer keeps it looked at
       const intel = Intel.of(name);
-      if (!intel) return true;
-      // A room another player owns is looked at far less often: walking
-      // into someone's home again and again is neither polite nor safe.
-      // The same goes for a room where a player's armed creeps were met,
-      // or that a player at war with us holds: a scout sent there dies.
-      if (Intel.unsafe(name)) return false;
-      const holder = intel.owner ?? intel.reserver;
-      const risky = intel.owner !== undefined || (intel.danger !== undefined && !intel.dnpc) || (holder !== undefined && enemies.includes(holder));
-      // A room the league agreed is ours, still owned by a player
-      // outside it, is watched more closely: it is ours to claim the
-      // day they are gone.
-      const promised = intel.owner !== undefined && !Conduct.inLeague(intel.owner) && !enemies.includes(intel.owner) && Conduct.leaguers().length > 0 && (Memory.agreed ?? []).includes(name);
-      const patience = (promised ? Tuning.SCOUT_PROMISED_ROOM_FACTOR : risky ? Tuning.SCOUT_OWNED_ROOM_FACTOR : 1) * Tuning.SCOUT_REFRESH_TICKS;
-      return Game.time - intel.at > patience;
-    });
+      const last = Math.max(intel?.at ?? -Infinity, tried[name] ?? -Infinity);
+      return Game.time - last > ScoutProcess.patience(name, intel, near, enemies);
+    };
+    const stale = rooms.filter((name) => due(name, true));
+    // The wide sweep: every room within reach, looked at now and then.
+    const level = this.room.controller?.level ?? 0;
+    const sweeping = level >= Tuning.SWEEP_FROM_LEVEL && !this.colony.threat;
+    const walkers = ColonyStore.byRole(home, "scout").filter((c) => !c.memory.req?.startsWith("lookout:"));
+    // Going through the whole list is only needed when a scout wants
+    // its next room, or now and then to see whether one should be made.
+    const count = this.state.far as number | undefined;
+    const check = count === undefined || Game.time % Tuning.SWEEP_CHECK_TICKS === 0 || walkers.some((c) => !c.spawning && !c.memory.task);
+    const far = sweeping && check ? ScoutProcess.sweepRooms(home).filter((name) => !rooms.includes(name) && due(name, false)) : [];
     this.state.looking = looking;
     this.state.stale = stale;
+    if (check || !sweeping) this.state.far = far.length;
+    const farLeft = (this.state.far as number | undefined) ?? 0;
 
     if (looking && stale.length > 0) {
       ColonyStore.request(home, {
-        key: "scout",
+        // A scout already out on the wide sweep takes these rooms first;
+        // a second one is not made beside it.
+        key: walkers.some((c) => c.memory.req === "sweep") ? "sweep" : "scout",
         role: "scout",
         kind: "scout",
         want: 1,
         priority: Tuning.SPAWN_PRIORITY_SCOUT,
         by: this.label,
         reason: `nothing recent is known about ${stale.join(", ")}`,
+      });
+    } else if (farLeft > 0 && walkers.length === 0) {
+      ColonyStore.request(home, {
+        key: "sweep",
+        role: "scout",
+        kind: "scout",
+        want: 1,
+        priority: Tuning.SPAWN_PRIORITY_SWEEP,
+        by: this.label,
+        reason: `the wide sweep: ${farLeft} rooms within ${Tuning.SWEEP_RANGE} have not been seen for ${Tuning.SWEEP_REFRESH_TICKS} ticks or ever`,
       });
     }
 
@@ -119,34 +177,75 @@ export class ScoutProcess extends ColonyChild {
       }
     }
 
-    for (const scout of ColonyStore.byRole(home, "scout")) {
-      if (scout.spawning || scout.memory.req?.startsWith("lookout:")) continue;
-      if (!scout.room.controller?.my) Intel.observe(scout.room);
-      if (scout.memory.task) continue;
-      // The room not seen for longest, never the one it is standing in.
-      const next = stale
-        .filter((name) => name !== scout.pos.roomName)
-        .sort((a, b) => (Intel.of(a)?.at ?? 0) - (Intel.of(b)?.at ?? 0))[0];
-      if (!next) continue;
-      scout.memory.task = { t: "travel", id: "", room: next, by: this.label, why: `looking at ${next}, not seen recently` };
+    const legs = ((this.state.legs as Record<string, { room: string; at: number }> | undefined) ??= {});
+    for (const name of Object.keys(legs)) if (!Game.creeps[name]) delete legs[name];
+    const me = Object.values(Game.spawns ?? {})[0]?.owner.username;
+    for (const scout of walkers) {
+      if (scout.spawning) continue;
+      const here = scout.pos.roomName;
+      // Note the room on walking in, then every so often while there:
+      // a scout crosses many rooms and each is worth a line.
+      const note = Intel.of(here);
+      if (!scout.room.controller?.my && (!note || Game.time - note.at >= Tuning.INTEL_INTERVAL)) Intel.observe(scout.room);
+      const leg = legs[scout.name];
+      if (scout.memory.task) {
+        // A room it cannot get into (walled in, or the way is shut) is
+        // given up after a while, and another is tried.
+        const allowed = Tuning.SCOUT_LEG_TICKS + Tuning.SCOUT_LEG_PER_ROOM * (leg ? WorldPos.roomsApart(home, leg.room) : 0);
+        if (!leg || Game.time - leg.at <= allowed) continue;
+        delete scout.memory.task;
+      }
+      // First a room the colony has a use for, the one not seen for
+      // longest; then the nearest room of the wide sweep, so one scout
+      // walks a round instead of crossing the map for each room.
+      const going = Object.values(legs).map((l) => l.room);
+      const free = (name: string): boolean => name !== here && !going.includes(name);
+      const next =
+        stale.filter(free).sort((a, b) => (Intel.of(a)?.at ?? 0) - (Intel.of(b)?.at ?? 0))[0] ??
+        far.filter(free).sort((a, b) => WorldPos.roomsApart(here, a) - WorldPos.roomsApart(here, b) || (Intel.of(a)?.at ?? 0) - (Intel.of(b)?.at ?? 0))[0];
+      if (!next) {
+        delete legs[scout.name];
+        // Nothing left to look at: it does not stand about in a room
+        // somebody else holds, where it would be in their way.
+        const holder = Intel.of(here)?.owner ?? Intel.of(here)?.reserver;
+        if (here !== home && holder !== undefined && holder !== me) {
+          scout.memory.task = { t: "travel", id: "", room: home, by: this.label, why: `nothing left to look at: leaving ${holder}'s room ${here}` };
+        }
+        continue;
+      }
+      legs[scout.name] = { room: next, at: Game.time };
+      tried[next] = Game.time;
+      scout.memory.task = { t: "travel", id: "", room: next, by: this.label, why: stale.includes(next) ? `looking at ${next}, not seen recently` : `the wide sweep: looking at ${next}` };
     }
   }
 
   override status(): string {
     const stale = (this.state.stale as string[] | undefined) ?? [];
-    if (!this.state.looking) return "not needed";
-    return stale.length > 0 ? `${stale.length} rooms to look at` : "neighbours known";
+    const far = (this.state.far as number | undefined) ?? 0;
+    const sweep = far > 0 ? `${far} rooms of the wide sweep to look at` : "";
+    if (!this.state.looking) return sweep || "not needed";
+    return [stale.length > 0 ? `${stale.length} rooms to look at` : "neighbours known", sweep].filter((p) => p !== "").join(", ");
   }
 
   explain(): string[] {
     const stale = (this.state.stale as string[] | undefined) ?? [];
     const watch = (this.state.watch as string[] | undefined) ?? [];
-    if (watch.length > 0 && !this.state.looking) return [`At war: a lookout of one MOVE part is kept in ${watch.join(", ")}, so a force gathering there is seen before it arrives.`];
-    if (!this.state.looking) return ["The colony is not looking for sources in other rooms, so no scout is kept."];
-    return [
-      `Looks into neighbouring rooms whose notes are missing or older than ${Tuning.SCOUT_REFRESH_TICKS} ticks, with one creep of a single MOVE part.`,
-      stale.length > 0 ? `Still to look at: ${stale.join(", ")}.` : "Every neighbouring room has been seen recently.",
-      'What is known about each room: explain("Intel").',
-    ];
+    const far = (this.state.far as number | undefined) ?? 0;
+    const lines: string[] = [];
+    if (watch.length > 0) lines.push(`At war: a lookout of one MOVE part is kept in ${watch.join(", ")}, so a force gathering there is seen before it arrives.`);
+    if (this.state.looking) {
+      lines.push(
+        `Looks into the rooms the colony has a use for when their notes are missing or older than ${Tuning.SCOUT_REFRESH_TICKS} ticks, with one creep of a single MOVE part.`,
+        stale.length > 0 ? `Still to look at: ${stale.join(", ")}.` : "Every such room has been seen recently.",
+      );
+    } else {
+      lines.push("The colony is not looking for sources or a new room right now, so no scout is kept for the rooms next door.");
+    }
+    lines.push(
+      `The wide sweep: from controller level ${Tuning.SWEEP_FROM_LEVEL}, one scout walks every room within ${Tuning.SWEEP_RANGE} rooms that the game lets us into, each again after ${Tuning.SWEEP_REFRESH_TICKS} ticks. No room is left out: a league member's room is crossed and looked at, another player's room is looked at from just inside the door, ${Tuning.SCOUT_OWNED_ROOM_FACTOR * Tuning.SCOUT_REFRESH_TICKS} ticks apart, since their towers may shoot the scout.`,
+      far > 0 ? `${far} rooms of the sweep are waiting for a look.` : "Every room of the sweep has been seen recently, or the colony is too young or under threat.",
+      'What is known about each room and player: explain("Intel").',
+    );
+    return lines;
   }
 }
