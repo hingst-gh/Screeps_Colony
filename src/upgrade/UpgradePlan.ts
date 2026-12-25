@@ -59,7 +59,11 @@ export class UpgradePlan {
     if (standardWorks <= 0) return { budget: 0, standard: 0, excess: none };
     // At the last level one standard upgrader does all the game allows.
     // More WORK parts there would be paid for and do nothing.
-    if (capped) return { budget: Math.min(cap, standardWorks), standard: 1, excess: none };
+    // Upgrading there only raises the account's level, so it waits
+    // while the room holds less than its reserve: no new upgrader is
+    // made until the stores are above it again. The controller's timer
+    // (200,000 ticks at level 8) is kept up by the guard duty.
+    if (capped) return spare >= reserve ? { budget: Math.min(cap, standardWorks), standard: 1, excess: none } : { budget: 0, standard: 0, excess: none };
     const budget = standardWorks + Math.floor(Math.max(0, spare - reserve) / Tuning.EXCESS_SPEND_TICKS);
     const standard = Math.max(1, Math.min(spots, Math.ceil(budget / standardWorks)));
     return { budget, standard, excess: UpgradePlan.excess(budget - standard * standardWorks, capacity) };
