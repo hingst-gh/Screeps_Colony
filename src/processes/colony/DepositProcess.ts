@@ -1,4 +1,5 @@
 import { ColonyStore } from "../../colony/ColonyStore";
+import { Mover } from "../../movement/Mover";
 import { Tuning } from "../../config/Tuning";
 import { DepositChoice, DepositPlan } from "../../deposits/DepositPlan";
 import { ExpansionPlan } from "../../expansion/ExpansionPlan";
@@ -127,7 +128,7 @@ export class DepositProcess extends ColonyChild {
       const resource = (Object.keys(creep.store) as ResourceConstant[]).find((r) => creep.store[r] > 0);
       if (!resource) return;
       const result = creep.transfer(storage, resource);
-      if (result === ERR_NOT_IN_RANGE) creep.moveTo(storage, { reusePath: 20, range: 1, maxRooms: 1 });
+      if (result === ERR_NOT_IN_RANGE) Mover.go(creep, storage, 1);
       else if (result === OK) this.state.brought = ((this.state.brought as number | undefined) ?? 0) + creep.store[resource];
       return;
     }
@@ -147,7 +148,7 @@ export class DepositProcess extends ColonyChild {
     }
     delete creep.memory.task;
     const deposit = Game.getObjectById(target.id as Id<Deposit>);
-    if (deposit && creep.harvest(deposit) === ERR_NOT_IN_RANGE) creep.moveTo(deposit, { reusePath: 20, range: 1, maxRooms: 1 });
+    if (deposit && creep.harvest(deposit) === ERR_NOT_IN_RANGE) Mover.go(creep, deposit, 1);
   }
 
   override status(): string {

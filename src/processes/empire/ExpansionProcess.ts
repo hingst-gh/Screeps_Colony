@@ -1,4 +1,5 @@
 import { ColonyStore } from "../../colony/ColonyStore";
+import { Mover } from "../../movement/Mover";
 import { Conduct } from "../../conduct/Conduct";
 import { Tuning } from "../../config/Tuning";
 import { ClaimChoice, ColonyFacts, ExpansionPlan } from "../../expansion/ExpansionPlan";
@@ -341,7 +342,7 @@ export class ExpansionProcess extends Process {
         creep.memory.task = { t: "travel", id: "", room: goal, x: ctrl?.x, y: ctrl?.y, by: this.label, why: `going to claim ${goal}` };
       } else if (!controller.my) {
         const code = creep.claimController(controller);
-        if (code === ERR_NOT_IN_RANGE) creep.moveTo(controller, { reusePath: 10, range: 1 });
+        if (code === ERR_NOT_IN_RANGE) Mover.go(creep, controller, 1);
         else if (code === ERR_GCL_NOT_ENOUGH || code === ERR_FULL) {
           // ERR_FULL: a novice area allows three rooms whatever the
           // level (engine: creeps.js claimController, GCL_NOVICE).

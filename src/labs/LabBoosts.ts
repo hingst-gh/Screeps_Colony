@@ -1,4 +1,5 @@
 import { Tuning } from "../config/Tuning";
+import { Mover } from "../movement/Mover";
 import { RoomView } from "../world/RoomView";
 import { LabDesk } from "./LabDesk";
 
@@ -56,12 +57,12 @@ export class LabBoosts {
       if (creep.pos.isNearTo(lab)) {
         if (lab.boostCreep(creep) === OK) done.push(compound);
       } else {
-        creep.moveTo(lab, { reusePath: 5, range: 1, maxRooms: 1 });
+        Mover.go(creep, lab, 1);
       }
       return "working";
     }
     // Nothing stocked yet: wait beside the labs, out of the keeper's lane.
-    if (waitAt && creep.pos.getRangeTo(waitAt) > 2) creep.moveTo(waitAt, { reusePath: 5, range: 2, maxRooms: 1 });
+    if (waitAt && creep.pos.getRangeTo(waitAt) > 2) Mover.go(creep, waitAt, 2);
     return "working";
   }
 
@@ -75,7 +76,7 @@ export class LabBoosts {
     const lab = labs.filter((l) => l.cooldown === 0).sort((a, b) => creep.pos.getRangeTo(a) - creep.pos.getRangeTo(b))[0];
     if (!lab) return "working";
     if (!creep.pos.isNearTo(lab)) {
-      creep.moveTo(lab, { reusePath: 5, range: 1, maxRooms: 1 });
+      Mover.go(creep, lab, 1);
       return "working";
     }
     return lab.unboostCreep(creep) === OK ? "done" : "working";

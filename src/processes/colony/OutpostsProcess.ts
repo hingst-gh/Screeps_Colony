@@ -1,4 +1,5 @@
 import { Conduct } from "../../conduct/Conduct";
+import { Mover } from "../../movement/Mover";
 import { ColonyStore } from "../../colony/ColonyStore";
 import { SpawnLedger } from "../../colony/SpawnLedger";
 import { SpawnReport } from "../../colony/SpawnReport";
@@ -564,7 +565,7 @@ export class OutpostsProcess extends ColonyChild {
       if (taker) {
         const amount = Math.min(due, energy, taker.store.getFreeCapacity(RESOURCE_ENERGY));
         if (creep.pos.getRangeTo(taker) > 1) {
-          creep.moveTo(taker, { reusePath: 3 });
+          Mover.go(creep, taker, 1);
           return;
         }
         if (creep.transfer(taker, RESOURCE_ENERGY, amount) === OK) {

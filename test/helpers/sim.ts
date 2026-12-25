@@ -9,6 +9,7 @@
 // on), so timings are optimistic, but the
 // bot's decisions are exercised for real.
 
+import { Mover } from "../../src/movement/Mover";
 import { Routes } from "../../src/outposts/Routes";
 import { RoomView } from "../../src/world/RoomView";
 import { SafeRoute } from "../../src/world/SafeRoute";
@@ -286,6 +287,12 @@ export class SimCreep implements SimObject {
     this.pos = new SimPos(this.pos.x + d[0], this.pos.y + d[1], this.pos.roomName);
     this.sim.moves++;
     this.tire();
+    // A step onto the exit tile carries the creep into the next room, as
+    // in the game. Rooms here join at the middle of each edge.
+    const p = this.pos;
+    const side = p.y === 25 ? (p.x === 49 ? "3" : p.x === 0 ? "7" : undefined) : p.x === 25 ? (p.y === 0 ? "1" : p.y === 49 ? "5" : undefined) : undefined;
+    const next = side ? this.sim.exitsOf(p.roomName)[side] : undefined;
+    if (next) this.pos = new SimPos(p.x === 49 ? 0 : p.x === 0 ? 49 : p.x, p.y === 49 ? 0 : p.y === 0 ? 49 : p.y, next);
     return C.OK;
   }
   moveTo(target: SimPos | { pos: SimPos }, _opts?: unknown): number {
@@ -640,6 +647,9 @@ export class Sim {
     Sim.current = this;
     RoomView.forgetTerrain();
     Routes.forget();
+    // Creeps here share tiles, so nobody has to make way for anybody.
+    Mover.forget();
+    Mover.solid = false;
     SafeRoute.forget();
     ScoutProcess.forget();
     ObserverProcess.forget();
@@ -656,6 +666,12 @@ export class Sim {
     g.PathFinder = {
       CostMatrix: class {
         set(): void {}
+        get(): number {
+          return 0;
+        }
+        clone(): unknown {
+          return this;
+        }
       },
       search: (from: SimPos, goal: { pos: SimPos; range: number }) => {
         const path: SimPos[] = [];
@@ -909,6 +925,10 @@ export class Sim {
   observing = new Set<string>();
   observed = new Set<string>();
   step(): void {
+    // A test that calls a piece of the bot by hand, outside the kernel:
+    // the walks it asked for are settled here, as the creep runner does
+    // at the end of every tick.
+    Mover.settle();
     this.time++;
     this.observed = this.observing;
     this.observing = new Set<string>();

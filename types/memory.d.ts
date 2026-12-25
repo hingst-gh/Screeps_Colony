@@ -281,6 +281,7 @@ interface Memory {
   operators?: { [name: string]: { home?: string } }; // our power creeps and the room each works in (processes/empire/OperatorProcess.ts)
   powerRooms?: string[]; // rooms where the owner lets operators switch power on (console: powerRoom)
   siege?: SiegeMemory; // rooms the owner has named for a siege (console: besiege, unsiege, sieges)
+  walk?: "stock"; // the owner has switched walking back to the game's own moveTo (console: walking)
 }
 
 // What the empire is doing about new rooms (see ExpansionProcess).

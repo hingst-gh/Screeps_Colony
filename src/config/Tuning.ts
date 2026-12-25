@@ -291,6 +291,26 @@ export const Tuning = {
   SPAWN_PRIORITY_EARLY_MINER: 65,
   SPAWN_PRIORITY_EARLY_MINER_WAITING: 55,
   EARLY_MINER_AFTER_PIONEERS: 2,
+  // --- Walking (src/movement) ----------------------------------------------
+  // A room's cost map (roads and closed tiles) is worked out again after
+  // this many ticks, or after the shorter time when a creep is held up.
+  MOVE_COSTS_KEEP_TICKS: 50,
+  MOVE_COSTS_RECHECK_TICKS: 10,
+  // A creep that wanted to step and stayed put this many ticks in a row
+  // looks for a way round the creeps in its room.
+  MOVE_STUCK_TICKS: 3,
+  // Behind creeps of ours that are walking too (a queue) it waits this
+  // long before trying a way round.
+  MOVE_JAM_TICKS: 12,
+  // With no way round at all it waits this many ticks before looking again.
+  MOVE_BLOCKED_REST: 5,
+  // Search work allowed for one path, for each room it may touch.
+  MOVE_SEARCH_OPS: 2000,
+  MOVE_SEARCH_OPS_MAX: 16000,
+  // The walking account shown by walking() starts afresh this often.
+  MOVE_ACCOUNT_TICKS: 3000,
+  // How often paths of creeps that have died are cleared from the heap.
+  MOVE_TIDY_TICKS: 100,
   // Idle haulers wait within this many tiles of the colony's parking spot.
   PARKING_RANGE: 2,
   REPAIR_BELOW: 0.5, // containers and roads are repaired under 50 % health
