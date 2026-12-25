@@ -238,8 +238,41 @@ export class SquadBrain {
       // every front creep has healers next to it.
       const touching = (t: Tile, others: Tile[]): number => others.filter((o) => BattleSim.range(t, o) === 1).length;
       const healTiles = way ? [...way.support].sort((a, b) => touching(b, way.stand) - touching(a, way.stand)).slice(0, Math.max(healers.length, 1)) : [];
+      // A free tile that touches most of the given posts and is not in
+      // front of the wreckers: for whoever has no post of its own.
+      const besidePosts = (posts: Tile[]): Tile | undefined => {
+        if (!way) return undefined;
+        const busy = new Set<number>([...way.stand, ...posts].map((t) => t.x * 50 + t.y));
+        let place: Tile | undefined;
+        let bestScore = -1;
+        for (const p of posts) {
+          for (let dx = -1; dx <= 1; dx++) {
+            for (let dy = -1; dy <= 1; dy++) {
+              const t = { x: p.x + dx, y: p.y + dy };
+              const k = t.x * 50 + t.y;
+              if (busy.has(k) || claimed.has(k) || battle.ramparts[k] || battle.blocked?.(t.x, t.y) || t.x < 1 || t.y < 1 || t.x > 48 || t.y > 48) continue;
+              if (wallTile && BattleSim.range(t, wallTile) <= 1) continue;
+              const score = touching(t, posts) * 10 - (wallTile ? BattleSim.range(t, wallTile) : 0);
+              if (score > bestScore) {
+                bestScore = score;
+                place = t;
+              }
+            }
+          }
+        }
+        if (place) claimed.add(place.x * 50 + place.y);
+        return place;
+      };
       for (const h of healers) {
         healerSlot[h.id] = leaving ? plan.retreat : way ? slot(h, healTiles) : plan.drain ? slot(h, plan.drain) : plan.retreat;
+      }
+      // More healers than support tiles: the rest stand behind the others.
+      // A healer left where it was is out of everybody's reach.
+      for (const h of healers) {
+        if (healerSlot[h.id] || !way || leaving) continue;
+        healerSlot[h.id] = besidePosts(Object.values(healerSlot).filter((t): t is Tile => t !== undefined));
+      }
+      for (const h of healers) {
         const to = healerSlot[h.id];
         if (to) healersLag = Math.max(healersLag, BattleSim.range(h, to));
       }
@@ -296,26 +329,8 @@ export class SquadBrain {
         // the defender fires at whoever stands apart.
         let place: Tile | undefined = leaving || !way ? plan.retreat : undefined;
         if (!place && wallTile) {
-          const posts = Object.values(healerSlot).filter((t): t is Tile => t !== undefined);
-          const busy = new Set<number>([...way.stand, ...posts].map((t) => t.x * 50 + t.y));
-          let bestScore = -1;
-          for (const p of posts) {
-            for (let dx = -1; dx <= 1; dx++) {
-              for (let dy = -1; dy <= 1; dy++) {
-                const t = { x: p.x + dx, y: p.y + dy };
-                const k = t.x * 50 + t.y;
-                if (busy.has(k) || claimed.has(k) || battle.ramparts[k] || battle.blocked?.(t.x, t.y) || t.x < 1 || t.y < 1 || t.x > 48 || t.y > 48) continue;
-                if (BattleSim.range(t, wallTile) <= 1) continue; // not in front of the wreckers
-                const score = touching(t, posts) * 10 - BattleSim.range(t, wallTile);
-                if (score > bestScore) {
-                  bestScore = score;
-                  place = t;
-                }
-              }
-            }
-          }
-          if (place) claimed.add(place.x * 50 + place.y);
-          else place = slot(s, way.support);
+          place = besidePosts(Object.values(healerSlot).filter((t): t is Tile => t !== undefined));
+          if (!place) place = slot(s, way.support);
         }
         if (place && behind(s, place)) go(s, order, place);
         else if (place) {
