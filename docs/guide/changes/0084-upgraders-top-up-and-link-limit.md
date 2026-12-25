@@ -1,4 +1,4 @@
-# Change NN: upgraders take energy while they work; no more of them than the links feed
+# Change 84: upgraders take energy while they work; no more of them than the links feed
 
 Live at once for the first part (any room with a controller container
 or link), from level 5 for the second.

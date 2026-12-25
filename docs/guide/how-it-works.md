@@ -739,7 +739,7 @@ is one tick per tile between them. Standard upgraders fed through
 links are therefore made only in the number the links can keep
 working (two of 15 WORK at 21 tiles). A standard upgrader takes
 energy and upgrades in the same tick, so its WORK parts do not stand
-still every fourth tick to fetch (change NOTE_NO).
+still every fourth tick to fetch (change 0084).
 
 `explain("Links W24S27")` shows the plan, or what has been sent.
 
