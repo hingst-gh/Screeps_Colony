@@ -82,11 +82,15 @@ describe("founding a second colony", () => {
     const kernel = newKernel();
     let claimedAt = 0;
     let spawnAt = 0;
+    let settlerAt = 0;
+    let ahead = false;
     let most = 0;
     let both = 0;
     run(sim, kernel, 9000, () => {
       if (!claimedAt && sim.owns("W23S27")) claimedAt = sim.time;
       if (!spawnAt && sim.structures.some((s) => s.structureType === "spawn" && s.pos.roomName === "W23S27")) spawnAt = sim.time;
+      if (!claimedAt && Memory.colonies?.W24S27?.spawn?.["settle:W23S27"]) ahead = true;
+      if (!settlerAt && sim.creeps.some((c) => c.my && c.memory.role === "pioneer" && c.memory.colony === "W23S27" && c.pos.roomName === "W23S27")) settlerAt = sim.time;
       // Parent and young colony never both keep miners on one source.
       const miners = sim.creeps.filter((c) => c.my && c.memory.colony === "W23S27" && c.memory.role === "miner" && !c.spawning);
       for (const src of new Set(miners.map((c) => c.memory.src))) {
@@ -100,6 +104,9 @@ describe("founding a second colony", () => {
     expect(most).toBeLessThanOrEqual(3);
     expect(claimedAt).toBeGreaterThan(0);
     expect(spawnAt).toBeGreaterThan(claimedAt);
+    // Settlers are ordered while the claimer is still on its way.
+    expect(ahead).toBe(true);
+    expect(settlerAt).toBeGreaterThan(0);
     // The new room is a colony of its own, with creeps it made itself.
     const own = sim.creeps.filter((c) => c.my && c.memory.colony === "W23S27");
     expect(own.length).toBeGreaterThan(0);

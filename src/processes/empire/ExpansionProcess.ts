@@ -475,6 +475,49 @@ export class ExpansionProcess extends Process {
     if (target) memory.target = target;
     else delete memory.target;
 
+    // Settlers ahead of the claim. Ordered only after the claim, they
+    // left the new room empty for their spawn time and the whole walk
+    // (the owner saw a claimer go alone). They are ordered once the
+    // claimer has half the way behind it: the way is then known to be
+    // open, and they arrive soon after the room is ours. If the claim
+    // falls through, the nearest colony takes them in (creeps/Adoption.ts).
+    if (target && !Game.rooms[target.room]?.controller?.my) {
+      const whole = Math.max(1, Game.map.getRoomLinearDistance(target.parent, target.room));
+      const claimer = Object.values(Game.creeps).find((c) => c.memory.role === "claimer" && c.memory.out === target!.room && !c.spawning);
+      const left = claimer ? Game.map.getRoomLinearDistance(claimer.pos.roomName, target.room) : undefined;
+      // A room one or two away: as soon as the claimer is made. The
+      // walk is short and little can go wrong on it.
+      const ahead = left !== undefined && (whole <= 2 || left <= whole * (1 - Tuning.SETTLERS_AHEAD_SHARE));
+      const key = `settle:${target.room}`;
+      if (ahead || ColonyStore.of(target.parent).spawn[key] !== undefined) {
+        settling.set(`${target.parent}|${key}`, target.parent);
+        ColonyStore.request(target.parent, {
+          key,
+          role: "pioneer",
+          kind: "worker",
+          want: Tuning.SETTLERS,
+          for: target.room,
+          priority: Tuning.SPAWN_PRIORITY_SETTLER,
+          by: this.label,
+          reason: `the claimer for ${target.room} is on its way; settlers follow so the room is not left empty after the claim`,
+        });
+        lines.push(`Settlers for ${target.room} are sent ahead of the claim from ${target.parent}, so they arrive soon after it.`);
+      }
+      const ctrl = Intel.of(target.room)?.ctrl;
+      const store = Game.rooms[target.parent]?.storage;
+      for (const creep of Object.values(Game.creeps)) {
+        if (creep.memory.colony !== target.room || creep.memory.role !== "pioneer" || creep.spawning || creep.memory.task) continue;
+        if (!creep.memory.loaded && creep.pos.roomName === target.parent) {
+          creep.memory.loaded = true;
+          if (store && store.store[RESOURCE_ENERGY] >= Tuning.SETTLER_LOAD_ABOVE && creep.store.getFreeCapacity(RESOURCE_ENERGY) > 0) {
+            creep.memory.task = { t: "withdraw", id: store.id, by: this.label, why: `filling up at storage before leaving for ${target.room}` };
+            continue;
+          }
+        }
+        if (creep.pos.roomName !== target.room) creep.memory.task = { t: "travel", id: "", room: target.room, x: ctrl?.x, y: ctrl?.y, by: this.label, why: `going ahead to ${target.room}, which is being claimed` };
+      }
+    }
+
     // The claimer's wish, and nobody else's.
     for (const colony of owned) {
       const spawn = ColonyStore.of(colony.name).spawn;
