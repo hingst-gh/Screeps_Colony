@@ -978,6 +978,9 @@ export class Sim {
       // Sources, minerals and controllers stand in rock.
       const on = (o: { pos: SimPos }): boolean => o.pos.x === x && o.pos.y === y && o.pos.roomName === room;
       if (this.sources.some(on) || this.minerals.some(on) || on(this.controller) || [...this.remoteControllers.values()].some(on)) return true;
+      // A border is rock in its corners and wherever no room lies beyond.
+      const side = y === 0 ? "1" : x === 49 ? "3" : y === 49 ? "5" : x === 0 ? "7" : undefined;
+      if (side && ((x === 0 || x === 49) && (y === 0 || y === 49) || !this.exitsOf(room)[side])) return true;
     }
     return this.walls.has(room === this.roomName ? `${x},${y}` : `${room}:${x},${y}`);
   }
