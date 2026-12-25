@@ -1,4 +1,4 @@
-# Change NN: upgraders hand their boost back
+# Change 75: upgraders hand their boost back
 
 Built ahead on 2026-12-24. Needs labs and a boosted upgrader (change
 68), so level 6 at the earliest.
