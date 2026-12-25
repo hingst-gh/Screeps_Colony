@@ -1009,6 +1009,9 @@ export const Tuning = {
   // Ticks a hunter waits in a keeper room that went off the list of
   // worked rooms (a raid does that) for it to come back.
   KEEPER_RELIST_WAIT_TICKS: 100,
+  // The mineral in a keeper room is dug when one miner brings home at
+  // least this many loads in its life.
+  KEEPER_MINERAL_MIN_LOADS: 2,
   // A keeper room is judged with a hunter able to keep this many lairs
   // clear: its three sources. The mineral's lair is left alone.
   KEEPER_LAIRS_PLANNED: 3,
