@@ -8,7 +8,7 @@ import { Tuning } from "../config/Tuning";
 // A room we cannot see keeps the map from when we last could. A room
 // never seen has none, and the search uses bare terrain.
 export class RoomCosts {
-  private static kept = new Map<string, { costs: CostMatrix; inner: CostMatrix; at: number; spawns: Array<{ x: number; y: number }> }>();
+  private static kept = new Map<string, { costs: CostMatrix; inner: CostMatrix; dear: CostMatrix; at: number; spawns: Array<{ x: number; y: number }> }>();
   static built = 0; // how many maps were worked out, for the CPU account
 
   static forget(roomName?: string): void {
@@ -19,7 +19,12 @@ export class RoomCosts {
   //   inner: for a walk that stays in the room. The exit tiles are
   //   closed, so no path runs along the edge, where a creep that steps
   //   on an exit is carried out of the room.
-  static of(roomName: string, inner = false): CostMatrix | undefined {
+  //   "dear": for a walk through several rooms. The exit tiles cost a
+  //   lot, so a path touches one only to cross. At even cost the search
+  //   may route a step along the border over an exit tile, and the creep
+  //   that takes it is carried out of the room it meant to stay in.
+  static of(roomName: string, inner: boolean | "dear" = false): CostMatrix | undefined {
+    if (inner === "dear" && !Game.rooms[roomName] && !RoomCosts.kept.has(roomName)) return RoomCosts.unseen(roomName);
     let kept = RoomCosts.kept.get(roomName);
     const room = Game.rooms[roomName];
     if (room && (!kept || Game.time - kept.at >= Tuning.MOVE_COSTS_KEEP_TICKS)) {
@@ -32,10 +37,40 @@ export class RoomCosts {
         closed.set(49, i, 255);
       }
       const spawns = room.find(FIND_STRUCTURES).filter((s) => s.structureType === STRUCTURE_SPAWN && (s as StructureSpawn).my).map((s) => ({ x: s.pos.x, y: s.pos.y }));
-      kept = { costs, inner: closed, at: Game.time, spawns };
+      const dear = costs.clone();
+      RoomCosts.priceEdges(roomName, dear);
+      kept = { costs, inner: closed, dear, at: Game.time, spawns };
       RoomCosts.kept.set(roomName, kept);
     }
-    return inner ? kept?.inner : kept?.costs;
+    return inner === "dear" ? kept?.dear : inner ? kept?.inner : kept?.costs;
+  }
+
+  // Exit tiles that can be walked get the edge price. (A price on a
+  // wall tile would open it to the search, so walls are left alone.)
+  private static priceEdges(roomName: string, costs: CostMatrix): void {
+    const terrain = Game.map.getRoomTerrain(roomName);
+    const price = (x: number, y: number): void => {
+      if (terrain.get(x, y) !== TERRAIN_MASK_WALL && costs.get(x, y) !== 255) costs.set(x, y, Tuning.MOVE_EDGE_COST);
+    };
+    for (let i = 0; i < 50; i++) {
+      price(i, 0);
+      price(i, 49);
+      price(0, i);
+      price(49, i);
+    }
+  }
+
+  // A room we cannot see: nothing known but its terrain.
+  private static blind = new Map<string, CostMatrix>();
+  private static unseen(roomName: string): CostMatrix {
+    let costs = RoomCosts.blind.get(roomName);
+    if (!costs) {
+      costs = new PathFinder.CostMatrix();
+      RoomCosts.priceEdges(roomName, costs);
+      if (RoomCosts.blind.size > 200) RoomCosts.blind.clear();
+      RoomCosts.blind.set(roomName, costs);
+    }
+    return costs;
   }
 
   // Where our spawns stand in a room, as of its cost map.
@@ -58,7 +93,7 @@ export class RoomCosts {
 
   // The same map with every creep in the room as a closed tile, for a
   // creep that has to find a way round others. Not remembered.
-  static withCreeps(roomName: string, except: Creep, inner = false): CostMatrix | undefined {
+  static withCreeps(roomName: string, except: Creep, inner: boolean | "dear" = false): CostMatrix | undefined {
     const base = RoomCosts.of(roomName, inner);
     const room = Game.rooms[roomName];
     if (!room) return base;

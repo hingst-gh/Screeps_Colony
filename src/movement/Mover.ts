@@ -482,6 +482,8 @@ export class Mover {
     // of them is where it is going.
     const edge = (n: number): boolean => n - want.range <= 0 || n + want.range >= 49;
     const inner = maxRooms === 1 && !edge(want.to.x) && !edge(want.to.y);
+    // Through several rooms the exit tiles stay open but cost a lot.
+    const edges: boolean | "dear" = inner ? true : maxRooms > 1 ? "dear" : false;
     // The game counts a room toward maxRooms the first time the search
     // looks at a tile in it, wanted or not. A creep beside another exit
     // would spend its second room on the wrong neighbour and get a path
@@ -500,7 +502,7 @@ export class Mover {
         maxOps: Math.min(Tuning.MOVE_SEARCH_OPS * maxRooms, Tuning.MOVE_SEARCH_OPS_MAX),
         roomCallback: (roomName: string) => {
           if (shut(roomName)) return false;
-          const costs = detour && roomName === creep.pos.roomName ? RoomCosts.withCreeps(roomName, creep, inner) : RoomCosts.of(roomName, inner);
+          const costs = detour && roomName === creep.pos.roomName ? RoomCosts.withCreeps(roomName, creep, edges) : RoomCosts.of(roomName, edges);
           // In a Source Keeper room the tiles a keeper reaches cost more
           // (keepers/KeeperWatch.ts); any other room comes back as it is.
           return KeeperWatch.priced(roomName, costs) ?? new PathFinder.CostMatrix();
