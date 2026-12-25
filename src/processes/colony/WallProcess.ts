@@ -134,7 +134,9 @@ export class WallProcess extends ColonyChild {
     this.state.length = wall.t.length;
     this.state.built = standing.length;
     this.state.weakest = standing.reduce((least, s) => Math.min(least, s.hits), Infinity);
-    this.state.goal = SiegePlan.rampartGoal(level, this.colony.war !== undefined, this.colony.raise === true);
+    const braced = this.colony.war === undefined && this.colony.brace === true;
+    this.state.goal = SiegePlan.rampartGoal(level, this.colony.war !== undefined || braced, braced || this.colony.raise === true);
+    this.state.braced = braced;
     this.sleep(Tuning.WALL_CHECK_TICKS);
   }
 
@@ -152,7 +154,8 @@ export class WallProcess extends ColonyChild {
       ...(this.state.failed ? [this.state.failed as string] : []),
       ...((this.state.shut as string[] | undefined)?.length ? [`The line shuts the way through the room between ${(this.state.shut as string[]).join(", ")}: other players, the league included, cannot cross our ramparts and must go round by another room.`] : []),
       `The line is ${this.state.length ?? 0} tiles; ${this.state.built ?? 0} ramparts stand on it.` +
-        (weakest !== null && weakest !== undefined && Number.isFinite(weakest) ? ` The weakest has ${weakest} hits; the goal at this level is ${this.state.goal}.` : ""),
+        (weakest !== null && weakest !== undefined && Number.isFinite(weakest) ? ` The weakest has ${weakest} hits; the goal at this level is ${this.state.goal}.` : "") +
+        (this.state.braced ? " That is the higher goal: the room is open to every player, or will be within three weeks, and storage has energy to spare." : ""),
       `It is drawn ${(this.state.margin as number | undefined) ?? Tuning.WALL_MARGIN} tiles out from the base and the ground its extensions will use, and planned again when the controller level changes.`,
       `At most ${Tuning.WALL_SITES_MAX} rampart sites at a time. Builders raise the weakest rampart first.`,
     ];

@@ -522,6 +522,14 @@ export const Tuning = {
   // At war (a player now hostile has attacked this room): ramparts are
   // raised to this many times their usual goal, before other building...
   WAR_RAMPART_FACTOR: 3,
+  // In peace the walls also go to the higher goal, from energy the room
+  // has to spare, once the room is open to every player or will be
+  // within this many days (a novice or respawn area's walls come down
+  // on a set date). Storage must hold the first amount to start and
+  // the second to go on. A boosted squad is slowed only by wall hits.
+  WALL_BRACE_LEAD_DAYS: 21,
+  WALL_BRACE_STOCK: 40000,
+  WALL_BRACE_FLOOR: 25000,
   // ...storage keeps this much energy for defenders, towers and repairs
   // before any goes to upgrading...
   WAR_STOCK_ENERGY: 15000,

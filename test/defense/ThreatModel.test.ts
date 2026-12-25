@@ -84,6 +84,21 @@ describe("SiegePlan", () => {
     expect(SiegePlan.safeMode({ level: 2, attackers: near, vital, controller })).toBeUndefined();
     expect(SiegePlan.safeMode({ level: 1, attackers: near, vital, controller })).toBeUndefined();
   });
+  it("raises the walls in peace from spare energy once the room is open to all, or soon will be", () => {
+    const now = 1_800_000_000_000;
+    const day = 86400000;
+    expect(SiegePlan.open(undefined, undefined, now)).toBe(false);
+    expect(SiegePlan.open("normal", null, now)).toBe(true);
+    expect(SiegePlan.open("respawn", now + 17 * day, now)).toBe(true);
+    expect(SiegePlan.open("novice", now + 60 * day, now)).toBe(false);
+    expect(SiegePlan.bracing(false, 50000, true)).toBe(true);
+    expect(SiegePlan.bracing(false, 30000, true)).toBe(false);
+    // Once started it goes on down to the floor, so one builder's load does not stop it.
+    expect(SiegePlan.bracing(true, 30000, true)).toBe(true);
+    expect(SiegePlan.bracing(true, 20000, true)).toBe(false);
+    expect(SiegePlan.bracing(true, 50000, false)).toBe(false);
+    expect(SiegePlan.bracing(false, undefined, true)).toBe(false);
+  });
   it("asks for safe mode before the line is broken, when nothing of ours can kill the force", () => {
     const far = [at("w", 10, 10, { work: 12 })];
     expect(SiegePlan.safeMode({ level: 3, attackers: far, vital, controller, breach: { ticks: 12, held: false } })).toContain("falls in about 12 ticks");
