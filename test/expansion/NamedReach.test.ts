@@ -32,8 +32,8 @@ describe("rooms the owner named to claim", () => {
     expect(reach.has("W4N1")).toBe(false); // not named: the usual range holds
   });
 
-  it("are looked at by scouts even behind another player's room, and often", () => {
-    expect(ExpansionProcess.scoutRooms("W1N1").sort()).toEqual(["W5N1", "W7N1"]);
+  it("are looked at by scouts often, but not through a room whose owner may shoot them", () => {
+    expect(ExpansionProcess.scoutRooms("W1N1").sort()).toEqual(["W5N1"]);
     expect(ScoutProcess.patience("W7N1", undefined, false, [])).toBe(Tuning.SCOUT_NAMED_TICKS);
   });
 });
