@@ -162,7 +162,9 @@ describe("a Source Keeper room next door", () => {
       const inv = sim.addCreep(name, parts, x, 2, "Invader", KEEPER_ROOM);
       for (const part of inv.body) if (part.type === "ranged_attack" || part.type === "heal") (part as { boost?: string }).boost = part.type === "heal" ? "XLHO2" : "XKHO2";
     }
-    raid(150);
+    // Until it is out of the room: a hunter near the end of its life
+    // would otherwise die of age inside a fixed wait and fail the check.
+    for (let k = 0; k < 150 && sim.creeps.some((c) => c.name === before!.name && c.pos.roomName === KEEPER_ROOM); k++) raid(1);
     expect(Explain.explain(kernel, "Keepers W24S27")).toContain("leaves 3 Invader creeps");
     expect(sim.creeps.some((c) => c.name === before!.name && c.hits > 0)).toBe(true);
     expect(sim.creeps.some((c) => c.name === before!.name && c.pos.roomName === KEEPER_ROOM)).toBe(false);
