@@ -333,6 +333,13 @@ is still decided source by source, and a crew that does not fit the
 spawn's time is not ordered. `explain("Outposts ROOM")` gives the count
 and what set it.
 
+Income comes before optional spending. The free time is counted without
+the roaming upgraders that only spend energy nobody else is using: if
+they counted, a colony with spare energy would give up the remote
+sources that bring it in. And a remote source with creeps at work keeps
+ordering replacements even when time is short; only a source nobody
+works yet is refused for lack of spawn time.
+
 ### One colony per remote source
 
 With more than one colony, a remote source is worked by the nearer one.
