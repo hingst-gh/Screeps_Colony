@@ -24,6 +24,7 @@ export interface SquadPlan {
   retreat: Tile; // where the squad goes when it withdraws
   drain?: Tile[]; // with no way in: where healers stand to draw the towers' fire
   minHealers?: number; // with fewer healers alive the squad withdraws
+  shoot?: boolean; // no wreckers: the ranged fighters are the front and shoot the wall from the `stand` tiles, two or three tiles off
 }
 
 // What the squad remembers between ticks. Plain data, so it can live in
@@ -111,9 +112,13 @@ export class SquadBrain {
       // left at half its hits, which is exactly when it must step back;
       // sorted by living parts it had no role then and got no orders.
       const made = (u: Unit, kind: Part): boolean => u.body.includes(kind);
-      const wreckers = mine.filter((u) => made(u, "work"));
       const healers = mine.filter((u) => made(u, "heal") && !made(u, "work") && !made(u, "ranged"));
-      const shooters = mine.filter((u) => made(u, "ranged") && !made(u, "work"));
+      const guns = mine.filter((u) => made(u, "ranged") && !made(u, "work"));
+      // Shooting a wall down from a distance, the ranged fighters are the
+      // front: they take the wreckers' place in everything below.
+      const wreckers = plan.shoot ? guns : mine.filter((u) => made(u, "work"));
+      const shooters = plan.shoot ? [] : guns;
+      const reach = plan.shoot ? 3 : 1;
 
       let way = plan.ways[state.way];
       if (!state.done && way && !battle.ramparts[way.wall]) {
@@ -123,7 +128,7 @@ export class SquadBrain {
 
       // The other way in, judged every so often from what is seen.
       if (!state.done && !state.retreating && way) {
-        const atWall = wreckers.some((w) => BattleSim.range(w, tileOf(way.wall)) <= 1);
+        const atWall = wreckers.some((w) => BattleSim.range(w, tileOf(way.wall)) <= reach);
         const now = battle.ramparts[way.wall].hits;
         if (state.sampleAt === 0 && atWall) {
           state.sampleAt = state.tick;
@@ -132,7 +137,7 @@ export class SquadBrain {
           const span = state.tick - state.sampleAt;
           const rate = (state.sampleHits - now) / span;
           state.stuck = rate <= 0 ? state.stuck + span : 0;
-          const power = wreckers.slice(0, 3).reduce((sum, w) => sum + BattleSim.parts(w, "work") * 50, 0);
+          const power = plan.shoot ? wreckers.reduce((sum, w) => sum + BattleSim.parts(w, "ranged") * 10, 0) : wreckers.slice(0, 3).reduce((sum, w) => sum + BattleSim.parts(w, "work") * 50, 0);
           const here = rate > 0 ? now / rate : Infinity;
           let pick = -1;
           let pickTicks = Infinity;
@@ -199,7 +204,7 @@ export class SquadBrain {
           if (state.behind >= Tuning.SIEGE_BEHIND_TICKS) state.retreating = `healing has been below the ${Math.round(taken)} damage a tick for ${state.behind} ticks`;
         } else state.behind = 0;
         if (!state.retreating && healers.length < (plan.minHealers ?? 0)) state.retreating = `only ${healers.length} healer(s) left`;
-        if (!state.retreating && wreckers.length === 0 && !plan.drain) state.retreating = "no wrecker left";
+        if (!state.retreating && wreckers.length === 0 && !plan.drain) state.retreating = plan.shoot ? "no ranged fighter left" : "no wrecker left";
         if (state.retreating) SquadBrain.say(state, `withdrawing: ${state.retreating}`);
       }
 
@@ -302,10 +307,23 @@ export class SquadBrain {
           // ahead waits for the wrecker itself, and both would stand still.
           const coming = to !== undefined && healers.some((h) => BattleSim.range(w, h) <= 3 && BattleSim.range(h, to) > BattleSim.range(w, to));
           const exposed = battle.towers.some((t) => t.side !== side && (t.energy ?? 10) >= 10);
-          if (to && BattleSim.range(w, to) + 1 >= healersLag && (beside || !coming || !exposed)) go(w, order, to);
+          if (to && (plan.shoot || (BattleSim.range(w, to) + 1 >= healersLag && (beside || !coming || !exposed)))) go(w, order, to);
         }
-        if (wall !== undefined && wallTile && BattleSim.range(w, wallTile) <= 1 && !leaving) order.wreck = wall;
+        // A defender who steps into the open in reach is shot first.
+        const open = plan.shoot ? foes.filter((f) => BattleSim.range(w, f) <= 3 && battle.ramparts[f.x * 50 + f.y]?.side !== f.side).sort((p, q) => p.hits - q.hits)[0] : undefined;
+        if (open) order.ranged = open.id;
+        else if (wall !== undefined && wallTile && BattleSim.range(w, wallTile) <= reach && !leaving) order.wreck = wall;
         orders.units[w.id] = order;
+      }
+
+      // Wreckers that came along with a squad now shooting from a distance
+      // keep behind the healers.
+      if (plan.shoot) {
+        for (const u of mine.filter((m) => made(m, "work"))) {
+          const order: Order = {};
+          go(u, order, leaving ? plan.retreat : (besidePosts(Object.values(healerSlot).filter((t): t is Tile => t !== undefined)) ?? plan.retreat));
+          orders.units[u.id] = order;
+        }
       }
 
       // Healing: what each creep is short of, the coming hit included.
@@ -332,7 +350,10 @@ export class SquadBrain {
       // Healers keep their place. A hurt creep that runs is not followed.
       for (const h of healers) {
         const order: Order = {};
-        if (behind(h, healerSlot[h.id])) go(h, order, healerSlot[h.id]);
+        // A squad that shoots from a distance walks on safe ground that
+        // is often one tile wide; waiting for each other there, healers
+        // and fighters only keep changing places. Each goes to its tile.
+        if (plan.shoot || behind(h, healerSlot[h.id])) go(h, order, healerSlot[h.id]);
         give(h, order);
         orders.units[h.id] = order;
       }

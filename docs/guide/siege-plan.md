@@ -682,6 +682,14 @@ same pull request.
 
 ---
 
+Since change 95 a room held by a strong melee creep in its ramparts can
+be answered by shooting the wall down from two or three tiles away,
+where that creep cannot strike: ranged fighters and healers, no
+wreckers, a gap three tiles wide, every step on ground at least two
+tiles from a rampart. Only where no tower fires, and without boosts only
+against low walls. Still not built: filing through the gap under tower
+fire, and moving as a two by two block.
+
 ## 12. The same list, read as the defender
 
 Every row above is also a test of our own rooms. What it says we should
@@ -718,6 +726,13 @@ have, roughly in order of value:
    removes them. So they are a bonus, not the defence.
 
 ---
+
+What shooting a wall from a distance (change 95) means for our own
+rooms: a melee defender in the
+ramparts does nothing against a squad that shoots from three tiles off.
+The answers are a tower that fires (the tactic is refused against one),
+walls high enough that shooting takes too long, a ranged defender in the
+ramparts, or repairing the tile that is being shot.
 
 ## 13. Starting values, in one place
 

@@ -43,7 +43,66 @@ export class SiegeProcess extends Process {
 
   // Decides, from what the scout saw, whether to go and with what.
   // Pure: used by the process and by tests.
-  static decide(facts: SiegeFacts, energyCapacity: number, workingTicks: number, spawns = 1, tier: Tier = 0, moreRanged = 0): { go: boolean; why: string; squad?: Op["squad"]; cost?: number; best?: Entry; alternative?: Entry } {
+  static decide(facts: SiegeFacts, energyCapacity: number, workingTicks: number, spawns = 1, tier: Tier = 0, moreRanged = 0): { go: boolean; why: string; squad?: Op["squad"]; cost?: number; best?: Entry; alternative?: Entry; shoot?: boolean } {
+    const front = SiegeProcess.decideFront(facts, energyCapacity, workingTicks, spawns, tier, moreRanged);
+    // Where defenders strike at the wall harder than the squad can heal,
+    // the wall is shot down from out of their reach instead.
+    if (front.go || facts.safeMode > 0 || (facts.map.melee ?? 0) <= 0) return front;
+    const shot = SiegeProcess.decideShoot(facts, energyCapacity, workingTicks, spawns, tier);
+    return shot.go ? shot : { ...front, why: `${front.why}. Shooting the wall from a distance: ${shot.why}` };
+  }
+
+  // The same question for a squad with no wreckers: ranged fighters stand
+  // two or three tiles from the wall, where a fighter in a rampart cannot
+  // strike, and shoot it down. Slow (a fifth of a wrecker's work a part),
+  // so only for walls it can finish within one squad's life.
+  static decideShoot(facts: SiegeFacts, energyCapacity: number, workingTicks: number, spawns = 1, tier: Tier = 0): { go: boolean; why: string; squad?: Op["squad"]; cost?: number; best?: Entry; alternative?: Entry; shoot?: boolean } {
+    const arsenal = Arsenal.of(energyCapacity, tier);
+    const each = Arsenal.shooting(arsenal.ranged, tier);
+    const mend = Arsenal.healing(arsenal.healer, tier);
+    if (each <= 0 || mend <= 0) return { go: false, why: "no ranged fighter or healer can be made" };
+    // Played in the simulator, a squad filing through the gap under
+    // tower fire was turned back each time. Until that works, only where
+    // no tower fires (none, or drained first).
+    if (facts.map.towers.length > 0) return { go: false, why: "its towers would fire on the squad as it files through the gap; they must be emptied first" };
+    const entry = EntryScore.choose(EntryScore.entries(facts.map, arsenal, workingTicks)).best;
+    if (!entry) return { go: false, why: "no wall or vital building can be reached from the room's edge" };
+    // The number of fighters decides which tiles they need, so it is
+    // tried from few to many.
+    let why = "nothing can be shot at from ground out of the defenders' reach";
+    for (let r = 2; r <= Tuning.SIEGE_SHOOT_MAX; r++) {
+      const all = EntryScore.shootTotal(facts.map, entry.front, r);
+      if (!all) continue;
+      if (all.hits > each * r * workingTicks * Tuning.SIEGE_SHOOT_SHARE) {
+        why = `${all.hits} hits of wall (a gap wide enough to walk through out of reach) are more than ${r} ranged fighters shoot down in time`;
+        continue;
+      }
+      // Tower fire there and the defenders' shots, with the usual margin
+      // and one healer to spare.
+      const taken = Arsenal.taken(all.damage + (facts.map.shots ?? 0), arsenal.ranged, tier);
+      const h = Math.max(1, Math.ceil((taken * Tuning.SIEGE_HEAL_MARGIN) / mend)) + 1;
+      if (h > all.first.support.length + 2) return { go: false, why: `the ${Math.round(taken)} damage a tick there needs ${h} healers, more than fit beside the fighters` };
+      const squad = { w: 0, h, r };
+      const parts = h * Arsenal.parts_(arsenal.healer).length + r * Arsenal.parts_(arsenal.ranged).length;
+      const making = Math.ceil((parts * CREEP_SPAWN_TIME * Tuning.SIEGE_GATHER_SLACK) / Math.max(1, spawns));
+      if (making > CREEP_LIFE_TIME - workingTicks + Tuning.SIEGE_GATHER_SPARE) return { go: false, why: `the squad of ${h + r} takes about ${making} ticks to make with ${spawns} spawn${spawns === 1 ? "" : "s"}` };
+      // Played from a few tiles further out, as it will walk up.
+      const way = all.first;
+      const first = way.stand[0];
+      const start = { x: Math.max(2, Math.min(47, first.x + 3 * Math.sign(first.x - way.target.x))), y: Math.max(2, Math.min(47, first.y + 3 * Math.sign(first.y - way.target.y))) };
+      const plan: SquadPlan = { ways: [{ wall: way.target.x * 50 + way.target.y, stand: way.stand, support: way.support }], retreat: start, minHealers: 1, shoot: true };
+      const ours = SiegeSim.squad(arsenal, { wreckers: 0, healers: h, ranged: r }, start);
+      const battle = { units: [...ours, ...(facts.defenders ?? []).map((u) => ({ ...u }))], towers: facts.map.towers.map((t) => ({ side: 0 as const, x: t.x, y: t.y })), ramparts: Object.fromEntries(facts.map.barriers.map((b) => [b.x * 50 + b.y, { side: 0 as const, hits: b.hits }])) };
+      const played = SiegeSim.play(battle, plan, SiegeSim.defender(), 200);
+      if (played.outcome.left[1] < ours.length || played.state.retreating) return { go: false, why: `played ahead, the squad ${played.state.retreating ? `withdrew (${played.state.retreating})` : "lost creeps"}` };
+      const cost = h * Arsenal.cost(arsenal.healer) + r * Arsenal.cost(arsenal.ranged);
+      const ticks = Math.ceil(all.hits / (each * r));
+      return { go: true, why: `shot down from out of the defenders' reach, ${all.walls} wall tile(s) starting at ${way.target.x},${way.target.y}: ${r} ranged, ${h} healers; about ${ticks} ticks`, squad, cost, best: entry, shoot: true };
+    }
+    return { go: false, why };
+  }
+
+  static decideFront(facts: SiegeFacts, energyCapacity: number, workingTicks: number, spawns = 1, tier: Tier = 0, moreRanged = 0): { go: boolean; why: string; squad?: Op["squad"]; cost?: number; best?: Entry; alternative?: Entry } {
     if (facts.safeMode > 0) return { go: false, why: `safe mode runs there for ${facts.safeMode} more ticks` };
     const arsenal = Arsenal.of(energyCapacity, tier);
     const { best, alternative } = EntryScore.choose(EntryScore.entries(facts.map, arsenal, workingTicks));
@@ -574,6 +633,8 @@ export class SiegeProcess extends Process {
       return;
     }
     op.squad = d.squad;
+    if (d.shoot) op.shoot = true;
+    else delete op.shoot;
     op.cost = d.cost;
     d.why += this.forAlly(room, op, facts, energy, tier);
     op.budget = (op.cost ?? 0) * Tuning.SIEGE_BUDGET_SQUADS;
@@ -955,7 +1016,7 @@ export class SiegeProcess extends Process {
     const facts = SiegeScan.scan(target);
     const hostiles = target.find(FIND_HOSTILE_CREEPS).filter((c) => !SiegeTargets.friend(c.owner.username));
     const orders = SquadBrain.policy(plan, op.brain)(SiegeAdapter.battle(target, held, hostiles, facts.map), 1);
-    SiegeAdapter.applyAll(held, orders);
+    SiegeAdapter.applyAll(held, orders, op.shoot ? EntryScore.safeGround(facts.map) : undefined);
     return all.filter((c) => !held.includes(c));
   }
 
@@ -969,7 +1030,18 @@ export class SiegeProcess extends Process {
   private goHome(room: string, op: Op, creeps: Creep[]): void {
     const home = op.home;
     if (!home) return;
+    // A squad that kept out of the ramparts' reach leaves the same way.
+    const target = op.shoot && op.entry ? Game.rooms[room] : undefined;
+    const safe = target && creeps.some((c) => c.pos.roomName === room) ? EntryScore.safeGround(SiegeScan.scan(target).map) : undefined;
     for (const c of creeps) {
+      if (safe && op.entry && c.pos.roomName === room && Math.max(Math.abs(c.pos.x - op.entry.x), Math.abs(c.pos.y - op.entry.y)) > 1) {
+        const step = SiegeAdapter.safeStep(c, op.entry, safe);
+        if (step !== undefined) {
+          delete c.memory.task;
+          if (step > 0) c.move(step as DirectionConstant);
+          continue;
+        }
+      }
       if (c.pos.roomName !== home) {
         this.send(c, home, `the siege of ${room} is over: ${op.why}`);
         continue;
@@ -1153,7 +1225,10 @@ export class SiegeProcess extends Process {
     if (op.formed !== op.since && op.mode !== "drain") {
       const coming = waiting.filter((c) => this.fit(op, c) && (c.pos.roomName === stage || c.memory.task?.room === room)).length;
       const edge = active.some((c) => c.pos.x === 0 || c.pos.x === 49 || c.pos.y === 0 || c.pos.y === 49);
-      if ((coming > 0 || edge) && Game.time - op.since < Tuning.SIEGE_FORM_UP_TICKS) {
+      // Counted from the first creep inside, not from when the squad set
+      // out: the walk through the room next door can take as long.
+      if (op.arrived?.since !== op.since) op.arrived = { since: op.since, at: Game.time };
+      if ((coming > 0 || edge) && Game.time - op.arrived.at < Tuning.SIEGE_FORM_UP_TICKS) {
         const at = new RoomPosition(op.entry.x + Math.sign(25 - op.entry.x) * 2, op.entry.y + (op.entry.x > 3 && op.entry.x < 46 ? Math.sign(25 - op.entry.y) * 2 : 0), room);
         for (const c of active) {
           if (c.pos.getRangeTo(at) > 1) c.moveTo(at, { range: 1, maxRooms: 1 });
@@ -1191,6 +1266,7 @@ export class SiegeProcess extends Process {
         if (!d.go) return this.set(room, op, "leave", `the towers are empty, but ${d.why}`);
         op.mode = "break";
         op.squad = { w: d.squad!.w, h: Math.max(d.squad!.h, op.squad?.h ?? 0), r: d.squad!.r };
+        if (d.shoot) op.shoot = true;
         this.forAlly(room, op, silent, Game.rooms[home]?.energyCapacityAvailable ?? 0, (op.tier ?? 0) as Tier);
         op.cost = d.cost;
         op.budget = (op.budget ?? 0) + (d.cost ?? 0) * Tuning.SIEGE_BUDGET_SQUADS;
@@ -1207,7 +1283,7 @@ export class SiegeProcess extends Process {
         op.brain = SquadBrain.start();
       }
       const battle = SiegeAdapter.battle(target, active, hostiles, facts.map);
-      SiegeAdapter.applyAll(active, SquadBrain.policy(op.plan, op.brain!)(battle, 1));
+      SiegeAdapter.applyAll(active, SquadBrain.policy(op.plan, op.brain!)(battle, 1), op.plan.shoot && !op.brain!.retreating ? EntryScore.safeGround(facts.map) : undefined);
       // A defender who will not fire cannot be drained.
       const armed = battle.towers.some((t) => (t.energy ?? 0) >= 10);
       const posted = active.every((c) => op.plan!.drain!.some((t) => t.x === c.pos.x && t.y === c.pos.y));
@@ -1256,6 +1332,14 @@ export class SiegeProcess extends Process {
       const { best, alternative } = EntryScore.choose(apart(vital.length > 0 ? vital : entries));
       if (!best) return this.set(room, op, "leave", "nothing more can be reached");
       op.plan = SiegeProcess.plan(best, alternative, op.entry);
+      if (op.shoot) {
+        // What to shoot down next, from ground out of the defenders' reach.
+        const guns = Math.max(1, fighters.filter((c) => c.body.some((p) => p.type === RANGED_ATTACK)).length);
+        const lead = fighters.find((c) => c.pos.roomName === room && c.body.some((p) => p.type === RANGED_ATTACK)) ?? fighters.find((c) => c.pos.roomName === room);
+        const next = EntryScore.shootNext(facts.map, lead ? { x: lead.pos.x, y: lead.pos.y } : op.entry!, guns);
+        if (!next || next.stand.length === 0) return this.set(room, op, "leave", "nothing more can be shot from ground out of the defenders' reach");
+        op.plan = { ways: [{ wall: next.target.x * 50 + next.target.y, stand: next.stand, support: next.support }], retreat: op.entry!, minHealers: 1, shoot: true };
+      }
       const log = op.brain?.log ?? [];
       op.brain = SquadBrain.start();
       op.brain.log = log;
@@ -1274,7 +1358,7 @@ export class SiegeProcess extends Process {
     }
     if (op.brain!.way >= op.plan.ways.length) op.brain!.way = 0;
     const orders = SquadBrain.policy(op.plan, op.brain!)(battle, 1);
-    SiegeAdapter.applyAll(active, orders);
+    SiegeAdapter.applyAll(active, orders, op.plan.shoot ? EntryScore.safeGround(facts.map) : undefined);
     // In a joint siege a healer with nobody of ours to heal heals the
     // ally's creep in its reach that is hurt most.
     if (SiegeTargets.all()[room]?.goal === "ally") {
@@ -1323,6 +1407,9 @@ export class SiegeProcess extends Process {
     const budget = op.budget ?? (op.cost ?? 0) * Tuning.SIEGE_BUDGET_SQUADS;
     if (more > 0 && (op.spent >= budget || this.spare(home))) return undefined;
     op.squad = { w: Math.max(op.squad.w, d.squad.w), h: Math.max(op.squad.h, d.squad.h), r: Math.max(op.squad.r, d.squad.r) };
+    // Going in again to shoot the wall from a distance: the wreckers come
+    // along behind the healers and are not replaced.
+    if (d.shoot) op.shoot = true;
     op.regroups = (op.regroups ?? 0) + 1;
     op.regroup = true;
     return more > 0 ? `It heals next door, is joined by ${more} more creep(s) and goes in again.` : "It heals next door and goes in again.";
