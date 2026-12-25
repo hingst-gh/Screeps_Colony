@@ -1240,6 +1240,11 @@ with the others in view and gives the move orders.
   - an idle creep in the way steps aside, by choice to a tile from which
     it can go on working and that is not a road, and never onto the
     walker's own path. With no such tile the two trade places;
+  - a creep at work is only moved to a tile from which it can go on
+    working. A dismantler, builder or miner on the one free tile beside
+    its target stays there and the walker waits or goes round (two
+    creeps after the same digging spot used to trade places on it every
+    tick, each working every other tick);
   - a miner on its container, an upgrader on its own tile and anything
     that fights are never moved. Neither is another player's creep. The
     walker goes round them, and when there is no way round it waits 5
