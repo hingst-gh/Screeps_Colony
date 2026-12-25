@@ -1,4 +1,4 @@
-# Change 79: haulers carry named amounts at the storage link and storage
+# Change 80: haulers carry named amounts at the storage link and storage
 
 A fix, live at once: the storage part from level 4, the link part from
 level 5.
