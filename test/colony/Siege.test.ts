@@ -89,6 +89,37 @@ describe("safe mode before it is too late", () => {
     expect(sim.controller.safeMode).toBeGreaterThan(0);
   });
 
+  it("goes on before the rampart line falls, when nothing stands that could stop the wreckers", () => {
+    const { sim, kernel } = room();
+    const line = [24, 25, 26].map((y) => sim.addStructure("rampart", 33, y, 0));
+    for (const r of line) r.hits = 30000;
+    run(sim, kernel, 1);
+    Memory.colonies!.W24S27.wall = { at: 1, level: 3, t: [33 * 50 + 24, 33 * 50 + 25, 33 * 50 + 26] };
+    // Far from the spawn and the tower: the old rule would wait.
+    const wrecker = sim.addCreep("wrecker", [...Array(12).fill("work"), "move"], 34, 25, "Raider");
+    wrecker.hitsMax = wrecker.hits = 100000;
+    for (const [i, y] of [24, 26].entries()) {
+      const medic = sim.addCreep(`medic${i}`, [...Array(25).fill("heal"), "move"], 35, y, "Raider");
+      medic.hitsMax = medic.hits = 100000;
+    }
+    // The wall loses 600 hits a tick: 50 ticks left at first.
+    for (let i = 0; i < 10; i++) {
+      Memory.colonies!.W24S27.wall = { at: 1, level: 3, t: [33 * 50 + 24, 33 * 50 + 25, 33 * 50 + 26] };
+      line[1].hits -= 600;
+      run(sim, kernel, 1);
+    }
+    expect(sim.controller.safeMode).toBeUndefined();
+    // Nearly through: under 15 ticks left.
+    line[1].hits = 6000;
+    for (let i = 0; i < 3 && !sim.controller.safeMode; i++) {
+      Memory.colonies!.W24S27.wall = { at: 1, level: 3, t: [33 * 50 + 24, 33 * 50 + 25, 33 * 50 + 26] };
+      line[1].hits -= 600;
+      run(sim, kernel, 1);
+    }
+    expect(sim.controller.safeMode).toBeGreaterThan(0);
+    expect(Explain.explain(kernel, "Defense W24S27")).toContain("a rampart of the line falls in about");
+  });
+
   it("goes on when an enemy claimer nears the controller during an attack", () => {
     const { sim, kernel } = room();
     const brute = sim.addCreep("brute", ["attack", "move"], 45, 45, "Raider");

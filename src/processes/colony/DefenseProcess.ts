@@ -813,7 +813,7 @@ export class DefenseProcess extends ColonyChild {
     // and wall strength change every tick of a fight, and a replay each
     // time would eat the CPU the fight itself needs.
     const cached = DefenseProcess.choices[this.roomName];
-    if (cached && (cached.sign === sign || Game.time - cached.at < Tuning.MODEL_REPLAY_TICKS)) return cached.choice;
+    if (cached && cached.at <= Game.time && (cached.sign === sign || Game.time - cached.at < Tuning.MODEL_REPLAY_TICKS)) return cached.choice;
     const choice = DefencePlan.choose(seen, Tuning.DEFENDERS_MAX, capacity, ranges, Math.max(1, weakest.hits), "siege", retreatAt);
     DefenseProcess.choices[this.roomName] = { sign, at: Game.time, choice };
     return choice;
@@ -903,7 +903,11 @@ export class DefenseProcess extends ColonyChild {
     if (!before || before.id !== weakest.id || before.at !== Game.time - 1) return undefined;
     const rate = before.hits - weakest.hits;
     if (rate <= 0) return undefined;
-    return { ticks: weakest.hits / rate, held: DefenseProcess.choices[this.roomName]?.choice.wins ?? false };
+    // The model's winning defenders only hold the wall if they stand
+    // here: one still to be made takes longer than the wall has left.
+    const choice = DefenseProcess.choices[this.roomName]?.choice;
+    const standing = ColonyStore.byRole(this.roomName, "defender").filter((c) => !c.spawning && c.pos.roomName === this.roomName).length;
+    return { ticks: weakest.hits / rate, held: choice !== undefined && choice.wins && standing >= choice.melee + choice.ranged };
   }
 
   override status(): string {
