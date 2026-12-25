@@ -1,4 +1,4 @@
-# Change 65: harvesting Source Keeper rooms
+# Change 69: harvesting Source Keeper rooms
 
 Asked for by Drenin on 2026-12-24: keeper rooms were one of the first
 goals, and remote sources are to be chosen by return on investment.
