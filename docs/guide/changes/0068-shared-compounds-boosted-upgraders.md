@@ -1,4 +1,4 @@
-# Change NN: boost compounds shared, upgraders boosted, ops bought
+# Change 68: boost compounds shared, upgraders boosted, ops bought
 
 Built ahead on 2026-12-24. Needs labs (level 6); sharing needs two
 rooms with terminals.
