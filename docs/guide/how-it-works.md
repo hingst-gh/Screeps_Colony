@@ -1116,6 +1116,11 @@ Inside a level, whoever has waited longest goes first.
   it comes within 3,000 ticks of that line, before building, and nothing
   holds upgrading back below it. `why(creep)` then says "keeping the
   downgrade timer above ...".
+- **A creep stands where something is being built.** The game builds
+  nothing solid (an extension, tower, spawn, storage and the like) while
+  a creep is on its tile. A creep of ours found there, the builder
+  itself included, takes one step onto free ground and the builder
+  keeps the job.
 - **A global reset.** The game discards all in-memory objects from time to
   time. The kernel rebuilds every process from the saved table on the next
   tick. Nothing should behave differently.

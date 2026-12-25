@@ -45,6 +45,9 @@ const C = {
   FIND_TOMBSTONES: 118,
   FIND_RUINS: 123,
   LOOK_CREEPS: "creep",
+  LOOK_STRUCTURES: "structure",
+  LOOK_CONSTRUCTION_SITES: "constructionSite",
+  TOP: 1, TOP_RIGHT: 2, RIGHT: 3, BOTTOM_RIGHT: 4, BOTTOM: 5, BOTTOM_LEFT: 6, LEFT: 7, TOP_LEFT: 8,
   RESOURCE_ENERGY: "energy",
   TERRAIN_MASK_WALL: 1,
   STRUCTURE_SPAWN: "spawn",
@@ -118,6 +121,7 @@ const C = {
   NUKER_GHODIUM_CAPACITY: 5000,
   CONTROLLER_MAX_UPGRADE_PER_TICK: 15,
 };
+const SOLID = ["spawn", "extension", "link", "storage", "tower", "observer", "powerSpawn", "lab", "terminal", "nuker", "factory", "constructedWall"];
 const DOWNGRADE: Record<number, number> = { 1: 20000, 2: 10000, 3: 20000, 4: 40000, 5: 80000, 6: 120000, 7: 150000, 8: 200000 };
 const LEVEL_PROGRESS: Record<number, number> = { 1: 200, 2: 45000, 3: 135000, 4: 405000 };
 const SITE_COST: Record<string, number> = { extension: 3000, container: 5000, tower: 5000, spawn: 15000, road: 300, rampart: 1, storage: 30000, link: 5000, terminal: 100000, extractor: 5000, factory: 100000, lab: 50000, observer: 8000, powerSpawn: 100000, nuker: 100000 };
@@ -171,8 +175,11 @@ export class SimPos {
     if (side === 7) return new SimPos(0, 25, this.roomName);
     return null;
   }
-  lookFor(_type: string): unknown[] {
-    return Sim.current!.creeps.filter((c) => c.pos.x === this.x && c.pos.y === this.y && c.pos.roomName === this.roomName);
+  lookFor(type: string): unknown[] {
+    const here = <T extends { pos: SimPos }>(list: T[]): T[] => list.filter((o) => o.pos.x === this.x && o.pos.y === this.y && o.pos.roomName === this.roomName);
+    if (type === C.LOOK_STRUCTURES) return here(Sim.current!.structures);
+    if (type === C.LOOK_CONSTRUCTION_SITES) return here(Sim.current!.sites);
+    return here(Sim.current!.creeps);
   }
 }
 
@@ -396,6 +403,8 @@ export class SimCreep implements SimObject {
   build(site: SimSite): number {
     if (this.store.energy === 0) return C.ERR_NOT_ENOUGH_RESOURCES;
     if (this.pos.rangeTo(site) > 3) return C.ERR_NOT_IN_RANGE;
+    // As in the game: nothing solid is built under a creep.
+    if (SOLID.includes(site.structureType) && (site.pos.lookFor(C.LOOK_CREEPS) as SimCreep[]).some((c) => !c.spawning)) return C.ERR_INVALID_TARGET;
     const amount = Math.min(this.store.energy, this.count("work") * 5, site.progressTotal - site.progress);
     site.progress += amount;
     this.store.energy -= amount;
