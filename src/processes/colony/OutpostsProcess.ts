@@ -458,6 +458,12 @@ export class OutpostsProcess extends ColonyChild {
         return `No creeps are being ordered for the source at ${source?.x},${source?.y} in ${source?.room}: ${s.wait}.`;
       });
     const smallMinerBody = minerBody;
+    // When the spawn cannot keep up with every crew, the source with
+    // the better return is served first: a little priority by rank,
+    // kept inside the step between two kinds of wish. Seen live: the
+    // weakest source had its four haulers while a better one had none.
+    const ranked = [...sources].sort((a, b) => b.ratio - a.ratio).map((x) => x.id);
+    const first = (id: string): number => (ranked.length > 1 ? Math.round(8 * (1 - ranked.indexOf(id) / (ranked.length - 1))) / 10 : 0);
     for (const source of sources) {
       if (!calm || staffing.find((s) => s.id === source.id)?.wait) {
         for (const kind of ["rminer", "rhaul", "rroad"]) ColonyStore.withdraw(home, `${kind}:${source.id}`);
@@ -479,7 +485,7 @@ export class OutpostsProcess extends ColonyChild {
         role: "remoteMiner",
         kind: lair ? `lairMiner_${away}` : deep ? "lairMiner_0" : big ? "reservedMiner" : "remoteMiner",
         want: 1,
-        priority: Tuning.SPAWN_PRIORITY_REMOTE_MINER,
+        priority: Tuning.SPAWN_PRIORITY_REMOTE_MINER + first(source.id),
         memory: { src: source.id, out: source.room },
         lead: Lifecycle.lead(minerBody, source.distance) + slowed(source) * (RemotePlan.pace(minerBody, false, "swamp") - RemotePlan.pace(minerBody, false)),
         by: this.label,
@@ -490,7 +496,7 @@ export class OutpostsProcess extends ColonyChild {
         role: "remoteHauler",
         kind: "hauler",
         want: source.haulers - paver,
-        priority: Tuning.SPAWN_PRIORITY_REMOTE_HAULER,
+        priority: Tuning.SPAWN_PRIORITY_REMOTE_HAULER + first(source.id),
         memory: { src: source.id, out: source.room },
         lead: Math.max(Lifecycle.lead(haulerBody, source.distance), RemotePlan.haulerLead(source.distance, haulerBody, paved(source), source.swamp)),
         by: this.label,
@@ -502,7 +508,7 @@ export class OutpostsProcess extends ColonyChild {
           role: "remoteHauler",
           kind: "roadHauler",
           want: 1,
-          priority: Tuning.SPAWN_PRIORITY_REMOTE_HAULER,
+          priority: Tuning.SPAWN_PRIORITY_REMOTE_HAULER + first(source.id),
           memory: { src: source.id, out: source.room },
           lead: Math.max(Lifecycle.lead(roadHaulerBody, source.distance), RemotePlan.haulerLead(source.distance, roadHaulerBody, paved(source), source.swamp)),
           by: this.label,
