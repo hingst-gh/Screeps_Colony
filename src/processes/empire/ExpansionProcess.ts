@@ -53,7 +53,14 @@ export class ExpansionProcess extends Process {
   static reachOf(home: string, look = false): Map<string, number> {
     const named = ExpansionProcess.named();
     const zone = (room: string): string | undefined => Game.map.getRoomStatus?.(room)?.status;
-    const open = (room: string): boolean => (look ? zone(room) === zone(home) : SafeRoute.passable(home, room));
+    // A scout crosses a friend's room, never one whose owner may shoot
+    // it: sent through such a room to a named room behind it, a scout
+    // died at the first tower every time (seen live).
+    const shoots = (room: string): boolean => {
+      const owner = Intel.of(room)?.owner;
+      return owner !== undefined && !Game.rooms[room]?.controller?.my && Conduct.stanceOf(owner) !== "cooperative";
+    };
+    const open = (room: string): boolean => (look ? zone(room) === zone(home) && !shoots(room) : SafeRoute.passable(home, room));
     if (named.length === 0) return ExpansionPlan.reach(home, ExpansionProcess.range(), ExpansionProcess.exits, open);
     const key = `${ExpansionProcess.range()}|${named.join(",")}`;
     const kept = ExpansionProcess.kept.get(`${home}|${look}`);
