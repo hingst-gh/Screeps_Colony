@@ -650,6 +650,10 @@ export const Tuning = {
   // further than this from it: the one that covers the rampart line best.
   TOWER_SPOT_CHOICES: 16,
   TOWER_SPOT_RANGE: 5,
+  // Nukes: how often a quiet room looks for one on its way, and how much
+  // a rampart is raised above the blast (it decays 300 every 100 ticks).
+  NUKE_CHECK_TICKS: 50,
+  NUKE_RAMPART_MARGIN: 200000,
   GUARDS_MAX: 2,
   // Raiders of a player who has attacked us, seen in a room where we dig
   // within this many ticks, are answered with ranged guards. After that
