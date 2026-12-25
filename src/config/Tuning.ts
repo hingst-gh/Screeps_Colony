@@ -1017,6 +1017,9 @@ export const Tuning = {
   // A standard upgrader younger than this is boosted when the room
   // holds the compound; an older one is not worth it.
   UPGRADE_BOOST_MIN_LIFE: 1300,
+  // Ticks a hauler takes to load the link beside storage again after
+  // it has sent, for working out what a pair of links can deliver.
+  LINK_LOAD_TICKS: 2,
   // A boosted upgrader sets out for the labs to hand the boost back
   // when its life left is twice the distance plus this many ticks.
   UPGRADE_UNBOOST_MARGIN: 40,
