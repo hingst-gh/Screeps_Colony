@@ -9,7 +9,9 @@ import { ColonyChild } from "./ColonyChild";
 // a disaster. From stage 2 on, miners and haulers replace them.
 export class PioneerProcess extends ColonyChild {
   static readonly TYPE = "pioneers";
-  private static readonly DUTIES: Duty[] = ["fill", "guard", "tower", "build", "upgrade"];
+  // "shore": while pioneers are the only builders, they are also the only
+  // ones who can keep a rampart they have just built from decaying away.
+  private static readonly DUTIES: Duty[] = ["fill", "guard", "tower", "shore", "build", "upgrade"];
   // At controller level 1 nothing useful can be built: no extensions are
   // allowed yet, and level 2 costs only 200 energy. So upgrade first, and
   // leave any construction sites (such as ones a previous bot placed) for later.

@@ -28,7 +28,7 @@ describe("the controller's downgrade timer and safe mode", () => {
     expect(SiegePlan.holdUpgrading({ siege: 200 }, undefined, 16000, 100, Downgrade.guardBelow(4))).toBeUndefined();
   });
 
-  it("a level 4 room that builds for thousands of ticks keeps safe mode within reach", () => {
+  it("a level 4 room that builds for thousands of ticks keeps safe mode within reach", async () => {
     const sim = new Sim("W24S27");
     sim.addStructure("spawn", 30, 25, 300);
     sim.addSource(20, 20);
@@ -42,6 +42,9 @@ describe("the controller's downgrade timer and safe mode", () => {
     let lowest = Infinity;
     let building = 0;
     for (let i = 0; i < 7000; i++) {
+      // Let the test runner breathe: a test that holds its thread for a
+      // minute makes the runner report an error although every test passed.
+      if (i % 250 === 0) await new Promise((r) => setImmediate(r));
       kernel.tick();
       expect(kernel.lastTick.crashed).toBe(0);
       lowest = Math.min(lowest, sim.controller.ticksToDowngrade);
