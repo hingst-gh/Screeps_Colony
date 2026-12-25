@@ -65,6 +65,7 @@ export const UPGRADE_ORDER: Array<[PowerName, string]> = [
   ["GENERATE_OPS", "four ops each use: enough to run the costly powers"],
   ["OPERATE_EXTENSION", "three fifths of the extensions each use"],
   ["OPERATE_LAB", "labs make more compound each reaction"],
+  ["OPERATE_FACTORY", "gives the factory level 1, so it can make the goods that sell for far more than bars (taken once: a factory keeps its level for good)"],
   ["REGEN_SOURCE", "a source gives more energy, for no ops at all"],
   ["REGEN_SOURCE", "more energy from each source"],
   ["REGEN_SOURCE", "more energy from each source"],
@@ -75,7 +76,6 @@ export const UPGRADE_ORDER: Array<[PowerName, string]> = [
   ["OPERATE_SPAWN", "spawning takes 70% of the time"],
   ["OPERATE_TOWER", "towers 30% harder"],
   ["OPERATE_STORAGE", "storage holds 500,000 more"],
-  ["FORTIFY", "the rampart stays safe two ticks in five"],
   ["OPERATE_SPAWN", "spawning takes half the time"],
   ["REGEN_SOURCE", "a source gives 250 more energy every 15 ticks"],
   ["GENERATE_OPS", "eight ops each use"],
@@ -111,6 +111,10 @@ export interface OperatorFacts {
   labs: Array<{ id: string; ticks: number; busy: boolean }>;
   rampart?: { id: string; ticks: number }; // the rampart under fire that needs it most
   powerSpawn?: { id: string; ticks: number; power: number };
+  // level: the factory's own level (0: none yet). wanted: the room holds
+  // what a level 1 good is made from. allowed: the owner has said this
+  // factory may be given a level, which it then keeps for good.
+  factory?: { id: string; ticks: number; level: number; wanted: boolean; allowed: boolean };
 }
 export interface OperatorChoice {
   power: number;
@@ -222,6 +226,13 @@ export class OperatorPlan {
     }
     const lab = facts.labs.find((l) => l.busy && fading(l.ticks));
     if (lab && ready(Pwr.OPERATE_LAB, keep)) return { power: Pwr.OPERATE_LAB, target: lab.id, why: "making a lab produce more each reaction" };
+    // The factory: only one whose level matches the power, or one with
+    // no level yet that the owner has released.
+    const factory = facts.factory;
+    const mine = facts.powers[Pwr.OPERATE_FACTORY]?.level ?? 0;
+    if (factory && factory.wanted && fading(factory.ticks) && (factory.level === mine || (factory.level === 0 && factory.allowed)) && ready(Pwr.OPERATE_FACTORY, keep)) {
+      return { power: Pwr.OPERATE_FACTORY, target: factory.id, why: factory.level === 0 ? `giving the factory level ${mine}` : "keeping the factory running at its level" };
+    }
     if (facts.powerSpawn && facts.powerSpawn.power > 0 && fading(facts.powerSpawn.ticks) && ready(Pwr.OPERATE_POWER, keep + T.POWER_OPS_SPARE)) {
       return { power: Pwr.OPERATE_POWER, target: facts.powerSpawn.id, why: "making the power spawn process faster" };
     }

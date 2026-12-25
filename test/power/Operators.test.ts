@@ -105,6 +105,27 @@ describe("which power an operator uses", () => {
   });
 });
 
+describe("the factory's level", () => {
+  const withFactory = (factory: OperatorFacts["factory"]): OperatorFacts => {
+    const f = facts({ factory });
+    f.powers[Pwr.OPERATE_FACTORY] = { level: 1, cooldown: 0 };
+    return f;
+  };
+  it("is never given without the owner's word, since a factory keeps it for good", () => {
+    expect(OperatorPlan.choose(withFactory({ id: "f", ticks: 0, level: 0, wanted: true, allowed: false }))).toBeUndefined();
+    expect(OperatorPlan.choose(withFactory({ id: "f", ticks: 0, level: 0, wanted: true, allowed: true }))).toMatchObject({ power: Pwr.OPERATE_FACTORY, target: "f" });
+  });
+  it("is kept running only while the room holds what a leveled good is made from, and only on a factory of the same level", () => {
+    expect(OperatorPlan.choose(withFactory({ id: "f", ticks: 0, level: 1, wanted: true, allowed: false }))).toMatchObject({ power: Pwr.OPERATE_FACTORY });
+    expect(OperatorPlan.choose(withFactory({ id: "f", ticks: 0, level: 1, wanted: false, allowed: true }))).toBeUndefined();
+    expect(OperatorPlan.choose(withFactory({ id: "f", ticks: 500, level: 1, wanted: true, allowed: true }))).toBeUndefined();
+    expect(OperatorPlan.choose(withFactory({ id: "f", ticks: 0, level: 2, wanted: true, allowed: true }))).toBeUndefined();
+  });
+  it("is in the order once and no more: a second level would leave the factory without an operator", () => {
+    expect(order.filter((p) => p === "OPERATE_FACTORY").length).toBe(1);
+  });
+});
+
 describe("the owner's power commands and the operator at work", () => {
   function setup(): { world: World; process: OperatorProcess; spawn: Thing } {
     const world = new World();
@@ -177,6 +198,33 @@ describe("the owner's power commands and the operator at work", () => {
     run(world, process, 60);
     expect(op.renewed).toBe(1);
     expect(op.ticksToLive!).toBeGreaterThan(4000);
+  });
+
+  it("gives the factory its level only after powerFactory, and will not raise that power past a factory it runs", () => {
+    const { world, process } = setup();
+    const factory = new Thing(world, "factory", new Pos(24, 26, "W29S22"), 50000, { alloy: 200 }) as Thing & { level?: number };
+    world.gpl.level = 3;
+    world.publish();
+    PowerConsole.carry("create Operator1");
+    world.publish();
+    PowerConsole.carry("upgrade Operator1 GENERATE_OPS");
+    PowerConsole.carry("upgrade Operator1 OPERATE_FACTORY");
+    PowerConsole.open("W29S22");
+    const op = world.operators[0];
+    run(world, process, 60);
+    op.store.add("ops", 100 - op.store.getUsedCapacity("ops"));
+    run(world, process, 20);
+    expect(op.used.some((u) => u.power === Pwr.OPERATE_FACTORY)).toBe(false);
+    expect(PowerConsole.report().join("\n")).toContain('powerFactory("W29S22") allows it');
+    expect(PowerConsole.factory("W29S22")).toContain("keeps that level for good");
+    run(world, process, 20);
+    expect(op.used.some((u) => u.power === Pwr.OPERATE_FACTORY && u.target === factory.id)).toBe(true);
+    // The game sets the level at that first use.
+    factory.level = 1;
+    world.gpl.level = 9;
+    op.level = 2;
+    expect(PowerConsole.carry("upgrade Operator1 OPERATE_FACTORY")).toContain("has level 1 for good");
+    expect(op.powers[Pwr.OPERATE_FACTORY].level).toBe(1);
   });
 
   it("under attack strengthens the towers", () => {

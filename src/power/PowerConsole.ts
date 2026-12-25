@@ -53,6 +53,14 @@ export class PowerConsole {
       const job = colony.bank && colony.bank.phase !== "over" ? colony.bank : undefined;
       if (stock > 0 || job) lines.push(`  ${name}: ${stock} power in store${job ? `; ${job.phase === "break" ? "breaking" : "carrying home"} a bank of ${job.power} in ${job.room}` : ""}.`);
     }
+    // A factory waiting for the owner's word.
+    for (const op of ops) {
+      const level = op.powers[Pwr.OPERATE_FACTORY] ?? 0;
+      const factory = op.home ? (Game.rooms[op.home]?.find(FIND_STRUCTURES).find((s) => s.structureType === "factory") as StructureFactory | undefined) : undefined;
+      if (level > 0 && factory && !factory.level && !(Memory.powerFactories ?? []).includes(op.home as string)) {
+        lines.push(`  ${op.name} can give the factory in ${op.home} level ${level}. A factory keeps its level for good. powerFactory("${op.home}") allows it.`);
+      }
+    }
     const advice = OperatorPlan.advice(gpl.level, ops, rooms);
     if (advice.act === "none") lines.push(`Next step: none. ${advice.why}.`);
     else {
@@ -66,14 +74,14 @@ export class PowerConsole {
   // powerDo("create NAME") or powerDo("upgrade NAME POWER"): the one
   // place where account power levels are spent.
   static carry(command: unknown): string {
-    const match = typeof command === "string" ? /^(create|upgrade) (\w+)(?: (\w+))?$/.exec(command.trim()) : null;
+    const match = typeof command === "string" ? /^(create|upgrade) (\w+)(?: (\w+))?( force)?$/.exec(command.trim()) : null;
     if (!match) return 'Type powerDo("create NAME") or powerDo("upgrade NAME POWER"). power() shows the step the bot suggests.';
-    const [, act, name, powerName] = match;
+    const [, act, name, powerName, force] = match;
     const gpl = Game.gpl?.level ?? 0;
     const ops = PowerConsole.notes();
     if (OperatorPlan.unspent(gpl, ops) <= 0) return `Nothing done: no account power level is free (level ${gpl}, all spent).`;
     const advice = OperatorPlan.advice(gpl, ops, PowerConsole.rooms());
-    const suggested = advice.command === `powerDo("${command}")` ? "" : ` (The bot's own suggestion was: ${advice.command ?? "nothing"}.)`;
+    const suggested = advice.command === `powerDo("${String(command).trim()}")` ? "" : ` (The bot's own suggestion was: ${advice.command ?? "nothing"}.)`;
     if (act === "create") {
       if (powerName) return 'Nothing done: creating takes only a name, powerDo("create NAME").';
       if (Game.powerCreeps?.[name]) return `Nothing done: a power creep called ${name} exists already.`;
@@ -88,6 +96,12 @@ export class PowerConsole {
     if (has >= 5) return `Nothing done: ${name} has ${powerName} at its highest level already.`;
     const needs = POWER_RULES[power].level[has];
     if (pc.level < needs) return `Nothing done: level ${has + 1} of ${powerName} needs a creep of level ${needs}, and ${name} is level ${pc.level}.`;
+    // A factory takes only the power level it was first given. Raising
+    // OPERATE_FACTORY would leave a factory this operator runs without one.
+    if (power === Pwr.OPERATE_FACTORY && has > 0 && !force) {
+      const runs = Object.values(Game.rooms).find((room) => room.controller?.my && room.find(FIND_STRUCTURES).some((s) => s.structureType === "factory" && (s as StructureFactory).level === has));
+      if (runs) return `Nothing done: the factory in ${runs.name} has level ${has} for good, and only OPERATE_FACTORY at level ${has} can run it. If you mean it, type powerDo("upgrade ${name} OPERATE_FACTORY force").`;
+    }
     const level = pc.level;
     const result = pc.upgrade(power as PowerConstant);
     return result === OK ? `${name} now has ${powerName} at level ${has + 1} and is level ${level + 1}.${suggested}` : `The game refused the upgrade (code ${result}).`;
@@ -99,6 +113,14 @@ export class PowerConsole {
     const list = (Memory.powerRooms ??= []);
     if (!list.includes(room)) list.push(room);
     return `Operators may now work in ${room}. The first one there switches power on at the controller. That cannot be switched off again, and it lets other players' power creeps use powers in the room too. unpowerRoom("${room}") keeps our operators out again, but does not switch power off.`;
+  }
+
+  // powerFactory("ROOM"): let an operator give that room's factory a level.
+  static factory(room: unknown): string {
+    if (typeof room !== "string" || !Game.rooms[room]?.controller?.my) return 'Type powerFactory("ROOM") with a room of ours.';
+    const list = (Memory.powerFactories ??= []);
+    if (!list.includes(room)) list.push(room);
+    return `An operator with OPERATE_FACTORY may now give the factory in ${room} its level, once the room holds what a leveled good is made from. The factory keeps that level for good: it can then make the goods of that level and the plain ones, and no other level. unpowerFactory("${room}") takes the permission back, but not a level already given.`;
   }
 
   static close(room: unknown): string {
@@ -122,5 +144,10 @@ export class PowerConsole {
     g.powerRoom = (room: unknown) => show(PowerConsole.open(room));
     g.unpowerRoom = (room: unknown) => show(PowerConsole.close(room));
     g.powerOrder = () => show(PowerConsole.order().join("\n"));
+    g.powerFactory = (room: unknown) => show(PowerConsole.factory(room));
+    g.unpowerFactory = (room: unknown) => {
+      Memory.powerFactories = (Memory.powerFactories ?? []).filter((r) => r !== room);
+      return show(`Factories an operator may give a level: ${Memory.powerFactories.join(", ") || "none"}.`);
+    };
   }
 }
