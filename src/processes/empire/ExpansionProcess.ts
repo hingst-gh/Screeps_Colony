@@ -5,6 +5,7 @@ import { Bodies } from "../../creeps/Bodies";
 import { Lifecycle } from "../../creeps/Lifecycle";
 import { Conduct } from "../../conduct/Conduct";
 import { CpuAccount } from "../../kernel/CpuAccount";
+import { BlockedWay } from "../../movement/BlockedWay";
 import { Tuning } from "../../config/Tuning";
 import { ClaimChoice, ColonyFacts, ExpansionPlan } from "../../expansion/ExpansionPlan";
 import { Process } from "../../kernel/Process";
@@ -62,7 +63,7 @@ export class ExpansionProcess extends Process {
     };
     const open = (room: string): boolean => (look ? zone(room) === zone(home) && !shoots(room) : SafeRoute.passable(home, room));
     if (named.length === 0) return ExpansionPlan.reach(home, ExpansionProcess.range(), ExpansionProcess.exits, open);
-    const key = `${ExpansionProcess.range()}|${named.join(",")}`;
+    const key = `${ExpansionProcess.range()}|${named.join(",")}|${BlockedWay.all().map((b) => b.room).join(",")}`;
     const kept = ExpansionProcess.kept.get(`${home}|${look}`);
     if (kept && kept.key === key && Game.time >= kept.at && Game.time - kept.at < Tuning.EXPAND_REACH_TICKS) return kept.reach;
     const far = ExpansionPlan.reach(home, Tuning.EXPAND_RANGE_NAMED, ExpansionProcess.exits, open);
@@ -289,6 +290,17 @@ export class ExpansionProcess extends Process {
     if (target && Game.time - target.since > Tuning.EXPAND_CLAIM_TIMEOUT) {
       (memory.avoid ??= {})[target.room] = Game.time + Tuning.EXPAND_CLAIM_TIMEOUT;
       this.decide(`Gave up claiming ${target.room}: not ours after ${Tuning.EXPAND_CLAIM_TIMEOUT} ticks. Left alone for as long again`);
+      target = undefined;
+    }
+    // The way there is shut: a creep of ours was held up by another
+    // player's creep in a room that has to be crossed. No second
+    // claimer is sent after the first.
+    const shutWays = BlockedWay.all();
+    for (const way of shutWays) {
+      lines.push(`The way through ${way.room} is shut: ${way.by}'s creep held up one of ours there ${Game.time - way.t} ticks ago. Rooms that can only be reached through it wait until one of ours gets through, at the latest until tick ${way.t + Tuning.WAY_BLOCKED_TICKS}.`);
+    }
+    if (target && shutWays.length > 0 && !ExpansionProcess.reachOf(target.parent).has(target.room)) {
+      this.decide(`Held the claim of ${target.room}: the way through ${shutWays.map((w) => w.room).join(" and ")} is shut by another player's creep. No further claimer is sent until it is open`);
       target = undefined;
     }
     // CPU is the other limit: no new room is sought while the measured

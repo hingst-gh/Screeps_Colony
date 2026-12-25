@@ -1,6 +1,7 @@
 import { Tuning } from "../config/Tuning";
 import { Conduct } from "../conduct/Conduct";
 import { Intel } from "./Intel";
+import { BlockedWay } from "../movement/BlockedWay";
 
 // Which rooms creeps walk through on the way to a room further off than
 // next door. The game's own choice of rooms knows nothing of Source
@@ -36,6 +37,8 @@ export class SafeRoute {
     // has a different status from ours.
     const status = (name: string): string | undefined => Game.map.getRoomStatus?.(name)?.status;
     if (status(from) !== status(room)) return false;
+    // One of ours was held up there by another player's creep.
+    if (BlockedWay.of(room)) return false;
     const intel = Intel.of(room);
     if (!intel) return true;
     if (intel.lairs > 0) return false; // Source Keepers kill what walks by
