@@ -1,4 +1,4 @@
-# Change 74: the hunter clears Invader groups in its keeper room
+# Change 76: the hunter clears Invader groups in its keeper room
 
 Part of the Source Keeper room work Drenin asked for on 2026-12-24.
 
