@@ -1,4 +1,5 @@
 import { Tuning } from "../config/Tuning";
+import { CpuAccount } from "./CpuAccount";
 import { Logger } from "./Logger";
 import { MemoryStore } from "./MemoryStore";
 import { KernelApi, Process } from "./Process";
@@ -49,7 +50,12 @@ export class Kernel implements KernelApi {
   }
 
   tick(): void {
-    if (MemoryStore.boot() || MemoryStore.respawned()) {
+    // The first touch of Memory in a tick makes the game read all of it
+    // from text; that cost grows with everything the bot remembers.
+    const start = Game.cpu.getUsed();
+    const wiped = MemoryStore.boot();
+    CpuAccount.add("part", "reading Memory", Game.cpu.getUsed() - start);
+    if (wiped || MemoryStore.respawned()) {
       this.instances.clear();
       this.decisionLog.clear();
     }
@@ -85,6 +91,7 @@ export class Kernel implements KernelApi {
 
     if (Game.time % Tuning.MEMORY_GC_INTERVAL === 0) MemoryStore.collectGarbage();
     summary.cpu = Game.cpu.getUsed();
+    CpuAccount.endTick(summary.cpu);
     this.lastTick = summary;
   }
 
@@ -134,7 +141,10 @@ export class Kernel implements KernelApi {
     }
     record.lastRun = Game.time;
     record.skipped = 0;
-    this.profiler.record(record.pid, Game.cpu.getUsed() - before);
+    const cost = Game.cpu.getUsed() - before;
+    this.profiler.record(record.pid, cost);
+    // Booked to the colony the process belongs to, for cpu().
+    CpuAccount.add("room", typeof record.state.room === "string" ? record.state.room : "empire", cost);
     return ok;
   }
 

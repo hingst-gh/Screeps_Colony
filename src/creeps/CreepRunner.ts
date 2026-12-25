@@ -1,6 +1,7 @@
 import { Mover } from "../movement/Mover";
 import { SafeRoute } from "../world/SafeRoute";
 import { Tuning } from "../config/Tuning";
+import { CpuAccount } from "../kernel/CpuAccount";
 import { Logger } from "../kernel/Logger";
 
 type Outcome = "done" | "busy";
@@ -14,7 +15,10 @@ type Outcome = "done" | "busy";
 // exists, the task is deleted and the creep's process gives it a new one.
 export class CreepRunner {
   static runAll(): void {
+    let before = Game.cpu.getUsed();
     for (const creep of Object.values(Game.creeps)) {
+      const role = creep.memory.role ?? "idle";
+      CpuAccount.head(role);
       if (creep.spawning || !creep.memory.task) continue;
       try {
         if (CreepRunner.run(creep, creep.memory.task) === "done") delete creep.memory.task;
@@ -23,10 +27,17 @@ export class CreepRunner {
         Logger.error("Creeps", `${creep.name} failed its ${creep.memory.task?.t} task: ${String(error)}`);
         delete creep.memory.task;
       }
+      // What it cost, booked to its colony and its kind (see cpu()).
+      const after = Game.cpu.getUsed();
+      CpuAccount.add("room", creep.memory.colony ?? creep.pos.roomName, after - before);
+      CpuAccount.add("role", role, after - before);
+      before = after;
     }
     // Every creep has said where it wants to be; now they step, with
     // each other in view (see movement/Mover.ts).
+    before = Game.cpu.getUsed();
     Mover.settle();
+    CpuAccount.add("part", "walking", Game.cpu.getUsed() - before);
   }
 
   // Which edge of its room a position is on, as the game numbers exits

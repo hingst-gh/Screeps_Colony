@@ -22,6 +22,12 @@ export const Tuning = {
   PIXEL_SETTLE_TICKS: 100,
   TIGHT_FACTOR: 0.7,
   FULL_BONUS: 0.15,
+  // The CPU account (cpu() in the console): weight of the newest tick in
+  // its averages, ticks before it says how many more colonies fit, and
+  // the share of the limit that estimate keeps free.
+  CPU_ACCOUNT_ALPHA: 0.01,
+  CPU_ACCOUNT_SETTLE_TICKS: 100,
+  CPU_KEEP_FREE: 0.2,
   // A process that has waited this many ticks past the moment it wanted to
   // run is treated as one tier more important, so nothing waits forever.
   AGING_TICKS: 50,

@@ -1255,8 +1255,25 @@ Three refinements:
 
 Inside a level, whoever has waited longest goes first.
 
+### Where the CPU goes
+
+`cpu()` in the console shows the account (`src/kernel/CpuAccount.ts`):
+the average CPU of a tick; what each colony costs (its processes and
+its creeps carrying out tasks); what each kind of creep costs, in all
+and per creep; what reading Memory and walking cost; and how many more
+colonies like the present ones fit under the limit with a fifth of it
+kept free. The kernel and the creep runner report every piece as it
+runs, and the sums are averaged per tick, so a process that runs every
+tenth tick shows a tenth of its cost. The numbers live in the heap and
+are relearned after new code is loaded; the estimate of further
+colonies appears after 100 ticks.
+
 ## When something goes wrong
 
+- **A rampart has just been built.** The game builds it with 1 hit and
+  takes 300 off every 100 ticks, so it is gone 100 ticks later unless it
+  is mended. Builders and towers do that; while the colony has no
+  builder yet, pioneers do (their duty "shore").
 - **A process throws an error.** It is logged with the process's name. The
   other processes run normally. The process tries again on its next turn.
 - **It fails 3 times in a row.** It is restarted: the processes it started
@@ -1299,6 +1316,7 @@ why("hauler_1234_1")           what one creep is doing, who told it, why
 stages()                       each colony's stage and aim
 usage()                        what the spawn's time and energy go to, per job
 usage("W24S27")                the same for one colony
+cpu()                          where the CPU goes: per colony, per kind of creep, and how many more colonies fit
 walking()                      how creeps walk and what it costs; walking("stock") falls back to the game's own moveTo
 players()                      every player on record, their stance and what they did
 ally("name")                   treat a player as cooperative
@@ -1409,8 +1427,13 @@ Core colony:
   exists. If that container is destroyed they walk slowly to the sources.
 - **The stage table is not yet the single switch the design describes.**
   Each process checks the stage itself.
-- The simulator used in tests has simplified movement (no collisions, no
-  fatigue), so real timings will be slower than the tests show.
+- The simulator used in tests has simplified movement (no collisions and
+  no fatigue unless a test switches them on), so real timings will be
+  slower than the tests show. It does carry a creep that ends a tick on
+  an exit tile into the room beyond, as the game does, and counts creeps
+  that are carried out and straight back while free to move
+  (`sim.bounces`). Ramparts in it decay as in the game; roads and
+  containers in our own rooms do not.
 
 Kernel:
 
