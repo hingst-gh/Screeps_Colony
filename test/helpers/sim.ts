@@ -9,7 +9,16 @@
 // on), so timings are optimistic, but the
 // bot's decisions are exercised for real.
 
+import { afterEach } from "vitest";
 import { Mover } from "../../src/movement/Mover";
+
+// Simulator tests run for seconds without ever giving the event loop a
+// turn, and a file of them one after another holds its worker for over a
+// minute on the deploy machine. The test runner then gives up waiting on
+// the worker ("Timeout calling onTaskUpdate") and the deploy fails with
+// every test passed. One real pause after each test lets it answer.
+// Registered here so that every file that uses the simulator has it.
+afterEach(() => new Promise<void>((resolve) => setImmediate(resolve)));
 import { Routes } from "../../src/outposts/Routes";
 import { RoomView } from "../../src/world/RoomView";
 import { SafeRoute } from "../../src/world/SafeRoute";

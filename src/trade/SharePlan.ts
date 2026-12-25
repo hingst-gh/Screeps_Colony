@@ -23,6 +23,10 @@ export interface ShareSettings {
   energyLow: number; // a room with less than this in storage is helped
   energyHigh: number; // a room gives energy only above this
   energyBatch: number;
+  compounds?: string[]; // boost compounds worth having in every room with a lab
+  compoundWant?: number; // such a room wants this much of each (twice that under attack)
+  compoundKeep?: number; // a room gives only what it holds above this
+  compoundBatch?: number;
 }
 // What a sending room should do about its order this tick.
 export type ShareStep = { do: "send" } | { do: "stage"; resource: string; amount: number } | { do: "wait"; why: string };
@@ -30,10 +34,12 @@ export type ShareStep = { do: "send" } | { do: "stage"; resource: string; amount
 // Sharing between our own rooms by terminal: who sends what to whom.
 // Plain data in, plain data out. Nothing is bought or sold here.
 //
-// Two needs are served. A room with labs that is short of a base
+// Three needs are served. A room with labs that is short of a base
 // mineral gets it from the room that can best spare it; without this a
-// room can only make compounds of the one mineral it digs. And a room
-// that has run out of energy gets some from a room with plenty.
+// room can only make compounds of the one mineral it digs. A room that
+// has run out of energy gets some from a room with plenty. And boost
+// compounds made in one room reach every room with a lab, a room under
+// attack first: its defenders are boosted with what it holds.
 export class SharePlan {
   // At most one send per sending room. `connected` says whether two
   // rooms' terminals can reach each other this tick (terminal nodes).
@@ -56,7 +62,41 @@ export class SharePlan {
       sends.push({ from: donor.room, to: poor.room, resource: "energy", amount: s.energyBatch, why: `${poor.room} has ${poor.energy} energy in storage${poor.attacked ? " and is under attack" : ""}; ${donor.room} has ${donor.energy}` });
     }
 
-    // 2. Base minerals for rooms with labs, the emptiest need first.
+    // Boost compounds: for each room with a lab and each compound it
+    // holds too little of, the room that can best spare it sends some.
+    const compounds = (attacked: boolean): void => {
+      const list = s.compounds ?? [];
+      const want = s.compoundWant ?? 0;
+      const keep = s.compoundKeep ?? 0;
+      const batch = s.compoundBatch ?? 0;
+      if (list.length === 0 || batch <= 0) return;
+      const short: Array<{ room: ShareRoom; compound: string; held: number }> = [];
+      for (const room of rooms) {
+        if (room.labs < 1 || room.attacked !== attacked) continue;
+        for (const c of list) if (has(room, c) < (attacked ? 2 * want : want)) short.push({ room, compound: c, held: has(room, c) });
+      }
+      short.sort((a, b) => a.held - b.held);
+      for (const need of short) {
+        const key = `${need.room.room}|${need.compound}`;
+        if (coming[key]) continue;
+        // For a room under attack the giver goes down to what a room
+        // wants for itself; otherwise it keeps a full stock.
+        const spare = (r: ShareRoom): number => has(r, need.compound) - (attacked ? want : keep);
+        const donor = rooms
+          .filter((r) => r !== need.room && !used.has(r.room) && !r.attacked && spare(r) > 0 && connected(r.room, need.room.room))
+          .sort((a, b) => spare(b) - spare(a))[0];
+        if (!donor) continue;
+        const amount = Math.min(batch, spare(donor));
+        if (amount < 300) continue; // less than ten parts' worth
+        used.add(donor.room);
+        coming[key] = amount;
+        sends.push({ from: donor.room, to: need.room.room, resource: need.compound, amount, why: `${need.room.room} holds ${need.held} ${need.compound}${attacked ? " and is under attack" : ""}; ${donor.room} can spare ${spare(donor)}` });
+      }
+    };
+    // 2. Compounds for a room under attack.
+    compounds(true);
+
+    // 3. Base minerals for rooms with labs, the emptiest need first.
     const needs: Array<{ room: ShareRoom; mineral: string; held: number }> = [];
     for (const room of rooms) {
       if (room.labs < 3) continue;
@@ -77,6 +117,8 @@ export class SharePlan {
       coming[key] = amount;
       sends.push({ from: donor.room, to: need.room.room, resource: need.mineral, amount, why: `${need.room.room}'s labs hold ${need.held} ${need.mineral}; ${donor.room} can spare ${spare(donor)}` });
     }
+    // 4. Compounds for the other rooms with a lab.
+    compounds(false);
     return sends;
   }
 

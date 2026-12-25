@@ -686,7 +686,11 @@ change note 0051.
 
 Once two of our rooms have a terminal, `Share` sends base minerals to
 the room whose labs are short of them and energy to a room that has
-run dry, from the room that can best spare it. The sending room's
+run dry, from the room that can best spare it. Boost compounds are
+shared too: every room with a lab is brought to 1,500 of each (enough
+for one 50-part creep) from a room holding more than 3,000, and a room
+under attack is served first, up to 3,000, by rooms that then keep
+1,500 themselves. The sending room's
 keeper brings the goods to its terminal. Nothing is bought, sold or
 sent to other players. Details: change note 0052.
 
@@ -736,6 +740,12 @@ order, and the last sale or why none was made.
   "launch")` typed by you.
 - **Ramparts.** Terminal, factory, power spawn and nuker get a rampart
   over them, after the spawns, towers and storage.
+- **Boosted upgraders.** A new standard upgrader walks past the labs
+  first when the room holds 30 of a compound for each of its WORK
+  parts: GH (1.5 times the progress for the same energy), GH2O (1.8),
+  and at level 8 XGH2O (2). At level 8 that is the only way past the
+  game's 15 a tick. The labs make these three after the fighting
+  compounds. This runs from level 6, wherever labs stand.
 - **Upgrading at level 8.** The game takes at most 15 energy a tick
   from a room at level 8. So one standard upgrader (15 WORK) is kept
   and no excess upgraders are made. It still raises the account level.
@@ -772,6 +782,8 @@ each room is doing about each thing it sells or wants.
   credits above it. Not while the room is under attack.
   `market("buy off")` stops all buying; `market("reserve", N)` sets
   the reserve.
+- **Ops.** A room where a power creep works buys ops (what its powers
+  cost) under 1,000 in the room, up to 2,000, within the same limits.
 - It places no buy orders and makes no trades for resale.
 
 ## Deposits in the highway rooms
@@ -815,6 +827,12 @@ appears. The bot works out what breaking each one takes:
   2,700 power or more next door). Power sells for roughly 19 times the
   price of energy (shard1, December 2026), so this is far on the safe
   side.
+
+**Rivals nearby.** Each room of another player at level 7 or more within
+2 rooms of the bank, league rooms included, lowers the price the bot
+will pay by a fifth (15, then 12, then 10 energy for each power), since
+their crew may get there first and the trip be wasted. A bank within 3
+rooms of a room owned by a player who has attacked us is left alone.
 
 A bank is left alone when another player's fighters or healers stand at
 it, league partner or stranger: the bot never races or fights for a bank.
@@ -915,6 +933,10 @@ most one power:
    OPERATE_STORAGE when storage is 95% full, OPERATE_LAB on a lab that
    is reacting, OPERATE_POWER on a loaded power spawn when ops are
    plentiful.
+
+Under attack an operator keeps 4 tiles from armed enemies: it steps
+back toward storage and uses only what it can reach from there, because
+an operator that dies cannot be spawned again for 8 hours.
 
 Spare ops go into storage and are fetched back when it runs low.
 `explain("Operators")` says what each operator is doing.
@@ -1356,6 +1378,8 @@ is removed once a live check has seen it work.
 
 | What | Runs when | Look for | Change note |
 |---|---|---|---|
+| Sharing boost compounds | Two rooms with terminals, one with a lab holding under 1,500 of a compound another holds over 3,000 of | "sends 1500 XUH2O to ..." in `explain("Share")`; a room under attack served first | 0068 |
+| Boosted upgraders | Labs and 30 GH, GH2O (or XGH2O at level 8) per WORK part in the room | "goes to the labs for 450 GH" in Upgrade's log; the upgrader's WORK parts boosted; "Boosted so far" rising in `explain("Upgrade ROOM")`; it gives up after 300 ticks if the labs are busy | 0068 |
 | Factory: bars, batteries, higher goods | A factory (level 7) and a mineral over 60,000, energy over 600,000, or a power creep running the factory | "The factory makes X_bar next" (or battery, or a level's good) in the Trade log; the keeper carrying bars and batteries to storage; bars above 2,000 offered for sale | 0066 |
 | Walking round another player's creep | A league member's or other player's creep stands on a path of ours | Our creep going round it after one tick, not standing behind it; with no way round, trying again every 5 ticks | 0067 |
 | Market: selling surplus | A terminal, and finished goods, bars over 2,000 or a base mineral over 20,000 in the room | "Sold N X at P" or "Placed a sell order" in `explain("Trade ROOM")`; no sale under 85% of the usual price once credits exist; `market()` totals rising | 0064 |

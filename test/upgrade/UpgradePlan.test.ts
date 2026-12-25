@@ -4,6 +4,7 @@ import { Bodies } from "../../src/creeps/Bodies";
 import { Lifecycle } from "../../src/creeps/Lifecycle";
 import { SpawnChoice } from "../../src/colony/SpawnChoice";
 import { UpgradePlan } from "../../src/upgrade/UpgradePlan";
+import { UpgradeBoost } from "../../src/upgrade/UpgradeBoost";
 
 const R = Tuning.EXCESS_RESERVE_ENERGY;
 const T = Tuning.EXCESS_SPEND_TICKS;
@@ -22,6 +23,24 @@ describe("where standard upgraders can stand", () => {
 
   it("leaves out walls", () => {
     expect(UpgradePlan.spots({ x: 12, y: 10 }, { x: 10, y: 10 }, (x) => x !== 13).length).toBe(6);
+  });
+});
+
+describe("boosting an upgrader", () => {
+  it("takes the strongest compound the room holds 30 a WORK part of", () => {
+    expect(UpgradeBoost.pick(15, { GH: 2000, GH2O: 500 }, 6)).toEqual({ GH2O: 450 });
+    expect(UpgradeBoost.pick(15, { GH: 2000, GH2O: 449 }, 6)).toEqual({ GH: 450 });
+    expect(UpgradeBoost.pick(15, { GH: 100 }, 6)).toBeUndefined();
+  });
+  it("uses the catalysed compound only at level 8", () => {
+    expect(UpgradeBoost.pick(15, { XGH2O: 5000, GH: 2000 }, 7)).toEqual({ GH: 450 });
+    expect(UpgradeBoost.pick(15, { XGH2O: 5000, GH: 2000 }, 8)).toEqual({ XGH2O: 450 });
+    expect(UpgradeBoost.pick(15, { XGH2O: 5000 }, 7)).toBeUndefined();
+  });
+  it("leaves what other creeps wait for, and what is to be kept", () => {
+    expect(UpgradeBoost.pick(15, { GH: 800 }, 6, 0, { GH: 450 })).toBeUndefined();
+    expect(UpgradeBoost.pick(15, { GH: 800 }, 6, 400)).toBeUndefined();
+    expect(UpgradeBoost.pick(15, { GH: 850 }, 6, 400)).toEqual({ GH: 450 });
   });
 });
 

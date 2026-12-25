@@ -174,6 +174,10 @@ export const Tuning = {
   MARKET_BUY_BELOW: 1000,
   MARKET_BUY_TO: 3000,
   MARKET_BUY_INTERVAL: 200,
+  // Ops for a power creep that works in the room: bought under
+  // MARKET_OPS_BELOW in storage and terminal, up to MARKET_OPS_TO.
+  MARKET_OPS_BELOW: 1000,
+  MARKET_OPS_TO: 2000,
   // The mineral is dug only while storage holds at least this much energy,
   MINERAL_MIN_ENERGY: 20000,
   // and until the colony holds this much of it.
@@ -863,7 +867,7 @@ export const Tuning = {
   // minerals the rooms dig, in this order, each until the room holds
   // LAB_GOAL_AMOUNT of it; lower tiers are made on the way. Healing and
   // armour first (defence), then repair, ranged, dismantling and moves.
-  LAB_GOALS: ["XLHO2", "XGHO2", "XLH2O", "XKHO2", "XUH2O", "XZH2O", "XZHO2", "LHO2", "GHO2", "LH2O", "KHO2", "UH2O", "ZH2O", "ZHO2", "LO", "GO", "LH", "KO", "UH", "ZH", "ZO"] as string[],
+  LAB_GOALS: ["XLHO2", "XGHO2", "XLH2O", "XKHO2", "XUH2O", "XZH2O", "XZHO2", "LHO2", "GHO2", "LH2O", "KHO2", "UH2O", "ZH2O", "ZHO2", "LO", "GO", "LH", "KO", "UH", "ZH", "ZO", "XGH2O", "GH2O", "GH"] as string[],
   LAB_GOAL_AMOUNT: 3000,
   // A reaction is started only when the room holds this much of both
   // reagents; a feeder under LAB_FEEDER_LOW is topped up to LAB_BATCH;
@@ -890,6 +894,16 @@ export const Tuning = {
   SHARE_ENERGY_LOW: 20000,
   SHARE_ENERGY_HIGH: 150000,
   SHARE_ENERGY_BATCH: 10000,
+  // Boost compounds: a room with a lab wants this much of each (1,500
+  // boosts one 50-part creep), twice that under attack; a room gives
+  // what it holds above SHARE_COMPOUND_KEEP, and down to the want for a
+  // room under attack.
+  SHARE_COMPOUND_WANT: 1500,
+  SHARE_COMPOUND_KEEP: 3000,
+  SHARE_COMPOUND_BATCH: 1500,
+  // A standard upgrader younger than this is boosted when the room
+  // holds the compound; an older one is not worth it.
+  UPGRADE_BOOST_MIN_LIFE: 1300,
   // An order that could not be sent within this many ticks is dropped.
   SHARE_ORDER_TICKS: 1000,
   // A room's own defenders are boosted while it is under attack, if
