@@ -873,6 +873,13 @@ export const Tuning = {
   // the towers may stay silent, with energy left, before it is given up.
   SIEGE_DRAIN_WAVES: 3,
   SIEGE_DRAIN_QUIET_TICKS: 100,
+  // Every so many ticks of draining the towers' energy must have fallen
+  // by at least this much, or they are being fed as fast as they fire.
+  SIEGE_DRAIN_CHECK_TICKS: 300,
+  SIEGE_DRAIN_MIN_FALL: 300,
+  // A drain that was given up is not tried again at that room for this
+  // long (about a day), so the same healers are not spent every look.
+  SIEGE_DRAIN_AGAIN_TICKS: 20000,
   // A boosted siege starts only when the home room holds the compounds
   // for this many squads: the first and one relief.
   SIEGE_BOOST_WAVES: 2,

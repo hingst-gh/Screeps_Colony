@@ -632,6 +632,9 @@ Built so far (see `changes/`):
   creep with CLAIM is made once the squad is complete, goes in behind
   it and attacks the controller. Made again only when the 1,000 ticks
   run out. Not seen live.
+- Stress runs against walled rooms with fed towers, and four faults
+  they found (drains called off wrongly or repeated, a second wall
+  broken for nothing): change 81.
 - A safety net: an error in the siege code three ticks running stops
   that siege, tells the owner and brings its creeps home: change 78.
 - Pulling back, healing next door and going in again with a few more

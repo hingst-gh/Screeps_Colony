@@ -337,6 +337,8 @@ interface SiegeOpMemory {
   mode?: "drain" | "break" | "attrition" | "raid"; // "drain": healers empty the towers first; "break": the towers are empty, the wreckers follow
   budget?: number; // energy this siege may cost in all
   entry?: { x: number; y: number }; // where the squad came into the room: its way out
+  fed?: { last: number; at: number; then: number }; // "drain": energy in the towers last tick, and at an earlier tick to compare with
+  noDrain?: { at: number; until: number; why: string }; // a drain was tried there and did nothing: not again before `until`
   quiet?: number; // "drain": ticks running without a hit on us; "hold": ticks with nothing of the owner's to stop
   plan?: import("../src/siege/SquadBrain").SquadPlan;
   brain?: import("../src/siege/SquadBrain").SquadState;

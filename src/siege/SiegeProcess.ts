@@ -516,7 +516,10 @@ export class SiegeProcess extends Process {
     delete op.mode;
     delete op.quiet;
     // Straight in is not possible: can the towers be emptied first?
-    const drain = !d.go && facts.safeMode === 0 && facts.map.towers.length > 0 ? Drain.plan(facts, Arsenal.of(energy, 0), working) : undefined;
+    // (Not again for a long while where it was tried and did nothing.)
+    const tried = op.noDrain && Game.time < op.noDrain.until ? op.noDrain : undefined;
+    const drain = !d.go && !tried && facts.safeMode === 0 && facts.map.towers.length > 0 ? Drain.plan(facts, Arsenal.of(energy, 0), working) : undefined;
+    if (!d.go && tried) d.why = `${d.why}. Draining was tried and given up at tick ${tried.at}: ${tried.why}`;
     if (drain?.ok) {
       op.mode = "drain";
       op.squad = { w: 0, h: drain.healers!, r: 0 };
@@ -1187,12 +1190,33 @@ export class SiegeProcess extends Process {
       // A defender who will not fire cannot be drained.
       const armed = battle.towers.some((t) => (t.energy ?? 0) >= 10);
       const posted = active.every((c) => op.plan!.drain!.some((t) => t.x === c.pos.x && t.y === c.pos.y));
-      op.quiet = armed && posted && (op.brain!.run ?? 0) === 0 && op.mode === "drain" ? (op.quiet ?? 0) + 1 : 0;
+      // Whether they fire is read off the towers' energy: a hit that is
+      // healed in the same tick leaves no mark on our creeps.
+      const stock = battle.towers.reduce((sum, t) => sum + (t.energy ?? 0), 0);
+      // (A tower topped up in the very tick it fires shows no fall; the
+      // room's event log does show the shot.)
+      const log = typeof target.getEventLog === "function" ? target.getEventLog() : [];
+      const shot = log.some((e) => e.event === EVENT_ATTACK && active.some((c) => c.id === (e.data as { targetId?: string }).targetId));
+      const fired = shot || (op.fed !== undefined && stock < op.fed.last);
+      op.quiet = armed && posted && !fired && (op.brain!.run ?? 0) === 0 && op.mode === "drain" ? (op.quiet ?? 0) + 1 : 0;
+      // Towers that are fed as fast as they fire cannot be drained either:
+      // the stock is compared with what it was a while ago.
+      if (!op.fed || !posted) op.fed = { last: stock, at: Game.time, then: stock };
+      op.fed.last = stock;
+      const fedBack = op.mode === "drain" && armed && Game.time - op.fed.at >= Tuning.SIEGE_DRAIN_CHECK_TICKS;
+      if (fedBack && stock > op.fed.then - Tuning.SIEGE_DRAIN_MIN_FALL) {
+        this.tell(room, op, `its towers are refilled about as fast as they fire (${op.fed.then} energy in them ${Game.time - op.fed.at} ticks ago, ${stock} now), so they cannot be drained. The healers are coming home.`);
+        delete op.fed;
+        op.noDrain = { at: Game.time, until: Game.time + Tuning.SIEGE_DRAIN_AGAIN_TICKS, why: "the towers were refilled as fast as they fired" };
+        return this.set(room, op, "leave", "the towers are refilled as fast as they fire, so draining does nothing");
+      }
+      if (fedBack) op.fed = { last: stock, at: Game.time, then: stock };
       if (op.brain!.retreating) {
         this.tell(room, op, `the healers withdrew: ${op.brain!.retreating}.`);
         this.set(room, op, "leave", op.brain!.retreating);
       } else if (op.quiet >= Tuning.SIEGE_DRAIN_QUIET_TICKS) {
         this.tell(room, op, "its towers hold their fire, so they cannot be drained. The healers are coming home.");
+        op.noDrain = { at: Game.time, until: Game.time + Tuning.SIEGE_DRAIN_AGAIN_TICKS, why: "the towers held their fire" };
         this.set(room, op, "leave", "the towers hold their fire, so draining does nothing");
       }
       return;
@@ -1220,8 +1244,10 @@ export class SiegeProcess extends Process {
     const battle = SiegeAdapter.battle(target, active, hostiles, facts.map, extra);
     // A way in whose wall is already gone is dropped, so the brain never
     // looks for a wall that is not there.
-    op.plan.ways = op.plan.ways.filter((w) => battle.ramparts[w.wall]);
-    if (op.plan.ways.length === 0) {
+    // And once any wall of the plan is gone the room is a different one:
+    // what lies behind the hole may now be reached, so the ways in are
+    // scored afresh instead of walking on to the second wall of an old plan.
+    if (op.plan.ways.some((w) => !battle.ramparts[w.wall])) {
       delete op.plan;
       return;
     }
