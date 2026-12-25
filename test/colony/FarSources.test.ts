@@ -89,7 +89,11 @@ describe("a creep on the edge of a room it is only crossing", () => {
     const creep = sim.addCreep("walker", ["move"], 48, 25);
     creep.memory = { role: "hauler", task: { t: "travel", id: "", room: "W23S28" } };
     const seen: string[] = [];
-    for (let i = 0; i < 120 && CreepRunner.run(creep as unknown as Creep, creep.memory.task!) !== "done"; i++) {
+    for (let i = 0; i < 120; i++) {
+      // Where the tick finds it, and where its own step leaves it: the
+      // simulator carries a creep over the border between ticks.
+      seen.push(`${creep.pos.roomName}:${creep.pos.x},${creep.pos.y}`);
+      if (CreepRunner.run(creep as unknown as Creep, creep.memory.task!) === "done") break;
       seen.push(`${creep.pos.roomName}:${creep.pos.x},${creep.pos.y}`);
       sim.step();
     }

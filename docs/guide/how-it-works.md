@@ -1239,6 +1239,10 @@ Inside a level, whoever has waited longest goes first.
 
 ## When something goes wrong
 
+- **A rampart has just been built.** The game builds it with 1 hit and
+  takes 300 off every 100 ticks, so it is gone 100 ticks later unless it
+  is mended. Builders and towers do that; while the colony has no
+  builder yet, pioneers do (their duty "shore").
 - **A process throws an error.** It is logged with the process's name. The
   other processes run normally. The process tries again on its next turn.
 - **It fails 3 times in a row.** It is restarted: the processes it started
@@ -1391,8 +1395,13 @@ Core colony:
   exists. If that container is destroyed they walk slowly to the sources.
 - **The stage table is not yet the single switch the design describes.**
   Each process checks the stage itself.
-- The simulator used in tests has simplified movement (no collisions, no
-  fatigue), so real timings will be slower than the tests show.
+- The simulator used in tests has simplified movement (no collisions and
+  no fatigue unless a test switches them on), so real timings will be
+  slower than the tests show. It does carry a creep that ends a tick on
+  an exit tile into the room beyond, as the game does, and counts creeps
+  that are carried out and straight back while free to move
+  (`sim.bounces`). Ramparts in it decay as in the game; roads and
+  containers in our own rooms do not.
 
 Kernel:
 

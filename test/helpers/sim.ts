@@ -94,6 +94,8 @@ const C = {
   CONTAINER_DECAY: 5000,
   CONTAINER_DECAY_TIME: 100,
   REPAIR_POWER: 100,
+  RAMPART_DECAY_AMOUNT: 300,
+  RAMPART_DECAY_TIME: 100,
   ROAD_DECAY_AMOUNT: 100,
   ROAD_DECAY_TIME: 1000,
   ROAD_WEAROUT: 1,
@@ -314,6 +316,9 @@ export class SimCreep implements SimObject {
       if (!side) return C.ERR_INVALID_TARGET;
       const edge = new SimPos(side.dx === 0 ? 25 : side.dx > 0 ? 49 : 0, side.dy === 0 ? 25 : side.dy > 0 ? 49 : 0, this.pos.roomName);
       if (this.pos.x === edge.x && this.pos.y === edge.y) {
+        // Already on the exit tile: standing still is what carries it
+        // over (see Sim.step).
+        if (this.sim.carriesOverEdges) return C.OK;
         this.pos = new SimPos(side.dx === 0 ? 25 : side.dx > 0 ? 0 : 49, side.dy === 0 ? 25 : side.dy > 0 ? 0 : 49, side.room);
         this.sim.moves++;
         return C.OK;
@@ -506,6 +511,7 @@ export class SimStructure implements SimObject {
     this.store.energy = energy;
   }
   cooldown = 0; // of a link
+  nextDecay?: number; // of a rampart
   // A link sends energy to another, losing 3%, then rests one tick per tile of distance.
   transferEnergy(target: SimStructure, amount: number): number {
     if (this.cooldown > 0) return C.ERR_TIRED;
@@ -649,6 +655,14 @@ export class Sim {
   moves = 0;
   walls = new Set<string>();
   attacks: string[] = [];
+  // Our creeps on an exit tile are carried into the room beyond at the
+  // end of the tick, as in the game. Off only for a test that needs the
+  // old one-way crossing.
+  carriesOverEdges = true;
+  carried = 0; // how many times a creep has been carried over an edge
+  bounces: string[] = []; // creeps carried out and straight back
+  private lastCarry = new Map<string, { from: string; at: number; tired: boolean }>();
+  rampartsDecay = true;
   collisions = false; // when true, creeps cannot share a tile or enter walls
   // When true, creeps tire as in the game: every part that is not MOVE
   // (CARRY only while it holds something) adds 2 on plains, 10 on swamp
@@ -974,6 +988,38 @@ export class Sim {
       // A spawn slowly refills itself while the room is nearly empty.
       const held = this.energyHolders(spawn.pos.roomName).reduce((sum, s) => sum + s.store!.energy, 0);
       if (held < 300 && spawn.store!.getFreeCapacity() > 0) spawn.store!.energy++;
+    }
+    // As in the game's engine (processor/intents/creeps/tick.js): after
+    // moving, a creep on an edge tile is put on the facing edge tile of
+    // the room beyond. So one that steps onto an exit arrives next door
+    // the next tick, and one that then stands still, tired or without
+    // orders, is carried straight back.
+    if (this.carriesOverEdges) {
+      for (const creep of this.creeps) {
+        if (creep.spawning || !creep.my) continue;
+        const { x, y, roomName } = creep.pos;
+        const side = y === 0 ? "1" : x === 49 ? "3" : y === 49 ? "5" : x === 0 ? "7" : undefined;
+        const beyond = side ? this.exitsOf(roomName)[side] : undefined;
+        if (!beyond) continue;
+        creep.pos = new SimPos(x === 0 ? 49 : x === 49 ? 0 : x, y === 0 ? 49 : y === 49 ? 0 : y, beyond);
+        this.carried++;
+        // Carried back where it came from on the very next tick: it stood
+        // still on the edge, which in the game goes on for good.
+        const last = this.lastCarry.get(creep.name);
+        // (A tired creep cannot help being carried back once; walking
+        // over again after that is not a bounce either.)
+        if (last && last.from === beyond && this.time - last.at <= 1 && creep.fatigue === 0 && !last.tired) this.bounces.push(`${creep.name} (${creep.memory.role ?? "?"}) ${roomName}>${beyond} t=${this.time}`);
+        this.lastCarry.set(creep.name, { from: roomName, at: this.time, tired: creep.fatigue > 0 });
+      }
+    }
+    // A rampart loses 300 hits every 100 ticks from the tick it was built.
+    for (const s of this.structures) {
+      if (s.structureType !== "rampart" || !this.rampartsDecay) continue;
+      if (s.nextDecay === undefined) s.nextDecay = this.time + C.RAMPART_DECAY_TIME - 1;
+      else if (this.time >= s.nextDecay) {
+        s.hits -= C.RAMPART_DECAY_AMOUNT;
+        s.nextDecay = this.time + C.RAMPART_DECAY_TIME;
+      }
     }
     for (const creep of this.creeps) if (!creep.spawning) creep.ticksToLive--;
     for (const creep of this.creeps) creep.rest();

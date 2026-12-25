@@ -10,7 +10,9 @@ import { RoomView } from "../world/RoomView";
 //   fill    top up the spawn and extensions
 //   guard   upgrade the controller, but only when it is close to downgrading
 //   tower   top up towers
-//   fortify mend a rampart that is about to decay away
+//   shore   mend a rampart that is about to decay away, and nothing more
+//   fortify the same, then rebuild ramparts that are gone and raise the
+//           line when at war or under siege
 //   build   work on construction sites
 //   repair  mend containers and roads
 //   hub     hand energy in at the colony's drop-off point: storage, or the
@@ -18,7 +20,7 @@ import { RoomView } from "../world/RoomView";
 //   ground  put energy down on the drop-off tile (when it has no container
 //           yet, or the container is full)
 //   upgrade upgrade the controller
-export type Duty = "fill" | "guard" | "tower" | "fortify" | "build" | "repair" | "hub" | "ground" | "upgrade";
+export type Duty = "fill" | "guard" | "tower" | "shore" | "fortify" | "build" | "repair" | "hub" | "ground" | "upgrade";
 
 export interface DutyOptions {
   by: string; // label of the process giving the orders
@@ -161,6 +163,16 @@ export class WorkerDuties {
         if (!target) return undefined;
         view.promise(target.id, carried);
         return { t: "transfer", id: target.id, why: "a tower is low on energy" };
+      }
+      case "shore": {
+        // A rampart is built with 1 hit and loses 300 every 100 ticks
+        // (engine: RAMPART_DECAY_AMOUNT, RAMPART_DECAY_TIME), so a new
+        // one is gone within 100 ticks unless somebody mends it.
+        const target = nearest(
+          view.structures.filter((s) => s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my && s.hits < Tuning.RAMPART_URGENT_HITS),
+        );
+        if (!target) return undefined;
+        return { t: "repair", id: target.id, why: "a rampart is about to decay away" };
       }
       case "fortify": {
         const target = nearest(
