@@ -111,6 +111,9 @@ const C = {
   SOURCE_ENERGY_KEEPER_CAPACITY: 4000,
   ENERGY_REGEN_TIME: 300,
   HARVEST_POWER: 2,
+  HARVEST_MINERAL_POWER: 1,
+  EXTRACTOR_COOLDOWN: 5,
+  CARRY_CAPACITY: 50,
   CONTROLLER_RESERVE_MAX: 5000,
   BODYPART_COST: { work: 100, carry: 50, move: 50, attack: 80, ranged_attack: 150, heal: 250, tough: 10, claim: 600 },
   CONTROLLER_STRUCTURES: {
@@ -198,11 +201,13 @@ export class SimPos {
 }
 
 function makeStore(capacity: number, energy = 0) {
+  // Energy, and any other resource under its own name (a mineral).
+  const held = (): number => Object.values(store).reduce((sum: number, v) => sum + (typeof v === "number" ? v : 0), 0);
   const store = {
     energy,
     getCapacity: () => capacity,
-    getFreeCapacity: () => capacity - store.energy,
-    getUsedCapacity: () => store.energy,
+    getFreeCapacity: () => capacity - held(),
+    getUsedCapacity: () => held(),
   };
   return store;
 }
@@ -402,6 +407,21 @@ export class SimCreep implements SimObject {
   harvest(source: SimSource): number {
     if (this.count("work") === 0) return C.ERR_INVALID_ARGS;
     if (!this.pos.isNearTo(source)) return C.ERR_NOT_IN_RANGE;
+    // A mineral: one unit per WORK part, only through an extractor,
+    // which then rests EXTRACTOR_COOLDOWN ticks.
+    const mineral = source as unknown as { mineralType?: string; mineralAmount: number; pos: SimPos };
+    if (mineral.mineralType !== undefined) {
+      const extractor = this.sim.structures.find((s) => s.structureType === "extractor" && s.pos.x === mineral.pos.x && s.pos.y === mineral.pos.y && s.pos.roomName === mineral.pos.roomName) as (SimStructure & { restUntil?: number }) | undefined;
+      if (!extractor) return C.ERR_INVALID_TARGET;
+      if (mineral.mineralAmount <= 0) return C.ERR_NOT_ENOUGH_RESOURCES;
+      if ((extractor.restUntil ?? 0) > this.sim.time) return C.ERR_TIRED;
+      const dug = Math.min(mineral.mineralAmount, this.count("work"), this.store.getFreeCapacity());
+      mineral.mineralAmount -= dug;
+      const bag = this.store as unknown as Record<string, number>;
+      bag[mineral.mineralType] = (bag[mineral.mineralType] ?? 0) + dug;
+      extractor.restUntil = this.sim.time + C.EXTRACTOR_COOLDOWN + 1;
+      return C.OK;
+    }
     if (source.energy === 0) return C.ERR_NOT_ENOUGH_RESOURCES;
     const amount = Math.min(source.energy, this.count("work") * 2);
     source.energy -= amount;
@@ -418,6 +438,15 @@ export class SimCreep implements SimObject {
     return C.OK;
   }
   transfer(target: SimStructure, _resource: string): number {
+    if (_resource !== "energy") {
+      const bag = this.store as unknown as Record<string, number>;
+      const into = target.store as unknown as Record<string, number>;
+      if (!bag[_resource]) return C.ERR_NOT_ENOUGH_RESOURCES;
+      if (!this.pos.isNearTo(target)) return C.ERR_NOT_IN_RANGE;
+      into[_resource] = (into[_resource] ?? 0) + bag[_resource];
+      delete bag[_resource];
+      return C.OK;
+    }
     if (this.store.energy === 0) return C.ERR_NOT_ENOUGH_RESOURCES;
     if (!this.pos.isNearTo(target)) return C.ERR_NOT_IN_RANGE;
     const amount = Math.min(this.store.energy, target.store!.getFreeCapacity());

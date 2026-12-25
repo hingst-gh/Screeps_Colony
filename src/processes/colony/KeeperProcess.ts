@@ -3,11 +3,27 @@ import { Tuning } from "../../config/Tuning";
 import { Lifecycle } from "../../creeps/Lifecycle";
 import { HunterPart, KeeperPlan } from "../../keepers/KeeperPlan";
 import { KeeperWatch, LairState } from "../../keepers/KeeperWatch";
+import { LairMineral } from "../../keepers/LairMineral";
+import { Bodies } from "../../creeps/Bodies";
+import { Mover } from "../../movement/Mover";
+import { RemotePlan } from "../../outposts/RemotePlan";
 import { Intel } from "../../world/Intel";
 import { Boosts } from "../../combat/Boosts";
 import { Rules } from "../../conduct/Rules";
 import { GuardPlan } from "../../defense/GuardPlan";
 import { ColonyChild } from "./ColonyChild";
+
+// What is known of a keeper room's mineral, kept from the last look.
+interface LairMineralNote {
+  id: string;
+  x: number;
+  y: number;
+  type: string;
+  amount: number;
+  ext: boolean; // an extractor stands on it
+  dig?: boolean; // it is being dug: its lair is kept clear too
+  why?: string; // why not
+}
 
 // Keeps the lairs clear in Source Keeper rooms the colony harvests.
 //
@@ -43,15 +59,17 @@ export class KeeperProcess extends ColonyChild {
       const worked = sources.filter((s) => s.room === room);
       // The lairs to keep clear: those that guard a source we dig at.
       const visible = Game.rooms[room];
-      const lairs = visible ? KeeperWatch.lairs(visible).filter((l) => l.guards && worked.some((s) => s.x === l.guards!.x && s.y === l.guards!.y)) : [];
-      const count = Math.max(1, visible ? lairs.length : worked.length);
+      const distance = Math.min(...worked.map((s) => s.distance));
+      const mineral = this.mineral(room, visible, worked.length, distance, capacity);
+      const spots: Array<{ x: number; y: number }> = mineral?.dig ? [...worked, mineral] : worked;
+      const lairs = visible ? KeeperWatch.lairs(visible).filter((l) => l.guards && spots.some((s) => s.x === l.guards!.x && s.y === l.guards!.y)) : [];
+      const count = Math.max(1, visible ? lairs.length : spots.length);
       const choice = KeeperPlan.hunter(capacity, count);
       if (!choice) {
         ColonyStore.withdraw(home, `hunter:${room}`);
         lines.push(`${room}: the spawn cannot make a creep that keeps ${count} lairs clear with ${capacity} energy.`);
         continue;
       }
-      const distance = Math.min(...worked.map((s) => s.distance));
       const unsafe = Intel.unsafe(room) || worked.some((s) => (s.via ?? []).some((r) => Intel.unsafe(r)));
       // No hunter before the crews: while the outposts process holds
       // every miner for this room back (an extension comes first, or the
@@ -84,6 +102,26 @@ export class KeeperProcess extends ColonyChild {
           (unsafe ? " Armed Invaders were seen there or on the way, so the hunter waits at home with the crews." : "") +
           (calm ? "" : " The home room is under attack, so no hunter is ordered."),
       );
+      const digKey = `lairdig:${room}`;
+      if (mineral) {
+        // A miner for the mineral only while a hunter is there to clear its lair.
+        if (mineral.dig && calm && !unsafe && mine.length > 0) {
+          ColonyStore.request(home, {
+            key: digKey,
+            role: "lairDigger",
+            kind: "mineralMiner",
+            want: 1,
+            priority: Tuning.SPAWN_PRIORITY_MINERAL,
+            memory: { out: room },
+            lead: 0,
+            by: this.label,
+            reason: `digging the ${mineral.type} in ${room}: ${mineral.amount} in the ground`,
+          });
+        } else ColonyStore.withdraw(home, digKey);
+        lines.push(`  mineral ${mineral.type} at ${mineral.x},${mineral.y}, ${mineral.amount} in the ground: ${mineral.dig ? "dug by one miner that carries each load home itself; its lair is kept clear as well" : `not dug: ${mineral.why}`}.`);
+        if (this.state[`mtold:${room}`] !== (mineral.why ?? "")) this.decide(mineral.dig ? `Digging the ${mineral.type} in ${room}` : `Not digging the ${mineral.type} in ${room}: ${mineral.why}`);
+        this.state[`mtold:${room}`] = mineral.why ?? "";
+      } else ColonyStore.withdraw(home, digKey);
       if (visible) {
         for (const lair of lairs) {
           lines.push(`  lair at ${lair.x},${lair.y}: ${lair.keeper ? `keeper alive with ${lair.keeper.hits} hits` : `next keeper in ${lair.ticksToSpawn ?? "?"} ticks`}`);
@@ -91,7 +129,13 @@ export class KeeperProcess extends ColonyChild {
       }
     }
 
+    const notes = this.notes();
+    for (const room of Object.keys(notes)) if (!rooms.includes(room)) delete notes[room];
+    for (const key of Object.keys(this.colony.spawn)) {
+      if (key.startsWith("lairdig:") && !rooms.some((r) => `lairdig:${r}` === key)) ColonyStore.withdraw(home, key);
+    }
     for (const creep of hunters) this.direct(creep, rooms);
+    for (const creep of ColonyStore.byRole(home, "lairDigger")) this.dig(creep, rooms);
     const fights = this.state.fights as Record<string, boolean> | undefined;
     if (fights) for (const name of Object.keys(fights)) if (!Game.creeps[name]) delete fights[name];
 
@@ -155,7 +199,9 @@ export class KeeperProcess extends ColonyChild {
     // In its room. It moves by its own orders from here on.
     delete creep.memory.task;
     Intel.observe(creep.room);
-    const lairs = KeeperWatch.lairs(creep.room).filter((l) => l.guards && sources.some((s) => s.x === l.guards!.x && s.y === l.guards!.y));
+    const note = this.notes()[goal];
+    const spots: Array<{ x: number; y: number }> = note?.dig ? [...sources, note] : sources;
+    const lairs = KeeperWatch.lairs(creep.room).filter((l) => l.guards && spots.some((s) => s.x === l.guards!.x && s.y === l.guards!.y));
     for (const lair of lairs) this.count(lair, creep.pos.roomName, lair.keeper !== undefined);
     const body = creep.body.map((p) => p.type) as HunterPart[];
     const close = body.includes("attack");
@@ -203,6 +249,119 @@ export class KeeperProcess extends ColonyChild {
       const away = KeeperWatch.stepAway(creep, [keeper.pos], 3);
       if (away) creep.move(away);
     }
+  }
+
+  private notes(): Record<string, LairMineralNote> {
+    return (this.state.minerals ??= {}) as Record<string, LairMineralNote>;
+  }
+
+  // The mineral of a keeper room we harvest, and whether it is dug.
+  // Looked at whenever the room is in view; decided here once a tick.
+  private mineral(room: string, visible: Room | undefined, sources: number, distance: number, capacity: number): LairMineralNote | undefined {
+    const notes = this.notes();
+    if (visible) {
+      const found = visible.find(FIND_MINERALS)[0];
+      if (!found) delete notes[room];
+      else {
+        const ext = visible.find(FIND_STRUCTURES).some((s) => s.structureType === STRUCTURE_EXTRACTOR && s.pos.x === found.pos.x && s.pos.y === found.pos.y);
+        notes[room] = { ...notes[room], id: found.id, x: found.pos.x, y: found.pos.y, type: found.mineralType, amount: found.mineralAmount, ext };
+      }
+    }
+    const note = notes[room];
+    if (!note) return undefined;
+    const view = this.view!;
+    const type = note.type as ResourceConstant;
+    const hunter = KeeperPlan.hunter(capacity, sources + 1);
+    const body = Bodies.build("mineralMiner", capacity);
+    note.why = LairMineral.refusal({
+      extractor: note.ext,
+      amount: note.amount,
+      stock: (view.storage?.store[type] ?? 0) + (view.room.terminal?.store[type] ?? 0),
+      reserve: view.storage?.store[RESOURCE_ENERGY] ?? 0,
+      store: view.storage !== undefined || view.room.terminal !== undefined,
+      stage: this.stage,
+      threat: this.colony.threat,
+      hunter: hunter !== undefined,
+      loads: hunter ? LairMineral.loads(body, distance, KeeperPlan.away(hunter.duel)) : 0,
+    });
+    note.dig = note.why === undefined;
+    if (note.dig) delete note.why;
+    return note;
+  }
+
+  // One mineral miner, one tick: walk to the mineral, fill up while its
+  // keeper is dead, carry the load to storage, and go again.
+  private dig(creep: Creep, rooms: string[]): void {
+    if (creep.spawning) return;
+    const home = this.roomName;
+    const goal = creep.memory.out;
+    const note = goal ? this.notes()[goal] : undefined;
+    const used = creep.store.getUsedCapacity();
+    const travel = (room: string, why: string, x?: number, y?: number): void => {
+      if (creep.memory.task?.t !== "travel" || creep.memory.task.room !== room) creep.memory.task = { t: "travel", id: "", room, x, y, by: this.label, why };
+    };
+    const hub = this.colony.hub ?? this.view?.spawns[0]?.pos;
+    const sources = (this.colony.outposts?.sources ?? []).filter((s) => s.room === goal);
+    const distance = sources.length > 0 ? Math.min(...sources.map((s) => s.distance)) : 50;
+    const body = creep.body.map((p) => p.type);
+    const off = !goal || !note || !note.dig || !rooms.includes(goal) || Intel.unsafe(goal) || sources.some((s) => (s.via ?? []).some((r) => Intel.unsafe(r)));
+    const step = LairMineral.step(
+      { used, free: creep.store.getFreeCapacity(), work: body.filter((p) => p === WORK).length, ticksToLive: creep.ticksToLive ?? CREEP_LIFE_TIME },
+      note?.amount ?? 0,
+      RemotePlan.walk(distance, body, true),
+    );
+    if (step === "deliver" || (off && used > 0)) {
+      if (creep.pos.roomName !== home) {
+        travel(home, "carrying the mineral home", hub?.x, hub?.y);
+        return;
+      }
+      delete creep.memory.task;
+      const to = this.view?.storage ?? this.view?.room.terminal;
+      if (!to) return;
+      const resource = (Object.keys(creep.store) as ResourceConstant[]).find((r) => creep.store[r] > 0);
+      if (resource && creep.transfer(to, resource) === ERR_NOT_IN_RANGE) Mover.go(creep, to, 1);
+      return;
+    }
+    if (step === "retire" && !off) {
+      this.decide(`${creep.name} is done: ${(note?.amount ?? 0) <= 0 ? "the mineral is dug out" : "too old for another load"}`);
+      creep.memory.gone = "mineral done";
+      creep.suicide();
+      return;
+    }
+    if (off || !goal || !note) {
+      // Nothing to dig for now: wait at home.
+      if (creep.pos.roomName !== home) travel(home, "the mineral is not dug for now", hub?.x, hub?.y);
+      return;
+    }
+    if (creep.pos.roomName !== goal) {
+      travel(goal, `going to dig the ${note.type} in ${goal}`, note.x, note.y);
+      return;
+    }
+    // In the room: clear of the keeper first, as the source miners are.
+    const threats = KeeperWatch.threats(creep, note);
+    if (threats) {
+      const edge = creep.pos.x === 0 || creep.pos.x === 49 || creep.pos.y === 0 || creep.pos.y === 49;
+      const away = KeeperWatch.stepAway(creep, threats);
+      if (away || !edge) {
+        delete creep.memory.task;
+        if (away) creep.move(away);
+        else if (KeeperWatch.range(creep.pos, note) > Tuning.KEEPER_CLEAR_RANGE + 1) Mover.go(creep, new RoomPosition(note.x, note.y, goal), Tuning.KEEPER_CLEAR_RANGE + 1, { maxRooms: 1 });
+        return;
+      }
+    }
+    delete creep.memory.task;
+    // Its way across the room was planned while some keeper was dead:
+    // never walk into the reach of one that lives now.
+    const alive = KeeperWatch.lairs(creep.room).flatMap((l) => (l.keeper ? [{ x: l.keeper.pos.x, y: l.keeper.pos.y }] : []));
+    const dodge = KeeperWatch.stepAway(creep, alive, Tuning.KEEPER_CLEAR_RANGE);
+    if (dodge) {
+      creep.move(dodge);
+      return;
+    }
+    const mineral = creep.room.find(FIND_MINERALS).find((m) => m.id === note.id);
+    if (!mineral) return;
+    if (creep.pos.getRangeTo(mineral) > 1) Mover.go(creep, mineral, 1, { maxRooms: 1 });
+    else creep.harvest(mineral);
   }
 
   // Fight the Invader creeps in the hunter's room, if there are any and
@@ -310,6 +469,7 @@ export class KeeperProcess extends ColonyChild {
     return [
       "Keeps the lairs clear in Source Keeper rooms this colony harvests: one hunter per room kills each keeper as it appears. Whether such a room is worked at all is decided in Outposts, by the same return as any remote source with the hunter's cost added.",
       "Miners and haulers there step back before a keeper appears and return when it is dead; that is done in Outposts.",
+      "Where the game has put an extractor on the room's mineral, one miner digs it and carries each load home itself, and the hunter keeps that lair clear as well.",
       ...(lines.length > 0 ? lines : ["No keeper room is worked. A colony needs 5,600 spawn energy (level 7) to make a hunter that wins, and the room has to pay with the hunter counted."]),
     ];
   }
