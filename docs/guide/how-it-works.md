@@ -1172,6 +1172,15 @@ with the others in view and gives the move orders.
     ticks before looking again;
   - behind creeps of ours that are walking too (a queue) it waits its
     turn, up to 12 ticks, before trying a way round.
+- **Idle creeps keep off the tiles others need** (`Lanes.ts`): a road, a
+  passage (a tile that cuts the open ground around it in two when
+  taken: a corridor one tile wide, a gate in a wall), a tile beside one
+  of our spawns, and the two rows along each edge of the room. A creep
+  that has stood on one for 3 ticks steps to a tile beside it that is
+  none of these, free, and still in reach of its work. With no such tile
+  it stays, and is not asked again for 25 ticks. Our own creeps could ask
+  it to move; a league member's creep passing through cannot, and a
+  spawn with every tile around it taken cannot put out a creep.
 - **No order that cannot succeed.** Each move order costs 0.2 CPU
   whether the creep moves or not. A creep whose tile ahead is taken this
   tick is given none.

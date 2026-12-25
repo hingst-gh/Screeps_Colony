@@ -10,7 +10,7 @@ export class Standing {
   static movable(creep: Creep): boolean {
     if (!creep.my || creep.spawning) return false;
     const role = creep.memory.role;
-    if (role === "defender" || role === "guard" || role === "siege" || role === "hunter" || (role !== undefined && role.startsWith("bank"))) return false;
+    if (role === "defender" || role === "guard" || role === "siege" || role === "hunter" || role === "mineralMiner" || (role !== undefined && role.startsWith("bank"))) return false;
     const task = creep.memory.task;
     if (task && (task.t === "mine" || task.t === "upgrade") && task.x === creep.pos.x && task.y === creep.pos.y) return false;
     if (task && (task.t === "attack" || task.t === "flee")) return false;

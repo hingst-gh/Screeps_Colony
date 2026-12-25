@@ -8,7 +8,7 @@ import { Tuning } from "../config/Tuning";
 // A room we cannot see keeps the map from when we last could. A room
 // never seen has none, and the search uses bare terrain.
 export class RoomCosts {
-  private static kept = new Map<string, { costs: CostMatrix; inner: CostMatrix; at: number }>();
+  private static kept = new Map<string, { costs: CostMatrix; inner: CostMatrix; at: number; spawns: Array<{ x: number; y: number }> }>();
   static built = 0; // how many maps were worked out, for the CPU account
 
   static forget(roomName?: string): void {
@@ -31,10 +31,16 @@ export class RoomCosts {
         closed.set(0, i, 255);
         closed.set(49, i, 255);
       }
-      kept = { costs, inner: closed, at: Game.time };
+      const spawns = room.find(FIND_STRUCTURES).filter((s) => s.structureType === STRUCTURE_SPAWN && (s as StructureSpawn).my).map((s) => ({ x: s.pos.x, y: s.pos.y }));
+      kept = { costs, inner: closed, at: Game.time, spawns };
       RoomCosts.kept.set(roomName, kept);
     }
     return inner ? kept?.inner : kept?.costs;
+  }
+
+  // Where our spawns stand in a room, as of its cost map.
+  static spawnsOf(roomName: string): Array<{ x: number; y: number }> {
+    return RoomCosts.kept.get(roomName)?.spawns ?? [];
   }
 
   // Look at the room again now, unless that was done moments ago.
