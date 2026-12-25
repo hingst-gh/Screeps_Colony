@@ -656,6 +656,13 @@ export const Tuning = {
   // a rampart is raised above the blast (it decays 300 every 100 ticks).
   NUKE_CHECK_TICKS: 50,
   NUKE_RAMPART_MARGIN: 200000,
+  // Creeps start walking out of the room this long before a landing (a
+  // heavy creep with one MOVE part takes 15 ticks a tile) and wait this
+  // long after the expected tick before going back in. The spawn starts
+  // nothing new this long before they leave.
+  NUKE_LEAVE_TICKS: 300,
+  NUKE_RETURN_TICKS: 5,
+  NUKE_SPAWN_HOLD: 150,
   GUARDS_MAX: 2,
   // Raiders of a player who has attacked us, seen in a room where we dig
   // within this many ticks, are answered with ranged guards. After that

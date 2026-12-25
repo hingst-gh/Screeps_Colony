@@ -1,5 +1,6 @@
 import { Mover } from "../movement/Mover";
 import { SafeRoute } from "../world/SafeRoute";
+import { NukeShelter } from "../defense/NukeShelter";
 import { Tuning } from "../config/Tuning";
 import { CpuAccount } from "../kernel/CpuAccount";
 import { Logger } from "../kernel/Logger";
@@ -33,6 +34,8 @@ export class CreepRunner {
       const creep = creeps[(first + n) % creeps.length];
       const role = creep.memory.role ?? "idle";
       CpuAccount.head(role);
+      // A nuke about to land on its room: out, and the task waits.
+      if (!creep.spawning && NukeShelter.handle(creep)) continue;
       if (creep.spawning || !creep.memory.task) continue;
       if (hardLimit !== undefined && before > hardLimit - Tuning.CPU_TICK_RESERVE) {
         CreepRunner.resume = (first + n) % creeps.length;

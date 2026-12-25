@@ -71,4 +71,40 @@ describe("a nuke on its way to a colony", () => {
     run(60);
     expect(Memory.colonies!.W24S27.nuke).toBeUndefined();
   }, 240000);
+
+  it("walks every creep out of the room before the landing, makes none meanwhile, and brings them back after", () => {
+    const sim = new Sim("W24S27");
+    sim.addStructure("spawn", 25, 25, 300);
+    sim.addSource(12, 38);
+    sim.addSource(30, 38);
+    sim.addRoom("W23S27");
+    const kernel = new Kernel(registerAll(new ProcessRegistry()), "empire", "Empire");
+    kernel.onAct(() => CreepRunner.runAll());
+    const run = (ticks: number): void => {
+      for (let i = 0; i < ticks; i++) {
+        kernel.tick();
+        expect(kernel.lastTick.crashed).toBe(0);
+        sim.step();
+      }
+    };
+    run(1500);
+    const mine = (): typeof sim.creeps => sim.creeps.filter((c) => c.my && c.memory.colony === "W24S27");
+    expect(mine().length).toBeGreaterThan(3);
+    // Far off: everybody stays and works.
+    sim.nukes.push({ id: "nuke1", pos: new SimPos(40, 10, "W24S27"), launchRoomName: "W20S20", timeToLand: 5000 });
+    run(120);
+    expect(mine().filter((c) => c.pos.roomName === "W24S27").length).toBeGreaterThan(3);
+    // Close: out, and the spawn starts nothing.
+    sim.nukes[0].timeToLand = 250;
+    const made = sim.spawned.length;
+    run(200);
+    expect(mine().filter((c) => c.pos.roomName === "W24S27" && !c.spawning).map((c) => c.name)).toEqual([]);
+    expect(mine().length).toBeGreaterThan(3);
+    expect(sim.spawned.length).toBeLessThanOrEqual(made + 1);
+    expect(Explain.explain(kernel, "Spawn W24S27")).toContain("a nuke lands here");
+    // Landed: back to work.
+    sim.nukes = [];
+    run(150);
+    expect(mine().filter((c) => c.pos.roomName === "W24S27").length).toBeGreaterThan(3);
+  }, 240000);
 });
