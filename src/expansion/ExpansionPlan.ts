@@ -21,6 +21,8 @@ export interface ClaimContext {
   minerals?: string[]; // minerals our colonies already dig
   remotes?: number; // sources in the rooms next door that nobody owns, reserves or works
   connected?: boolean; // can a terminal there trade with one of ours? Unknown when not set.
+  keepers?: number; // Source Keeper rooms next door
+  highway?: number; // rooms to the nearest highway
 }
 
 export interface ClaimChoice {
@@ -114,7 +116,11 @@ export class ExpansionPlan {
       context.worked * Tuning.EXPAND_SCORE_WORKED_SOURCE +
       (ExpansionPlan.newMineral(intel, context) ? Tuning.EXPAND_SCORE_NEW_MINERAL : 0) +
       Math.min(context.remotes ?? 0, Tuning.EXPAND_REMOTES_COUNTED) * Tuning.EXPAND_SCORE_REMOTE -
-      (context.connected === false ? Tuning.EXPAND_SCORE_UNCONNECTED : 0) -
+      (context.connected === false ? Tuning.EXPAND_SCORE_UNCONNECTED : 0) +
+      // Later income within reach: a Source Keeper room next door (three
+      // rich sources and a mineral), a highway for deposits and power.
+      ((context.keepers ?? 0) > 0 ? Tuning.EXPAND_SCORE_KEEPER : 0) +
+      ((context.highway ?? Infinity) <= Tuning.EXPAND_HIGHWAY_REACH ? Tuning.EXPAND_SCORE_HIGHWAY : 0) -
       // Every room nearer to an enemy's home than EXPAND_ENEMY_REACH
       // costs: their forces walk, and gather next door.
       Math.max(0, Tuning.EXPAND_ENEMY_REACH - (context.enemy ?? Infinity)) * Tuning.EXPAND_SCORE_ENEMY_ROOM
@@ -135,6 +141,29 @@ export class ExpansionPlan {
       n += intel.sources.filter((s) => s.p === undefined).length;
     }
     return n;
+  }
+
+  // What kind of room this is, from its name alone: a highway (no
+  // controller, deposits and power banks), a Source Keeper room, the
+  // sector's centre room, or an ordinary one.
+  static kind(name: string): "highway" | "keeper" | "centre" | "normal" {
+    const m = /^[WE](\d+)[NS](\d+)$/.exec(name);
+    if (!m) return "normal";
+    const x = Number(m[1]) % 10;
+    const y = Number(m[2]) % 10;
+    if (x === 0 || y === 0) return "highway";
+    if (x === 5 && y === 5) return "centre";
+    if (x >= 4 && x <= 6 && y >= 4 && y <= 6) return "keeper";
+    return "normal";
+  }
+
+  // Rooms from here to the nearest highway, in a straight line.
+  static toHighway(name: string): number {
+    const m = /^[WE](\d+)[NS](\d+)$/.exec(name);
+    if (!m) return Infinity;
+    const x = Number(m[1]) % 10;
+    const y = Number(m[2]) % 10;
+    return Math.min(x, 10 - x, y, 10 - y);
   }
 
   // Rooms between two rooms in a straight line, from their names alone.

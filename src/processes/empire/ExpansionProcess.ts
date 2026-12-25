@@ -1,6 +1,7 @@
 import { ColonyStore } from "../../colony/ColonyStore";
 import { Mover } from "../../movement/Mover";
 import { Conduct } from "../../conduct/Conduct";
+import { CpuAccount } from "../../kernel/CpuAccount";
 import { Tuning } from "../../config/Tuning";
 import { ClaimChoice, ColonyFacts, ExpansionPlan } from "../../expansion/ExpansionPlan";
 import { Process } from "../../kernel/Process";
@@ -215,14 +216,21 @@ export class ExpansionProcess extends Process {
       this.decide(`Gave up claiming ${target.room}: not ours after ${Tuning.EXPAND_CLAIM_TIMEOUT} ticks. Left alone for as long again`);
       target = undefined;
     }
-    const room = owned.length < limit;
+    // CPU is the other limit: no new room is sought while the measured
+    // CPU leaves no room for one more colony like the ones we have. A
+    // claim already under way is finished.
+    const cpuRoom = CpuAccount.roomFor(owned.length);
+    const cpuFull = cpuRoom === 0 && !target && owned.length < limit;
+    const room = owned.length < limit && !cpuFull;
     // One new colony at a time: settlers for two would drain the parent.
     // A colony held for an attack does not keep the next room waiting.
     const raising = facts.filter((c) => ExpansionPlan.young(c) && !held(c.name)).map((c) => c.name);
     if (room && raising.length > 0 && !target) {
       lines.push(`The account may own ${limit} rooms and owns ${owned.length}. The next is chosen once ${raising.join(" and ")} ${raising.length === 1 ? "stands" : "stand"} on ${raising.length === 1 ? "its" : "their"} own.`);
     }
-    if (!room) {
+    if (cpuFull) {
+      lines.push(`The account may own ${limit} rooms and owns ${owned.length}, but the CPU measured leaves no room for another colony (${CpuAccount.perTick().toFixed(1)} of ${Game.cpu.limit} a tick used, a share kept free), so no new room is sought.`);
+    } else if (!room) {
       target = undefined;
       lines.push(`The account owns ${owned.length} rooms and may own ${limit} (Global Control Level ${limit}), so no new room is sought.`);
     } else if (ready.length === 0) {
@@ -258,7 +266,7 @@ export class ExpansionProcess extends Process {
         const foreign = ExpansionProcess.exits(name)
           .map((n) => Intel.of(n)?.owner)
           .find((o) => o !== undefined && o !== me);
-        const context = { me, now: Game.time, distance: from.distance, worked: worked(name), foreignNeighbour: foreign, avoidUntil: memory.avoid?.[name], enemy: ExpansionPlan.nearestEnemy(name, enemyRooms), agreed: league ? (Memory.agreed ?? []).includes(name) : undefined, league: leaguers, minerals, remotes: ExpansionPlan.freeRemotes(ExpansionProcess.exits(name).filter((n) => !ours.has(n)).map((n) => Intel.of(n)), me), connected: linked(name) };
+        const context = { me, now: Game.time, distance: from.distance, worked: worked(name), foreignNeighbour: foreign, avoidUntil: memory.avoid?.[name], enemy: ExpansionPlan.nearestEnemy(name, enemyRooms), agreed: league ? (Memory.agreed ?? []).includes(name) : undefined, league: leaguers, minerals, remotes: ExpansionPlan.freeRemotes(ExpansionProcess.exits(name).filter((n) => !ours.has(n)).map((n) => Intel.of(n)), me), connected: linked(name), keepers: ExpansionProcess.exits(name).filter((n) => ExpansionPlan.kind(n) === "keeper").length, highway: ExpansionPlan.toHighway(name) };
         const refusal = (Memory.nogo ?? []).includes(name) ? "it is on the league's no-go list" : ExpansionPlan.refusal(intel, context);
         if (refusal || !intel) {
           lines.push(`  ${name}: not a candidate, ${refusal}.`);
@@ -278,7 +286,7 @@ export class ExpansionProcess extends Process {
         }
         const score = ExpansionPlan.score(intel, context);
         choices.push({ room: name, parent: from.parent, score, distance: from.distance });
-        lines.push(`  ${name}: ${intel.sources.length} sources, ${from.distance} rooms from ${from.parent}${context.worked > 0 ? `, ${context.worked} of its sources harvested by us now` : ""}${intel.min ? `, mineral ${intel.min}${ExpansionPlan.newMineral(intel, context) ? " (new to us)" : ""}` : ""}, ${context.remotes} free sources next door${context.connected === false ? ", out of our terminals' reach" : ""}. Score ${score}.`);
+        lines.push(`  ${name}: ${intel.sources.length} sources, ${from.distance} rooms from ${from.parent}${context.worked > 0 ? `, ${context.worked} of its sources harvested by us now` : ""}${intel.min ? `, mineral ${intel.min}${ExpansionPlan.newMineral(intel, context) ? " (new to us)" : ""}` : ""}, ${context.remotes} free sources next door${context.connected === false ? ", out of our terminals' reach" : ""}${context.keepers > 0 ? ", a Source Keeper room next door" : ""}${context.highway <= Tuning.EXPAND_HIGHWAY_REACH ? `, ${context.highway} ${context.highway === 1 ? "room" : "rooms"} from a highway` : ""}. Score ${score}.`);
       }
       // A target once chosen is kept while it stays claimable, so the
       // claimer is not sent back and forth.
