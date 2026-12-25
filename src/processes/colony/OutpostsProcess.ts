@@ -549,6 +549,32 @@ export class OutpostsProcess extends ColonyChild {
         delete spare.memory.task;
       }
     }
+    // More crew than any source asks for (left from sources that are
+    // gone): with nowhere to lend it, the oldest spare one is taken
+    // apart. One extra hauler is left alone: that is a replacement
+    // arriving before the old one stops.
+    if (!short) {
+      const over = worked.find((x) => on(x.id) > x.haulers + 1);
+      const extra = over
+        ? carriers
+            .filter((c) => c.memory.src === over.id && c.memory.req?.startsWith("rhaul:") && !c.spawning && c.room.name === home && c.store.getUsedCapacity() === 0)
+            .sort((a, b) => (a.ticksToLive ?? 1500) - (b.ticksToLive ?? 1500))[0]
+        : undefined;
+      if (extra && over) {
+        extra.memory.retired = true;
+        delete extra.memory.task;
+        this.decide(`${extra.name} is surplus: the source at ${over.x},${over.y} in ${over.room} has ${on(over.id)} haulers for ${over.haulers} wanted`);
+      }
+    }
+    for (const x of worked) {
+      const young = miners.filter((c) => c.memory.src === x.id && !c.memory.retired && !c.spawning && (c.ticksToLive ?? 0) > Tuning.REMOTE_SPARE_MINER_LIFE);
+      if (young.length > 1) {
+        const spare = young.sort((a, b) => (a.ticksToLive ?? 0) - (b.ticksToLive ?? 0))[0];
+        spare.memory.retired = true;
+        delete spare.memory.task;
+        this.decide(`${spare.name} is surplus: the source at ${x.x},${x.y} in ${x.room} has ${young.length} miners with a long life left`);
+      }
+    }
     for (const creep of haulers) this.pave(creep);
     for (const creep of [...miners, ...haulers]) this.direct(creep, view, sources, boxed);
 
@@ -563,17 +589,63 @@ export class OutpostsProcess extends ColonyChild {
     this.state.boxed = boxed;
   }
 
+  // A creep whose source is gone for now comes home and waits there.
+  private waitHome(creep: Creep, view: RoomView): void {
+    if (creep.pos.roomName === this.roomName) return;
+    if (creep.memory.task?.t === "travel" && creep.memory.task.room === this.roomName) return;
+    const hub = view.hub ?? view.spawns[0]?.pos;
+    creep.memory.task = { t: "travel", id: "", room: this.roomName, x: hub?.x, y: hub?.y, by: this.label, why: "its source was given up" };
+  }
+
   // Give one remote miner or hauler its next task.
   private direct(creep: Creep, view: RoomView, sources: RemoteSourceMemory[], boxed: boolean): void {
     if (creep.spawning) return;
     const home = this.roomName;
     const role = creep.memory.role as "remoteMiner" | "remoteHauler";
     let source = sources.find((s) => s.id === creep.memory.src);
+    // Surplus crew: too old for another trip, or its source was given up
+    // and no other source lacks one like it. It brings home what it
+    // holds and is taken apart at the spawn, which gives back the
+    // energy its remaining life is worth; idle at home it gave nothing.
+    if (creep.memory.retired) {
+      const spawn = view.spawns[0];
+      if (creep.pos.roomName !== home) {
+        if (creep.memory.task?.t !== "travel" || creep.memory.task.room !== home) {
+          const hub = view.hub ?? spawn?.pos;
+          creep.memory.task = { t: "travel", id: "", room: home, x: hub?.x, y: hub?.y, by: this.label, why: "surplus: going home to be taken apart" };
+        }
+        return;
+      }
+      if (creep.memory.task) return;
+      if (creep.store.getUsedCapacity() > 0) {
+        if (role === "remoteHauler") WorkerDuties.assign(creep, view, boxed ? OutpostsProcess.BOXED : OutpostsProcess.UNBOXED, { by: this.label, allowHarvest: false });
+        else creep.drop(RESOURCE_ENERGY);
+        return;
+      }
+      if (!spawn) return;
+      if (creep.pos.getRangeTo(spawn) > 1) Mover.go(creep, spawn, 1);
+      else if (spawn.recycleCreep?.(creep) === OK) this.decide(`Took ${creep.name} apart at the spawn (surplus, ${creep.ticksToLive} ticks left)`);
+      return;
+    }
     if (!source && sources.length > 0) {
-      // Its source was given up. Move it to the one with the fewest like it.
+      // Its source was given up. It goes to a source that lacks one like
+      // it; if none does, it is surplus.
       const count = (s: RemoteSourceMemory): number =>
-        ColonyStore.byRole(home, role).filter((c) => c.memory.src === s.id).length;
-      source = [...sources].sort((a, b) => count(a) - count(b))[0];
+        ColonyStore.byRole(home, role).filter((c) => c.memory.src === s.id && !c.memory.retired).length;
+      const short = sources.filter((s) => count(s) < (role === "remoteMiner" ? 1 : s.haulers)).sort((a, b) => count(a) - count(b))[0];
+      if (!short) {
+        // A room closed for an Invader drops out of the plan too and is
+        // back within a few hundred ticks: only a creep that has had no
+        // source for a long time is surplus.
+        creep.memory.idle ??= Game.time;
+        if (Game.time - creep.memory.idle < Tuning.REMOTE_SURPLUS_TICKS) return this.waitHome(creep, view);
+        creep.memory.retired = true;
+        delete creep.memory.task;
+        this.decide(`${creep.name} has had no source for ${Tuning.REMOTE_SURPLUS_TICKS} ticks and no source lacks a ${role === "remoteMiner" ? "miner" : "hauler"}: surplus`);
+        return;
+      }
+      delete creep.memory.idle;
+      source = short;
       creep.memory.src = source.id;
       creep.memory.out = source.room;
       creep.memory.req = `${role === "remoteMiner" ? "rminer" : "rhaul"}:${source.id}`;
@@ -582,6 +654,16 @@ export class OutpostsProcess extends ColonyChild {
       // miner, and no other was made until it died of age (seen live:
       // a source with a full crew of haulers and no miner for 960 ticks).
       delete creep.memory.task;
+    } else if (!source) {
+      // No remote source is worked at the moment.
+      creep.memory.idle ??= Game.time;
+      if (Game.time - creep.memory.idle >= Tuning.REMOTE_SURPLUS_TICKS) {
+        creep.memory.retired = true;
+        delete creep.memory.task;
+        return;
+      }
+    } else {
+      delete creep.memory.idle;
     }
     // Danger at the source, or in a room on the way to it.
     const unsafe = !source || Intel.unsafe(source.room) || (source.via ?? []).some((r) => Intel.unsafe(r));
