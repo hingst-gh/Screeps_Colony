@@ -232,7 +232,14 @@ export class OutpostsProcess extends ColonyChild {
               .map((name) => {
                 const theirs = Memory.colonies![name].outposts;
                 const works = theirs?.sources.find((s) => s.id === source.id);
-                return { colony: name, works: works?.distance, kept: works?.road?.kept, near: theirs?.near?.[source.id], free: !!theirs && theirs.wanted > theirs.sources.length };
+                // A source on a sister's list counts as worked by it only
+                // once one of its creeps is on it, and a sister is only
+                // handed a source it could crew. (Seen live: a source
+                // passed to a new colony with a 550 spawn busy making
+                // settlers, and nobody dug it, while this spawn idled.)
+                const crewed = works !== undefined && Object.values(Game.creeps).some((c) => c.memory.colony === name && c.memory.src === source.id);
+                const able = (Game.rooms[name]?.energyCapacityAvailable ?? 0) >= Tuning.EXPAND_PARENT_CAPACITY;
+                return { colony: name, works: crewed ? works?.distance : undefined, kept: works?.road?.kept, near: theirs?.near?.[source.id], free: able && !!theirs && theirs.wanted > theirs.sources.length };
               }),
           );
           if (sister) {
