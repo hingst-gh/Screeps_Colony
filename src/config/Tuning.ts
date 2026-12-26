@@ -426,6 +426,9 @@ export const Tuning = {
   // A worked source that stops paying is kept this long before it is
   // given up (a miner's life): short dips do not send a crew home.
   REMOTE_UNPAID_TICKS: 1500,
+  // A source's hauler count falls only after the lower figure has
+  // stood this long; it rises at once.
+  REMOTE_HAULERS_LOWER_TICKS: 500,
   // A standing one-CLAIM reserver's successor is ordered this much
   // earlier than its spawn time and walk ask for.
   RESERVE_STAND_MARGIN: 60,
