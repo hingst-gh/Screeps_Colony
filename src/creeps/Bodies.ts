@@ -42,13 +42,13 @@ export class Bodies {
   }
 
   // `tough` puts that many TOUGH parts in front, each with a MOVE of its
-  // own at the back (60 energy the pair), paid out of `energy`.
+  // own behind them (60 energy the pair), paid out of `energy`.
   static build(kind: BodyKind, energy: number, tough = 0): BodyPartConstant[] {
     if (tough > 0) {
       const inner = Bodies.build(kind, energy - tough * 60);
       const fits = Math.min(tough, Math.floor((MAX_CREEP_SIZE - inner.length) / 2));
       if (inner.length === 0 || fits <= 0) return inner;
-      return [...Bodies.repeat(["tough"], fits), ...inner, ...Bodies.repeat(["move"], fits)];
+      return [...Bodies.repeat(["tough"], fits), ...Bodies.repeat(["move"], fits), ...inner];
     }
     if (energy < Bodies.minimumCost(kind)) return [];
     if (kind === "worker") return Bodies.worker(energy);
@@ -67,10 +67,10 @@ export class Bodies {
     if (kind === "archer") return Bodies.archer(energy);
     if (kind === "guard") return Bodies.guard(energy);
     // Squad healer: one MOVE per HEAL (300 energy a set), up to 10 sets,
-    // MOVE last so it can still walk when hurt.
+    // HEAL last (see the note on part order at defender()).
     if (kind === "medic") {
       const sets = Math.min(10, Math.floor(energy / 300));
-      return [...Bodies.repeat(["heal"], sets), ...Bodies.repeat(["move"], sets)];
+      return [...Bodies.repeat(["move"], sets), ...Bodies.repeat(["heal"], sets)];
     }
     // Digs the mineral and carries the load home itself: sets of
     // 2 WORK, 1 CARRY and 2 MOVE (350 energy), up to 10 sets.
@@ -223,21 +223,33 @@ export class Bodies {
     return ["work", "carry", "move"];
   }
 
+  // PART ORDER OF FIGHTING BODIES. Damage destroys parts from the front,
+  // and a destroyed part still weighs at every step (engine:
+  // movement.js counts every part that is not MOVE, working or not). So
+  // a hurt creep never gets lighter: with MOVE in front it loses speed
+  // first and keeps every weapon to its last 100 hits; with weapons in
+  // front it keeps its speed and loses its weapons. Played through
+  // whole fights in the battle model (note 0144: 156 fights of 13
+  // kinds on road, plain and swamp), MOVE in front and weapons behind
+  // won 100 against 70 for weapons in front and 91 for the two
+  // alternating, and dealt 31% more damage than weapons in front. So
+  // every fighting body is: TOUGH, then MOVE, then weapons, with
+  // RANGED_ATTACK behind ATTACK and HEAL last of all.
+
   // Close-combat guard: one MOVE per ATTACK so it keeps full speed, up to
-  // 10 of each (1,300 energy). MOVE parts come last so it can still walk
-  // when hurt.
+  // 10 of each (1,300 energy).
   private static defender(energy: number): BodyPartConstant[] {
     const sets = Math.min(10, Math.floor(energy / 130));
-    return Bodies.repeat(["attack", "move"], sets);
+    return Bodies.repeat(["move", "attack"], sets);
   }
 
   // Ranged defender. One MOVE per RANGED_ATTACK (200 energy a set), up
   // to 10 sets, so it keeps full speed off the roads: against close
   // fighters range is the play, and it must be able to step back from
-  // them and still shoot. MOVE parts come last.
+  // them and still shoot.
   private static archer(energy: number): BodyPartConstant[] {
     const sets = Math.min(10, Math.floor(energy / 200));
-    return [...Bodies.repeat(["ranged_attack"], sets), ...Bodies.repeat(["move"], sets)];
+    return [...Bodies.repeat(["move"], sets), ...Bodies.repeat(["ranged_attack"], sets)];
   }
 
   // Outpost guard: mostly close combat, which does the most damage for
@@ -247,7 +259,7 @@ export class Bodies {
   private static guard(energy: number): BodyPartConstant[] {
     const sets = Math.min(6, Math.floor(energy / 590));
     if (sets === 0) return Bodies.defender(energy);
-    return [...Bodies.repeat(["attack"], sets * 3), ...Bodies.repeat(["ranged_attack"], sets), ...Bodies.repeat(["move"], sets * 4)];
+    return [...Bodies.repeat(["move"], sets * 4), ...Bodies.repeat(["attack"], sets * 3), ...Bodies.repeat(["ranged_attack"], sets)];
   }
 
   // Parts of one type are grouped (all WORK, then CARRY, then MOVE) so that

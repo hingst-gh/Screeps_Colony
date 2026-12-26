@@ -38,8 +38,11 @@ export class DefencePlan {
   }
 
   // An enemy creep as seen: weapons in front, MOVE for every other part
-  // (the worst case for us: it loses no speed), HEAL last.
-  static raider(r: Raider, id: string, x: number, y: number): Unit {
+  // (it loses no speed), HEAL last. With `weaponsLast` its MOVE parts
+  // come before its weapons: it then keeps every weapon until it dies,
+  // the stronger order in a fight in the open and the one to reckon
+  // with where the battle counts fatigue.
+  static raider(r: Raider, id: string, x: number, y: number, weaponsLast = false): Unit {
     // Counts come in at boosted worth, so they can be more than a body
     // holds: such a creep is modelled with fewer parts that each count
     // several times.
@@ -49,7 +52,9 @@ export class DefencePlan {
     // Boosted TOUGH parts go in front, where they take the damage first.
     const shield: Part[] = (r.tough ?? 0) > 0 && (r.soak ?? 1) < 1 ? Array(Math.min(15, Math.ceil(r.tough! / 100))).fill("tough") : [];
     const front: Part[] = [...shield, ...Array(n(r.work)).fill("work"), ...Array(n(r.attack)).fill("attack"), ...Array(n(r.ranged)).fill("ranged")];
-    const body: Part[] = [...front, ...Array(Math.max(1, Math.min(front.length - shield.length + n(r.heal), 50 - front.length - n(r.heal)))).fill("move"), ...Array(n(r.heal)).fill("heal")].slice(-50) as Part[];
+    const moves: Part[] = Array(Math.max(1, Math.min(front.length - shield.length + n(r.heal), 50 - front.length - n(r.heal)))).fill("move");
+    const heals: Part[] = Array(n(r.heal)).fill("heal");
+    const body: Part[] = (weaponsLast ? [...shield, ...moves, ...front.slice(shield.length), ...heals] : [...front, ...moves, ...heals]).slice(-50);
     return { id, side: 1, x, y, body, hits: Math.min(r.hits ?? Infinity, body.length * 100), power: power > 1 ? power : undefined, tough: shield.length > 0 ? r.soak : undefined };
   }
 

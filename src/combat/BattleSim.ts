@@ -28,8 +28,14 @@
 // The last four are only played when the battle gives the numbers
 // (tower energy, `tough`, `life`, a `mend` order); without them a tower
 // never runs dry and a creep never ages.
-// Not modelled: fatigue beyond "needs MOVE parts", and terrain other
-// than blocked tiles.
+// - when the battle names its ground (`ground`: 1 road, 2 plain, 10
+//   swamp), a step costs fatigue: that number for every part that is
+//   not MOVE, whether the part still works or not (a destroyed part
+//   still weighs); every working MOVE part takes 2 off each tick, and
+//   a creep with fatigue left cannot step. (Engine: movement.js,
+//   creeps/tick.js.) Without `ground` a unit only needs one working
+//   MOVE part to step every tick.
+// Not modelled: mixed terrain other than blocked tiles.
 export type Part = "attack" | "ranged" | "heal" | "work" | "move" | "tough" | "other";
 
 export interface Unit {
@@ -43,6 +49,7 @@ export interface Unit {
   boost?: Partial<Record<Part, number>>; // the same for one kind of part; wins over `power`
   tough?: number; // share of damage a living TOUGH part lets through: 0.7, 0.5 or 0.3 by boost tier
   life?: number; // ticks left to live; never ages when absent
+  fatigue?: number; // only counted when the battle names its ground
 }
 
 export interface SimTower {
@@ -60,6 +67,7 @@ export interface Battle {
   blocked?: (x: number, y: number) => boolean;
   towerShare?: number; // part of full tower damage to count for side 0 (a margin for missed shots and refilling)
   rampartMax?: number; // repair stops at this many hits
+  ground?: number; // fatigue a step costs per part that is not MOVE: 1 road, 2 plain, 10 swamp
 }
 
 export interface Order {
@@ -120,6 +128,14 @@ export class BattleSim {
       left -= absorbed;
     }
     return lost + left;
+  }
+
+  // What a unit has to carry at every step: all its parts that are not
+  // MOVE, destroyed ones as well. ("other" stands for empty CARRY.)
+  static weight(unit: Unit): number {
+    let n = 0;
+    for (const p of unit.body) if (p !== "move" && p !== "other") n++;
+    return n;
   }
 
   static towerRepair(range: number): number {
@@ -219,7 +235,8 @@ export class BattleSim {
     const movers: Array<{ u: Unit; goal: { x: number; y: number } }> = [];
     for (const u of battle.units) {
       const o = orders[u.side].units[u.id];
-      if (o?.move && BattleSim.parts(u, "move") > 0 && (o.move.x !== u.x || o.move.y !== u.y)) movers.push({ u, goal: o.move });
+      const rested = battle.ground === undefined || (u.fatigue ?? 0) <= 0;
+      if (o?.move && rested && BattleSim.parts(u, "move") > 0 && (o.move.x !== u.x || o.move.y !== u.y)) movers.push({ u, goal: o.move });
       else taken.add(u.x * 50 + u.y);
     }
     for (const { u, goal } of movers) {
@@ -241,8 +258,11 @@ export class BattleSim {
       taken.add(best.x * 50 + best.y);
       u.x = best.x;
       u.y = best.y;
+      if (battle.ground !== undefined) u.fatigue = (u.fatigue ?? 0) + BattleSim.weight(u) * battle.ground;
     }
     for (const u of battle.units) {
+      // The MOVE parts that worked at the start of the tick rest it.
+      if (battle.ground !== undefined && u.fatigue) u.fatigue = Math.max(0, u.fatigue - 2 * BattleSim.parts(u, "move"));
       u.hits = Math.min(u.body.length * 100, u.hits - BattleSim.taken(u, damage[u.id] ?? 0) + (healing[u.id] ?? 0));
       if (u.life !== undefined) u.life--;
     }
@@ -266,6 +286,7 @@ export class BattleSim {
       blocked: start.blocked,
       towerShare: start.towerShare,
       rampartMax: start.rampartMax,
+      ground: start.ground,
     };
     const worth: [number, number] = [0, 0];
     for (const u of battle.units) worth[u.side] += BattleSim.cost(u);

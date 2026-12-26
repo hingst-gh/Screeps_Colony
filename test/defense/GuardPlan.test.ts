@@ -11,7 +11,7 @@ describe("the guard's body", () => {
     expect(guard.filter((p) => p === "attack").length).toBe(6);
     expect(guard.filter((p) => p === "ranged_attack").length).toBe(2);
     expect(guard.filter((p) => p === "move").length).toBe(8);
-    expect(Bodies.build("guard", 300)).toEqual(["attack", "attack", "move", "move"]);
+    expect(Bodies.build("guard", 300)).toEqual(["move", "move", "attack", "attack"]);
     expect(Bodies.build("guard", 100)).toEqual([]);
   });
 });

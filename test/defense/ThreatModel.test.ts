@@ -175,16 +175,17 @@ describe("SiegePlan", () => {
 
 describe("defender bodies", () => {
   it("builds a ranged defender with two RANGED_ATTACK per MOVE", () => {
-    expect(Bodies.build("archer", 1300)).toEqual([...Array(6).fill("ranged_attack"), ...Array(6).fill("move")]);
+    expect(Bodies.build("archer", 1300)).toEqual([...Array(6).fill("move"), ...Array(6).fill("ranged_attack")]);
     expect(Bodies.cost(Bodies.build("archer", 1300))).toBe(1200);
-    expect(Bodies.build("archer", 350)).toEqual(["ranged_attack", "move"]);
-    expect(Bodies.build("archer", 200)).toEqual(["ranged_attack", "move"]);
+    expect(Bodies.build("archer", 350)).toEqual(["move", "ranged_attack"]);
+    expect(Bodies.build("archer", 200)).toEqual(["move", "ranged_attack"]);
     expect(Bodies.build("archer", 150)).toEqual([]);
     expect(Bodies.build("archer", 5000).filter((p) => p === "ranged_attack")).toHaveLength(10);
   });
   it("pairs each ATTACK with a MOVE, sized to the energy", () => {
     expect(Bodies.build("defender", 129)).toEqual([]);
-    expect(Bodies.build("defender", 300)).toEqual(["attack", "attack", "move", "move"]);
+    // MOVE in front, weapons behind: see test/combat/PartOrder.test.ts.
+    expect(Bodies.build("defender", 300)).toEqual(["move", "move", "attack", "attack"]);
     expect(Bodies.build("defender", 5000)).toHaveLength(20);
     expect(Roles.forBody(["attack", "move"])).toBe("defender");
   });
