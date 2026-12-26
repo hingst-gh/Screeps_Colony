@@ -423,8 +423,8 @@ export const Tuning = {
   // earlier than its spawn time and walk ask for.
   RESERVE_STAND_MARGIN: 60,
   // A room without storage that holds this much unused energy takes on
-  // no further remote source; with twice as much it gives one up, at
-  // most one per REMOTE_UNPAID_TICKS.
+  // no further remote source; with twice as much it winds one down
+  // (its crew is not replaced), at most one per REMOTE_UNPAID_TICKS.
   REMOTE_GLUT_ENERGY: 4000,
   REMOTE_SOURCE_CPU: 0.8,
   // The owner's rule: a remote source is only used when the energy expected

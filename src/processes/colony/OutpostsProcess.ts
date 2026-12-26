@@ -132,12 +132,22 @@ export class OutpostsProcess extends ColonyChild {
       if (unused < Tuning.REMOTE_GLUT_ENERGY && !holding) delete this.state.glutDrop;
       else {
         let drop = held ?? { n: 0, t: 0 };
-        if (unused >= 2 * Tuning.REMOTE_GLUT_ENERGY && current.length > 0 && Game.time - drop.t >= Tuning.REMOTE_UNPAID_TICKS) drop = { n: current.length - 1, t: Game.time };
+        if (unused >= 2 * Tuning.REMOTE_GLUT_ENERGY && current.length > 0 && Game.time - drop.t >= Tuning.REMOTE_UNPAID_TICKS) {
+          // The source with the lowest return is wound down: its crew
+          // works on until it dies of age and is not replaced. Taking
+          // the crew apart at once threw away creeps with nearly their
+          // whole life left, at a source that paid three times its
+          // cost (seen live).
+          const least = [...current].sort((a, b) => a.ratio - b.ratio)[0];
+          drop = { n: current.length, t: Game.time };
+          this.state.wind = least.id;
+          this.decide(`Winding down the source at ${least.x},${least.y} in ${least.room}: ${unused} energy lies unused in ${home}, so its crew is not replaced for ${Tuning.REMOTE_UNPAID_TICKS} ticks. The creeps it has work on until they die`);
+        }
         this.state.glutDrop = drop;
-        const most = drop.t > 0 ? Math.min(drop.n, current.length) : current.length;
+        const most = current.length;
         if (wanted > most) {
           wanted = most;
-          this.state.wantedWhy = unused < Tuning.REMOTE_GLUT_ENERGY ? `${wanted} remote sources wanted, no more for now: one was given up at tick ${drop.t} because energy lay unused in this room, and that holds for ${Tuning.REMOTE_UNPAID_TICKS} ticks.` : `${wanted} remote sources wanted, no more for now: ${unused} energy lies unused in this room, which has no storage to keep it in. More are taken on once it is under ${Tuning.REMOTE_GLUT_ENERGY}; with over ${2 * Tuning.REMOTE_GLUT_ENERGY} one is given up, at most one in ${Tuning.REMOTE_UNPAID_TICKS} ticks.`;
+          this.state.wantedWhy = unused < Tuning.REMOTE_GLUT_ENERGY ? `${wanted} remote sources wanted, no more for now: one is being wound down since tick ${drop.t} because energy lay unused in this room, and that holds for ${Tuning.REMOTE_UNPAID_TICKS} ticks.` : `${wanted} remote sources wanted, no more for now: ${unused} energy lies unused in this room, which has no storage to keep it in. More are taken on once it is under ${Tuning.REMOTE_GLUT_ENERGY}; with over ${2 * Tuning.REMOTE_GLUT_ENERGY} one is given up, at most one in ${Tuning.REMOTE_UNPAID_TICKS} ticks.`;
         }
       }
     } else delete this.state.glutDrop;
@@ -514,8 +524,16 @@ export class OutpostsProcess extends ColonyChild {
     const haulLead: Record<string, number> = {};
     const ranked = [...sources].sort((a, b) => b.ratio - a.ratio).map((x) => x.id);
     const first = (id: string): number => (ranked.length > 1 ? Math.round(8 * (1 - ranked.indexOf(id) / (ranked.length - 1))) / 10 : 0);
+    // A source being wound down for unused energy gets no new creeps.
+    const glutNow = this.state.glutDrop as { n: number; t: number } | undefined;
+    const winding = glutNow !== undefined && glutNow.t > 0 && Game.time - glutNow.t < Tuning.REMOTE_UNPAID_TICKS ? (this.state.wind as string | undefined) : undefined;
+    if (!winding) delete this.state.wind;
+    else {
+      const w = sources.find((x) => x.id === winding);
+      if (w) this.texts().waiting.push(`No creeps are being ordered for the source at ${w.x},${w.y} in ${w.room}: it is wound down while energy lies unused at home; its crew works on until it dies.`);
+    }
     for (const source of sources) {
-      if (!calm || staffing.find((s) => s.id === source.id)?.wait) {
+      if (!calm || source.id === winding || staffing.find((s) => s.id === source.id)?.wait) {
         for (const kind of ["rminer", "rhaul", "rroad"]) ColonyStore.withdraw(home, `${kind}:${source.id}`);
         continue;
       }
@@ -699,11 +717,7 @@ export class OutpostsProcess extends ColonyChild {
         // back within a few hundred ticks: only a creep that has had no
         // source for a long time is surplus.
         creep.memory.idle ??= Game.time;
-        // Given up because energy lay unused here: it will not be back
-        // soon, so its crew is surplus at once.
-        const glut = this.state.glutDrop as { n: number; t: number } | undefined;
-        const gone = glut !== undefined && glut.t > 0 && Game.time - glut.t < Tuning.REMOTE_UNPAID_TICKS;
-        if (!gone && Game.time - creep.memory.idle < Tuning.REMOTE_SURPLUS_TICKS) {
+        if (Game.time - creep.memory.idle < Tuning.REMOTE_SURPLUS_TICKS) {
           // What it carries is handed in while it waits.
           if (creep.pos.roomName === home && !creep.memory.task && role === "remoteHauler" && creep.store.getUsedCapacity() > 0) {
             WorkerDuties.assign(creep, view, boxed ? OutpostsProcess.BOXED : OutpostsProcess.UNBOXED, { by: this.label, allowHarvest: false });
@@ -713,7 +727,7 @@ export class OutpostsProcess extends ColonyChild {
         }
         creep.memory.retired = true;
         delete creep.memory.task;
-        this.decide(`${creep.name} has had no source ${gone ? "since one was given up for unused energy" : `for ${Tuning.REMOTE_SURPLUS_TICKS} ticks`} and no source lacks a ${role === "remoteMiner" ? "miner" : "hauler"}: surplus`);
+        this.decide(`${creep.name} has had no source for ${Tuning.REMOTE_SURPLUS_TICKS} ticks and no source lacks a ${role === "remoteMiner" ? "miner" : "hauler"}: surplus`);
         return;
       }
       delete creep.memory.idle;
@@ -729,8 +743,7 @@ export class OutpostsProcess extends ColonyChild {
     } else if (!source) {
       // No remote source is worked at the moment.
       creep.memory.idle ??= Game.time;
-      const glut = this.state.glutDrop as { n: number; t: number } | undefined;
-      if (Game.time - creep.memory.idle >= Tuning.REMOTE_SURPLUS_TICKS || (glut !== undefined && glut.t > 0 && Game.time - glut.t < Tuning.REMOTE_UNPAID_TICKS)) {
+      if (Game.time - creep.memory.idle >= Tuning.REMOTE_SURPLUS_TICKS) {
         creep.memory.retired = true;
         delete creep.memory.task;
         return;

@@ -294,6 +294,12 @@ neighbouring room and back in by another opening, and nothing turns it
 round at the border on the way (`CreepRunner.wayRound`). Guards use the
 same way round for a target they cannot walk to inside the room.
 
+**Energy piling up at home.** A room without storage that holds 4,000
+unused energy takes on no further remote source. With 8,000 it winds
+one down, the one with the lowest return: that source's crew works on
+until it dies of age and is not replaced for 1,500 ticks. Nothing is
+taken apart for this.
+
 **A hauler's last trip.** A remote hauler standing at home only sets
 out when it has a whole round trip plus `REMOTE_TRIP_MARGIN_TICKS` (30)
 left to live. One that has not stays home, so it does not die on the
