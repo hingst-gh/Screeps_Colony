@@ -441,6 +441,19 @@ describe("which of our colonies works a remote source", () => {
     expect(OutpostPlan.leaveTo("A", 50, false, false, [{ colony: "B", works: 60, free }])).toBe("B");
     expect(OutpostPlan.leaveTo("A", 20, false, false, [{ colony: "B", works: 60, kept: true, free }])).toBe("B");
   });
+  it("does not let an unfinished road hold a source against a colony that is far nearer", () => {
+    // Seen live: 112 tiles from the holder with 11,700 of road to build, 66 from the sister.
+    expect(OutpostPlan.leaveTo("A", 66, false, false, [{ colony: "B", works: 112, kept: true, left: 11700, free }])).toBeUndefined();
+    expect(OutpostPlan.leaveTo("B", 112, true, true, [{ colony: "A", near: 66, free }], undefined, 11700)).toBe("A");
+    expect(OutpostPlan.leaveTo("B", 112, true, true, [{ colony: "A", works: 66, free }], undefined, 11700)).toBe("A");
+    // The sister has no room for it: the holder keeps it.
+    expect(OutpostPlan.leaveTo("B", 112, true, true, [{ colony: "A", near: 66, free: false }], undefined, 11700)).toBeUndefined();
+    // A finished road holds, and so does an unfinished one when the sister is only somewhat nearer.
+    expect(OutpostPlan.leaveTo("A", 66, false, false, [{ colony: "B", works: 112, kept: true, left: 0, free }])).toBe("B");
+    expect(OutpostPlan.leaveTo("B", 112, true, true, [{ colony: "A", near: 66, free }])).toBeUndefined();
+    expect(OutpostPlan.leaveTo("A", 80, false, false, [{ colony: "B", works: 112, kept: true, left: 11700, free }])).toBe("B");
+    expect(OutpostPlan.leaveTo("B", 112, true, true, [{ colony: "A", near: 80, free }], undefined, 11700)).toBeUndefined();
+  });
   it("gives up its own when a sister colony took it, unless this one has the road", () => {
     expect(OutpostPlan.leaveTo("A", 60, true, false, [{ colony: "B", works: 20, free }])).toBe("B");
     expect(OutpostPlan.leaveTo("B", 20, true, false, [{ colony: "A", works: 60, free }])).toBeUndefined();

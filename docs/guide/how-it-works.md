@@ -380,7 +380,11 @@ With more than one colony, a remote source is worked by the nearer one.
 A colony that already works a source keeps it unless another of ours is
 nearer by more than 15 tiles of walking (`REMOTE_SHIFT_MARGIN`), and
 always keeps it once it has started a road there. A source nobody works
-is left to a clearly nearer colony that is still looking for one.
+is left to a clearly nearer colony that is still looking for one. A road
+that is finished holds a source for the colony that built it. One that
+is only started holds it too, except against a colony that is far
+nearer (the holder more than 1.5 times as far): the few sites placed
+are not worth a walk nearly twice as long for every load.
 `explain("Outposts ROOM")` says "left to our colony X" for such a source.
 
 ### Reserving outpost rooms
