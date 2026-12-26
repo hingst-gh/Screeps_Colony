@@ -319,7 +319,13 @@ export class HaulingProcess extends ColonyChild {
     // CPU and part of its cost come back.
     const surplus = haulers.filter((c) => !c.spawning).length - ((this.state.want as number | undefined) ?? Infinity) - ((this.state.small as number | undefined) ?? 0);
     const spawn = view.spawns[0];
-    if (surplus > 0 && spawn && !view.storage && (this.colony.siege === undefined || this.colony.siege <= Game.time)) {
+    // Not while a backlog was seen within a hauler's lifetime: the
+    // extra hauler a backlog brings was taken apart when its 500 ticks
+    // ran out and made anew at the next backlog (seen live: ten
+    // haulers made in 2,000 ticks, a quarter of the spawn's time).
+    // A spare one that is already paid for waits instead.
+    const calm = Game.time - ((this.state.behind as number | undefined) ?? -Infinity) > Tuning.HAULER_SPARE_KEEP_TICKS;
+    if (surplus > 0 && calm && spawn && !view.storage && (this.colony.siege === undefined || this.colony.siege <= Game.time)) {
       const spare = haulers
         .filter((c) => !c.spawning && c.store.getUsedCapacity() === 0 && (!c.memory.task || c.memory.task.t === "park"))
         .sort((a, b) => (a.ticksToLive ?? 0) - (b.ticksToLive ?? 0) || (a.name < b.name ? -1 : 1))[0];

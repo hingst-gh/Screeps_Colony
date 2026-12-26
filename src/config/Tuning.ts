@@ -246,6 +246,9 @@ export const Tuning = {
   // kept for this long after it was last seen, so the count does not flap.
   HAULER_BACKLOG: 1000,
   HAULER_BACKLOG_TICKS: 500,
+  // A surplus hauler is taken apart only when no backlog was seen for
+  // this long: a hauler's lifetime.
+  HAULER_SPARE_KEEP_TICKS: 1500,
   // Haulers waiting with nothing to move are averaged over this many
   // ticks; while the average is a whole hauler, one fewer is wanted,
   // and at most one is dropped per this many ticks.
@@ -554,6 +557,12 @@ export const Tuning = {
   OBSERVE_BLIND_TICKS: 50000,
   // A creep sent to a tile in another room has arrived within this range.
   TRAVEL_ARRIVE_RANGE: 3,
+  // A way round through a neighbouring room (the goal tile cannot be
+  // reached from where the creep came in) is given up after this long.
+  TRAVEL_ROUND_TICKS: 300,
+  // A guard looks this often whether its target can be walked to
+  // inside the room.
+  GUARD_REACH_TICKS: 20,
   // How often the bot notes down what it sees in rooms it does not own.
   INTEL_INTERVAL: 10,
 

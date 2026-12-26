@@ -168,9 +168,14 @@ describe("haulers that fall behind", () => {
     const tuning = Tuning as unknown as Record<string, number>;
     const usual = tuning.HAULERS_MAX;
     tuning.HAULERS_MAX = 10;
+    // No spare hauler left from an earlier backlog: this is about the
+    // case where none is free.
+    const keep = tuning.HAULER_SPARE_KEEP_TICKS;
+    tuning.HAULER_SPARE_KEEP_TICKS = 0;
     const sim = bareRoom();
     const kernel = newKernel();
     run(sim, kernel, 4000);
+    tuning.HAULER_SPARE_KEEP_TICKS = keep;
     const wish = (): { want: number; reason: string } => Memory.colonies!.W24S27.spawn.hauler as { want: number; reason: string };
     const before = wish().want;
     expect(wish().reason).not.toContain("uncollected");

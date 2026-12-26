@@ -1,3 +1,4 @@
+import { RoomCosts } from "../../movement/RoomCosts";
 import { Mover } from "../../movement/Mover";
 import { ColonyStore } from "../../colony/ColonyStore";
 import { Rules } from "../../conduct/Rules";
@@ -199,9 +200,29 @@ export class GuardProcess extends ColonyChild {
       : (view.structures.find((s) => s.structureType === STRUCTURE_INVADER_CORE && (s as StructureInvaderCore).level === 0) as StructureInvaderCore | undefined);
     const target = enemy ?? core;
     if (!target) return; // the travel task walks it to the controller, where it waits
-    delete creep.memory.task;
     const range = creep.pos.getRangeTo(target);
     if (range <= 3 && parts(creep, RANGED_ATTACK) > 0) creep.rangedAttack(target);
+    // A target no walk inside this room reaches: the guard stands in a
+    // part of the room cut off from it. Walking straight at it leads
+    // out over the border and back in, for good. The travel task takes
+    // it round through the room next door (CreepRunner.wayRound).
+    const task = creep.memory.task;
+    if (task?.t === "travel" && task.dr !== undefined) return;
+    let reach = creep.memory.reach;
+    if (!reach || reach.id !== target.id || Game.time - reach.t >= Tuning.GUARD_REACH_TICKS) {
+      const found = PathFinder.search(
+        creep.pos,
+        { pos: target.pos, range: 1 },
+        { maxRooms: 1, roomCallback: (name: string) => (name === creep.pos.roomName ? (RoomCosts.of(name) ?? new PathFinder.CostMatrix()) : false) },
+      );
+      reach = creep.memory.reach = { id: target.id, ok: !found.incomplete, t: Game.time };
+      if (!reach.ok) {
+        creep.memory.task = { t: "travel", id: "", room: creep.pos.roomName, x: target.pos.x, y: target.pos.y, by: this.label, why: `no way inside ${creep.pos.roomName} leads to its target from here, so walking round through the room next door` };
+        this.decide(`${creep.name} cannot reach ${target.id} at ${target.pos.x},${target.pos.y} from ${creep.pos.x},${creep.pos.y} inside ${creep.pos.roomName}; it walks round through a neighbouring room`);
+      }
+    }
+    if (!reach.ok) return;
+    delete creep.memory.task;
     if (parts(creep, ATTACK) > 0) {
       if (range <= 1) creep.attack(target);
       else creep.moveTo(target, { reusePath: 3, range: 1 });
