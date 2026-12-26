@@ -203,6 +203,10 @@ export const Tuning = {
   // A mineral miner this close to dying carries home what it has.
   MINERAL_RETURN_TICKS: 120,
   SPAWN_PRIORITY_REMOTE_MINER: 46,
+  // The miner for a source whose haulers are alive: without it they,
+  // the reserver and the road earn nothing, so it goes before builders
+  // (50) and reservers (49).
+  SPAWN_PRIORITY_REMOTE_MINER_MISSING: 52,
   SPAWN_PRIORITY_REMOTE_HAULER: 45,
   // Above the claimer and settlers: keeping a reservation going costs
   // less than letting it lapse while a colony is founded.
@@ -291,6 +295,10 @@ export const Tuning = {
   // Storage under this is filled before the upgraders' container in
   // quiet times; above it the upgraders come first.
   RESERVE_CUSHION: 500,
+  // ... and so is storage under this share of the reserve kept for
+  // now: the living upgraders work on what comes in beyond it, and do
+  // not draw the bottom half of the reserve down.
+  RESERVE_HOLD_SHARE: 0.5,
   // The defence reserve, by controller level: energy in storage that
   // ordinary work does not spend. Extra upgrading starts only above it;
   // builders and other workers stop drawing from storage at half of it
@@ -305,7 +313,10 @@ export const Tuning = {
   // made for it works 1,500 ticks: the surplus over the reserve is
   // spread over this many ticks instead, so a further upgrader is only
   // ordered for a surplus that pays a good part of its working life.
-  STORAGE_SPEND_TICKS: 500,
+  // A whole working life since note 0161: spread over 500 ticks, a
+  // surplus of 6,800 ordered a second 12 WORK upgrader that then took
+  // 18,000, and storage went from 12,200 to 0 in 765 ticks.
+  STORAGE_SPEND_TICKS: 1500,
   // The most excess upgraders at once, and the most WORK parts on one.
   // The most WORK parts on one standing upgrader below controller level
   // 8. Two of the old 15-WORK bodies in one creep.

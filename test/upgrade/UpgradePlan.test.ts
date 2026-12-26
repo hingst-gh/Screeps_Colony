@@ -81,7 +81,11 @@ describe("the upgrading budget", () => {
     // Seen live: 12 WORK on each, 500 over the reserve. Rounded up that was a second upgrader.
     const little = UpgradePlan.crew(3000, 1300, 12, 6, 2500, false, 15, S, true);
     expect(little.standard).toBe(1);
-    expect(little.excess).toEqual({ count: 1, works: 1, energy: 200 });
+    expect(little.excess.count).toBe(0);
+    // Seen live later: 12,200 in storage against a reserve of 5,400 ordered a second one
+    // when the surplus was spread over 500 ticks, and storage ran to 0.
+    expect(UpgradePlan.crew(12200, 1300, 12, 6, 5400, false, 15, S, true).standard).toBe(1);
+    expect(S).toBe(1500);
     expect(UpgradePlan.crew(2500 + 11 * S, 1300, 12, 6, 2500, false, 15, S, true).standard).toBe(1);
     expect(UpgradePlan.crew(2500 + 12 * S, 1300, 12, 6, 2500, false, 15, S, true).standard).toBe(2);
     // Under the reserve: the one standing upgrader, nothing more.
