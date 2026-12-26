@@ -136,14 +136,14 @@ export class SquadPlan {
 
   // Every mix up to `most` creeps that this room can make, each kind
   // at its largest, cheapest first.
-  static candidates(capacity: number, most: number, kinds: SquadKind[] = SQUAD_KINDS): Array<{ mix: SquadMix; cost: number }> {
+  static candidates(capacity: number, most: number, kinds: SquadKind[] = SQUAD_KINDS, least = 1): Array<{ mix: SquadMix; cost: number }> {
     const full = SquadPlan.full(capacity);
     const able = SQUAD_KINDS.filter((kind) => kinds.includes(kind) && full[kind].sets > 0);
     const list: Array<{ mix: SquadMix; cost: number }> = [];
     const fill = (i: number, left: number, mix: SquadMix): void => {
       if (i === able.length) {
         // Healers alone kill nothing.
-        if (mix.guard + mix.defender + mix.archer > 0) list.push({ mix: { ...mix }, cost: SquadPlan.cost(mix, full) });
+        if (mix.guard + mix.defender + mix.archer > 0 && SquadPlan.size(mix) >= least) list.push({ mix: { ...mix }, cost: SquadPlan.cost(mix, full) });
         return;
       }
       for (let n = 0; n <= left; n++) {
@@ -169,7 +169,7 @@ export class SquadPlan {
   // `kinds` narrows what the squad may be made of. First the cheapest
   // mix with every kind at its largest; then its bodies are cut down
   // while the squad still wins (trim).
-  static choose(enemies: Raider[], capacity: number, most: number = Tuning.GUARD_SQUAD_MAX, habit: Habit = "chase", kinds: SquadKind[] = SQUAD_KINDS): SquadChoice {
+  static choose(enemies: Raider[], capacity: number, most: number = Tuning.GUARD_SQUAD_MAX, habit: Habit = "chase", kinds: SquadKind[] = SQUAD_KINDS, least = 1): SquadChoice {
     const none = SquadPlan.none();
     const full = SquadPlan.full(capacity);
     const armed = enemies.filter((r) => r.attack + r.ranged + r.heal > 0);
@@ -183,14 +183,14 @@ export class SquadPlan {
     let tried = 0;
     let more = 0;
     let best: SquadChoice | undefined;
-    for (const c of SquadPlan.candidates(capacity, most, kinds)) {
+    for (const c of SquadPlan.candidates(capacity, most, kinds, least)) {
       if (SquadPlan.damage(c.mix, full) <= needed) continue;
       if (best) {
         // A dearer mix at full size may still be the cheaper one once
         // its bodies are cut down: worth a look when it has no more
         // creeps and its smallest bodies would cost less.
-        const least = SQUAD_KINDS.reduce((sum, kind) => sum + c.mix[kind] * SquadPlan.SET[kind].cost, 0);
-        if (SquadPlan.size(c.mix) > best.size || least >= best.cost) continue;
+        const lowest = SQUAD_KINDS.reduce((sum, kind) => sum + c.mix[kind] * SquadPlan.SET[kind].cost, 0);
+        if (SquadPlan.size(c.mix) > best.size || lowest >= best.cost) continue;
         if (more >= Tuning.SQUAD_MORE_PLAYS) break;
       } else if (tried >= Tuning.SQUAD_PLAYS_MAX) break;
       tried++;
@@ -207,7 +207,7 @@ export class SquadPlan {
       best.text = `in the battle model ${SquadPlan.words(c.mix, cut.forms, full)} (${cost} energy${cost < c.cost ? `, ${c.cost} at full size` : ""}) win in ${out.ticks} ticks and lose ${out.lost} energy worth of parts`;
     }
     if (best) return { ...best, tried, text: `${best.text}; the cheapest of ${tried} squads played that wins` };
-    return { mix: none, forms: full, size: 0, cost: 0, wins: false, ticks: 0, lost: 0, tried, text: `in the battle model no mix of up to ${most} ${kinds.includes("guard") ? "guards, close fighters, ranged guards and healers" : "ranged guards and healers"} this room can make wins (${tried} played)` };
+    return { mix: none, forms: full, size: 0, cost: 0, wins: false, ticks: 0, lost: 0, tried, text: `in the battle model no mix of ${least > 1 ? `${least} to` : "up to"} ${most} ${kinds.includes("guard") ? "guards, close fighters, ranged guards and healers" : "ranged guards and healers"} this room can make wins (${tried} played)` };
   }
 
   // Cuts a winning squad's bodies down while it still wins. For each

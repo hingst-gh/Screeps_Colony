@@ -5,6 +5,7 @@ import { Rules } from "../../conduct/Rules";
 import { Conduct } from "../../conduct/Conduct";
 import { Tuning } from "../../config/Tuning";
 import { Bodies } from "../../creeps/Bodies";
+import { GuardPool } from "../../defense/GuardPool";
 import { GuardPlan } from "../../defense/GuardPlan";
 import { SquadPlan, SQUAD_KINDS, type SquadChoice, type SquadForms, type SquadKind, type SquadMix } from "../../combat/SquadPlan";
 import type { Raider } from "../../combat/DefencePlan";
@@ -20,6 +21,9 @@ interface GuardJob {
   why: string;
   mix: SquadMix;
   forms?: SquadForms; // the body of each kind; the largest the room makes when left out
+  mine?: SquadMix; // the part this colony makes, when a sister makes the rest
+  helper?: string; // the sister colony that makes the rest
+  lead?: string; // the colony that planned the squad, when this one makes a part of it
 }
 
 // Keeps the rooms next door workable. When armed Invader creeps or a weak
@@ -61,6 +65,28 @@ export class GuardProcess extends ColonyChild {
         if (Game.time - at <= Tuning.GUARD_HELP_TICKS && Game.map.getRoomLinearDistance(home, room) <= Tuning.GUARD_HELP_RANGE) asked.push(room);
       }
     }
+    // Squads a sister colony planned and asked this one to make part of.
+    const lent: Array<{ room: string; from: string; share: NonNullable<ColonyMemory["guardShare"]>[string] }> = [];
+    for (const [name, c] of Object.entries(Memory.colonies ?? {})) {
+      if (name === home) continue;
+      for (const [room, share] of Object.entries(c.guardShare ?? {})) {
+        if (share.to === home && Game.time - share.at <= Tuning.GUARD_HELP_TICKS) lent.push({ room, from: name, share });
+      }
+    }
+    // A sister colony that could make part of a squad for a room: one
+    // with a spawn and no trouble of her own, near the place.
+    const sisterFor = (room: string): { name: string; capacity: number } | undefined => {
+      let best: { name: string; capacity: number; range: number } | undefined;
+      for (const [name, c] of Object.entries(Memory.colonies ?? {})) {
+        const there = Game.rooms[name];
+        if (name === home || name === room || !there?.controller?.my || (c.threat ?? 0) >= 2) continue;
+        if (lent.some((l) => l.from === name)) continue;
+        const range = Game.map.getRoomLinearDistance(name, room);
+        if (range > Tuning.GUARD_POOL_RANGE || !Object.values(Game.spawns).some((s) => s.pos.roomName === name)) continue;
+        if (!best || range < best.range || (range === best.range && there.energyCapacityAvailable > best.capacity)) best = { name, capacity: there.energyCapacityAvailable, range };
+      }
+      return best;
+    };
     // What a room's sources bring per tick while it is open, for all
     // our colonies: the sources in it and those reached through it.
     // A shut room's sources drop out of the plan for a while, so a
@@ -81,7 +107,7 @@ export class GuardProcess extends ColonyChild {
     // can set a room's mix by hand: squad("ROOM", guards, ranged, healers).
     const capacity = view.room.energyCapacityAvailable;
     const free = 2 * Bodies.cost(body);
-    const kept = (this.state.squads as { [room: string]: { sig: string; t: number; choice: SquadChoice } } | undefined) ?? {};
+    const kept = (this.state.squads as { [room: string]: { sig: string; t: number; choice: SquadChoice; n?: number; power?: number } } | undefined) ?? {};
     const live: typeof kept = {};
     const single = (kind: SquadKind): SquadMix => SquadPlan.mix({ [kind]: 1 });
     const answerFor = (enemies: Raider[], room: string, until: number, habit: Habit, always = false, kinds: SquadKind[] = SQUAD_KINDS): { mix: SquadMix; forms?: SquadForms; want: number; why: string; text: string } => {
@@ -99,13 +125,26 @@ export class GuardProcess extends ColonyChild {
         const choice = SquadPlan.given(enemies, mix, forms, habit, full);
         return { mix, forms, want: choice.size, why: "", text: choice.text };
       }
-      const sig = `${capacity}|${habit}|${kinds.join("")}|${enemies.map((e) => `${e.attack},${e.ranged},${e.heal},${Math.round((e.hits ?? 0) / 200)}`).join(";")}`;
+      const sig = `${capacity}|${sisterFor(room) ? "p" : ""}|${habit}|${kinds.join("")}|${enemies.map((e) => `${e.attack},${e.ranged},${e.heal},${Math.round((e.hits ?? 0) / 200)}`).join(";")}`;
       const old = kept[room];
-      const choice = old && old.sig === sig && Game.time - old.t < Tuning.SQUAD_CHOICE_TICKS ? old.choice : SquadPlan.choose(enemies, capacity, Tuning.GUARD_SQUAD_MAX, habit, kinds);
-      live[room] = { sig, t: old && old.choice === choice ? old.t : Game.time, choice };
+      // With a sister to make part of it, a squad may be twice the
+      // size where none of the usual size wins.
+      const sister = sisterFor(room);
+      const pick = (): SquadChoice => {
+        const first = SquadPlan.choose(enemies, capacity, Tuning.GUARD_SQUAD_MAX, habit, kinds);
+        if (first.wins || !sister) return first;
+        const large = SquadPlan.choose(enemies, capacity, 2 * Tuning.GUARD_SQUAD_MAX, habit, kinds, Tuning.GUARD_SQUAD_MAX + 1);
+        return large.wins ? large : first;
+      };
+      // A group that only got weaker (the fight is on) keeps the squad
+      // chosen for it: nothing is worked out anew tick by tick.
+      const power = enemies.reduce((sum, e) => sum + e.attack + e.ranged + e.heal, 0);
+      const same = old !== undefined && (old.sig === sig || (old.sig.split("|", 4).join("|") === sig.split("|", 4).join("|") && enemies.length <= (old.n ?? 0) && power <= (old.power ?? 0)));
+      const choice = old && same && Game.time - old.t < Tuning.SQUAD_CHOICE_TICKS ? old.choice : pick();
+      live[room] = old && old.choice === choice ? old : { sig, t: Game.time, choice, n: enemies.length, power };
       if (!choice.wins || choice.size === 0) return { mix: none, want: 0, why: choice.text, text: choice.text };
       if (!always && choice.cost > free) {
-        const lead = SQUAD_KINDS.reduce((sum, kind) => sum + choice.mix[kind] * SquadPlan.body(kind, choice.forms[kind]).length * CREEP_SPAWN_TIME, 0) / Math.max(1, view.spawns.length);
+        const lead = SQUAD_KINDS.reduce((sum, kind) => sum + choice.mix[kind] * SquadPlan.body(kind, choice.forms[kind]).length * CREEP_SPAWN_TIME, 0) / Math.max(1, view.spawns.length + (sister ? 1 : 0));
         const left = Math.max(0, Math.round(until - Game.time - lead - Tuning.GUARD_SQUAD_WALK_TICKS));
         const gain = Math.round(income(room) * left);
         if (choice.cost > gain * Tuning.GUARD_SQUAD_WORTH) {
@@ -124,6 +163,8 @@ export class GuardProcess extends ColonyChild {
     for (const room of [...new Set([...ScoutProcess.neighbours(home), ...Object.keys(dug), ...asked])]) {
       const intel = Intel.of(room);
       if (!intel || intel.owner || intel.lairs > 0 || intel.sources.length === 0) continue;
+      // A sister plans the squad for this room; this colony makes its part.
+      if (lent.some((l) => l.room === room)) continue;
       const group = intel.npc && Intel.unsafe(room) ? intel.npc : undefined;
       const core = intel.core && intel.coreLvl === 0;
       // A Hostile player's fighters where we dig, seen lately.
@@ -159,7 +200,7 @@ export class GuardProcess extends ColonyChild {
     // no tower and a 300-energy spawn) is guarded from here. Seen live:
     // one Invader outlived nine such defenders made one after another.
     for (const ours of Object.values(Game.rooms)) {
-      if (!ours.controller?.my || ours.name === home) continue;
+      if (!ours.controller?.my || ours.name === home || lent.some((l) => l.room === ours.name)) continue;
       if (Game.map.getRoomLinearDistance(home, ours.name) > Tuning.EXPAND_RANGE_AGREED) continue;
       const there = RoomView.of(ours);
       if (!GuardPlan.helpless(there.towers.length, ours.energyCapacityAvailable)) continue;
@@ -185,9 +226,11 @@ export class GuardProcess extends ColonyChild {
       const room = jobs[i].room;
       if (room === home) continue;
       const mine = Object.values(Game.creeps).some((c) => c.memory.role === "guard" && c.memory.colony === home && c.memory.out === room);
+      const partner = this.colony.guardShare?.[room]?.to;
       const sister = Object.keys(Memory.colonies ?? {}).find(
         (name) =>
           name !== home &&
+          name !== partner &&
           (Object.values(Game.creeps).some((c) => c.memory.role === "guard" && c.memory.colony === name && c.memory.out === room) ||
             (!mine && name < home && Object.keys(Memory.colonies![name].spawn ?? {}).some((key) => key === `guard:${room}` || key.startsWith(`guard:${room}:`)))),
       );
@@ -195,6 +238,46 @@ export class GuardProcess extends ColonyChild {
         lines.push(`${room}: ${jobs[i].why}. Left to our colony ${sister}, which answers it.`);
         jobs.splice(i, 1);
       }
+    }
+
+    // A squad of two or more is shared with a sister colony near the
+    // place, who makes part of it at her own spawn.
+    const shares: NonNullable<ColonyMemory["guardShare"]> = {};
+    const pooling = (this.state.poolFail as { [room: string]: number } | undefined) ?? {};
+    for (const room of Object.keys(pooling)) if (Game.time - pooling[room] >= Tuning.GUARD_POOL_RETRY_TICKS) delete pooling[room];
+    this.state.poolFail = pooling;
+    for (const job of jobs) {
+      if (!job.forms || job.want < 2) continue;
+      const sister = sisterFor(job.room);
+      // A sister who did not deliver her part in time is not asked
+      // again for a while; this colony makes the whole squad.
+      const failed = pooling[job.room];
+      if (!sister || (failed !== undefined && Game.time - failed < Tuning.GUARD_POOL_RETRY_TICKS)) continue;
+      const split = GuardPool.split(job.mix, job.forms, sister.capacity);
+      if (SquadPlan.size(split.theirs) === 0) continue;
+      const sig = `${sister.name}|${SquadPlan.words(job.mix, job.forms)}`;
+      const old = this.colony.guardShare?.[job.room];
+      const since = old && old.sig === sig ? old.since : Game.time;
+      if (old?.go === undefined && Game.time - since > Tuning.GUARD_POOL_WAIT_TICKS) {
+        pooling[job.room] = Game.time;
+        this.decide(`Our colony ${sister.name} did not make her part of the squad for ${job.room} within ${Tuning.GUARD_POOL_WAIT_TICKS} ticks, so the whole squad is made here`);
+        continue;
+      }
+      const alive = Object.values(Game.creeps).some((c) => c.memory.role === "guard" && c.memory.out === job.room);
+      shares[job.room] = { to: sister.name, at: Game.time, since, go: old && old.sig === sig && alive ? old.go : undefined, want: job.want, sig, mix: split.theirs, forms: job.forms };
+      job.mine = split.mine;
+      job.helper = sister.name;
+      job.why += `; ${SquadPlan.words(split.theirs)} of them ${SquadPlan.size(split.theirs) === 1 ? "is" : "are"} made by our colony ${sister.name}`;
+    }
+    if (Object.keys(shares).length > 0) this.colony.guardShare = shares;
+    else delete this.colony.guardShare;
+    // And the parts this colony makes of squads a sister planned.
+    for (const l of lent) {
+      const mix = SquadPlan.mix(l.share.mix);
+      const forms = l.share.forms as SquadForms;
+      for (const kind of SQUAD_KINDS) if (mix[kind] > 0 && SquadPlan.price(kind, forms[kind]) > view.room.energyCapacityAvailable) mix[kind] = 0;
+      if (SquadPlan.size(mix) === 0) continue;
+      jobs.push({ room: l.room, want: l.share.want, why: `our colony ${l.from} answers enemies in ${l.room} with a squad of ${l.share.want}, and this colony makes part of it`, mix, forms, lead: l.from });
     }
 
     // Home comes first: no guards are made while the room itself is under attack.
@@ -207,7 +290,7 @@ export class GuardProcess extends ColonyChild {
     // One wish for each kind of creep in a squad.
     const keyOf = (room: string, kind: SquadKind): string => (kind === "guard" ? `guard:${room}` : `guard:${room}:${kind}`);
     const wished = new Set<string>();
-    for (const job of jobs) if (able && calmFor(job)) for (const kind of SQUAD_KINDS) if (job.mix[kind] > 0) wished.add(keyOf(job.room, kind));
+    for (const job of jobs) if (able && calmFor(job)) for (const kind of SQUAD_KINDS) if ((job.mine ?? job.mix)[kind] > 0) wished.add(keyOf(job.room, kind));
     for (const key of Object.keys(ColonyStore.of(home).spawn)) {
       if (key.startsWith("guard:") && !wished.has(key)) ColonyStore.withdraw(home, key);
     }
@@ -217,13 +300,14 @@ export class GuardProcess extends ColonyChild {
         lines.push(`${job.room}: ${job.why}. No guard is made ${calm ? "until the spawn can make one" : "while the home room is under attack"}.`);
         continue;
       }
+      const part = job.mine ?? job.mix;
       for (const kind of SQUAD_KINDS) {
-        if (job.mix[kind] === 0) continue;
+        if (part[kind] === 0) continue;
         ColonyStore.request(home, {
           key: keyOf(job.room, kind),
           role: "guard",
           kind,
-          want: job.mix[kind],
+          want: part[kind],
           ...(job.forms ? { max: SquadPlan.price(kind, job.forms[kind]), tough: job.forms[kind].tough } : {}),
           priority: Tuning.SPAWN_PRIORITY_GUARD,
           memory: { out: job.room },
@@ -231,7 +315,7 @@ export class GuardProcess extends ColonyChild {
           reason: job.why,
         });
       }
-      lines.push(`${job.room}: ${job.why}. Wanted: ${SquadPlan.words(job.mix, job.forms, SquadPlan.full(capacity))}; they gather at home and go in together.`);
+      lines.push(`${job.room}: ${job.why}. Wanted: ${SquadPlan.words(job.mix, job.forms, SquadPlan.full(capacity))}; they gather at home and go in together${job.helper || job.lead ? ", each colony's part leaving so that both arrive at about the same time" : ""}.`);
       if (this.state[`told:${job.room}`] !== SquadPlan.words(job.mix, job.forms, SquadPlan.full(capacity))) this.decide(`Ordered ${SquadPlan.words(job.mix, job.forms, SquadPlan.full(capacity))}: ${job.why}`);
     }
     for (const key of Object.keys(this.state)) if (key.startsWith("told:")) delete this.state[key];
@@ -266,12 +350,32 @@ export class GuardProcess extends ColonyChild {
       // whole group alone. (Seen live: a neighbour lost eleven guards
       // that way.) They wait at home until all are made; once one has
       // left, the others follow.
-      const squadWant = jobs.find((j) => j.room === goal)?.want ?? 1;
+      const job = jobs.find((j) => j.room === goal);
+      const squadWant = job?.want ?? 1;
+      // Nothing known there any more: no setting out for it.
+      if (!job && creep.pos.roomName === home) {
+        delete creep.memory.task;
+        continue;
+      }
       if (squadWant > 1 && creep.pos.roomName === home) {
-        const mates = guards.filter((g) => g.memory.out === goal);
+        const pooled = job !== undefined && (job.helper !== undefined || job.lead !== undefined);
+        // A squad of two colonies counts the creeps of both.
+        const mates = pooled ? Object.values(Game.creeps).filter((g) => g.memory.role === "guard" && g.memory.out === goal) : guards.filter((g) => g.memory.out === goal);
         const ready = mates.filter((g) => !g.spawning).length;
-        const gone = mates.some((g) => !g.spawning && g.pos.roomName !== home);
-        if (ready < squadWant && !gone) {
+        const gone = mates.some((g) => !g.spawning && g.pos.roomName !== g.memory.colony);
+        const leadName = job?.lead ?? home;
+        const share = pooled ? Memory.colonies?.[leadName]?.guardShare?.[goal] : undefined;
+        if (share) {
+          // Complete: from this tick both parts time their leaving, the
+          // one with the longer way first.
+          if (share.go === undefined && ready >= squadWant) share.go = Game.time;
+          const far = Math.max(Game.map.getRoomLinearDistance(leadName, goal), Game.map.getRoomLinearDistance(share.to, goal));
+          const wait = share.go === undefined ? !gone : Game.time < share.go + GuardPool.delay(Game.map.getRoomLinearDistance(home, goal), far);
+          if (wait) {
+            delete creep.memory.task;
+            continue;
+          }
+        } else if (ready < squadWant && !gone) {
           delete creep.memory.task;
           continue;
         }
