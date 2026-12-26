@@ -26,3 +26,11 @@ plans per tick.
 
 Set `SOURCE_LINE_HOLD` to false and pick `SOURCE_LINE_SHIELD`. The rooms
 then plan again at their next look and change over as 0157 describes.
+
+## Follow-up the same hour
+
+In W29S22 the new line planned by 0157 stayed in memory after the hold
+went live: it is as long as the line round the base alone (23 tiles), and
+the plan kept it as "standing". Nothing of it was built, since the hold
+places no sites. On hold the plan now keeps to the ramparts that really
+stand, so the planned new line is dropped.

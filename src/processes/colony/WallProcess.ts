@@ -86,7 +86,9 @@ export class WallProcess extends ColonyChild {
 
       const most = level < 4 ? Tuning.WALL_EARLY_MAX_TILES : Tuning.WALL_MAX_TILES;
       // The line as it stands is kept wherever that costs nothing.
-      const standing = (wall?.n ?? wall?.t ?? []).map((t) => ({ x: Math.floor(t / 50), y: t % 50 }));
+      // (On hold, a new line planned earlier does not count: the one
+      // that stands does.)
+      const standing = ((Tuning.SOURCE_LINE_HOLD ? undefined : wall?.n) ?? wall?.t ?? []).map((t) => ({ x: Math.floor(t / 50), y: t % 50 }));
       let line = WallPlan.cut(walkable, WallPlan.grow(base, Tuning.WALL_MARGIN), most, standing);
       // Nobody else can cross our ramparts. With a league that travels
       // through our rooms, a line that shuts the way between two sides
