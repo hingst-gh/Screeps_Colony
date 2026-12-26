@@ -261,7 +261,7 @@ interface RoomIntelMemory {
   coreAt?: { x: number; y: number }; // where it stands
   coreDeploy?: number; // a stronghold still deploying: the tick its towers appear
   coreUntil?: number; // the tick it collapses by itself, when its timer was seen
-  npc?: { n: number; attack: number; ranged: number; heal: number; hits: number; until?: number; u?: number[][] }; // armed Invader creeps at that look, the tick the last of them dies of age, and each one as [ATTACK, RANGED_ATTACK, HEAL, hits]
+  npc?: { n: number; attack: number; ranged: number; heal: number; hits: number; until?: number; u?: number[][] }; // armed Invader creeps at that look, the tick the last of them dies of age, and each one as [ATTACK, RANGED_ATTACK, HEAL, hits, hits held by boosted TOUGH, tenths of damage those let through]
   dnpc?: boolean; // the danger below came from Invader creeps only
   others: string[]; // other players whose creeps were there
   back?: number; // an ally attacked our creeps here: we stay out until this tick

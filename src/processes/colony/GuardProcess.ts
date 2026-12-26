@@ -14,6 +14,7 @@ import { SquadPlan, SQUAD_KINDS, type BoostedPart, type SquadBoosts, type SquadC
 import type { Raider } from "../../combat/DefencePlan";
 import type { Habit } from "../../combat/Playbooks";
 import { Intel } from "../../world/Intel";
+import { SafeRoute } from "../../world/SafeRoute";
 import { RoomView } from "../../world/RoomView";
 import { ColonyChild } from "./ColonyChild";
 import { ScoutProcess } from "./ScoutProcess";
@@ -176,8 +177,22 @@ export class GuardProcess extends ColonyChild {
     const spread = (n: number, attack: number, ranged: number, heal: number, hits: number): Raider[] =>
       Array.from({ length: Math.max(1, n) }, () => ({ attack: attack / Math.max(1, n), ranged: ranged / Math.max(1, n), heal: heal / Math.max(1, n), work: 0, hits: hits / Math.max(1, n) }));
     const invaders = (npc: NonNullable<RoomIntelMemory["npc"]>): Raider[] =>
-      npc.u && npc.u.length > 0 ? npc.u.map(([attack, ranged, heal, hits]) => ({ attack, ranged, heal, work: 0, hits })) : spread(npc.n, npc.attack, npc.ranged, npc.heal, npc.hits);
+      npc.u && npc.u.length > 0 ? npc.u.map(([attack, ranged, heal, hits, tough, soak]) => ({ attack, ranged, heal, work: 0, hits, ...(tough ? { tough, soak: (soak ?? 10) / 10 } : {}) })) : spread(npc.n, npc.attack, npc.ranged, npc.heal, npc.hits);
     const help: { [room: string]: number } = {};
+    // Guards of ours that died in a room while its enemies lived.
+    const lostTo = (this.state.lostTo ??= {}) as { [room: string]: { n: number; at: number } };
+    const away = (this.state.away ??= {}) as { [name: string]: { room: string; life: number } };
+    for (const [name, was] of Object.entries(away)) {
+      if (Game.creeps[name]) continue;
+      delete away[name];
+      // Not of age: it was killed.
+      if (was.life > 20 && Intel.unsafe(was.room)) {
+        const entry = (lostTo[was.room] ??= { n: 0, at: Game.time });
+        entry.n++;
+        entry.at = Game.time;
+      }
+    }
+    for (const room of Object.keys(lostTo)) if (Game.time - lostTo[room].at >= Tuning.GUARD_LOST_MEMORY || !Intel.unsafe(room)) delete lostTo[room];
     for (const room of [...new Set([...ScoutProcess.neighbours(home), ...Object.keys(dug), ...asked])]) {
       const intel = Intel.of(room);
       if (!intel || intel.owner || intel.lairs > 0 || intel.sources.length === 0) continue;
@@ -198,9 +213,14 @@ export class GuardProcess extends ColonyChild {
         continue;
       }
       if (group) {
-        const reply = answerFor(invaders(group), room, group.until ?? intel.danger ?? Game.time, "chase");
+        // A group that has already beaten guards of ours is taken to be
+        // that much stronger than it looks.
+        const beaten = lostTo[room] && Game.time - lostTo[room].at < Tuning.GUARD_LOST_MEMORY ? lostTo[room].n : 0;
+        const harder = 1 + Tuning.GUARD_LOST_STEP * Math.min(beaten, Tuning.GUARD_LOST_MAX);
+        const seen = invaders(group);
+        const reply = answerFor(beaten > 0 ? seen.map((e) => ({ ...e, attack: e.attack * harder, ranged: e.ranged * harder, heal: e.heal * harder, hits: e.hits === undefined ? undefined : e.hits * harder })) : seen, room, group.until ?? intel.danger ?? Game.time, "chase");
         const what = `${group.n} armed Invader ${group.n === 1 ? "creep" : "creeps"} (${group.attack} ATTACK, ${group.ranged} RANGED_ATTACK, ${group.heal} HEAL parts)`;
-        if (reply.want > 0) jobs.push({ room, want: reply.want, why: `${what} in ${room}; ${reply.text}`, mix: reply.mix, forms: reply.forms });
+        if (reply.want > 0) jobs.push({ room, want: reply.want, why: `${what} in ${room}${beaten > 0 ? `, which has killed ${beaten} of our guards and is counted ${Math.round((harder - 1) * 100)}% stronger for it` : ""}; ${reply.text}`, mix: reply.mix, forms: reply.forms });
         else {
           // Another colony of ours nearby may have the bigger spawn.
           if (!asked.includes(room)) help[room] = Game.time;
@@ -362,6 +382,28 @@ export class GuardProcess extends ColonyChild {
         }
         continue;
       }
+      if (creep.pos.roomName !== home && creep.pos.roomName === creep.memory.out) away[creep.name] = { room: creep.pos.roomName, life: creep.ticksToLive ?? CREEP_LIFE_TIME };
+      else delete away[creep.name];
+      // RULE: a guard with no weapon or HEAL part left working is no
+      // guard. Seen live: one wandered beside an Invader for 90 ticks
+      // with its ATTACK parts gone, until it died. It goes home, unless
+      // a healer of ours is by it, and is taken apart at the spawn so
+      // that a whole one can be made in its place.
+      const working = (c: Creep, types: BodyPartConstant[]): boolean => c.body.some((p) => p.hits > 0 && types.includes(p.type));
+      if (!working(creep, [ATTACK, RANGED_ATTACK, HEAL]) && !guards.some((g) => g.name !== creep.name && g.pos.roomName === creep.pos.roomName && g.pos.getRangeTo(creep) <= 3 && working(g, [HEAL]))) {
+        const spawn = view.spawns[0];
+        if (creep.pos.roomName !== home) {
+          if (creep.memory.task?.t !== "travel" || creep.memory.task.room !== home) {
+            creep.memory.task = { t: "travel", id: "", room: home, x: spawn?.pos.x, y: spawn?.pos.y, by: this.label, why: "no weapon left working, so going home" };
+            this.decide(`${creep.name} has no weapon left working and comes home from ${creep.pos.roomName}`);
+          }
+        } else if (spawn) {
+          delete creep.memory.task;
+          if (creep.pos.getRangeTo(spawn) > 1) Mover.go(creep, spawn, 1);
+          else if (spawn.recycleCreep?.(creep) === OK) this.decide(`Took ${creep.name} apart at the spawn: it came home with no weapon left working`);
+        }
+        continue;
+      }
       // A guard whose room is clear moves on to one that is not.
       if (!jobs.some((j) => j.room === creep.memory.out) && jobs.length > 0) creep.memory.out = jobs[0].room;
       const goal = creep.memory.out;
@@ -423,8 +465,50 @@ export class GuardProcess extends ColonyChild {
             delete creep.memory.task;
             continue;
           }
-        } else if (ready < squadWant && !gone) {
+        }
+      }
+      // RULE (the owner's): a squad stages and nobody goes in alone.
+      // Seen live: guards walked in one after the other and died one
+      // after the other. A squad of one colony acts only while it is
+      // complete: it gathers at home, walks to the room before the
+      // target where that is not home, and goes in when all of it
+      // stands there. When it has lost a creep the rest pull back to
+      // the staging room, and a late or replacement creep waits with
+      // them; the enemy is weighed again meanwhile (a group that killed
+      // a guard counts stronger), and they go in when the squad then
+      // wanted is complete. Creeps kept waiting in the staging room
+      // longer than GUARD_STAGE_WAIT_TICKS come home to wait there.
+      if (squadWant > 1 && job && job.helper === undefined && job.lead === undefined) {
+        const able = (g: Creep): boolean => !g.spawning && (g.memory.boosted === true || !SQUAD_KINDS.some((k) => job.forms?.[k].boost)) && working(g, [ATTACK, RANGED_ATTACK, HEAL]);
+        const mates = guards.filter((g) => g.memory.out === goal && able(g));
+        const stage = this.stageOf(home, goal);
+        const stages = (this.state.stages ??= {}) as { [room: string]: number };
+        const complete = mates.length >= squadWant;
+        if (complete) delete stages[goal];
+        else stages[goal] ??= Game.time;
+        const overdue = !complete && Game.time - stages[goal] > Tuning.GUARD_STAGE_WAIT_TICKS;
+        const here = creep.pos.roomName;
+        const waitAt = overdue ? home : stage;
+        const forward = mates.filter((g) => g.pos.roomName === stage || g.pos.roomName === goal).length;
+        // Where this creep belongs now: in the fight, or waiting.
+        const enter = complete && (stage === home || here === goal || forward >= squadWant);
+        if (!enter) {
+          const to = complete ? stage : waitAt;
+          if (here === to) {
+            if (creep.pos.x === 0 || creep.pos.x === 49 || creep.pos.y === 0 || creep.pos.y === 49) Mover.go(creep, new RoomPosition(25, 25, here), 20);
+            delete creep.memory.task;
+          } else if (creep.memory.task?.t !== "travel" || creep.memory.task.room !== to) {
+            creep.memory.task = { t: "travel", id: "", room: to, by: this.label, why: complete ? `gathering in ${to} with the squad for ${goal}` : `the squad for ${goal} is not complete (${mates.length} of ${squadWant}), so waiting in ${to}` };
+            if (here === goal) this.decide(`${creep.name} pulls back from ${goal} to ${to}: the squad is ${mates.length} of ${squadWant}, and nobody fights there alone`);
+          }
+          continue;
+        }
+        // First through the door: it waits just inside for the rest,
+        // unless an enemy is already close.
+        if (here === goal && mates.filter((g) => g.pos.roomName === goal).length < squadWant && !RoomView.of(creep.room).hostiles.some((h) => h.pos.getRangeTo(creep) <= 6)) {
+          if (creep.pos.x === 0 || creep.pos.x === 49 || creep.pos.y === 0 || creep.pos.y === 49) Mover.go(creep, new RoomPosition(25, 25, here), 20);
           delete creep.memory.task;
+          if (!creep.room.controller?.my) Intel.observe(creep.room);
           continue;
         }
       }
@@ -441,6 +525,19 @@ export class GuardProcess extends ColonyChild {
     this.state.lines = lines;
     this.state.guards = guards.length;
     this.state.jobs = jobs.length;
+  }
+
+  // The room a squad for `goal` gathers in: the last one on the way
+  // there, if it is quiet; home when the target is next door.
+  private stageOf(home: string, goal: string): string {
+    let room = home;
+    for (let i = 0; i < 8; i++) {
+      const next = SafeRoute.next(room, goal);
+      if (!next) return home;
+      if (next === goal) return room === home || !Intel.unsafe(room) ? room : home;
+      room = next;
+    }
+    return home;
   }
 
   // One guard, one tick, in its room: go for the Invader creeps, then a

@@ -53,7 +53,11 @@ export class Intel {
           npc.ranged += live(RANGED_ATTACK);
           npc.heal += live(HEAL);
           npc.hits += creep.hits;
-          if ((npc.u ??= []).length < 12) npc.u.push([live(ATTACK), live(RANGED_ATTACK), live(HEAL), creep.hits]);
+          // Boosted TOUGH in front makes it harder to kill than its hit
+          // points say: the hits those parts hold, and the share of
+          // damage they let through, in tenths.
+          const shield = Boosts.tough(creep.body);
+          if ((npc.u ??= []).length < 12) npc.u.push([live(ATTACK), live(RANGED_ATTACK), live(HEAL), creep.hits, ...(shield ? [shield.hits, Math.round(shield.soak * 10)] : [])]);
           // They die of age: the last of them at this tick.
           npc.until = Math.max(npc.until ?? 0, Game.time + (creep.ticksToLive ?? CREEP_LIFE_TIME));
         }
