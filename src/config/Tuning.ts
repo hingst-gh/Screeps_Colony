@@ -246,6 +246,8 @@ export const Tuning = {
   // kept for this long after it was last seen, so the count does not flap.
   HAULER_BACKLOG: 1000,
   HAULER_BACKLOG_TICKS: 500,
+  // A home creep with less life than this takes no new load of energy.
+  LAST_LOAD_TICKS: 50,
   // A surplus hauler is taken apart only when no backlog was seen for
   // this long: a hauler's lifetime.
   HAULER_SPARE_KEEP_TICKS: 1500,
