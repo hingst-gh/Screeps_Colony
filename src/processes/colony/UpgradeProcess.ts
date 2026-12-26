@@ -75,6 +75,15 @@ export class UpgradeProcess extends ColonyChild {
       else {
         const stored = view.storage!.store[RESOURCE_ENERGY];
         if (!memory.reserveFrom) memory.reserveFrom = { v: Math.min(full, Math.max(stored, Tuning.RESERVE_QUIET_LEAST)), t: Game.time };
+        // The level only rises while storage keeps up with it. When
+        // storage falls behind, the clock stops: otherwise the level
+        // runs away from a room with little to spare and its upgraders
+        // get nothing for hours. (Seen live: storage gained 1.5 a tick
+        // against a level rising 3, and upgrading stopped.)
+        const from = memory.reserveFrom;
+        const last = from.at ?? Game.time;
+        if (from.now !== undefined && stored < from.now - Tuning.EXCESS_RESERVE_ENERGY) from.t += Game.time - last;
+        from.at = Game.time;
         reserve = Math.min(full, Math.max(Tuning.RESERVE_QUIET_LEAST, memory.reserveFrom.v + Math.floor((Game.time - memory.reserveFrom.t) * Tuning.RESERVE_FILL_PER_TICK)));
         if (reserve >= full) memory.reserveFrom = { v: full, t: Game.time };
         memory.reserveFrom.now = reserve;
@@ -111,7 +120,11 @@ export class UpgradeProcess extends ColonyChild {
         kind,
         want,
         max: most,
-        priority: Tuning.SPAWN_PRIORITY_UPGRADER,
+        // With none alive and one wanted, the first comes before more
+        // remote crews: energy brought home is worth nothing while
+        // nobody spends it. (Seen live: 0 upgraders, 8 wanted, 5,200
+        // unused, the spawn busy with remote haulers.)
+        priority: want > 0 && upgraders.filter((c) => !c.spawning).length === 0 ? Tuning.SPAWN_PRIORITY_REMOTE_MINER + 1.5 : Tuning.SPAWN_PRIORITY_UPGRADER,
         lead: Lifecycle.lead(body, walk),
         by: this.label,
         reason: held > 0

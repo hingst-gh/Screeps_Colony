@@ -111,7 +111,7 @@ interface ColonyMemory {
   threat: number; // hostiles the bot may fire on, seen last check
   bank?: BankJobMemory; // the power bank this colony is breaking (processes/colony/BankProcess.ts)
   minersSent?: Record<string, number>; // young colony: sources whose miner the parent sends, with the tick Expansion last said so
-  reserveFrom?: { v: number; t: number; now?: number }; // quiet times: the storage level kept back from upgrading started at v on tick t and rises from there
+  reserveFrom?: { v: number; t: number; now?: number; at?: number }; // quiet times: the storage level kept back from upgrading started at v on tick t and rises from there
   siege?: number; // an enemy force able to do damage is counted as present (seen here or next door lately); holds until this tick
   war?: number; // tick of the last check that found a hostile player who has attacked this room
   raise?: boolean; // at war: storage holds the defence stock, so walls may be raised past the usual goal
