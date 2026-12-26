@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { SourceLine, SourceSite } from "../../src/defense/SourceLine";
+import { SourceLine, SourceLimits, SourceSite } from "../../src/defense/SourceLine";
 import { WallPlan } from "../../src/defense/WallPlan";
 
 type P = { x: number; y: number };
 const key = (p: P): number => p.x * 50 + p.y;
-const limits = { each: 15, all: 25, range: 3 };
+const limits: SourceLimits = { each: 10, all: 15, range: 3, shield: "range", most: 150 };
 
 // The base: a 9 by 9 block round 25,25, ringed by the 40 tiles of its line.
 const base = WallPlan.grow([{ x: 25, y: 25 }], 4);
@@ -15,117 +15,140 @@ const site = (id: string, toX: number, y = 25): SourceSite => {
   for (let x = 26; x <= toX; x++) way.push({ x, y });
   return { id, spot: { x: toX, y }, way };
 };
+const reachable = (walkable: (x: number, y: number) => boolean, ramparts: P[]): Uint8Array => WallPlan.reach(walkable, new Set(ramparts.map(key)));
 // Can an enemy fire on this tile? It stands within range of ground that
 // can be walked to from an exit, and has no rampart over it.
 const underFire = (walkable: (x: number, y: number) => boolean, ramparts: P[], tile: P): boolean => {
-  const shut = new Set(ramparts.map(key));
-  if (shut.has(key(tile))) return false;
-  const reached = WallPlan.reach(walkable, shut);
+  if (ramparts.some((r) => key(r) === key(tile))) return false;
+  const reached = reachable(walkable, ramparts);
   return WallPlan.grow([tile], 3).some((q) => walkable(q.x, q.y) && reached[key(q)] === 1);
 };
 
 describe("the minimum cut with a line already standing", () => {
-  it("adds nothing when the standing line already shuts the tiles in", () => {
+  it("keeps the standing line where another of the same length would do as well", () => {
     const open = () => true;
-    expect(WallPlan.cut(open, base, 150, ring(open))).toEqual([]);
+    // Rock down x = 35 with two gaps of three tiles: either shuts the base's east side equally.
+    const walkable = (x: number, y: number): boolean => x !== 35 || (y >= 10 && y <= 12) || (y >= 30 && y <= 32);
+    const first = WallPlan.cut(walkable, base)!;
+    expect(first.length).toBeLessThanOrEqual(ring(open).length);
+    // A line shifted one tile out is as short. Planned again with that one standing, it is kept.
+    const shifted = WallPlan.cut(walkable, WallPlan.grow(base, 1))!;
+    const again = WallPlan.cut(walkable, base, 150, shifted)!;
+    expect(again.length).toBe(first.length);
+    const kept = again.filter((p) => shifted.some((q) => key(q) === key(p))).length;
+    const before = first.filter((p) => shifted.some((q) => key(q) === key(p))).length;
+    expect(kept).toBeGreaterThanOrEqual(before);
   });
-  it("returns only the tiles that have to be added", () => {
+  it("never takes a longer line to keep standing tiles", () => {
     const open = () => true;
-    const line = ring(open);
-    // A block east of the base, touching its line.
-    const more = WallPlan.cut(open, WallPlan.grow([{ x: 33, y: 25 }], 2), 150, line)!;
-    expect(more.length).toBeGreaterThan(0);
-    expect(more.some((p) => line.some((q) => key(q) === key(p)))).toBe(false);
-    // Fewer than a ring of its own (5 by 5 block: 24 tiles), since the base's line serves as one side.
-    expect(more.length).toBeLessThan(24);
-    const reached = WallPlan.reach(open, new Set([...line, ...more].map(key)));
-    expect(reached[33 * 50 + 25]).toBe(0);
+    const far = WallPlan.cut(open, WallPlan.grow([{ x: 25, y: 25 }], 8))!;
+    expect(WallPlan.cut(open, base, 150, far)!.length).toBe(40);
+  });
+  it("tells which tiles an enemy can walk to", () => {
+    const open = () => true;
+    const reached = reachable(open, ring(open));
     expect(reached[25 * 50 + 25]).toBe(0);
     expect(reached[45 * 50 + 25]).toBe(1);
   });
 });
 
-describe("bringing sources inside the ramparts", () => {
-  it("covers the miner and the open part of a short way when that takes fewer ramparts than more line", () => {
-    const open = () => true;
-    const line = ring(open);
-    const s = site("a", 35);
-    const choice = SourceLine.choose(open, line, [s], limits);
-    expect(choice.taken).toEqual(["a"]);
-    const v = choice.verdicts[0];
-    expect(v.how).toBe("cover");
-    expect(v.extra).toBe(choice.tiles.length);
-    expect(v.other).toBeGreaterThan(v.extra!);
-    // Nothing of the base's line is counted again, and no tile of the miner's stand or way is left under fire.
-    expect(choice.tiles.some((p) => line.some((q) => key(q) === key(p)))).toBe(false);
-    for (const p of [s.spot, ...s.way]) expect(underFire(open, [...line, ...choice.tiles], p)).toBe(false);
-    // The miner itself stands under a rampart.
-    expect(choice.tiles.some((p) => key(p) === key(s.spot))).toBe(true);
-  });
-
-  it("draws more line instead when rock leaves only a small gap to shut", () => {
-    // Rock north, south and east of the ground between the base's line and x = 45, with a gap of three tiles in the east.
+describe("taking sources inside the rampart line", () => {
+  it("takes a source in with no more ramparts where rock already shuts it in with the base", () => {
+    // Rock on every side of a large field, with one gap of five tiles in the east.
+    // The base's line is that gap; a source anywhere in the field is behind it too.
     const walkable = (x: number, y: number): boolean => {
-      if (x >= 31 && x <= 45 && (y === 20 || y === 30)) return false;
-      if (x === 45 && y > 20 && y < 30) return y >= 24 && y <= 26;
-      return true;
+      const onBox = (x === 8 || x === 42 || y === 8 || y === 42) && x >= 8 && x <= 42 && y >= 8 && y <= 42;
+      return !onBox || (x === 42 && y >= 23 && y <= 27);
     };
-    // The base's line as it would stand in open ground, so that it is the same in each case.
-    const line = ring(() => true);
-    const s = site("a", 40);
-    const choice = SourceLine.choose(walkable, line, [s], limits);
+    const baseLine = ring(walkable);
+    expect(baseLine.length).toBe(5);
+    const s: SourceSite = { id: "a", spot: { x: 12, y: 12 }, way: [20, 19, 18, 17, 16, 15, 14, 13, 12].map((v) => ({ x: v, y: v })) };
+    const choice = SourceLine.choose(walkable, base, baseLine, [s], limits);
     expect(choice.taken).toEqual(["a"]);
-    expect(choice.verdicts[0].how).toBe("stretch");
-    expect(choice.tiles.length).toBe(3);
-    for (const p of [s.spot, ...s.way]) expect(underFire(walkable, [...line, ...choice.tiles], p)).toBe(false);
-    // The miner needs no rampart of its own: no enemy comes within range.
-    expect(choice.tiles.some((p) => key(p) === key(s.spot))).toBe(false);
+    expect(choice.line.length).toBe(5);
+    expect(choice.cover).toEqual([]);
+    expect(choice.verdicts[0]).toMatchObject({ taken: true, extra: 0 });
   });
 
-  it("counts a source as inside, at no cost, when it is out of reach and out of range already", () => {
-    // The same pocket of rock without the gap.
-    const walkable = (x: number, y: number): boolean => !(x >= 31 && x <= 45 && (y === 20 || y === 30)) && !(x === 45 && y > 20 && y < 30);
-    const choice = SourceLine.choose(walkable, ring(() => true), [site("a", 40)], limits);
-    expect(choice.tiles).toEqual([]);
-    expect(choice.verdicts[0]).toMatchObject({ taken: true, how: "is", extra: 0 });
+  it("draws one line round base and source, and gives up the stretch between them", () => {
+    const open = () => true;
+    const baseLine = ring(open);
+    const s = site("a", 33);
+    const choice = SourceLine.choose(open, base, baseLine, [s], { ...limits, each: 30, all: 30 });
+    expect(choice.taken).toEqual(["a"]);
+    // One closed line: the base cannot be walked to, nor the miner, nor its way.
+    const reached = reachable(open, choice.line);
+    for (const p of [{ x: 25, y: 25 }, s.spot, ...s.way]) expect(reached[key(p)]).toBe(0);
+    // Out of range: no tile of the miner's stand or way can be fired on.
+    for (const p of [s.spot, ...s.way]) expect(underFire(open, [...choice.line, ...choice.cover], p)).toBe(false);
+    // The base's east side is no longer on the line: the wall grew by less than a ring of its own would take.
+    expect(choice.line.some((p) => p.x === 30 && p.y === 25)).toBe(false);
+    expect(choice.verdicts[0].extra).toBe(choice.line.length + choice.cover.length - baseLine.length);
+    expect(choice.verdicts[0].extra!).toBeLessThan(24);
+  });
+
+  it("shields less when told to: a rampart over the miner only, or nothing", () => {
+    const open = () => true;
+    const baseLine = ring(open);
+    const s = site("a", 33);
+    const wide = { ...limits, each: 30, all: 30 };
+    const full = SourceLine.choose(open, base, baseLine, [s], wide);
+    const miner = SourceLine.choose(open, base, baseLine, [s], { ...wide, shield: "miner" });
+    const none = SourceLine.choose(open, base, baseLine, [s], { ...wide, shield: "none" });
+    expect(none.cover).toEqual([]);
+    expect(reachable(open, none.line)[key(s.spot)]).toBe(0);
+    expect(underFire(open, none.line, s.spot)).toBe(true);
+    expect(miner.cover).toEqual([s.spot]);
+    expect(miner.line.length).toBe(none.line.length);
+    expect(underFire(open, [...miner.line, ...miner.cover], s.spot)).toBe(false);
+    const size = (c: { line: P[]; cover: P[] }): number => c.line.length + c.cover.length;
+    expect(size(none)).toBeLessThan(size(miner));
+    expect(size(miner)).toBeLessThanOrEqual(size(full));
   });
 
   it("takes the cheaper source and leaves out one that costs more than a source may add", () => {
     const open = () => true;
-    const line = ring(open);
-    const near = site("near", 34);
-    const far = site("far", 46, 27);
-    const choice = SourceLine.choose(open, line, [far, near], limits);
+    const baseLine = ring(open);
+    const near = site("near", 31);
+    const far = site("far", 44, 27);
+    const choice = SourceLine.choose(open, base, baseLine, [far, near], { ...limits, each: 14, all: 20 });
     expect(choice.taken).toEqual(["near"]);
     const v = choice.verdicts.find((x) => x.id === "far")!;
     expect(v.taken).toBe(false);
-    expect(v.extra).toBeGreaterThan(limits.each);
-    expect(v.why).toContain("more than the 15 one source may add");
-    // Both, when both are near: and never past the limit for all together.
-    const second: SourceSite = { id: "west", spot: { x: 16, y: 25 }, way: [24, 23, 22, 21, 20, 19, 18, 17, 16].map((x) => ({ x, y: 25 })) };
-    const both = SourceLine.choose(open, line, [near, second], limits);
+    expect(v.why).toContain("one source may add");
+    // With nothing affordable, the line round the base alone comes back.
+    const neither = SourceLine.choose(open, base, baseLine, [far, near], { ...limits, each: 2, all: 2 });
+    expect(neither.taken).toEqual([]);
+    expect(neither.line).toBe(baseLine);
+    // The limit for all sources together holds too.
+    const west: SourceSite = { id: "west", spot: { x: 19, y: 25 }, way: [24, 23, 22, 21, 20, 19].map((x) => ({ x, y: 25 })) };
+    const both = SourceLine.choose(open, base, baseLine, [near, west], { ...limits, each: 14, all: 40 });
     expect(both.taken.sort()).toEqual(["near", "west"]);
-    expect(both.tiles.length).toBeLessThanOrEqual(limits.all);
-    const tight = SourceLine.choose(open, line, [near, second], { ...limits, all: 8 });
+    const cheapest = Math.min(...both.verdicts.map((v) => v.extra!));
+    const tight = SourceLine.choose(open, base, baseLine, [near, west], { ...limits, each: 14, all: cheapest });
     expect(tight.taken.length).toBe(1);
-    expect(tight.verdicts.find((x) => !x.taken)!.why).toContain("allowed in all");
+    expect(tight.verdicts.find((x) => !x.taken)!.why).toContain("past the line round the base alone");
   });
 
   it("leaves out a source whose miner or way lies by the room's edge, where no rampart may stand", () => {
     const open = () => true;
-    const choice = SourceLine.choose(open, ring(open), [site("edge", 48)], { each: 40, all: 40, range: 3 });
+    const choice = SourceLine.choose(open, base, ring(open), [site("edge", 48)], { ...limits, each: 80, all: 80 });
     expect(choice.taken).toEqual([]);
     expect(choice.verdicts[0].why).toContain("room's edge");
   });
 
   it("with a league, shuts no way through the room that the base's line leaves open", () => {
-    // Rock from top to bottom at x = 40 with one gap, and the way to the source runs through that gap.
-    const walkable = (x: number, y: number): boolean => x !== 40 || y === 25;
-    const line = ring(walkable);
+    // Rock from top to bottom at x = 40 with one gap; the source lies beyond the gap.
+    const walkable = (x: number, y: number): boolean => x !== 40 || (y >= 24 && y <= 26);
+    const baseLine = ring(walkable);
     const s = site("a", 43);
-    expect(SourceLine.choose(walkable, line, [s], limits, true).taken).toEqual(["a"]);
-    const kept = SourceLine.choose(walkable, line, [s], limits, false);
+    const wide = { ...limits, each: 60, all: 60 };
+    const free = SourceLine.choose(walkable, base, baseLine, [s], wide, [], true);
+    expect(free.taken).toEqual(["a"]);
+    expect(WallPlan.shuts(walkable, free.line)).toContain("right-left");
+    const kept = SourceLine.choose(walkable, base, baseLine, [s], wide, [], false);
     expect(kept.taken).toEqual([]);
     expect(kept.verdicts[0].why).toContain("league");
+    expect(kept.line).toBe(baseLine);
   });
 });

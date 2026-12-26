@@ -10,71 +10,81 @@ export interface SourceSite {
   way: Point[];
 }
 
+// How well miners and haulers are shielded from fire over the wall:
+//   "range"  no enemy comes within range of a miner or its way home
+//   "miner"  the miner stands under a rampart where it is within range;
+//            the way home may be fired on
+//   "none"   walled in, and nothing more
+export type SourceShield = "range" | "miner" | "none";
+
 export interface SourceLimits {
-  // The most ramparts one more source may add, and all of them together.
+  // The most ramparts one more source may add to the wall as it would
+  // be without it, and all sources together.
   each: number;
   all: number;
-  // How far an enemy's fire carries: ground this near the miner or the
-  // way home must be shut off, or the tile gets a rampart of its own.
+  // How far an enemy's fire carries.
   range: number;
+  shield: SourceShield;
+  // The longest line worth planning at all.
+  most: number;
 }
 
 export interface SourceVerdict {
   id: string;
   taken: boolean;
-  // How it is brought inside: "stretch" (more line round it), "cover"
-  // (ramparts over the miner and the open part of the way) or "is"
-  // (inside already).
-  how?: "is" | "stretch" | "cover";
-  // Ramparts this source adds on top of what was already chosen;
-  // nothing when it cannot be done at all.
+  // Ramparts this source adds to the wall in the end, counting what it
+  // makes needless. Nothing when it cannot be walled in at all.
   extra?: number;
-  // What the way not taken would have cost.
-  other?: number;
   why: string;
 }
 
 export interface SourceChoice {
-  // The ramparts to add to the base's line.
-  tiles: Point[];
+  // The rampart line: round the base and the sources taken.
+  line: Point[];
+  // Ramparts besides the line: over a miner or a tile of its way that
+  // stays within range of fire.
+  cover: Point[];
   taken: string[];
   verdicts: SourceVerdict[];
 }
 
-// Decides which sources are brought inside the ramparts, and with which
-// extra tiles, so a besieged room goes on harvesting.
+// Decides which sources the rampart line takes in, so a besieged room
+// goes on harvesting.
 //
-// The base's own line stays exactly as it is; what is planned here is
-// added to it. Keeping the two apart has three uses. Nothing has to be
-// taken down to change over. A source far from the towers does not make
-// the base's own wall longer or weaker: an enemy who breaks the outer
-// ramparts has taken the source, not the base. And everything that
-// works on the base's line (defenders' posts, safe mode before a
-// breach, gates for the league) goes on unchanged.
+// There is one line. It is the shortest that shuts the base, the
+// miners' tiles and their ways home off from every exit (a minimum cut,
+// WallPlan.cut), so a stretch that a wider line makes needless is not
+// kept. What counts is the wall in the end: a room pays for every
+// rampart it raises and mends, whichever stretch came first.
 //
-// Two ways are compared for every source and the one with fewer
-// ramparts is taken:
+// Being walled in is not being safe. Ranged attacks carry 3 tiles over
+// rock and ramparts. With the shield "range" two lines are compared and
+// the shorter wall taken: the line drawn wide enough that no enemy
+// comes within range of a miner or its way, or the tight line with a
+// rampart over every tile of theirs that stays within range (a creep
+// on a rampart cannot be hurt until the rampart is gone). By the room's
+// edge, where no line can be drawn that wide, such ramparts make up the
+// difference.
 //
-//   stretch  More line round the source: the fewest further ramparts
-//            that shut the miner's tile and its way home off from every
-//            exit, counting the base's line as standing (a minimum cut,
-//            WallPlan.cut). Ranged attacks carry 3 tiles over a wall,
-//            so the ground within 3 tiles is shut in as well.
-//   cover    A rampart over the miner and over every tile of the way
-//            home that an enemy could fire on. A creep on a rampart
-//            cannot be hurt until the rampart is gone, and nobody else
-//            can step onto it. Cheaper where the way is short; it also
-//            works by the room's edge, where no line can be drawn.
-//
-// A source already out of reach and out of range costs nothing and is
-// counted as inside.
+// Sources are taken one at a time, the cheapest first. Each has to stay
+// under the limit by itself, so a dear one never rides in on a cheap one.
 export class SourceLine {
-  //   mayShut: false when the new ramparts must not close a way through
-  //     the room that the base's line leaves open (a league walks there)
-  static choose(walkable: (x: number, y: number) => boolean, line: Point[], sources: SourceSite[], limits: SourceLimits, mayShut = true): SourceChoice {
+  //   base: the tiles the line must hold whatever else it does
+  //   baseLine: the line round those alone
+  //   standing: the line as it stands, kept where that costs nothing
+  //   mayShut: false when no way through the room may be shut that the
+  //     line round the base leaves open (a league walks there)
+  static choose(
+    walkable: (x: number, y: number) => boolean,
+    base: Point[],
+    baseLine: Point[],
+    sources: SourceSite[],
+    limits: SourceLimits,
+    standing: Point[] = [],
+    mayShut = true,
+  ): SourceChoice {
     const key = (p: Point): number => p.x * 50 + p.y;
-    const shutBefore = mayShut ? 0 : WallPlan.shuts(walkable, line).length;
-    const shuts = (tiles: Point[]): boolean => !mayShut && WallPlan.shuts(walkable, [...line, ...tiles]).length > shutBefore;
+    const shutBefore = mayShut ? 0 : WallPlan.shuts(walkable, baseLine).length;
     // Nothing may be built on an exit tile or beside one.
     const buildable = (p: Point): boolean => {
       if (p.x < 1 || p.y < 1 || p.x > 48 || p.y > 48) return false;
@@ -87,89 +97,75 @@ export class SourceLine {
       }
       return true;
     };
-    type Plan = { tiles: Point[] } | { fail: string };
-    // Tiles of the miner's stand and way that an enemy could fire on
-    // with these ramparts standing.
-    const exposed = (site: SourceSite, standing: Point[]): Point[] => {
-      const blocked = new Set(standing.map(key));
+    type Plan = { line: Point[]; cover: Point[] } | { fail: string };
+    const size = (plan: Plan): number => ("line" in plan ? plan.line.length + plan.cover.length : Infinity);
+
+    // One wall for a set of sources: the line round the base and the
+    // given tiles, and the ramparts still needed over tiles within range.
+    const wall = (set: SourceSite[], wide: boolean): Plan => {
+      const tiles = set.flatMap((s) => [s.spot, ...s.way]);
+      const line = WallPlan.cut(walkable, [...base, ...(wide ? WallPlan.grow(tiles, limits.range) : tiles)], limits.most, standing);
+      if (!line) return { fail: "no line can shut it off from the exits" };
+      const blocked = new Set(line.map(key));
       const reached = WallPlan.reach(walkable, blocked);
+      const cover: Point[] = [];
       const seen = new Set<number>();
-      const out: Point[] = [];
-      for (const p of [site.spot, ...site.way]) {
-        if (seen.has(key(p)) || blocked.has(key(p))) continue;
-        seen.add(key(p));
-        if (WallPlan.grow([p], limits.range).some((q) => walkable(q.x, q.y) && reached[key(q)])) out.push(p);
+      for (const s of set) {
+        if (reached[key(s.spot)]) return { fail: "its miner stands by the room's edge, where no rampart may stand" };
+        if (s.way.some((p) => reached[key(p)])) return { fail: "its way home runs along the room's edge, where no rampart may stand" };
+        if (limits.shield === "none") continue;
+        for (const p of limits.shield === "miner" ? [s.spot] : [s.spot, ...s.way]) {
+          if (seen.has(key(p)) || blocked.has(key(p))) continue;
+          seen.add(key(p));
+          if (!WallPlan.grow([p], limits.range).some((q) => walkable(q.x, q.y) && reached[key(q)])) continue;
+          if (!buildable(p)) return { fail: "it lies by the room's edge, within range of ground where no rampart may stand" };
+          cover.push(p);
+        }
       }
-      return out;
+      if (!mayShut && WallPlan.shuts(walkable, line).length > shutBefore) return { fail: "walling it in would shut a way through the room that the league uses" };
+      return { line, cover };
     };
-    const stretch = (site: SourceSite, standing: Point[]): Plan => {
-      const cut = WallPlan.cut(walkable, WallPlan.grow([site.spot, ...site.way], limits.range), limits.all + limits.each, standing);
-      if (!cut) return { fail: "no line can shut it off from the exits" };
-      // By the room's edge the line cannot keep every enemy out of
-      // range. What is still exposed then gets a rampart of its own.
-      const open = exposed(site, [...standing, ...cut]);
-      if (open.some((p) => !buildable(p))) return { fail: "it lies by the room's edge, where no rampart may stand" };
-      const tiles = [...cut, ...open];
-      if (shuts(tiles)) return { fail: "it would shut a way through the room that the league uses" };
-      return { tiles };
-    };
-    const cover = (site: SourceSite, standing: Point[]): Plan => {
-      const tiles = exposed(site, standing);
-      if (tiles.some((p) => !buildable(p))) return { fail: buildable(site.spot) ? "its way home runs along the room's edge, where no rampart may stand" : "its miner stands by the room's edge, where no rampart may stand" };
-      if (shuts(tiles)) return { fail: "it would shut a way through the room that the league uses" };
-      return { tiles };
+    const best = (set: SourceSite[]): Plan => {
+      const tight = wall(set, false);
+      if (limits.shield !== "range") return tight;
+      const wide = wall(set, true);
+      // Equal: the wide line, which keeps the enemy at a distance.
+      return size(wide) <= size(tight) ? wide : tight;
     };
 
-    // One source at a time, the cheapest first: each has to pay for
-    // itself, and a dear one never rides in on a cheap one.
-    const taken: string[] = [];
-    const added: Point[] = [];
+    const taken: SourceSite[] = [];
+    let now: { line: Point[]; cover: Point[] } = { line: baseLine, cover: [] };
     const verdicts = new Map<string, SourceVerdict>();
     const left = [...sources];
     while (left.length > 0) {
-      let pick: { site: SourceSite; tiles: Point[]; how: "is" | "stretch" | "cover"; other?: number } | undefined;
+      let pick: { site: SourceSite; plan: { line: Point[]; cover: Point[] } } | undefined;
       for (const site of left) {
-        const standing = [...line, ...added];
-        const a = stretch(site, standing);
-        const b = cover(site, standing);
-        const an = "tiles" in a ? a.tiles.length : Infinity;
-        const bn = "tiles" in b ? b.tiles.length : Infinity;
-        if (an === Infinity && bn === Infinity) {
-          verdicts.set(site.id, { id: site.id, taken: false, why: (b as { fail: string }).fail });
+        const plan = best([...taken, site]);
+        if (!("line" in plan)) {
+          verdicts.set(site.id, { id: site.id, taken: false, why: plan.fail });
           continue;
         }
-        // Equal cost: the stretch, which keeps the enemy at a distance.
-        const how = an <= bn ? "stretch" : "cover";
-        const tiles = (how === "stretch" ? a : b) as { tiles: Point[] };
-        const extra = tiles.tiles.length;
-        const other = how === "stretch" ? bn : an;
-        if (extra > limits.each || added.length + extra > limits.all) {
-          const over = extra > limits.each ? `more than the ${limits.each} one source may add` : `which would take the added ramparts past the ${limits.all} allowed in all`;
-          verdicts.set(site.id, { id: site.id, taken: false, extra, why: `it would take ${extra} more ramparts, ${over}` });
+        const extra = size(plan) - size(now);
+        if (extra > limits.each || size(plan) - baseLine.length > limits.all) {
+          const over = extra > limits.each ? `more than the ${limits.each} one source may add` : `which would take the wall more than ${limits.all} past the line round the base alone`;
+          verdicts.set(site.id, { id: site.id, taken: false, extra, why: `it would take ${extra} more ramparts in the end, ${over}` });
           continue;
         }
         verdicts.set(site.id, { id: site.id, taken: false, extra, why: "" });
-        if (!pick || extra < pick.tiles.length) pick = { site, tiles: tiles.tiles, how: extra === 0 ? "is" : how, other: Number.isFinite(other) ? other : undefined };
+        if (!pick || size(plan) < size(pick.plan)) pick = { site, plan };
       }
       if (!pick) break;
-      const extra = pick.tiles.length;
+      const extra = size(pick.plan) - size(now);
       verdicts.set(pick.site.id, {
         id: pick.site.id,
         taken: true,
-        how: pick.how,
         extra,
-        other: pick.other,
-        why:
-          pick.how === "is"
-            ? "it is inside the ramparts as they are, out of reach and out of range"
-            : pick.how === "stretch"
-              ? `${extra} more ramparts of line round it keep every enemy ${limits.range} tiles off`
-              : `${extra} ramparts over the miner and the open part of its way home`,
+        why: extra <= 0 ? "the wall needs no more ramparts for it" : `the wall needs ${extra} more ramparts for it in the end`,
       });
-      taken.push(pick.site.id);
-      added.push(...pick.tiles);
+      taken.push(pick.site);
+      now = pick.plan;
       left.splice(left.indexOf(pick.site), 1);
     }
-    return { tiles: added, taken, verdicts: sources.map((s) => verdicts.get(s.id)!) };
+    return { line: now.line, cover: now.cover, taken: taken.map((s) => s.id), verdicts: sources.map((s) => verdicts.get(s.id)!) };
   }
 }
