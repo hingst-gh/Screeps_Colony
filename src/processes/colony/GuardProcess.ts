@@ -5,7 +5,7 @@ import { Rules } from "../../conduct/Rules";
 import { Conduct } from "../../conduct/Conduct";
 import { Tuning } from "../../config/Tuning";
 import { Bodies } from "../../creeps/Bodies";
-import { GuardPlan } from "../../defense/GuardPlan";
+import { GuardPlan, type GuardAnswer, type NpcGroup } from "../../defense/GuardPlan";
 import { Intel } from "../../world/Intel";
 import { RoomView } from "../../world/RoomView";
 import { ColonyChild } from "./ColonyChild";
@@ -50,7 +50,28 @@ export class GuardProcess extends ColonyChild {
     for (const room of worked) dug[room] = Game.time;
     for (const room of Object.keys(dug)) if (Game.time - dug[room] > Tuning.GUARD_DUG_MEMORY) delete dug[room];
     this.state.dug = dug;
-    for (const room of [...new Set([...ScoutProcess.neighbours(home), ...Object.keys(dug)])]) {
+    // What a room's sources bring per tick while it is open, for all
+    // our colonies: the sources in it and those reached through it.
+    const income = (room: string): number =>
+      Object.values(Memory.colonies ?? {}).reduce(
+        (sum, c) => sum + (c.outposts?.sources ?? []).filter((x) => x.room === room || (x.via ?? []).includes(room)).reduce((n, x) => n + x.capacity / ENERGY_REGEN_TIME, 0),
+        0,
+      );
+    // One evaluation for Invaders and a hostile player's force alike
+    // (GuardPlan.answer): the squad that wins, against what the room
+    // brings in the time won.
+    const answerFor = (group: NpcGroup, unit: BodyPartConstant[], room: string, until: number): GuardAnswer =>
+      GuardPlan.answer(group, unit, Bodies.cost(unit), income(room), until - Game.time, (unit.length * CREEP_SPAWN_TIME) / Math.max(1, view.spawns.length));
+    // Rooms a sister colony cannot clear by itself and asked help for.
+    const asked: string[] = [];
+    for (const [name, c] of Object.entries(Memory.colonies ?? {})) {
+      if (name === home) continue;
+      for (const [room, at] of Object.entries(c.guardHelp ?? {})) {
+        if (Game.time - at <= Tuning.GUARD_HELP_TICKS && Game.map.getRoomLinearDistance(home, room) <= Tuning.GUARD_HELP_RANGE) asked.push(room);
+      }
+    }
+    const help: { [room: string]: number } = {};
+    for (const room of [...new Set([...ScoutProcess.neighbours(home), ...Object.keys(dug), ...asked])]) {
       const intel = Intel.of(room);
       if (!intel || intel.owner || intel.lairs > 0 || intel.sources.length === 0) continue;
       const group = intel.npc && Intel.unsafe(room) ? intel.npc : undefined;
@@ -60,21 +81,31 @@ export class GuardProcess extends ColonyChild {
       if (arm && !group) {
         const raid = { n: arm.n, attack: arm.a, ranged: arm.r, heal: arm.h, hits: arm.hp ?? arm.n * 1000 };
         // Close fighters cannot reach a guard that keeps its distance.
-        const want = GuardPlan.needed({ ...raid, attack: 0 }, archer);
+        // A player's force comes back: the time won is a creep's life.
+        const reply = answerFor({ ...raid, attack: 0 }, archer, room, Game.time + CREEP_LIFE_TIME);
         const what = `${arm.n} fighting ${arm.n === 1 ? "creep" : "creeps"} of a hostile player (${arm.a} ATTACK, ${arm.r} RANGED_ATTACK, ${arm.h} HEAL parts) seen where we dig`;
-        if (want > 0) jobs.push({ room, want, why: `${what} in ${room}`, kind: "archer" });
-        else lines.push(`${room}: ${what}. Too strong for ${Tuning.GUARDS_MAX} ranged guards of ${archer.length} parts, so harvesters stay away until they are gone.`);
+        if (reply.want > 0) jobs.push({ room, want: reply.want, why: `${what} in ${room}`, kind: "archer" });
+        else lines.push(`${room}: ${what}. ${reply.why.replace(" guards of", " ranged guards of")}, so harvesters stay away until they are gone.`);
         continue;
       }
       if (group) {
-        const want = GuardPlan.needed(group, body);
+        const reply = answerFor(group, body, room, group.until ?? intel.danger ?? Game.time);
+        const want = reply.want;
+        const whyNot = reply.why;
         const what = `${group.n} armed Invader ${group.n === 1 ? "creep" : "creeps"} (${group.attack} ATTACK, ${group.ranged} RANGED_ATTACK, ${group.heal} HEAL parts)`;
         if (want > 0) jobs.push({ room, want, why: `${what} in ${room}`, kind: "guard" });
-        else lines.push(`${room}: ${what}. Too strong for ${Tuning.GUARDS_MAX} guards of ${body.length} parts, so harvesters wait at home until they are gone.`);
+        else {
+          // Another colony of ours nearby may have the bigger spawn.
+          if (!asked.includes(room)) help[room] = Game.time;
+          lines.push(`${room}: ${what}. ${whyNot}, so harvesters wait at home until they are gone${asked.includes(room) ? "" : "; a colony of ours nearby may answer instead"}.`);
+        }
       } else if (core) {
         jobs.push({ room, want: 1, why: `an Invader core in ${room} holds its controller`, kind: "guard" });
       }
     }
+
+    if (Object.keys(help).length > 0) this.colony.guardHelp = help;
+    else delete this.colony.guardHelp;
 
     // RULE: a room of ours that cannot defend itself (a new colony with
     // no tower and a 300-energy spawn) is guarded from here. Seen live:
@@ -86,10 +117,11 @@ export class GuardProcess extends ColonyChild {
       if (!GuardPlan.helpless(there.towers.length, ours.energyCapacityAvailable)) continue;
       const group = GuardPlan.group(there.hostiles.filter((h) => Rules.isNpcEnemy(h.owner.username)));
       if (group.n === 0) continue;
-      const want = GuardPlan.needed(group, body);
+      // A room we own is worth any squad that wins.
+      const want = GuardPlan.needed(group, body, Tuning.GUARD_SQUAD_MAX);
       const what = `${group.n} armed Invader ${group.n === 1 ? "creep" : "creeps"} in our young colony ${ours.name}, which cannot defend itself`;
       if (want > 0) jobs.push({ room: ours.name, want, why: what, kind: "guard" });
-      else lines.push(`${ours.name}: ${what}. Too strong for ${Tuning.GUARDS_MAX} guards of ${body.length} parts.`);
+      else lines.push(`${ours.name}: ${what}. Too strong for ${Tuning.GUARD_SQUAD_MAX} guards of ${body.length} parts.`);
     }
 
     // One colony answers a room. When two of ours see the same Invader,
@@ -169,6 +201,20 @@ export class GuardProcess extends ColonyChild {
       if (!jobs.some((j) => j.room === creep.memory.out) && jobs.length > 0) creep.memory.out = jobs[0].room;
       const goal = creep.memory.out;
       if (!goal) continue;
+      // A squad goes in together: sent one by one, each would meet the
+      // whole group alone. (Seen live: a neighbour lost eleven guards
+      // that way.) They wait at home until all are made; once one has
+      // left, the others follow.
+      const squadWant = jobs.find((j) => j.room === goal)?.want ?? 1;
+      if (squadWant > 1 && creep.pos.roomName === home) {
+        const mates = guards.filter((g) => g.memory.out === goal);
+        const ready = mates.filter((g) => !g.spawning).length;
+        const gone = mates.some((g) => !g.spawning && g.pos.roomName !== home);
+        if (ready < squadWant && !gone) {
+          delete creep.memory.task;
+          continue;
+        }
+      }
       if (creep.pos.roomName !== goal) {
         if (!creep.memory.task) {
           const ctrl = Intel.of(goal)?.ctrl;

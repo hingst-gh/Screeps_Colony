@@ -63,3 +63,39 @@ describe("a young colony that cannot defend itself", () => {
     expect(GuardPlan.needed(group, Bodies.build("guard", 300), 1)).toBe(0);
   });
 });
+
+describe("whether a room is worth fighting for", () => {
+  // The group seen live in a remote room: four healers of 5 HEAL (one
+  // boosted, so 25 counted), one creep with 1 ATTACK, one with 1
+  // RANGED_ATTACK, 4,910 hits together.
+  const group = { n: 6, attack: 1, ranged: 1, heal: 25, hits: 4910 };
+  const body: BodyPartConstant[] = ["attack", "attack", "attack", "ranged_attack", "move", "move", "move", "move"];
+  const cost = 590;
+
+  it("sends the larger squad that wins when the room brings in more than it costs", () => {
+    expect(GuardPlan.needed(group, body)).toBe(0);
+    // A reserved source: 10 energy a tick, with 1,400 ticks of Invaders left.
+    const reply = GuardPlan.answer(group, body, cost, 10, 1400, 24);
+    expect(reply.want).toBe(4);
+    expect(reply.cost).toBe(4 * cost);
+    expect(reply.gain).toBeGreaterThan(reply.cost);
+  });
+
+  it("stays away when the Invaders are nearly gone, and says what it would have cost", () => {
+    const reply = GuardPlan.answer(group, body, cost, 10, 300, 24);
+    expect(reply.want).toBe(0);
+    expect(reply.why).toContain("would win but cost 2360 energy");
+  });
+
+  it("stays away from a force no squad beats", () => {
+    const reply = GuardPlan.answer({ ...group, heal: 200 }, body, cost, 10, 1400, 24);
+    expect(reply.want).toBe(0);
+    expect(reply.why).toContain("Too strong for");
+  });
+
+  it("sends a few guards against a small group without the sum, as before", () => {
+    const reply = GuardPlan.answer({ n: 1, attack: 2, ranged: 0, heal: 0, hits: 800 }, body, cost, 0, 0, 24);
+    expect(reply.want).toBeGreaterThan(0);
+    expect(reply.want).toBeLessThanOrEqual(2);
+  });
+});

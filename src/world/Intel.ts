@@ -33,7 +33,7 @@ export class Intel {
     const users = new Set<string>();
     let danger = false;
     let byPlayer = false;
-    const npc = { n: 0, attack: 0, ranged: 0, heal: 0, hits: 0 };
+    const npc: { n: number; attack: number; ranged: number; heal: number; hits: number; until?: number } = { n: 0, attack: 0, ranged: 0, heal: 0, hits: 0 };
     const arm = { at: Game.time, n: 0, d: 0, a: 0, r: 0, w: 0, h: 0, hp: 0 };
     for (const creep of view.hostiles) {
       const owner = creep.owner.username;
@@ -53,6 +53,8 @@ export class Intel {
           npc.ranged += live(RANGED_ATTACK);
           npc.heal += live(HEAL);
           npc.hits += creep.hits;
+          // They die of age: the last of them at this tick.
+          npc.until = Math.max(npc.until ?? 0, Game.time + (creep.ticksToLive ?? CREEP_LIFE_TIME));
         }
         continue;
       }

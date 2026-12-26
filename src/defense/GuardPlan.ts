@@ -8,6 +8,14 @@ export interface NpcGroup {
   hits: number; // their health together
 }
 
+export interface GuardAnswer {
+  want: number; // guards to send; 0 for none
+  cost: number; // what they cost together
+  gain: number; // what the room brings in the time won (0 where the sum was not needed)
+  left: number; // that time, in ticks
+  why: string; // why none are sent, when none are
+}
+
 // The arithmetic of sending guards against Invader creeps in a room next
 // door. Plain numbers in and out.
 export class GuardPlan {
@@ -27,6 +35,28 @@ export class GuardPlan {
       if (taken <= guards * health * Tuning.GUARD_MARGIN) return guards;
     }
     return 0;
+  }
+
+  // The one evaluation for defending a room we use, whoever holds it
+  // against us (Invaders or a hostile player's force): the squad that
+  // wins, what it costs, and what the room brings in the time won.
+  // A few guards go without the sum, as they always did; a larger
+  // squad only when it costs no more than it wins back.
+  //   perTick: what the room's sources bring per tick while it is open
+  //   ticks: how long the room stays shut if nobody fights
+  //   lead: ticks to make one guard and walk there (taken off the time won)
+  static answer(group: NpcGroup, body: BodyPartConstant[], cost: number, perTick: number, ticks: number, leadPerGuard: number, walk: number = Tuning.GUARD_SQUAD_WALK_TICKS): GuardAnswer {
+    const few = GuardPlan.needed(group, body);
+    if (few > 0) return { want: few, cost: few * cost, gain: 0, left: 0, why: "" };
+    const squad = GuardPlan.needed(group, body, Tuning.GUARD_SQUAD_MAX);
+    if (squad === 0) return { want: 0, cost: 0, gain: 0, left: 0, why: `Too strong for ${Tuning.GUARD_SQUAD_MAX} guards of ${body.length} parts` };
+    const left = Math.max(0, Math.round(ticks - squad * leadPerGuard - walk));
+    const gain = Math.round(perTick * left);
+    const total = squad * cost;
+    if (total > gain * Tuning.GUARD_SQUAD_WORTH) {
+      return { want: 0, cost: total, gain, left, why: `${squad} guards of ${body.length} parts would win but cost ${total} energy, more than the ${gain} the room's sources bring in the ${left} ticks won` };
+    }
+    return { want: squad, cost: total, gain, left, why: "" };
   }
 
   // A room of ours that cannot defend itself: no tower, and a spawn (if

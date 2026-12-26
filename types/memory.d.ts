@@ -134,6 +134,7 @@ interface BankJobMemory {
 }
 
 interface ColonyMemory {
+  guardHelp?: { [room: string]: number }; // rooms with Invaders this colony cannot clear by itself, and the tick it last said so
   stage: number;
   stageSince: number;
   spawn: { [key: string]: SpawnRequest };
@@ -251,7 +252,7 @@ interface RoomIntelMemory {
   coreAt?: { x: number; y: number }; // where it stands
   coreDeploy?: number; // a stronghold still deploying: the tick its towers appear
   coreUntil?: number; // the tick it collapses by itself, when its timer was seen
-  npc?: { n: number; attack: number; ranged: number; heal: number; hits: number }; // armed Invader creeps at that look
+  npc?: { n: number; attack: number; ranged: number; heal: number; hits: number; until?: number }; // armed Invader creeps at that look, and the tick the last of them dies of age
   dnpc?: boolean; // the danger below came from Invader creeps only
   others: string[]; // other players whose creeps were there
   back?: number; // an ally attacked our creeps here: we stay out until this tick
