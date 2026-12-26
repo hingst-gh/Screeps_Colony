@@ -16,7 +16,10 @@ export class WallPlan {
   //   walkable: false for natural walls
   //   protect: tiles that must end up inside
   //   most: give up when the line would be longer than this
-  static cut(walkable: (x: number, y: number) => boolean, protect: Point[], most = 150): Point[] | undefined {
+  //   standing: tiles of a line already planned. They cost nothing and
+  //     are left out of the answer, so what comes back is only what has
+  //     to be added to that line.
+  static cut(walkable: (x: number, y: number) => boolean, protect: Point[], most = 150, standing: Point[] = []): Point[] | undefined {
     const size = WallPlan.SIZE;
     const tiles = size * size;
     const at = (x: number, y: number): number => x * size + y;
@@ -59,6 +62,8 @@ export class WallPlan {
       any = true;
     }
     if (!any) return undefined;
+    const given = new Uint8Array(tiles);
+    for (const p of standing) if (!inside[at(p.x, p.y)] && !outside[at(p.x, p.y)]) given[at(p.x, p.y)] = 1;
 
     // The network: every tile is an "in" and an "out" node joined by an
     // edge of 1 (unlimited for protected and exit tiles).
@@ -76,7 +81,7 @@ export class WallPlan {
       for (let y = 0; y < size; y++) {
         const i = at(x, y);
         if (!open[i]) continue;
-        edge(2 * i, 2 * i + 1, inside[i] || outside[i] ? WallPlan.BIG : 1);
+        edge(2 * i, 2 * i + 1, inside[i] || outside[i] ? WallPlan.BIG : given[i] ? 0 : 1);
         if (inside[i]) edge(source, 2 * i, WallPlan.BIG);
         if (outside[i]) {
           edge(2 * i + 1, sink, WallPlan.BIG);
@@ -144,10 +149,42 @@ export class WallPlan {
     for (let x = 0; x < size; x++) {
       for (let y = 0; y < size; y++) {
         const i = at(x, y);
-        if (open[i] && !inside[i] && !outside[i] && level[2 * i] !== -1 && level[2 * i + 1] === -1) line.push({ x, y });
+        if (open[i] && !inside[i] && !outside[i] && !given[i] && level[2 * i] !== -1 && level[2 * i + 1] === -1) line.push({ x, y });
       }
     }
     return line;
+  }
+
+  // Every tile that can be walked to from an exit of the room without
+  // stepping on a blocked tile: 1 where an enemy can get to.
+  static reach(walkable: (x: number, y: number) => boolean, blocked: Set<number>): Uint8Array {
+    const size = WallPlan.SIZE;
+    const reached = new Uint8Array(size * size);
+    const queue: number[] = [];
+    for (let i = 0; i < size; i++) {
+      for (const [x, y] of [[i, 0], [i, size - 1], [0, i], [size - 1, i]]) {
+        const n = x * size + y;
+        if (reached[n] || blocked.has(n) || !walkable(x, y)) continue;
+        reached[n] = 1;
+        queue.push(n);
+      }
+    }
+    for (let head = 0; head < queue.length; head++) {
+      const cx = Math.floor(queue[head] / size);
+      const cy = queue[head] % size;
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          const nx = cx + dx;
+          const ny = cy + dy;
+          if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
+          const n = nx * size + ny;
+          if (reached[n] || blocked.has(n) || !walkable(nx, ny)) continue;
+          reached[n] = 1;
+          queue.push(n);
+        }
+      }
+    }
+    return reached;
   }
 
   // Tiles within `range` of any of the given tiles.

@@ -1438,6 +1438,39 @@ towers cannot hold (or no tower). `explain("Defense W24S27")` shows it.
   late: 36 WORK parts take down a spawn in 3 ticks.
 - The controller is signed with a one-line statement of these rules.
 
+### Sources inside the ramparts
+
+So that a besieged room goes on harvesting, the Walls process brings
+its sources inside the ramparts where that is cheap enough. The base's
+own line is never moved for this. Ramparts are added to it and kept
+apart from it, so an enemy who breaks them has taken a source and not
+the base, and nothing has to be taken down to change over.
+
+"Inside" means out of range as well as out of reach: ranged attacks
+carry 3 tiles over rock and ramparts. For each source two ways are
+compared and the one with fewer ramparts is taken:
+
+- more line round the source, the fewest ramparts that shut the miner
+  and its way home off from every exit with 3 tiles to spare, counting
+  the base's line as standing (a minimum cut, like the line itself);
+- ramparts over the miner's tile and over every tile of its way home
+  that an enemy could fire on. A creep on a rampart cannot be hurt
+  until the rampart is gone, and no other player can step onto it.
+
+One source may add 15 ramparts and all together 25. A rampart costs
+0.03 energy a tick to keep against 10 a tick from a source; raising it
+costs a hundredth of the level's goal in energy. The cheapest source is
+taken first, each has to fit the limit by itself, and one that does not
+is left outside. A source by the room's edge, where no rampart may
+stand, is left outside too. With a league, nothing is added that shuts
+a way through the room.
+
+The added ramparts are planned from level 4 once storage stands, and
+their sites are placed only when the base's line stands whole with its
+weakest rampart at half the level's goal, storage holds 10,000 energy
+and no war or enemy force is on. `explain("Walls ROOM")` says for each
+source whether it is inside, how, and at what cost.
+
 ### Gates for the league
 
 A rampart is either private (only your creeps pass) or public (every
@@ -1721,6 +1754,7 @@ ticks), `WAITING for CPU x3` (skipped 3 ticks running), `CRASHED x2`.
 | How long hostility lasts, staging thresholds, the controller sign | the Conduct block in `src/config/Tuning.ts` |
 | When guards are sent next door, their numbers and body | `src/defense/GuardPlan.ts`, `Bodies.guard`, `GUARDS_MAX` and `GUARD_MARGIN` in `src/config/Tuning.ts` |
 | Where the rampart line runs, its margin, how many sites at a time | `src/defense/WallPlan.ts`, `WallProcess.ts`, the rampart line block in `src/config/Tuning.ts` |
+| Which sources come inside the ramparts, how many ramparts that may cost, when they are built | `src/defense/SourceLine.ts`, `WallProcess.ts`, the `SOURCE_LINE_` values in `src/config/Tuning.ts` |
 | How strong ramparts are kept | `RAMPART_HITS` in `src/config/Tuning.ts` |
 | Threat levels, tower targeting | `src/defense/ThreatModel.ts`, `TowerPlan.ts` |
 | Defender numbers, flee distances, rampart strength | the Defense block in `src/config/Tuning.ts` |
@@ -1815,6 +1849,7 @@ is removed once a live check has seen it work.
 
 | What | Runs when | Look for | Change note |
 |---|---|---|---|
+| Sources inside the ramparts | Level 4, storage standing, the base's line whole and half raised, 10,000 energy in storage, no enemy about | `explain("Walls ROOM")` listing each source as inside or left outside with the cost; "Placed N rampart sites that bring sources inside" in its log; ramparts over the miner and along its road; under attack, the miner still digging and haulers unhurt on the covered tiles | 0142 |
 | Invader strongholds | Controller level 6, and a stronghold (core above level 0) known within 4 rooms | `explain("Strongholds ROOM")` listing it with "Leave it alone", "Wait for it to go" or "Attack" and the numbers; on an attack, creeps of role fort, "The squad goes into ROOM", then "The core ... is destroyed" and loot arriving in the terminal; hunters staying in a keeper room while a stronghold there still deploys. Rules and costs: `docs/guide/strongholds.md` | 0132 |
 | Sharing boost compounds | Two rooms with terminals, one with a lab holding under 1,500 of a compound another holds over 3,000 of | "sends 1500 XUH2O to ..." in `explain("Share")`; a room under attack served first | 0068 |
 | Boosted upgraders | Labs and 30 GH, GH2O (or XGH2O at level 8) per WORK part in the room | "goes to the labs for 450 GH" in Upgrade's log; the upgrader's WORK parts boosted; "Boosted so far" rising in `explain("Upgrade ROOM")`; it gives up after 300 ticks if the labs are busy | 0068 |

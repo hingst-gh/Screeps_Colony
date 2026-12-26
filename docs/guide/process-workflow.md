@@ -56,7 +56,7 @@ flowchart TD
 | Reserve ROOM | Colony | normal | every tick | Order a reserver when a planned room's reservation runs low; direct reservers. |
 | Guard ROOM | Colony | high | every tick | Order guards against Invader creeps and weak Invader cores next door and wherever we dig, and ranged guards against a hostile player's raiders where we dig; direct their fight. |
 | Links ROOM | Colony | high | every tick | Send energy from the sources' links to the controller's link or to the link beside storage, and from the link beside storage to the controller's link. |
-| Walls ROOM | Colony | low | every 20 ticks | Plan the rampart line around the base and place its sites, a few at a time. |
+| Walls ROOM | Colony | low | every 20 ticks | Plan the rampart line around the base and place its sites, a few at a time. Then choose which sources are brought inside with further ramparts, and place those once the line stands. |
 | Gates ROOM | Colony | normal | every 3 ticks; every tick while a league creep is in the room | Make ramparts of the line public for league creeps while no other player's creep is in the room; shut any other public rampart. The main loop shuts every gate not renewed, at the start and end of each tick. |
 | Minerals ROOM | Colony | low | every tick | Decide whether the mineral is dug, order its one miner and direct it. |
 | Labs ROOM | Colony | low | every tick (sleeps 50 without labs) | Choose which compound the labs make, run the reaction, keep labs ready for creeps waiting for a boost. |
