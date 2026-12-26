@@ -489,6 +489,8 @@ describe("the rampart line", () => {
 
   it("changes over to a new line without ever opening the old one: new stretches first, then the old ones are left to decay", () => {
     const tuning = Tuning as unknown as Record<string, number>;
+    const hold = Tuning.SOURCE_LINE_HOLD;
+    (Tuning as { SOURCE_LINE_HOLD: boolean }).SOURCE_LINE_HOLD = false;
     const kept = { from: tuning.SOURCE_LINE_FROM_LEVEL, share: tuning.SOURCE_LINE_AFTER_SHARE, each: tuning.SOURCE_LINE_EXTRA_EACH, all: tuning.SOURCE_LINE_EXTRA_ALL };
     try {
       // Rock round a field with one gap in the east, so lines are short.
@@ -552,6 +554,7 @@ describe("the rampart line", () => {
       const explained = Explain.explain(kernel, "Walls W24S27");
       expect(explained).toContain("is the line from now on");
     } finally {
+      (Tuning as { SOURCE_LINE_HOLD: boolean }).SOURCE_LINE_HOLD = hold;
       tuning.SOURCE_LINE_FROM_LEVEL = kept.from;
       tuning.SOURCE_LINE_AFTER_SHARE = kept.share;
       tuning.SOURCE_LINE_EXTRA_EACH = kept.each;

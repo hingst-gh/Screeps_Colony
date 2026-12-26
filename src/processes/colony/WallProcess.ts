@@ -20,6 +20,7 @@ export class WallProcess extends ColonyChild {
   static readonly TYPE = "walls";
   // The way the line is planned. A line planned another way is planned again.
   private static readonly PLAN = 2;
+  private static plannedAt = -1;
 
   // Structures that make up the base. Roads, containers and things that
   // must stand elsewhere (a link by the controller, an extractor) do not
@@ -57,7 +58,10 @@ export class WallProcess extends ColonyChild {
     const stale = !wall || wall.level !== level || Game.time - wall.at > Tuning.WALL_REPLAN_TICKS || wall.v !== WallProcess.PLAN || (wall.og ?? "") !== sign;
     const rampartAt = new Set<number>();
     for (const s of view.structures) if (s.structureType === STRUCTURE_RAMPART) rampartAt.add(s.pos.x * 50 + s.pos.y);
-    if (stale && Game.cpu.bucket >= Tuning.WALL_PLAN_MIN_BUCKET) {
+    // One room a tick: a plan is a burst of CPU, and after a deploy
+    // every room wants one at once.
+    if (stale && Game.cpu.bucket >= Tuning.WALL_PLAN_MIN_BUCKET && WallProcess.plannedAt !== Game.time) {
+      WallProcess.plannedAt = Game.time;
       const terrain = room.getTerrain();
       const walkable = (x: number, y: number): boolean => terrain.get(x, y) !== TERRAIN_MASK_WALL;
       const base: Point[] = view.structures.filter((s) => WallProcess.BASE.includes(s.structureType)).map((s) => ({ x: s.pos.x, y: s.pos.y }));
@@ -224,8 +228,9 @@ export class WallProcess extends ColonyChild {
     const lineHits = wall.t.filter((t) => hitsAt.has(t)).map((t) => hitsAt.get(t)!);
     const weakestNow = lineHits.length > 0 ? Math.min(...lineHits) : 0;
     const enough = Tuning.SOURCE_LINE_AFTER_SHARE * (Tuning.RAMPART_HITS[level] ?? 0);
-    const waits =
-      lineHits.length < wall.t.length
+    const waits = Tuning.SOURCE_LINE_HOLD
+      ? "held until the owner has chosen how well miners and haulers are to be shielded"
+      : lineHits.length < wall.t.length
         ? "the line that stands is not whole"
         : weakestNow < enough
           ? `the weakest rampart of the line that stands is still under ${enough} hits`

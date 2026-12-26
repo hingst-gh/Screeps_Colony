@@ -1548,36 +1548,47 @@ towers cannot hold (or no tower). `explain("Defense W24S27")` shows it.
 
 ### Sources inside the ramparts
 
-So that a besieged room goes on harvesting, the Walls process brings
-its sources inside the ramparts where that is cheap enough. The base's
-own line is never moved for this. Ramparts are added to it and kept
-apart from it, so an enemy who breaks them has taken a source and not
-the base, and nothing has to be taken down to change over.
+So that a besieged room goes on harvesting, the rampart line takes the
+room's sources in where that is cheap enough. There is one line: the
+shortest that shuts the base, each miner's tile and its road home off
+from every exit. What counts is the wall in the end. A stretch that the
+wider line makes needless is given up, so the count often does not grow
+at all: in W29S22 the line round the base alone and the line round base
+and both sources are both 23 tiles.
 
-"Inside" means out of range as well as out of reach: ranged attacks
-carry 3 tiles over rock and ramparts. For each source two ways are
-compared and the one with fewer ramparts is taken:
+Walled in is not out of range: ranged attacks carry 3 tiles over rock
+and ramparts. How far miners and haulers are shielded from that is one
+setting, `SOURCE_LINE_SHIELD`:
 
-- more line round the source, the fewest ramparts that shut the miner
-  and its way home off from every exit with 3 tiles to spare, counting
-  the base's line as standing (a minimum cut, like the line itself);
-- ramparts over the miner's tile and over every tile of its way home
-  that an enemy could fire on. A creep on a rampart cannot be hurt
-  until the rampart is gone, and no other player can step onto it.
+- `miner` (the owner's choice): a rampart over each miner that stands
+  within range of ground an enemy can reach. A creep on a rampart cannot
+  be hurt until the rampart is gone. Haulers can be fired on where the
+  road runs within 3 tiles of the outside.
+- `range`: the line is drawn wide enough that no enemy comes within 3
+  tiles of a miner or its road (31 tiles in W29S22), or the road tiles
+  within range get ramparts, whichever makes the smaller wall.
+- `none`: walled in and nothing more.
 
-One source may add 15 ramparts and all together 25. A rampart costs
-0.03 energy a tick to keep against 10 a tick from a source; raising it
-costs a hundredth of the level's goal in energy. The cheapest source is
-taken first, each has to fit the limit by itself, and one that does not
-is left outside. A source by the room's edge, where no rampart may
-stand, is left outside too. With a league, nothing is added that shuts
-a way through the room.
+One source may add 10 ramparts to the wall in the end and all together
+15, counted against the line round the base alone. The cheapest source
+is taken first and each has to fit by itself. A source whose miner or
+road lies by the room's edge, where no rampart may stand, is left
+outside. With a league, no way through the room is shut that the line
+round the base leaves open.
 
-The added ramparts are planned from level 4 once storage stands, and
-their sites are placed only when the base's line stands whole with its
-weakest rampart at half the level's goal, storage holds 10,000 energy
-and no war or enemy force is on. `explain("Walls ROOM")` says for each
-source whether it is inside, how, and at what cost.
+**Changing over.** A line that stands is never given up for a plan. The
+new line is raised beside it, and only when the line that stands is
+whole with its weakest rampart at half the level's goal, storage holds
+10,000 energy and no war or enemy force is on. The old line stays the
+line for defenders, gates and safe mode until every rampart of the new
+one stands and its weakest is as strong as the old line's weakest (or
+as strong as builders raise a rampart in peace). Then the new one is
+the line, and the old ramparts it made needless are no longer mended.
+They decay by themselves, 300 hits every 100 ticks, and still stand in
+an enemy's way until then. Nothing is destroyed. A plan made again
+keeps the standing line wherever another of the same length would do,
+so ramparts do not move for nothing. `explain("Walls ROOM")` shows each
+source's verdict, the new line's progress and what it waits for.
 
 ### Gates for the league
 
@@ -1969,7 +1980,7 @@ is removed once a live check has seen it work.
 
 | What | Runs when | Look for | Change note |
 |---|---|---|---|
-| Sources inside the ramparts | Level 4, storage standing, the base's line whole and half raised, 10,000 energy in storage, no enemy about | `explain("Walls ROOM")` listing each source as inside or left outside with the cost; "Placed N rampart sites that bring sources inside" in its log; ramparts over the miner and along its road; under attack, the miner still digging and haulers unhurt on the covered tiles | 0142 |
+| Sources inside the rampart line, and the change-over to a new line | Level 4 with storage: the line is planned again round base and sources. Change-over starts when the standing line is whole and half raised, storage holds 10,000 energy, no enemy about | `explain("Walls ROOM")` listing each source as inside or left outside with the cost, and "A new line of N tiles is being raised"; "Placed N rampart sites on the new line" in its log; later "The new rampart line ... is the line from now on" with the old ramparts' hits falling and none mended; a rampart over each miner | 0142, 0156 |
 | Invader strongholds | Controller level 6, and a stronghold (core above level 0) known within 4 rooms | `explain("Strongholds ROOM")` listing it with "Leave it alone", "Wait for it to go" or "Attack" and the numbers; on an attack, creeps of role fort, "The squad goes into ROOM", then "The core ... is destroyed" and loot arriving in the terminal; hunters staying in a keeper room while a stronghold there still deploys. Rules and costs: `docs/guide/strongholds.md` | 0132 |
 | Sharing boost compounds | Two rooms with terminals, one with a lab holding under 1,500 of a compound another holds over 3,000 of | "sends 1500 XUH2O to ..." in `explain("Share")`; a room under attack served first | 0068 |
 | Boosted upgraders | Labs and 30 GH, GH2O (or XGH2O at level 8) per WORK part in the room | "goes to the labs for 450 GH" in Upgrade's log; the upgrader's WORK parts boosted; "Boosted so far" rising in `explain("Upgrade ROOM")`; it gives up after 300 ticks if the labs are busy | 0068 |
