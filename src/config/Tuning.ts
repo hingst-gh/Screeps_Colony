@@ -805,6 +805,15 @@ export const Tuning = {
   SQUAD_MORE_PLAYS: 30,
   // Most TOUGH parts tried in front of a close fighter.
   SQUAD_TOUGH_MAX: 6,
+  // A group of Invaders that killed a guard of ours is counted this
+  // much stronger for each guard lost to it (parts and hit points), up
+  // to GUARD_LOST_MAX guards, for GUARD_LOST_MEMORY ticks.
+  GUARD_LOST_STEP: 0.5,
+  GUARD_LOST_MAX: 3,
+  GUARD_LOST_MEMORY: 1500,
+  // Creeps of an incomplete squad wait in the staging room this long,
+  // then come home to wait there.
+  GUARD_STAGE_WAIT_TICKS: 600,
   // What a unit of a boost compound is reckoned to be worth in energy,
   // by tier (1 to 3), when a boosted squad is set against a plain one.
   SQUAD_BOOST_WORTH: [2, 4, 8],

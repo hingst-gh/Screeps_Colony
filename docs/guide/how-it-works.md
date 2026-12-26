@@ -533,6 +533,26 @@ rooms that have sources. It never fights other players.
   not asked again for 1,500, and the planning colony makes it all.
 - **During the fight** the squad chosen is kept while the group only
   gets weaker; nothing is worked out anew as enemies fall.
+- **Staging: nobody goes in alone.** A squad of more than one creep
+  acts only while it is complete. It gathers at home, walks to the
+  room before the target where that is not home, and goes in when all
+  of it stands there; the first through the door waits just inside for
+  the rest unless an enemy is close. When the squad loses a creep, the
+  rest pull back to the staging room and a replacement waits with
+  them. Meanwhile the enemy is weighed again: a group that has killed
+  a guard of ours is counted 50% stronger for each guard lost (up to
+  three, for 1,500 ticks), so the next squad is larger. They go in
+  when the squad then wanted is complete. Creeps kept waiting in the
+  staging room for 600 ticks come home and wait there. Squads made by
+  two colonies keep their own timing (both parts leave so as to arrive
+  together).
+- **What is counted of an Invader.** Its parts at their boosted worth,
+  all its hit points (a creep with WORK or spare MOVE parts keeps its
+  weapons longer than its weapons alone suggest), and boosted TOUGH in
+  front with the share of damage it lets through.
+- **A guard with no weapon left** (no ATTACK, RANGED_ATTACK or HEAL
+  part working, and no healer of ours beside it) walks home and is
+  taken apart at the spawn, so that a whole one is made in its place.
 - **The part order is chosen with the squad.** Fighting bodies are
   built TOUGH, MOVE, weapons: that keeps the weapons longest. Its weak
   spot is a creep that has lost its MOVE parts and is left standing out
@@ -1994,5 +2014,6 @@ is removed once a live check has seen it work.
 | Squad bodies cut to the fight: fewer sets, close fighters, TOUGH in front | A group in a room where we dig that the room's largest bodies would beat with much to spare | `explain("Guard ROOM")` names bodies, for example "2 close fighters (7 sets)", with the cost and "at full size" beside it; the creeps made have that many parts; the squad still wins | 0141 |
 | One squad made by two colonies | A group that needs two or more creeps, in a room within three rooms of a second colony of ours with a spawn | `explain("Guard ROOM")` of the planning colony says "... of them is made by our colony X", the sister's says "this colony makes part of it"; nobody leaves before all stand; both parts are in the room within about 50 ticks of each other | 0143 |
 | Fighting bodies with MOVE in front and weapons behind | Any guard, close fighter, ranged guard, healer or home defender made after note 0144 takes damage | The creep's parts read TOUGH, MOVE, then weapons; hurt, it slows down but its ATTACK, RANGED_ATTACK or HEAL parts are the last to go | 0144 |
+| Squads stage, pull back after a loss, and unarmed guards come home | A squad of two or more is sent, or a guard is killed or loses its weapons in a room outside | Decisions of `Guard ROOM` read "pulls back from ... nobody fights there alone", "has no weapon left working and comes home", and the squad line says the group "has killed N of our guards and is counted ...% stronger" | 0147 |
 | Part order chosen with the squad | A squad of close fighters or guards without a healer is sent against a group with ranged attack | `explain("Guard ROOM")` says "weapons on both sides of MOVE"; those creeps' bodies read TOUGH, weapons, MOVE, weapons | 0146 |
 | Boosted squads for rooms outside | A colony with labs and storage holds more than 600 of a fighting compound (for example XUH2O, XKHO2, XLHO2, XGHO2 or their lower tiers) while a group stands in a room it uses that no plain squad beats, or only at more cost | `explain("Guard ROOM")` says "boosted with ..."; the squad's creeps stand at the labs before gathering, and `colony.boosts` names them meanwhile | 0145 |

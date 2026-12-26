@@ -54,7 +54,13 @@ export class DefencePlan {
     const front: Part[] = [...shield, ...Array(n(r.work)).fill("work"), ...Array(n(r.attack)).fill("attack"), ...Array(n(r.ranged)).fill("ranged")];
     const moves: Part[] = Array(Math.max(1, Math.min(front.length - shield.length + n(r.heal), 50 - front.length - n(r.heal)))).fill("move");
     const heals: Part[] = Array(n(r.heal)).fill("heal");
-    const body: Part[] = (weaponsLast ? [...shield, ...moves, ...front.slice(shield.length), ...heals] : [...front, ...moves, ...heals]).slice(-50);
+    // A creep seen with more hit points than these parts hold has other
+    // parts too (WORK, CARRY, more MOVE). In the weapons-last body they
+    // go in front, as on an Invader, so its weapons last as long as the
+    // real creep's do.
+    const known = front.length + moves.length + heals.length;
+    const pad: Part[] = weaponsLast && r.hits !== undefined ? Array(Math.max(0, Math.min(50, Math.ceil(r.hits / 100)) - known)).fill("other") : [];
+    const body: Part[] = (weaponsLast ? [...shield, ...pad, ...moves, ...front.slice(shield.length), ...heals] : [...front, ...moves, ...heals]).slice(-50);
     return { id, side: 1, x, y, body, hits: Math.min(r.hits ?? Infinity, body.length * 100), power: power > 1 ? power : undefined, tough: shield.length > 0 ? r.soak : undefined };
   }
 
