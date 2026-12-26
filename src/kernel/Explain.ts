@@ -163,20 +163,49 @@ export class Explain {
       if (Memory.wanted) delete Memory.wanted[room];
       return show(`Rooms agreed with our allies for us to claim: ${list.join(", ")}. While you have allies, the bot claims no other room.`);
     };
-    // The guard squad for a room we use, set by hand: how many guards
-    // (close combat), ranged guards and healers go there when enemies
-    // hold it. squad("ROOM") alone takes the setting off again, and
-    // the bot chooses the cheapest mix that wins by itself.
-    g.squad = (room: string, guards?: number, ranged?: number, healers?: number) => {
+    // The guard squad for a room we use, set by hand. Either numbers:
+    // squad("ROOM", guards, ranged, healers, fighters), each creep as
+    // large as the home room makes it. Or a list that also gives the
+    // bodies: squad("ROOM", { guard: [2, 3, 4], healer: 1 }) is two
+    // guards of 3 sets with 4 TOUGH in front, and one full-size healer.
+    // squad("ROOM") alone takes the setting off again, and the bot
+    // chooses the cheapest squad that wins by itself.
+    g.squad = (room: string, guards?: number | Record<string, number | number[]>, ranged?: number, healers?: number, fighters?: number) => {
       const all = (Memory.squads ??= {});
-      const whole = (n: number | undefined): number => Math.max(0, Math.min(6, Math.floor(n ?? 0)));
-      if (!room) return show(`Squads set by hand: ${Object.entries(all).map(([r, m]) => `${r}: ${m.guard ?? 0} guards, ${m.archer ?? 0} ranged, ${m.medic ?? 0} healers`).join("; ") || "none"}. squad("ROOM", guards, ranged, healers) sets one, squad("ROOM") takes it off.`);
-      if (guards === undefined && ranged === undefined && healers === undefined) {
+      const whole = (n: number | undefined, most = 6): number => Math.max(0, Math.min(most, Math.floor(Number(n) || 0)));
+      const say = (r: string): string => {
+        const m = all[r];
+        const one = (kind: string, name: string): string => {
+          const f = m.forms?.[kind];
+          return `${(m as Record<string, number | undefined>)[kind] ?? 0} ${name}${f ? ` (${f.sets} sets${f.tough ? `, ${f.tough} TOUGH` : ""})` : ""}`;
+        };
+        return `${one("guard", "guards")}, ${one("archer", "ranged guards")}, ${one("medic", "healers")}, ${one("defender", "close fighters")}`;
+      };
+      if (!room) return show(`Squads set by hand: ${Object.keys(all).map((r) => `${r}: ${say(r)}`).join("; ") || "none"}. squad("ROOM", guards, ranged, healers, fighters) sets one; squad("ROOM", { guard: [2, 3, 4], healer: 1 }) also sets bodies as [how many, sets, TOUGH]; squad("ROOM") takes it off.`);
+      if (guards === undefined && ranged === undefined && healers === undefined && fighters === undefined) {
         delete all[room];
-        return show(`${room}: no squad set by hand. The bot chooses the cheapest mix that wins in its battle model; explain("Guard HOME") shows it.`);
+        return show(`${room}: no squad set by hand. The bot chooses the cheapest squad that wins in its battle model; explain("Guard HOME") shows it.`);
       }
-      all[room] = { guard: whole(guards), archer: whole(ranged), medic: whole(healers) };
-      return show(`${room}: when enemies we may fight hold it, ${all[room].guard} guards, ${all[room].archer} ranged guards and ${all[room].medic} healers go, each as large as the home room's spawn allows, whatever the cost. squad("${room}") takes this off.`);
+      if (typeof guards === "object") {
+        const kinds: Record<string, string> = { guard: "guard", guards: "guard", ranged: "archer", archer: "archer", healer: "medic", healers: "medic", medic: "medic", fighter: "defender", fighters: "defender", defender: "defender" };
+        const entry: NonNullable<Memory["squads"]>[string] = {};
+        const unknown: string[] = [];
+        for (const [word, value] of Object.entries(guards)) {
+          const kind = kinds[word] as "guard" | "archer" | "medic" | "defender" | undefined;
+          if (!kind) {
+            unknown.push(word);
+            continue;
+          }
+          const [count, sets, tough] = Array.isArray(value) ? value : [value];
+          entry[kind] = whole(count);
+          if (sets !== undefined || tough !== undefined) (entry.forms ??= {})[kind] = { sets: sets === undefined ? 50 : Math.max(1, whole(sets, 50)), tough: whole(tough, 24) };
+        }
+        if (unknown.length > 0) return show(`Not understood: ${unknown.join(", ")}. Use guard, ranged, healer and fighter, each a number or [how many, sets, TOUGH].`);
+        all[room] = entry;
+      } else {
+        all[room] = { guard: whole(guards), archer: whole(ranged), medic: whole(healers), defender: whole(fighters) };
+      }
+      return show(`${room}: when enemies we may fight hold it, ${say(room)} go, whatever they cost. Bodies without sizes are as large as the home room's spawn allows; sizes are cut to what it can make. A set is 3 ATTACK, 1 RANGED_ATTACK, 4 MOVE for a guard; 1 RANGED_ATTACK, 1 MOVE for a ranged guard; 1 HEAL, 1 MOVE for a healer; 1 ATTACK, 1 MOVE for a close fighter. explain("Guard HOME") shows how the battle model expects the squad to do. squad("${room}") takes the setting off.`);
     };
     g.designate = (room: string) => {
       const list = (Memory.designated ??= []);

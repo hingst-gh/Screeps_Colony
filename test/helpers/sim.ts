@@ -79,6 +79,7 @@ const C = {
   ATTACK: "attack",
   RANGED_ATTACK: "ranged_attack",
   HEAL: "heal",
+  MAX_CREEP_SIZE: 50,
   ATTACK_POWER: 30,
   RANGED_ATTACK_POWER: 10,
   HEAL_POWER: 12,
