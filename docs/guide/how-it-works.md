@@ -510,6 +510,19 @@ rooms that have sources. It never fights other players.
 - **Help from a sister.** A colony that cannot answer a group says so,
   and a colony of ours within two rooms of the place makes the same
   choice with its own, larger creeps.
+- **One squad from two colonies.** A squad of two or more creeps is
+  shared with a colony of ours within three rooms of the place that has
+  a spawn and no trouble of her own. The colony that answers plans the
+  squad; the creeps are shared out turn about, dearest first, and the
+  sister only gets bodies her spawn can make. The squad stands in about
+  half the time and neither room pays for all of it. Where no squad of
+  six wins, one of seven to twelve is tried with a sister to help.
+  Nobody leaves until the whole squad stands; then the part with the
+  longer way goes first (50 ticks a room), so both arrive at about the
+  same time. A sister who has not made her part within 600 ticks is
+  not asked again for 1,500, and the planning colony makes it all.
+- **During the fight** the squad chosen is kept while the group only
+  gets weaker; nothing is worked out anew as enemies fall.
 - **Invader cores.** A level 0 core only reserves the room's controller,
   which stops all harvesting there. One guard is sent to destroy it.
   Higher levels are strongholds and are left alone.
@@ -1903,3 +1916,4 @@ is removed once a live check has seen it work.
 | Mixed squads: guards, ranged guards and healers chosen by the battle model | Armed Invaders or a hostile player's fighters in a room where we dig that one or two guards cannot beat | `explain("Guard ROOM")` names the mix ("2 ranged guards, 1 healer"), its cost and the expected fight; the squad gathers at home, goes in together and wins; a healer stays beside the fighters | 0140 |
 | A squad set by hand | You type `squad("ROOM", guards, ranged, healers)` while enemies we may fight hold that room | `explain("Guard ROOM")` says "set by hand" with the battle model's forecast; exactly that mix is made | 0140 |
 | Squad bodies cut to the fight: fewer sets, close fighters, TOUGH in front | A group in a room where we dig that the room's largest bodies would beat with much to spare | `explain("Guard ROOM")` names bodies, for example "2 close fighters (7 sets)", with the cost and "at full size" beside it; the creeps made have that many parts; the squad still wins | 0141 |
+| One squad made by two colonies | A group that needs two or more creeps, in a room within three rooms of a second colony of ours with a spawn | `explain("Guard ROOM")` of the planning colony says "... of them is made by our colony X", the sister's says "this colony makes part of it"; nobody leaves before all stand; both parts are in the room within about 50 ticks of each other | 0142 |

@@ -807,6 +807,16 @@ export const Tuning = {
   SQUAD_TOUGH_MAX: 6,
   // Ticks allowed for the squad's walk when that time is counted.
   GUARD_SQUAD_WALK_TICKS: 100,
+  // A sister colony within this many rooms of the place makes part of
+  // a squad of two or more.
+  GUARD_POOL_RANGE: 3,
+  // Ticks a squad creep is reckoned to need per room on its way, to
+  // time two colonies' parts of a squad to arrive together.
+  GUARD_POOL_ROOM_TICKS: 50,
+  // A sister gets this long to make her part; after that the planning
+  // colony makes the whole squad and does not ask her again for a while.
+  GUARD_POOL_WAIT_TICKS: 600,
+  GUARD_POOL_RETRY_TICKS: 1500,
   // A colony that cannot answer a group says so; one of ours within
   // this many rooms of the place may answer instead. The call is
   // renewed every tick and counts for this long.
