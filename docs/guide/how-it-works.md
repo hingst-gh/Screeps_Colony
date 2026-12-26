@@ -1548,6 +1548,9 @@ towers cannot hold (or no tower). `explain("Defense W24S27")` shows it.
 
 ### Sources inside the ramparts
 
+On hold: which designs are to be tested in the simulator first is in
+[rampart-designs-to-test.md](rampart-designs-to-test.md).
+
 So that a besieged room goes on harvesting, the rampart line takes the
 room's sources in where that is cheap enough. There is one line: the
 shortest that shuts the base, each miner's tile and its road home off
