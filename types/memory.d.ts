@@ -78,7 +78,7 @@ type KeeperBodyKind = `hunter_${number}` | `lairMiner_${number}`;
 interface SpawnRequest {
   key: string; // "hauler", or "miner:<sourceId>"
   role: Role;
-  kind: "worker" | "miner" | "linkMiner" | "hauler" | "smallHauler" | "roadHauler" | "upgrader" | "defender" | "archer" | "remoteMiner" | "reservedMiner" | "reserver" | "claimer" | "guard" | "scout" | "mineralMiner" | "keeper" | "depositMiner" | KeeperBodyKind | BankBodyKind | SiegeBodyKind; // which body recipe
+  kind: "worker" | "miner" | "linkMiner" | "hauler" | "smallHauler" | "roadHauler" | "upgrader" | "defender" | "archer" | "remoteMiner" | "reservedMiner" | "reserver" | "claimer" | "guard" | "medic" | "scout" | "mineralMiner" | "keeper" | "depositMiner" | KeeperBodyKind | BankBodyKind | SiegeBodyKind; // which body recipe
   want: number; // how many should be alive
   for?: string; // the colony the creep will belong to, when it is made for another room (settlers)
   priority: number;
@@ -252,7 +252,7 @@ interface RoomIntelMemory {
   coreAt?: { x: number; y: number }; // where it stands
   coreDeploy?: number; // a stronghold still deploying: the tick its towers appear
   coreUntil?: number; // the tick it collapses by itself, when its timer was seen
-  npc?: { n: number; attack: number; ranged: number; heal: number; hits: number; until?: number }; // armed Invader creeps at that look, and the tick the last of them dies of age
+  npc?: { n: number; attack: number; ranged: number; heal: number; hits: number; until?: number; u?: number[][] }; // armed Invader creeps at that look, the tick the last of them dies of age, and each one as [ATTACK, RANGED_ATTACK, HEAL, hits]
   dnpc?: boolean; // the danger below came from Invader creeps only
   others: string[]; // other players whose creeps were there
   back?: number; // an ally attacked our creeps here: we stay out until this tick
@@ -322,6 +322,7 @@ interface GateMemory {
 }
 
 interface Memory {
+  squads?: { [room: string]: { guard?: number; archer?: number; medic?: number } }; // a room's guard squad set by hand with squad()
   gates?: GateMemory;
   schema?: number;
   kernel?: KernelMemory;

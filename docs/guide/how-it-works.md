@@ -452,21 +452,43 @@ rooms that have sources. It never fights other players.
   guards would win: their damage must beat the group's healing, and the
   damage they take before the group is dead must stay under 70% of their
   health. One or two guards are sent without further sums.
-- **Is the room worth a fight?** A group two guards could not beat gets
-  one evaluation, the same for Invaders and for a hostile player's
-  force (`GuardPlan.answer`): the smallest squad of up to six that wins,
-  what it costs, and what the room's sources (and those reached through
-  it, for all our colonies) bring in the time won. For Invaders that
-  time runs until the last of them dies of age; for a player's force it
-  is a creep's life, because they come back. The time to make the squad
-  and walk there is taken off. The squad is sent when it costs no more
-  than it wins back; otherwise the room is waited out, and
-  `explain("Guard ROOM")` gives both numbers.
-- **Together.** A squad waits at home until all its guards are made and
+- **What a squad is made of.** Three kinds of creep, each built as
+  large as the home room's spawn allows:
+  - *guard*: close combat with some reach. Sets of 3 ATTACK, 1
+    RANGED_ATTACK and 4 MOVE (590 energy a set, 100 damage a tick), up
+    to 6 sets.
+  - *ranged guard*: 1 RANGED_ATTACK and 1 MOVE a set (200 energy, 10
+    damage a tick from three tiles), up to 10 sets. It steps back from
+    anything that strikes hand to hand.
+  - *healer*: 1 HEAL and 1 MOVE a set (300 energy, mends 12 a tick
+    beside a creep or 4 from a distance), up to 10 sets. It keeps beside
+    the fighters and mends the most hurt.
+- **Which mix goes.** Every mix of the three kinds up to six creeps is a
+  candidate. They are played in the battle model from the cheapest up,
+  against the enemy creeps as they were seen one by one, and the first
+  that wins is taken: the cheapest squad that wins
+  (`src/combat/SquadPlan.ts`). A mix whose damage could not get through
+  all the group's healing at once is not even played. The same choice
+  is made for Invaders and for a hostile player's force; against a
+  player's raiders the squad is ranged guards and healers only, because
+  raiders keep away from close fighters.
+- **Is the room worth a fight?** A squad that costs no more than two
+  guards goes without further sums. A dearer one is sent when it costs
+  no more than what the room's sources (and those reached through it,
+  for all our colonies) bring in the time won. For Invaders that time
+  runs until the last of them dies of age; for a player's force it is a
+  creep's life, because they come back. The time to make the squad and
+  walk there is taken off. Otherwise the room is waited out, and
+  `explain("Guard ROOM")` gives the squad, its cost and the gain.
+- **By hand.** `squad("ROOM", guards, ranged, healers)` sets the mix for
+  a room yourself; it goes whatever it costs when enemies we may fight
+  hold that room, and `explain` says how the battle model expects it to
+  do. `squad("ROOM")` takes the setting off, `squad()` lists them.
+- **Together.** A squad waits at home until all its creeps are made and
   then goes in as one. A replacement follows the others.
 - **Help from a sister.** A colony that cannot answer a group says so,
   and a colony of ours within two rooms of the place makes the same
-  evaluation with its own, larger guards.
+  choice with its own, larger creeps.
 - **Invader cores.** A level 0 core only reserves the room's controller,
   which stops all harvesting there. One guard is sent to destroy it.
   Higher levels are strongholds and are left alone.
@@ -1857,3 +1879,5 @@ is removed once a live check has seen it work.
 | Thrift: fewer remote sources while CPU is short | The CPU bucket under 4,000 and lower than 100 ticks before | A log line "The CPU bucket is at N and falling: thrift level 1"; `thrift()` shows the level; `explain("Outposts ROOM")` wants one source fewer; the bucket recovers and the level comes off | 0081 |
 | Second room claimed from controller level 3 | A colony at level 3 with 800 spawn capacity, a free room on the account and an agreed room in reach | `explain("Expansion")` names the room; a claimer is made; watch that the home room still gets its tower and ramparts on time | 0097 |
 | Guards for a young colony that cannot defend itself | Armed Invaders in a room of ours with no tower and under 550 spawn capacity, a grown colony within 4 rooms | `explain("Guard PARENT")` names the young room and the guards wanted; the young room's log says "No defenders are made here" | 0103 |
+| Mixed squads: guards, ranged guards and healers chosen by the battle model | Armed Invaders or a hostile player's fighters in a room where we dig that one or two guards cannot beat | `explain("Guard ROOM")` names the mix ("2 ranged guards, 1 healer"), its cost and the expected fight; the squad gathers at home, goes in together and wins; a healer stays beside the fighters | 0140 |
+| A squad set by hand | You type `squad("ROOM", guards, ranged, healers)` while enemies we may fight hold that room | `explain("Guard ROOM")` says "set by hand" with the battle model's forecast; exactly that mix is made | 0140 |

@@ -163,6 +163,21 @@ export class Explain {
       if (Memory.wanted) delete Memory.wanted[room];
       return show(`Rooms agreed with our allies for us to claim: ${list.join(", ")}. While you have allies, the bot claims no other room.`);
     };
+    // The guard squad for a room we use, set by hand: how many guards
+    // (close combat), ranged guards and healers go there when enemies
+    // hold it. squad("ROOM") alone takes the setting off again, and
+    // the bot chooses the cheapest mix that wins by itself.
+    g.squad = (room: string, guards?: number, ranged?: number, healers?: number) => {
+      const all = (Memory.squads ??= {});
+      const whole = (n: number | undefined): number => Math.max(0, Math.min(6, Math.floor(n ?? 0)));
+      if (!room) return show(`Squads set by hand: ${Object.entries(all).map(([r, m]) => `${r}: ${m.guard ?? 0} guards, ${m.archer ?? 0} ranged, ${m.medic ?? 0} healers`).join("; ") || "none"}. squad("ROOM", guards, ranged, healers) sets one, squad("ROOM") takes it off.`);
+      if (guards === undefined && ranged === undefined && healers === undefined) {
+        delete all[room];
+        return show(`${room}: no squad set by hand. The bot chooses the cheapest mix that wins in its battle model; explain("Guard HOME") shows it.`);
+      }
+      all[room] = { guard: whole(guards), archer: whole(ranged), medic: whole(healers) };
+      return show(`${room}: when enemies we may fight hold it, ${all[room].guard} guards, ${all[room].archer} ranged guards and ${all[room].medic} healers go, each as large as the home room's spawn allows, whatever the cost. squad("${room}") takes this off.`);
+    };
     g.designate = (room: string) => {
       const list = (Memory.designated ??= []);
       if (typeof room === "string" && !list.includes(room)) list.push(room);
