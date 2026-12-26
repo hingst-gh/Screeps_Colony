@@ -2,7 +2,7 @@ import { Arsenal } from "../siege/Arsenal";
 import { Tuning } from "../config/Tuning";
 import { KeeperPlan } from "../keepers/KeeperPlan";
 
-export type BodyKind = "worker" | "miner" | "linkMiner" | "hauler" | "smallHauler" | "roadHauler" | "upgrader" | "defender" | "archer" | "remoteMiner" | "reservedMiner" | "reserver" | "claimer" | "guard" | "scout" | "mineralMiner" | "keeper" | "depositMiner" | KeeperBodyKind | BankBodyKind | SiegeBodyKind;
+export type BodyKind = "worker" | "miner" | "linkMiner" | "hauler" | "smallHauler" | "roadHauler" | "upgrader" | "defender" | "archer" | "remoteMiner" | "reservedMiner" | "reserver" | "claimer" | "guard" | "medic" | "scout" | "mineralMiner" | "keeper" | "depositMiner" | KeeperBodyKind | BankBodyKind | SiegeBodyKind;
 
 const COST: Record<string, number> = { work: 100, carry: 50, move: 50, attack: 80, ranged_attack: 150, heal: 250, tough: 10, claim: 600 };
 
@@ -27,6 +27,7 @@ export class Bodies {
     if (kind.startsWith("siegeRanged")) return 200;
     if (kind === "guard") return 130;
     if (kind === "archer") return 200;
+    if (kind === "medic") return 300;
     if (kind === "mineralMiner") return 350;
     if (kind === "linkMiner") return 800;
     if (kind === "keeper") return 150;
@@ -57,6 +58,12 @@ export class Bodies {
     if (kind === "defender") return Bodies.defender(energy);
     if (kind === "archer") return Bodies.archer(energy);
     if (kind === "guard") return Bodies.guard(energy);
+    // Squad healer: one MOVE per HEAL (300 energy a set), up to 10 sets,
+    // MOVE last so it can still walk when hurt.
+    if (kind === "medic") {
+      const sets = Math.min(10, Math.floor(energy / 300));
+      return [...Bodies.repeat(["heal"], sets), ...Bodies.repeat(["move"], sets)];
+    }
     // Digs the mineral and carries the load home itself: sets of
     // 2 WORK, 1 CARRY and 2 MOVE (350 energy), up to 10 sets.
     // Carries between storage, terminal and factory, which stand side

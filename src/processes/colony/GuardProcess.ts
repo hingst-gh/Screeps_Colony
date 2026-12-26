@@ -5,7 +5,10 @@ import { Rules } from "../../conduct/Rules";
 import { Conduct } from "../../conduct/Conduct";
 import { Tuning } from "../../config/Tuning";
 import { Bodies } from "../../creeps/Bodies";
-import { GuardPlan, type GuardAnswer, type NpcGroup } from "../../defense/GuardPlan";
+import { GuardPlan } from "../../defense/GuardPlan";
+import { SquadPlan, SQUAD_KINDS, type SquadChoice, type SquadKind, type SquadMix } from "../../combat/SquadPlan";
+import type { Raider } from "../../combat/DefencePlan";
+import type { Habit } from "../../combat/Playbooks";
 import { Intel } from "../../world/Intel";
 import { RoomView } from "../../world/RoomView";
 import { ColonyChild } from "./ColonyChild";
@@ -15,7 +18,7 @@ interface GuardJob {
   room: string;
   want: number;
   why: string;
-  kind: "guard" | "archer";
+  mix: SquadMix;
 }
 
 // Keeps the rooms next door workable. When armed Invader creeps or a weak
@@ -38,7 +41,6 @@ export class GuardProcess extends ColonyChild {
     if (!view) return;
     const home = this.roomName;
     const body = Bodies.build("guard", view.room.energyCapacityAvailable);
-    const archer = Bodies.build("archer", view.room.energyCapacityAvailable);
     const lines: string[] = [];
     const jobs: GuardJob[] = [];
 
@@ -50,18 +52,6 @@ export class GuardProcess extends ColonyChild {
     for (const room of worked) dug[room] = Game.time;
     for (const room of Object.keys(dug)) if (Game.time - dug[room] > Tuning.GUARD_DUG_MEMORY) delete dug[room];
     this.state.dug = dug;
-    // What a room's sources bring per tick while it is open, for all
-    // our colonies: the sources in it and those reached through it.
-    const income = (room: string): number =>
-      Object.values(Memory.colonies ?? {}).reduce(
-        (sum, c) => sum + (c.outposts?.sources ?? []).filter((x) => x.room === room || (x.via ?? []).includes(room)).reduce((n, x) => n + x.capacity / ENERGY_REGEN_TIME, 0),
-        0,
-      );
-    // One evaluation for Invaders and a hostile player's force alike
-    // (GuardPlan.answer): the squad that wins, against what the room
-    // brings in the time won.
-    const answerFor = (group: NpcGroup, unit: BodyPartConstant[], room: string, until: number): GuardAnswer =>
-      GuardPlan.answer(group, unit, Bodies.cost(unit), income(room), until - Game.time, (unit.length * CREEP_SPAWN_TIME) / Math.max(1, view.spawns.length));
     // Rooms a sister colony cannot clear by itself and asked help for.
     const asked: string[] = [];
     for (const [name, c] of Object.entries(Memory.colonies ?? {})) {
@@ -70,6 +60,58 @@ export class GuardProcess extends ColonyChild {
         if (Game.time - at <= Tuning.GUARD_HELP_TICKS && Game.map.getRoomLinearDistance(home, room) <= Tuning.GUARD_HELP_RANGE) asked.push(room);
       }
     }
+    // What a room's sources bring per tick while it is open, for all
+    // our colonies: the sources in it and those reached through it.
+    // A shut room's sources drop out of the plan for a while, so a
+    // room we dug in lately counts with the sources noted there.
+    const income = (room: string): number =>
+      Math.max(
+        Object.values(Memory.colonies ?? {}).reduce(
+          (sum, c) => sum + (c.outposts?.sources ?? []).filter((x) => x.room === room || (x.via ?? []).includes(room)).reduce((n, x) => n + x.capacity / ENERGY_REGEN_TIME, 0),
+          0,
+        ),
+        dug[room] !== undefined || asked.includes(room) ? ((Intel.of(room)?.sources.length ?? 0) * SOURCE_ENERGY_NEUTRAL_CAPACITY) / ENERGY_REGEN_TIME : 0,
+      );
+    // One evaluation for Invaders and a hostile player's force alike:
+    // the cheapest mix of guards, ranged guards and healers that wins
+    // in the battle model (combat/SquadPlan.ts), set against what the
+    // room brings in the time won. A squad that costs no more than two
+    // guards goes without that sum, as guards always did. The owner
+    // can set a room's mix by hand: squad("ROOM", guards, ranged, healers).
+    const capacity = view.room.energyCapacityAvailable;
+    const free = 2 * Bodies.cost(body);
+    const kept = (this.state.squads as { [room: string]: { sig: string; t: number; choice: SquadChoice } } | undefined) ?? {};
+    const live: typeof kept = {};
+    const single = (kind: SquadKind): SquadMix => ({ guard: 0, archer: 0, medic: 0, [kind]: 1 });
+    const answerFor = (enemies: Raider[], room: string, until: number, habit: Habit, always = false, kinds: SquadKind[] = SQUAD_KINDS): { mix: SquadMix; want: number; why: string; text: string } => {
+      const none: SquadMix = { guard: 0, archer: 0, medic: 0 };
+      const set = Memory.squads?.[room];
+      if (set) {
+        const mix: SquadMix = { guard: set.guard ?? 0, archer: set.archer ?? 0, medic: set.medic ?? 0 };
+        const choice = SquadPlan.given(enemies, mix, capacity, habit);
+        return { mix, want: choice.size, why: "", text: choice.text };
+      }
+      const sig = `${capacity}|${habit}|${kinds.join("")}|${enemies.map((e) => `${e.attack},${e.ranged},${e.heal},${Math.round((e.hits ?? 0) / 200)}`).join(";")}`;
+      const old = kept[room];
+      const choice = old && old.sig === sig && Game.time - old.t < Tuning.SQUAD_CHOICE_TICKS ? old.choice : SquadPlan.choose(enemies, capacity, Tuning.GUARD_SQUAD_MAX, habit, kinds);
+      live[room] = { sig, t: old && old.choice === choice ? old.t : Game.time, choice };
+      if (!choice.wins || choice.size === 0) return { mix: none, want: 0, why: choice.text, text: choice.text };
+      if (!always && choice.cost > free) {
+        const lead = SQUAD_KINDS.reduce((sum, kind) => sum + choice.mix[kind] * Bodies.build(kind, capacity).length * CREEP_SPAWN_TIME, 0) / Math.max(1, view.spawns.length);
+        const left = Math.max(0, Math.round(until - Game.time - lead - Tuning.GUARD_SQUAD_WALK_TICKS));
+        const gain = Math.round(income(room) * left);
+        if (choice.cost > gain * Tuning.GUARD_SQUAD_WORTH) {
+          return { mix: none, want: 0, why: `${SquadPlan.words(choice.mix)} would win but cost ${choice.cost} energy, more than the ${gain} the room's sources bring in the ${left} ticks won`, text: choice.text };
+        }
+      }
+      return { mix: choice.mix, want: choice.size, why: "", text: choice.text };
+    };
+    // The enemy creeps one by one where they were noted so, else the
+    // group's totals shared out evenly.
+    const spread = (n: number, attack: number, ranged: number, heal: number, hits: number): Raider[] =>
+      Array.from({ length: Math.max(1, n) }, () => ({ attack: attack / Math.max(1, n), ranged: ranged / Math.max(1, n), heal: heal / Math.max(1, n), work: 0, hits: hits / Math.max(1, n) }));
+    const invaders = (npc: NonNullable<RoomIntelMemory["npc"]>): Raider[] =>
+      npc.u && npc.u.length > 0 ? npc.u.map(([attack, ranged, heal, hits]) => ({ attack, ranged, heal, work: 0, hits })) : spread(npc.n, npc.attack, npc.ranged, npc.heal, npc.hits);
     const help: { [room: string]: number } = {};
     for (const room of [...new Set([...ScoutProcess.neighbours(home), ...Object.keys(dug), ...asked])]) {
       const intel = Intel.of(room);
@@ -79,28 +121,26 @@ export class GuardProcess extends ColonyChild {
       // A Hostile player's fighters where we dig, seen lately.
       const arm = dug[room] !== undefined && intel.arm && Game.time - intel.arm.at <= Tuning.GUARD_RAID_MEMORY ? intel.arm : undefined;
       if (arm && !group) {
-        const raid = { n: arm.n, attack: arm.a, ranged: arm.r, heal: arm.h, hits: arm.hp ?? arm.n * 1000 };
-        // Close fighters cannot reach a guard that keeps its distance.
-        // A player's force comes back: the time won is a creep's life.
-        const reply = answerFor({ ...raid, attack: 0 }, archer, room, Game.time + CREEP_LIFE_TIME);
+        // A player's raiders keep their distance, so the squad is
+        // ranged guards and healers, which their close fighters do not
+        // reach. And they come back: the time won is a creep's life.
+        const reply = answerFor(spread(arm.n, 0, arm.r, arm.h, arm.hp ?? arm.n * 1000), room, Game.time + CREEP_LIFE_TIME, "chase", false, ["archer", "medic"]);
         const what = `${arm.n} fighting ${arm.n === 1 ? "creep" : "creeps"} of a hostile player (${arm.a} ATTACK, ${arm.r} RANGED_ATTACK, ${arm.h} HEAL parts) seen where we dig`;
-        if (reply.want > 0) jobs.push({ room, want: reply.want, why: `${what} in ${room}`, kind: "archer" });
-        else lines.push(`${room}: ${what}. ${reply.why.replace(" guards of", " ranged guards of")}, so harvesters stay away until they are gone.`);
+        if (reply.want > 0) jobs.push({ room, want: reply.want, why: `${what} in ${room}; ${reply.text}`, mix: reply.mix });
+        else lines.push(`${room}: ${what}. No squad is sent: ${reply.why}. Harvesters stay away until they are gone.`);
         continue;
       }
       if (group) {
-        const reply = answerFor(group, body, room, group.until ?? intel.danger ?? Game.time);
-        const want = reply.want;
-        const whyNot = reply.why;
+        const reply = answerFor(invaders(group), room, group.until ?? intel.danger ?? Game.time, "chase");
         const what = `${group.n} armed Invader ${group.n === 1 ? "creep" : "creeps"} (${group.attack} ATTACK, ${group.ranged} RANGED_ATTACK, ${group.heal} HEAL parts)`;
-        if (want > 0) jobs.push({ room, want, why: `${what} in ${room}`, kind: "guard" });
+        if (reply.want > 0) jobs.push({ room, want: reply.want, why: `${what} in ${room}; ${reply.text}`, mix: reply.mix });
         else {
           // Another colony of ours nearby may have the bigger spawn.
           if (!asked.includes(room)) help[room] = Game.time;
-          lines.push(`${room}: ${what}. ${whyNot}, so harvesters wait at home until they are gone${asked.includes(room) ? "" : "; a colony of ours nearby may answer instead"}.`);
+          lines.push(`${room}: ${what}. No squad is sent: ${reply.why}. Harvesters wait at home until they are gone${asked.includes(room) ? "" : "; a colony of ours nearby may answer instead"}.`);
         }
       } else if (core) {
-        jobs.push({ room, want: 1, why: `an Invader core in ${room} holds its controller`, kind: "guard" });
+        jobs.push({ room, want: 1, why: `an Invader core in ${room} holds its controller`, mix: single("guard") });
       }
     }
 
@@ -118,11 +158,16 @@ export class GuardProcess extends ColonyChild {
       const group = GuardPlan.group(there.hostiles.filter((h) => Rules.isNpcEnemy(h.owner.username)));
       if (group.n === 0) continue;
       // A room we own is worth any squad that wins.
-      const want = GuardPlan.needed(group, body, Tuning.GUARD_SQUAD_MAX);
+      const foes = there.hostiles.filter((h) => Rules.isNpcEnemy(h.owner.username)).map((h) => {
+        const one = GuardPlan.group([h]);
+        return { attack: one.attack, ranged: one.ranged, heal: one.heal, work: 0, hits: one.hits };
+      });
+      const reply = answerFor(foes, ours.name, Game.time + CREEP_LIFE_TIME, "chase", true);
       const what = `${group.n} armed Invader ${group.n === 1 ? "creep" : "creeps"} in our young colony ${ours.name}, which cannot defend itself`;
-      if (want > 0) jobs.push({ room: ours.name, want, why: what, kind: "guard" });
-      else lines.push(`${ours.name}: ${what}. Too strong for ${Tuning.GUARD_SQUAD_MAX} guards of ${body.length} parts.`);
+      if (reply.want > 0) jobs.push({ room: ours.name, want: reply.want, why: `${what}; ${reply.text}`, mix: reply.mix });
+      else lines.push(`${ours.name}: ${what}. No squad is sent: ${reply.why}.`);
     }
+    this.state.squads = live;
 
     // One colony answers a room. When two of ours see the same Invader,
     // the one that already has a guard for it keeps the job; with none
@@ -136,7 +181,7 @@ export class GuardProcess extends ColonyChild {
         (name) =>
           name !== home &&
           (Object.values(Game.creeps).some((c) => c.memory.role === "guard" && c.memory.colony === name && c.memory.out === room) ||
-            (!mine && name < home && Memory.colonies![name].spawn?.[`guard:${room}`] !== undefined)),
+            (!mine && name < home && Object.keys(Memory.colonies![name].spawn ?? {}).some((key) => key === `guard:${room}` || key.startsWith(`guard:${room}:`)))),
       );
       if (sister && !mine) {
         lines.push(`${room}: ${jobs[i].why}. Left to our colony ${sister}, which answers it.`);
@@ -149,10 +194,14 @@ export class GuardProcess extends ColonyChild {
     // by themselves, so for them "under attack" means enemies inside it.
     const quiet = this.colony.threat < 2;
     const empty = !view.hostiles.some((h) => Rules.isNpcEnemy(h.owner.username) || Conduct.isHostile(h.owner.username));
-    const calmFor = (job: GuardJob): boolean => quiet || (job.kind === "archer" && empty);
+    const calmFor = (job: GuardJob): boolean => quiet || (job.mix.guard === 0 && empty);
     const able = body.length > 0 && this.stage >= 2;
+    // One wish for each kind of creep in a squad.
+    const keyOf = (room: string, kind: SquadKind): string => (kind === "guard" ? `guard:${room}` : `guard:${room}:${kind}`);
+    const wished = new Set<string>();
+    for (const job of jobs) if (able && calmFor(job)) for (const kind of SQUAD_KINDS) if (job.mix[kind] > 0) wished.add(keyOf(job.room, kind));
     for (const key of Object.keys(ColonyStore.of(home).spawn)) {
-      if (key.startsWith("guard:") && !(able && jobs.some((j) => `guard:${j.room}` === key && calmFor(j)))) ColonyStore.withdraw(home, key);
+      if (key.startsWith("guard:") && !wished.has(key)) ColonyStore.withdraw(home, key);
     }
     for (const job of jobs) {
       const calm = calmFor(job);
@@ -160,21 +209,24 @@ export class GuardProcess extends ColonyChild {
         lines.push(`${job.room}: ${job.why}. No guard is made ${calm ? "until the spawn can make one" : "while the home room is under attack"}.`);
         continue;
       }
-      ColonyStore.request(home, {
-        key: `guard:${job.room}`,
-        role: "guard",
-        kind: job.kind,
-        want: job.want,
-        priority: Tuning.SPAWN_PRIORITY_GUARD,
-        memory: { out: job.room },
-        by: this.label,
-        reason: job.why,
-      });
-      lines.push(`${job.room}: ${job.why}. ${job.want} ${job.kind === "archer" ? "ranged " : ""}${job.want === 1 ? "guard" : "guards"} of ${(job.kind === "archer" ? archer : body).length} parts wanted.`);
-      if (this.state[`told:${job.room}`] !== job.why) this.decide(`Ordered ${job.want} ${job.want === 1 ? "guard" : "guards"}: ${job.why}`);
+      for (const kind of SQUAD_KINDS) {
+        if (job.mix[kind] === 0) continue;
+        ColonyStore.request(home, {
+          key: keyOf(job.room, kind),
+          role: "guard",
+          kind,
+          want: job.mix[kind],
+          priority: Tuning.SPAWN_PRIORITY_GUARD,
+          memory: { out: job.room },
+          by: this.label,
+          reason: job.why,
+        });
+      }
+      lines.push(`${job.room}: ${job.why}. Wanted: ${SquadPlan.words(job.mix)}; they gather at home and go in together.`);
+      if (this.state[`told:${job.room}`] !== SquadPlan.words(job.mix)) this.decide(`Ordered ${SquadPlan.words(job.mix)}: ${job.why}`);
     }
     for (const key of Object.keys(this.state)) if (key.startsWith("told:")) delete this.state[key];
-    for (const job of jobs) this.state[`told:${job.room}`] = job.why;
+    for (const job of jobs) this.state[`told:${job.room}`] = SquadPlan.words(job.mix);
 
     const guards = ColonyStore.byRole(home, "guard");
     // Nothing to guard against for a while: the guards walk home and
@@ -245,6 +297,23 @@ export class GuardProcess extends ColonyChild {
       ? undefined
       : (view.structures.find((s) => s.structureType === STRUCTURE_INVADER_CORE && (s as StructureInvaderCore).level === 0) as StructureInvaderCore | undefined);
     const target = enemy ?? core;
+    // A healer of the squad: it keeps beside the fighters and mends
+    // the most hurt creep of ours in reach, itself included.
+    if (parts(creep, HEAL) > 0 && parts(creep, ATTACK) + parts(creep, RANGED_ATTACK) === 0) {
+      const ours = creep.room.find(FIND_MY_CREEPS) as Creep[];
+      const hurt = ours.filter((c) => c.hits < c.hitsMax && creep.pos.getRangeTo(c) <= 3).sort((a, b) => a.hits / a.hitsMax - b.hits / b.hitsMax)[0];
+      if (hurt) {
+        if (creep.pos.getRangeTo(hurt) <= 1) creep.heal(hurt);
+        else creep.rangedHeal(hurt);
+      }
+      const fighters = ours.filter((c) => c.name !== creep.name && c.memory.role === "guard" && c.body.some((p) => p.type === ATTACK || p.type === RANGED_ATTACK));
+      const lead = hurt && hurt.name !== creep.name ? hurt : fighters.sort((a, b) => creep.pos.getRangeTo(a) - creep.pos.getRangeTo(b))[0];
+      if (lead) {
+        delete creep.memory.task;
+        if (creep.pos.getRangeTo(lead) > 1) Mover.go(creep, lead, 1, { maxRooms: 1 });
+      }
+      return;
+    }
     if (!target) return; // the travel task walks it to the controller, where it waits
     const range = creep.pos.getRangeTo(target);
     if (range <= 3 && parts(creep, RANGED_ATTACK) > 0) creep.rangedAttack(target);

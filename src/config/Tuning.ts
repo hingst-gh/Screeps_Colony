@@ -785,6 +785,15 @@ export const Tuning = {
   // room's sources bring in the time the Invaders have left.
   GUARD_SQUAD_MAX: 6,
   GUARD_SQUAD_WORTH: 1,
+  // The battle model plays a squad's fight for at most this many ticks,
+  // and at most this many mixes are played for one group.
+  SQUAD_FIGHT_TICKS: 200,
+  SQUAD_PLAYS_MAX: 40,
+  // A squad's damage must beat all the group's healing by this factor
+  // before a mix is even played.
+  SQUAD_HEAL_MARGIN: 1.1,
+  // A choice of squad is kept this long while the group looks the same.
+  SQUAD_CHOICE_TICKS: 100,
   // Ticks allowed for the squad's walk when that time is counted.
   GUARD_SQUAD_WALK_TICKS: 100,
   // A colony that cannot answer a group says so; one of ours within

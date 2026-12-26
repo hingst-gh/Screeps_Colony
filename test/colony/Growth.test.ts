@@ -247,10 +247,33 @@ describe("Invaders in a room the colony harvests", () => {
     const kernel = newKernel();
     run(sim, kernel, 1200);
     const parts = [...Array(20).fill("ranged_attack"), ...Array(10).fill("heal"), ...Array(20).fill("move")];
-    for (let i = 0; i < 3; i++) sim.addCreep(`invader${i}`, parts, 24 + i, 25, "Invader", "W23S27").hits = 5000;
+    for (let i = 0; i < 8; i++) sim.addCreep(`invader${i}`, parts, 21 + i, 25, "Invader", "W23S27").hits = 5000;
     run(sim, kernel, 200);
     expect(sim.spawned.some((n) => n.startsWith("guard"))).toBe(false);
-    expect(Explain.explain(kernel, "Guard W24S27")).toContain("Too strong");
+    expect(Explain.explain(kernel, "Guard W24S27")).toContain("no mix of up to");
+  }, 120000);
+
+  it("sends a squad together against a group with healers that one guard could not beat", () => {
+    const sim = grown();
+    const kernel = newKernel();
+    run(sim, kernel, 1200);
+    // Four healers and two weak fighters, as seen live.
+    const healer = [...Array(5).fill("heal"), ...Array(5).fill("move")];
+    for (let i = 0; i < 4; i++) sim.addCreep(`healer${i}`, healer, 23 + i, 25, "Invader", "W23S27");
+    sim.addCreep("striker", ["attack", "move"], 24, 26, "Invader", "W23S27");
+    sim.addCreep("shooter", ["ranged_attack", "move"], 25, 26, "Invader", "W23S27");
+    let alone = 0;
+    let most = 0;
+    run(sim, kernel, 900, () => {
+      const guards = sim.creeps.filter((c) => c.my && c.memory.role === "guard" && !c.spawning);
+      most = Math.max(most, guards.length);
+      const wish = Object.entries(Memory.colonies!.W24S27.spawn).filter(([k]) => k.startsWith("guard:")).reduce((n, [, w]) => n + (w as { want: number }).want, 0);
+      // Nobody walks in before the whole squad stands.
+      if (wish > 1 && guards.length < wish && guards.length > 0 && guards.every((g) => g.pos.roomName !== "W24S27")) alone++;
+    });
+    expect(most).toBeGreaterThanOrEqual(2);
+    expect(alone).toBe(0);
+    expect(sim.creeps.some((c) => c.owner.username === "Invader" && c.pos.roomName === "W23S27")).toBe(false);
   }, 120000);
 
   it("destroys a weak Invader core, and never goes near a stronghold", () => {
