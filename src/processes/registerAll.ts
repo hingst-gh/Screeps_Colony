@@ -17,6 +17,7 @@ import { MineralProcess } from "./colony/MineralProcess";
 import { TradeProcess } from "./colony/TradeProcess";
 import { LinkProcess } from "./colony/LinkProcess";
 import { WallProcess } from "./colony/WallProcess";
+import { GateProcess } from "./colony/GateProcess";
 import { ReserveProcess } from "./colony/ReserveProcess";
 import { PioneerProcess } from "./colony/PioneerProcess";
 import { ScoutProcess } from "./colony/ScoutProcess";
@@ -59,6 +60,7 @@ export function registerAll(registry: ProcessRegistry): ProcessRegistry {
   registry.register(OutpostsProcess.TYPE, OutpostsProcess);
   registry.register(ReserveProcess.TYPE, ReserveProcess);
   registry.register(WallProcess.TYPE, WallProcess);
+  registry.register(GateProcess.TYPE, GateProcess);
   registry.register(LinkProcess.TYPE, LinkProcess);
   registry.register(GuardProcess.TYPE, GuardProcess);
   registry.register(KeeperProcess.TYPE, KeeperProcess);

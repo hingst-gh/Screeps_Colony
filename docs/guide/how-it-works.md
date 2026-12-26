@@ -64,6 +64,7 @@ All are in `src/processes/colony/`. Each name in the tree ends with the room.
 | Power | Runs the power spawn: one power and 50 energy a tick into account power level, while storage can spare the energy. | Power only counts once processed. |
 | Reserve | Keeps the rooms the colony harvests in reserved when the Outposts process has worked out that it pays, by ordering a reserver each time the reservation runs low. See "Reserving outpost rooms" below. | A reserved room's sources hold twice as much. |
 | Defense | Reads the event log for hostile acts, watches for staging, rates the threat, directs towers, moves workers away from attackers, orders and directs defenders, uses safe mode as a last resort. | Asks the conduct rules before any shot. |
+| Gates | Lets league members' creeps through the rampart line by making a few ramparts public for the ticks they are needed, and only while no creep of any other player is in the room. Shuts any rampart found public that is not one of its gates. See "Gates for the league" below. | The game has no allies-only rampart, so timing is the whole safety: the process must renew a gate every tick, and the main loop shuts whatever was not renewed. |
 
 ### Supporting parts
 
@@ -1353,6 +1354,45 @@ towers cannot hold (or no tower). `explain("Defense W24S27")` shows it.
   late: 36 WORK parts take down a spawn in 3 ticks.
 - The controller is signed with a one-line statement of these rules.
 
+### Gates for the league
+
+A rampart is either private (only your creeps pass) or public (every
+player's creeps pass). The game has nothing in between. So the bot
+keeps every rampart private and opens a gate only like this:
+
+- **Who**: creeps of league members (`league("name")`). Not neutral
+  players, not plain allies, never Invaders.
+- **When**: only while no creep of anyone outside the league is in the
+  room, the threat level is 0, there is no war or siege, no fighting
+  creeps were seen next door in the last 300 ticks, and the CPU bucket
+  holds 2,000 or more. The tick any of that changes, every gate shuts.
+  A stranger has to come in over the room's edge, the line stands at
+  least 2 tiles from it, and a shut order works within the same tick,
+  so the gate is private again before the stranger can reach it.
+- **Which ramparts**: the ones on the line next to the league creep
+  (it must come within 2 tiles), or the nearest one when the creep
+  says "gate" aloud. Never a rampart over a building or beside the
+  controller.
+- **Rooms where the line shuts the road** (`explain("Walls ROOM")`
+  says so): one way across is kept ready, and its gates open for any
+  league creep in the room, armed or not, for the first 150 ticks of
+  its visit. Elsewhere armed league creeps get no gate.
+- **How long**: while the creep is there, plus 3 ticks. A creep that
+  stays beside the line over 30 ticks gets no more until it leaves.
+- **Fail-shut**: the Gates process has to renew each gate every tick.
+  The main loop shuts every gate not renewed at the end of the tick
+  and again at the start of the next. A crash, a skipped process or a
+  tick cut short ends with the gates shut.
+
+Other players' creeps do not plan paths through a shut gate, so a
+league creep has to walk up to the wall and wait two ticks, or say
+"gate". Tell the league that.
+
+What is left as risk: the bot not running at all for two or more
+ticks in a row while a gate is open and a stranger walks in beside it;
+and league members themselves, once inside. `gates("off")` switches it
+all off; `gates("unarmed")` keeps armed league creeps out everywhere.
+
 ## How creeps walk
 
 Every creep of ours except the fighters (defenders, guards, siege
@@ -1561,6 +1601,8 @@ explain("Expansion")           which room is next, the scores, who sends settler
 explain("Guard W24S27")        Invaders next door and the guards sent
 explain("Links W24S27")        the link plan and what was sent
 explain("Walls W24S27")        the rampart line and how far it is built
+explain("Gates W24S27")        gates open for the league right now, who was refused and why
+gates()                        the ally gates: gates("off"), gates("unarmed"), gates("on")
 explain(2)                     the same, by process number
 siegeplan("W24S27")            what breaking a room in sight would take; on our own room, where it is weakest
 besiege("W1N1", "threat")      name a room for a siege: the bot scouts it and sends a squad if it can; unsiege calls it off, sieges lists
@@ -1692,6 +1734,7 @@ is removed once a live check has seen it work.
 | Sharing boost compounds | Two rooms with terminals, one with a lab holding under 1,500 of a compound another holds over 3,000 of | "sends 1500 XUH2O to ..." in `explain("Share")`; a room under attack served first | 0068 |
 | Boosted upgraders | Labs and 30 GH, GH2O (or XGH2O at level 8) per WORK part in the room | "goes to the labs for 450 GH" in Upgrade's log; the upgrader's WORK parts boosted; "Boosted so far" rising in `explain("Upgrade ROOM")`; it gives up after 300 ticks if the labs are busy | 0068 |
 | Factory: bars, batteries, higher goods | A factory (level 7) and a mineral over 60,000, energy over 600,000, or a power creep running the factory | "The factory makes X_bar next" (or battery, or a level's good) in the Trade log; the keeper carrying bars and batteries to storage; bars above 2,000 offered for sale | 0066 |
+| Gates in the rampart line for the league | A league member's creep comes within 2 tiles of the line of a room we own (or anywhere in W29S24, whose line shuts the road), and no other player's creep is in the room | "Opened N gates at ... for NAME" in `explain("Gates ROOM")`, the creep walking through, "Gates shut" a few ticks later; no rampart left public afterwards; shut at once when a stranger enters | 0131 |
 | Walking round another player's creep | A league member's or other player's creep stands on a path of ours | Our creep going round it after one tick, not standing behind it; with no way round, trying again every 5 ticks | 0067 |
 | Market: selling surplus | A terminal, and finished goods, bars over 2,000 or a base mineral over 20,000 in the room | "Sold N X at P" or "Placed a sell order" in `explain("Trade ROOM")`; no sale under 85% of the usual price once credits exist; `market()` totals rising | 0064 |
 | Market: buying for the labs | Three labs, credits above 10,000, a base mineral under 1,000 | "Bought N X at P ... for the labs" in the log; credits never under the reserve; nothing bought with `market("buy off")` | 0064 |
