@@ -96,7 +96,13 @@ export class UpgradeProcess extends ColonyChild {
     // links can keep working.
     const fedBy = view.controllerLink && view.hubLink ? UpgradePlan.linkFed(view.hubLink.pos.getRangeTo(view.controllerLink), works, Tuning.LINK_LOAD_TICKS) : undefined;
     this.state.linkFed = fedBy ?? 0;
-    const crew = UpgradePlan.crew(spare, capacity, works, box ? Math.min(spots.length, fedBy ?? spots.length) : 1, reserve, capped, typeof CONTROLLER_MAX_UPGRADE_PER_TICK === "number" ? CONTROLLER_MAX_UPGRADE_PER_TICK : 15);
+    // The reserve is a level in storage, so with storage standing only
+    // what storage holds is weighed against it. Energy waiting in the
+    // source containers and in the upgraders' own container is on its
+    // way, not saved. (Seen live: storage at 0, 3,000 in containers,
+    // and two more large upgraders ordered "over the reserve".)
+    const weighed = view.storage ? view.storage.store[RESOURCE_ENERGY] : spare;
+    const crew = UpgradePlan.crew(weighed, capacity, works, box ? Math.min(spots.length, fedBy ?? spots.length) : 1, reserve, capped, typeof CONTROLLER_MAX_UPGRADE_PER_TICK === "number" ? CONTROLLER_MAX_UPGRADE_PER_TICK : 15, view.storage ? Tuning.STORAGE_SPEND_TICKS : Tuning.EXCESS_SPEND_TICKS, !!view.storage);
     // While building holds upgrading back, the upgraders' container gets
     // no energy, so no upgrader is ordered either: one would stand idle.
     // Those alive stay and use what is left.
@@ -132,7 +138,7 @@ export class UpgradeProcess extends ColonyChild {
           : capped
           ? "level 8: the game takes at most 15 energy a tick from a room, which one upgrader does"
           : box
-          ? `a budget of ${crew.budget} WORK parts (${spare} energy unused), ${works} on each standard upgrader, with room for ${spots.length} to stand at the controller`
+          ? `a budget of ${crew.budget} WORK parts (${view.storage ? `${weighed} energy in storage against a reserve of ${reserve}` : `${spare} energy unused`}), ${works} on each standard upgrader, with room for ${spots.length} to stand at the controller`
           : "upgrading until the container by the controller is built",
       });
       if (excess.count > 0) {
@@ -308,7 +314,7 @@ export class UpgradeProcess extends ColonyChild {
     lines.push(
       this.stage < 2
         ? "Stage 1: pioneers upgrade when nothing else needs doing, so no upgraders are ordered."
-        : `Rule: the budget is one standard upgrader's WORK parts plus one part per energy per tick needed to spend unused energy over ${Tuning.EXCESS_RESERVE_ENERGY} within ${Tuning.EXCESS_SPEND_TICKS} ticks; now ${this.state.budget ?? 0} parts. Standard upgraders, which stand still at the controller's container, take it first, up to the ${this.state.spots ?? 0} tiles in reach of both the container and the controller (one more is left free for haulers). What is left goes to excess upgraders that fetch energy themselves, up to ${Tuning.EXCESS_UPGRADERS_MAX}.`,
+        : `Rule: the budget is one standard upgrader's WORK parts plus one part per energy per tick needed to spend unused energy over ${Tuning.EXCESS_RESERVE_ENERGY} within ${Tuning.EXCESS_SPEND_TICKS} ticks (with storage: what storage holds over the reserve, within ${Tuning.STORAGE_SPEND_TICKS} ticks, and a further standard upgrader only for a whole one's worth); now ${this.state.budget ?? 0} parts. Standard upgraders, which stand still at the controller's container, take it first, up to the ${this.state.spots ?? 0} tiles in reach of both the container and the controller (one more is left free for haulers). What is left goes to excess upgraders that fetch energy themselves, up to ${Tuning.EXCESS_UPGRADERS_MAX}.`,
     );
     return lines;
   }

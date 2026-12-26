@@ -54,7 +54,7 @@ export class UpgradePlan {
   //   reserve: energy to leave unspent
   //   capped: the controller is at its last level, where the game lets
   //     a room put in only `cap` energy a tick however many upgrade
-  static crew(spare: number, capacity: number, standardWorks: number, spots: number, reserve: number = Tuning.EXCESS_RESERVE_ENERGY, capped = false, cap = 15): UpgradeCrew {
+  static crew(spare: number, capacity: number, standardWorks: number, spots: number, reserve: number = Tuning.EXCESS_RESERVE_ENERGY, capped = false, cap = 15, within: number = Tuning.EXCESS_SPEND_TICKS, whole = false): UpgradeCrew {
     const none = { count: 0, works: 0, energy: 0 };
     if (standardWorks <= 0) return { budget: 0, standard: 0, excess: none };
     // At the last level one standard upgrader does all the game allows.
@@ -64,8 +64,16 @@ export class UpgradePlan {
     // made until the stores are above it again. The controller's timer
     // (200,000 ticks at level 8) is kept up by the guard duty.
     if (capped) return spare >= reserve ? { budget: Math.min(cap, standardWorks), standard: 1, excess: none } : { budget: 0, standard: 0, excess: none };
-    const budget = standardWorks + Math.floor(Math.max(0, spare - reserve) / Tuning.EXCESS_SPEND_TICKS);
-    const standard = Math.max(1, Math.min(spots, Math.ceil(budget / standardWorks)));
+    const budget = standardWorks + Math.floor(Math.max(0, spare - reserve) / within);
+    // `whole` (a room with storage): a further standard upgrader only
+    // for a whole one's worth of budget. It works for 1,500 ticks
+    // whatever happens to the surplus that called for it; what is left
+    // over goes to excess upgraders, which are made no bigger than it
+    // needs. (Seen live: 500 energy over the reserve rounded up to a
+    // second and third 12-WORK upgrader, which then emptied storage
+    // for a creep's lifetime.) Without storage unused energy lies in
+    // containers that fill up, so there the count is rounded up.
+    const standard = Math.max(1, Math.min(spots, whole ? Math.floor(budget / standardWorks) : Math.ceil(budget / standardWorks)));
     return { budget, standard, excess: UpgradePlan.excess(budget - standard * standardWorks, capacity) };
   }
 
