@@ -73,9 +73,14 @@ export class EmpireRun {
         return result;
       };
     }
-    // Wall-clock time of this machine stands in for CPU: only good for
-    // comparing one part of the bot with another.
-    g.Game.cpu.getUsed = () => (this.model ? this.used() : performance.now() - this.tickStart);
+    // CPU is counted from what the bot did this tick (used()), never
+    // read off this machine's clock. With the clock, a tick that took
+    // long on a busy test machine looked like a tick over the CPU
+    // limit, the kernel put processes off, and tests of what those
+    // processes do failed now and then. (Seen: a guard test failed in
+    // one deploy run and one full local run, and passed alone.) The
+    // reading's ms is still wall-clock time.
+    g.Game.cpu.getUsed = () => this.used();
   }
 
   // A room of ours at a given level: spawn, two sources, storage from
