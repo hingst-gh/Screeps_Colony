@@ -448,11 +448,12 @@ describe("the rampart line", () => {
       mostSites = Math.max(mostSites, sim.sites.filter((s) => s.structureType === "rampart").length);
     });
     const wall = Memory.colonies!.W24S27.wall!;
-    // The sources were looked at when the line was planned, and the answer is in the explanation.
+    // On hold: the line is round the base alone, nothing is planned beside it, and the explanation says so.
+    expect(Tuning.SOURCE_LINE_HOLD).toBe(true);
     expect(wall.v).toBe(2);
     expect(wall.n).toBeUndefined();
-    expect((wall.o ?? []).some((t) => wall.t.includes(t))).toBe(false);
-    expect(Explain.explain(kernel, "Walls W24S27")).toContain("Sources inside the line");
+    expect(wall.o).toBeUndefined();
+    expect(Explain.explain(kernel, "Walls W24S27")).toContain("on hold");
     expect(wall.t.length).toBeGreaterThan(20);
     expect(wall.t.length).toBeLessThanOrEqual(Tuning.WALL_MAX_TILES);
     expect(mostSites).toBeLessThanOrEqual(Tuning.WALL_SITES_MAX + 1);

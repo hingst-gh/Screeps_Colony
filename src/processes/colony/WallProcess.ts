@@ -52,7 +52,7 @@ export class WallProcess extends ColonyChild {
     // that is cheap enough (defense/SourceLine.ts). Each miner stands on
     // the container beside its source; when one of those appears or
     // moves, the line is planned again.
-    const withSources = level >= Tuning.SOURCE_LINE_FROM_LEVEL && view.storage !== undefined;
+    const withSources = !Tuning.SOURCE_LINE_HOLD && level >= Tuning.SOURCE_LINE_FROM_LEVEL && view.storage !== undefined;
     const boxes = withSources ? view.sources.map((source) => ({ source, box: view.containers.find((c) => c.pos.getRangeTo(source.pos) <= 1) })) : [];
     const sign = boxes.map((b) => (b.box ? `${b.source.id}:${b.box.pos.x * 50 + b.box.pos.y}` : "")).join(",");
     const stale = !wall || wall.level !== level || Game.time - wall.at > Tuning.WALL_REPLAN_TICKS || wall.v !== WallProcess.PLAN || (wall.og ?? "") !== sign;
@@ -111,7 +111,11 @@ export class WallProcess extends ColonyChild {
       if (line) {
         const baseLength = line.length;
         let cover: Point[] = [];
-        let verdicts: string[] = [`Sources are taken inside the line from level ${Tuning.SOURCE_LINE_FROM_LEVEL}, once storage stands.`];
+        let verdicts: string[] = [
+          Tuning.SOURCE_LINE_HOLD
+            ? "Taking the sources inside the line is on hold until the designs have been tested in the simulator. The line stays as it is."
+            : `Sources are taken inside the line from level ${Tuning.SOURCE_LINE_FROM_LEVEL}, once storage stands.`,
+        ];
         let taken = 0;
         if (withSources) {
           const sites: SourceSite[] = [];
@@ -229,7 +233,7 @@ export class WallProcess extends ColonyChild {
     const weakestNow = lineHits.length > 0 ? Math.min(...lineHits) : 0;
     const enough = Tuning.SOURCE_LINE_AFTER_SHARE * (Tuning.RAMPART_HITS[level] ?? 0);
     const waits = Tuning.SOURCE_LINE_HOLD
-      ? "held until the owner has chosen how well miners and haulers are to be shielded"
+      ? "on hold until the designs have been tested in the simulator"
       : lineHits.length < wall.t.length
         ? "the line that stands is not whole"
         : weakestNow < enough

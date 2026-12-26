@@ -955,9 +955,12 @@ export const Tuning = {
   // war or enemy force is on.
   SOURCE_LINE_AFTER_SHARE: 0.5,
   SOURCE_LINE_MIN_STOCK: 10000,
-  // While true, a new line is planned and explained but no rampart of
-  // it is started.
-  SOURCE_LINE_HOLD: false as boolean,
+  // While true, sources are left out of the plan and no rampart of a
+  // new line or over a miner is started: every room keeps the line it
+  // has. Set on 2026-12-26 at the owner's word: no rampart changes until
+  // the designs have been tested in the simulator against level 8
+  // attackers. Set it to false to let the plan above run.
+  SOURCE_LINE_HOLD: true as boolean,
 
   // Ally gates: ramparts of the line made public for league creeps
   // (defense/GatePlan.ts). A league creep this close to the line gets
