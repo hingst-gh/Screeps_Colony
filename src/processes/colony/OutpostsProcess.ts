@@ -669,7 +669,12 @@ export class OutpostsProcess extends ColonyChild {
     for (const x of worked) {
       const young = miners.filter((c) => c.memory.src === x.id && !c.memory.retired && !c.spawning && (c.ticksToLive ?? 0) > Tuning.REMOTE_SPARE_MINER_LIFE);
       if (young.length > 1) {
-        const spare = young.sort((a, b) => (a.ticksToLive ?? 0) - (b.ticksToLive ?? 0))[0];
+        // RULE: the one kept is the one with the most useful life at
+        // the source: its ticks left, less the walk for one that is
+        // not there yet. (Seen live: the miner digging at the source
+        // was sent home to be taken apart for one 100 tiles away with
+        // 40 ticks more, and the source stood idle meanwhile.)
+        const spare = young.sort((a, b) => OutpostsProcess.usefulLife(a, x) - OutpostsProcess.usefulLife(b, x))[0];
         spare.memory.retired = true;
         delete spare.memory.task;
         this.decide(`${spare.name} is surplus: the source at ${x.x},${x.y} in ${x.room} has ${young.length} miners with a long life left`);
@@ -718,6 +723,14 @@ export class OutpostsProcess extends ColonyChild {
     creep.memory.task = { t: "travel", id: "", room: this.roomName, x: hub?.x, y: hub?.y, by: this.label, why: "its source was given up" };
   }
 
+  // Ticks a miner still has for digging at its source: what is left
+  // of its life, less the walk there if it is not in the room yet.
+  static usefulLife(creep: { ticksToLive?: number; pos: { roomName: string }; body: Array<{ type: string }> }, source: { room: string; distance: number }): number {
+    const left = creep.ticksToLive ?? CREEP_LIFE_TIME;
+    if (creep.pos.roomName === source.room) return left;
+    return left - RemotePlan.walk(source.distance, creep.body.map((b) => b.type) as BodyPartConstant[], false);
+  }
+
   // A creep whose source this colony no longer works.
   private handOver(creep: Creep, role: "remoteMiner" | "remoteHauler"): boolean {
     const home = this.roomName;
@@ -731,6 +744,11 @@ export class OutpostsProcess extends ColonyChild {
     );
     if (sister) {
       const theirs = Memory.colonies![sister].outposts!.sources.find((s) => s.id === creep.memory.src)!;
+      // Too old to do a trip's work there: it stays, and this colony's
+      // own rules place it or take it apart at the spawn here.
+      const body = creep.body.map((b) => b.type) as BodyPartConstant[];
+      const need = role === "remoteMiner" ? RemotePlan.walk(theirs.distance, body, false) + Tuning.REMOTE_SPARE_MINER_LIFE : Lifecycle.lead(body, theirs.distance);
+      if ((creep.ticksToLive ?? CREEP_LIFE_TIME) <= need) return false;
       creep.memory.colony = sister;
       creep.memory.out = theirs.room;
       creep.memory.req = `${role === "remoteMiner" ? "rminer" : "rhaul"}:${theirs.id}`;

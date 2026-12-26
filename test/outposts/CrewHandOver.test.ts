@@ -26,3 +26,18 @@ describe("the crew of a remote source handed to another colony of ours", () => {
     expect(hauler.memory.req).toBe(`rhaul:${source.id}`);
   });
 });
+
+describe("which of two miners at one source is surplus", () => {
+  it("is judged by the life each still has for digging there, not by ticks left alone", async () => {
+    const { OutpostsProcess } = await import("../../src/processes/colony/OutpostsProcess");
+    const { Sim } = await import("../helpers/sim");
+    new Sim("W1N1");
+    const body = [...Array(5).fill({ type: "work" }), ...Array(3).fill({ type: "move" })];
+    const source = { room: "W27S23", distance: 100 };
+    // Seen live at tick 75792791: 696 ticks left at the source against 738 in a room 100 tiles away.
+    const digging = OutpostsProcess.usefulLife({ ticksToLive: 696, pos: { roomName: "W27S23" }, body }, source);
+    const coming = OutpostsProcess.usefulLife({ ticksToLive: 738, pos: { roomName: "W29S22" }, body }, source);
+    expect(digging).toBe(696);
+    expect(coming).toBeLessThan(digging);
+  });
+});
