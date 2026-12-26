@@ -1,4 +1,4 @@
-# 0142: One squad from two colonies
+# 0143: One squad from two colonies
 
 ## Why
 
