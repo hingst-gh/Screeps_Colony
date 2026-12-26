@@ -901,6 +901,17 @@ Once storage stands:
 - The colony keeps a **reserve of 10,000 energy** in it
   (`STORAGE_RESERVE_ENERGY`). Extra upgrading only spends what is above
   the reserve. One standard upgrader always works.
+- **What counts against the reserve is what storage holds.** Energy
+  in the source containers and in the upgraders' own container is on
+  its way, not saved, so it does not call for more upgraders. What
+  storage holds over the reserve is spread over 500 ticks
+  (`STORAGE_SPEND_TICKS`) to give WORK parts, and a further standard
+  upgrader is ordered only for a whole one's worth; the rest goes to
+  small excess upgraders. An upgrader works 1,500 ticks whatever
+  becomes of the surplus that called for it, so a passing surplus must
+  not order one. Without storage the rule is as before: all unused
+  energy counts, spread over 100 ticks, rounded up, because containers
+  fill up and overflow.
 - The colony is in stage 3, "Developing". Nothing else changes with the
   stage yet.
 
