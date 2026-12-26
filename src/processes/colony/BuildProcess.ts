@@ -267,6 +267,7 @@ export class BuildProcess extends ColonyChild {
 
     // 2. A container by the controller for upgraders, once the source
     //    containers exist (they matter more).
+    delete this.state.boxNote;
     if (this.stage >= 2 && view.sourceContainers.length >= view.sources.length) {
       const controller = room.controller!;
       const has =
@@ -279,6 +280,7 @@ export class BuildProcess extends ColonyChild {
             !(hub && s.pos.x === hub.x && s.pos.y === hub.y),
         );
       if (!has) {
+        this.freeContainer(view, allSites, "the upgraders' container by the controller");
         const free = (x: number, y: number): boolean =>
           walkable(x, y) && !taken.has(`${x},${y}`) && !keepClear.some((p) => Math.max(Math.abs(p.x - x), Math.abs(p.y - y)) <= 1);
         const spot = Placement.controllerSpot(controller.pos, anchor.pos, free);
@@ -615,6 +617,40 @@ export class BuildProcess extends ColonyChild {
   // next one of ours, and only once it holds little (what it holds
   // falls into a ruin, which haulers empty). One that holds something
   // other than energy is never removed here; the owner decides.
+  // A room may hold five containers, whoever built them, and they have
+  // no owner: one left by an earlier owner counts like ours. Those at a
+  // source, the drop-off point, the controller or the mineral are used.
+  // When the room is full and one of ours cannot be placed, a container
+  // that serves none of these is taken down, the emptiest first, once
+  // it holds little. (Seen live: a room taken over with five containers
+  // standing never got one by its controller, so one upgrader worked
+  // while 12,000 energy lay unused.)
+  private freeContainer(view: RoomView, sites: ConstructionSite[], what: string): void {
+    const limit = (CONTROLLER_STRUCTURES as Record<string, Record<number, number>>)[STRUCTURE_CONTAINER]?.[view.room.controller?.level ?? 0] ?? 5;
+    const boxes = view.containers;
+    if (boxes.length + sites.filter((s) => s.structureType === STRUCTURE_CONTAINER).length < limit) return;
+    if (view.hostiles.length > 0) return;
+    const hub = view.hub;
+    const controller = view.room.controller;
+    const mineral = view.room.find(FIND_MINERALS)[0];
+    const used = (c: StructureContainer): boolean =>
+      view.sources.some((src) => c.pos.isNearTo(src)) ||
+      (hub !== undefined && c.pos.x === hub.x && c.pos.y === hub.y) ||
+      (controller !== undefined && c.pos.getRangeTo(controller) <= 3) ||
+      (mineral !== undefined && c.pos.isNearTo(mineral));
+    const spare = boxes
+      .filter((c) => !used(c) && c.store.getUsedCapacity() === c.store[RESOURCE_ENERGY] && c.store[RESOURCE_ENERGY] <= Tuning.LEFTOVER_RUIN_ENERGY)
+      .sort((a, b) => a.store[RESOURCE_ENERGY] - b.store[RESOURCE_ENERGY])[0];
+    if (!spare) {
+      this.state.boxNote = `The room holds all ${limit} containers the game allows, so ${what} cannot be built, and none of them is spare and nearly empty.`;
+      return;
+    }
+    delete this.state.boxNote;
+    if (spare.destroy() === OK) {
+      this.decide(`Took down the container at ${spare.pos.x},${spare.pos.y}: the room held all ${limit} containers the game allows, it served no source, drop-off point, controller or mineral, and ${what} could not be built`);
+    }
+  }
+
   private freeSlots(view: RoomView): void {
     if (Game.time < ((this.state.nextSlots as number | undefined) ?? 0)) return;
     this.state.nextSlots = Game.time + Tuning.LEFTOVER_SLOT_CHECK_TICKS;
@@ -737,6 +773,7 @@ export class BuildProcess extends ColonyChild {
     if (this.state.roads) lines.push(this.state.roads as string);
     if ((this.state.ringOpen as number) > 0) lines.push(`${this.state.ringOpen} tiles beside the controller still wait for a rampart, so that no enemy can stand there to block safe mode.`);
     for (const note of (this.state.slots as string[] | undefined) ?? []) lines.push(note);
+    if (this.state.boxNote) lines.push(this.state.boxNote as string);
     if ((this.state.leftovers as number) > 0) {
       lines.push(`${this.state.leftovers} walls or buildings of an earlier owner stand in the room. They are kept; one is removed only when walking round it would cost more than ${Tuning.LEFTOVER_DETOUR} tiles. Nothing is spent on raising them.`);
     }

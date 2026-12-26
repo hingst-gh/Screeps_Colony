@@ -86,7 +86,11 @@ export class UpgradePlan {
     // The balanced body is WORK, CARRY, MOVE in equal numbers, 200 a set.
     const most = Math.min(Tuning.EXCESS_UPGRADER_WORK_MAX, Math.floor(capacity / 200));
     if (most <= 0 || works <= 0) return { count: 0, works: 0, energy: 0 };
-    const count = Math.min(Tuning.EXCESS_UPGRADERS_MAX, Math.ceil(works / most));
+    // The limit is on WORK parts, not on creeps: a small spawn makes
+    // small upgraders and needs more of them for the same work. (Seen
+    // live: six of 2 WORK each while 12,000 energy lay unused.)
+    const limit = Math.min(Tuning.EXCESS_UPGRADERS_SMALL_MAX, Math.max(Tuning.EXCESS_UPGRADERS_MAX, Math.ceil((Tuning.EXCESS_UPGRADERS_MAX * Tuning.EXCESS_UPGRADER_WORK_MAX) / most)));
+    const count = Math.min(limit, Math.ceil(works / most));
     const each = Math.min(most, Math.ceil(works / count));
     return { count, works: each, energy: each * 200 };
   }

@@ -503,6 +503,9 @@ export class OutpostsProcess extends ColonyChild {
     // the better return is served first: a little priority by rank,
     // kept inside the step between two kinds of wish. Seen live: the
     // weakest source had its four haulers while a better one had none.
+    // How long before its end each source's hauler is replaced: one
+    // with less life than that is already being replaced.
+    const haulLead: Record<string, number> = {};
     const ranked = [...sources].sort((a, b) => b.ratio - a.ratio).map((x) => x.id);
     const first = (id: string): number => (ranked.length > 1 ? Math.round(8 * (1 - ranked.indexOf(id) / (ranked.length - 1))) / 10 : 0);
     for (const source of sources) {
@@ -539,7 +542,7 @@ export class OutpostsProcess extends ColonyChild {
         want: source.haulers - paver,
         priority: Tuning.SPAWN_PRIORITY_REMOTE_HAULER + first(source.id),
         memory: { src: source.id, out: source.room },
-        lead: Math.max(Lifecycle.lead(haulerBody, source.distance), RemotePlan.haulerLead(source.distance, haulerBody, paved(source), source.swamp)),
+        lead: (haulLead[source.id] = Math.max(Lifecycle.lead(haulerBody, source.distance), RemotePlan.haulerLead(source.distance, haulerBody, paved(source), source.swamp))),
         by: this.label,
         reason: `carrying home what is dug at ${where}`,
       });
@@ -581,12 +584,17 @@ export class OutpostsProcess extends ColonyChild {
     // after sources left and rejoined the plan.
     const carriers = haulers.filter((c) => !c.memory.retired);
     const on = (id: string): number => carriers.filter((c) => c.memory.src === id).length;
+    // For "too many", a hauler near its end does not count: its
+    // replacement is ordered while it still walks. Counting it made the
+    // newly made replacement the surplus one. (Seen live: haulers taken
+    // apart 29 ticks after they were made, and made again.)
+    const fresh = (id: string): number => carriers.filter((c) => c.memory.src === id && (c.spawning || (c.ticksToLive ?? CREEP_LIFE_TIME) > (haulLead[id] ?? 0))).length;
     const worked = sources.filter((x) => calm && !staffing.find((w) => w.id === x.id)?.wait);
     const short = worked.filter((x) => on(x.id) < x.haulers).sort((a, b) => on(a.id) - a.haulers - (on(b.id) - b.haulers))[0];
     if (short) {
       const spare = carriers.find((c) => {
         const from = worked.find((x) => x.id === c.memory.src);
-        return c.memory.req?.startsWith("rhaul:") === true && from !== undefined && from.id !== short.id && on(from.id) > from.haulers && !c.spawning && c.room.name === home && c.store.getUsedCapacity() === 0;
+        return c.memory.req?.startsWith("rhaul:") === true && from !== undefined && from.id !== short.id && fresh(from.id) > from.haulers && !c.spawning && c.room.name === home && c.store.getUsedCapacity() === 0;
       });
       if (spare) {
         this.decide(`Moved hauler ${spare.name} to the source at ${short.x},${short.y} in ${short.room}, which had ${on(short.id)} of ${short.haulers} haulers`);
@@ -601,7 +609,7 @@ export class OutpostsProcess extends ColonyChild {
     // apart. One extra hauler is left alone: that is a replacement
     // arriving before the old one stops.
     if (!short) {
-      const over = worked.find((x) => on(x.id) > x.haulers + 1);
+      const over = worked.find((x) => fresh(x.id) > x.haulers + 1);
       const extra = over
         ? carriers
             .filter((c) => c.memory.src === over.id && c.memory.req?.startsWith("rhaul:") && !c.spawning && c.room.name === home && c.store.getUsedCapacity() === 0)
@@ -685,10 +693,21 @@ export class OutpostsProcess extends ColonyChild {
         // back within a few hundred ticks: only a creep that has had no
         // source for a long time is surplus.
         creep.memory.idle ??= Game.time;
-        if (Game.time - creep.memory.idle < Tuning.REMOTE_SURPLUS_TICKS) return this.waitHome(creep, view);
+        // Given up because energy lay unused here: it will not be back
+        // soon, so its crew is surplus at once.
+        const glut = this.state.glutDrop as { n: number; t: number } | undefined;
+        const gone = glut !== undefined && glut.t > 0 && Game.time - glut.t < Tuning.REMOTE_UNPAID_TICKS;
+        if (!gone && Game.time - creep.memory.idle < Tuning.REMOTE_SURPLUS_TICKS) {
+          // What it carries is handed in while it waits.
+          if (creep.pos.roomName === home && !creep.memory.task && role === "remoteHauler" && creep.store.getUsedCapacity() > 0) {
+            WorkerDuties.assign(creep, view, boxed ? OutpostsProcess.BOXED : OutpostsProcess.UNBOXED, { by: this.label, allowHarvest: false });
+            return;
+          }
+          return this.waitHome(creep, view);
+        }
         creep.memory.retired = true;
         delete creep.memory.task;
-        this.decide(`${creep.name} has had no source for ${Tuning.REMOTE_SURPLUS_TICKS} ticks and no source lacks a ${role === "remoteMiner" ? "miner" : "hauler"}: surplus`);
+        this.decide(`${creep.name} has had no source ${gone ? "since one was given up for unused energy" : `for ${Tuning.REMOTE_SURPLUS_TICKS} ticks`} and no source lacks a ${role === "remoteMiner" ? "miner" : "hauler"}: surplus`);
         return;
       }
       delete creep.memory.idle;
@@ -704,7 +723,8 @@ export class OutpostsProcess extends ColonyChild {
     } else if (!source) {
       // No remote source is worked at the moment.
       creep.memory.idle ??= Game.time;
-      if (Game.time - creep.memory.idle >= Tuning.REMOTE_SURPLUS_TICKS) {
+      const glut = this.state.glutDrop as { n: number; t: number } | undefined;
+      if (Game.time - creep.memory.idle >= Tuning.REMOTE_SURPLUS_TICKS || (glut !== undefined && glut.t > 0 && Game.time - glut.t < Tuning.REMOTE_UNPAID_TICKS)) {
         creep.memory.retired = true;
         delete creep.memory.task;
         return;
