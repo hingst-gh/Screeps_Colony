@@ -61,9 +61,16 @@ nearly dead.
 
 - A job the evaluation gives to one creep still goes alone; after a
   loss its successor is sized against the stronger count.
-- Squads made by two colonies keep their own leave-together timing and
-  do not yet pull back after a loss.
-- Strongholds and sieges have their own forming-up code, owned by
-  other threads; they were asked to check theirs against this rule.
+- Squads made by two colonies follow the rule since the follow-up to
+  this note (PR 255): both parts' creeps are counted, each part stages
+  in the last room of its own way, and all pull back after a loss.
+- Strongholds already stage: the squad is made within a time limit,
+  meets in the room beside the stronghold, goes in together, pulls
+  back together to mend, and the attack is called off when a creep is
+  lost (`StrongholdProcess`). Sieges form up in a staging room too
+  (`SiegeProcess.stagingRoom`); the siege thread was asked to check
+  its handling of replacements against this rule.
+- A squad that is never completed waits at home; there is no further
+  limit there, the job ends when the enemy is gone.
 - The simulator's Invaders do not fight back, so the strength of the
   new count rests on the battle model and the one live fight.

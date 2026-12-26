@@ -478,10 +478,14 @@ export class GuardProcess extends ColonyChild {
       // a guard counts stronger), and they go in when the squad then
       // wanted is complete. Creeps kept waiting in the staging room
       // longer than GUARD_STAGE_WAIT_TICKS come home to wait there.
-      if (squadWant > 1 && job && job.helper === undefined && job.lead === undefined) {
-        const able = (g: Creep): boolean => !g.spawning && (g.memory.boosted === true || !SQUAD_KINDS.some((k) => job.forms?.[k].boost)) && working(g, [ATTACK, RANGED_ATTACK, HEAL]);
-        const mates = guards.filter((g) => g.memory.out === goal && able(g));
+      // A squad of two colonies counts the creeps of both, and each
+      // part stages in the last room of its own way there.
+      if (squadWant > 1 && job) {
+        const both = job.helper !== undefined || job.lead !== undefined;
+        const able = (g: Creep): boolean => !g.spawning && (g.memory.boosted === true || g.memory.colony !== home || !SQUAD_KINDS.some((k) => job.forms?.[k].boost)) && working(g, [ATTACK, RANGED_ATTACK, HEAL]);
+        const mates = (both ? Object.values(Game.creeps).filter((g) => g.memory.role === "guard") : guards).filter((g) => g.memory.out === goal && able(g));
         const stage = this.stageOf(home, goal);
+        const stageFor = (g: Creep): string => (g.memory.colony === home || !g.memory.colony ? stage : this.stageOf(g.memory.colony, goal));
         const stages = (this.state.stages ??= {}) as { [room: string]: number };
         const complete = mates.length >= squadWant;
         if (complete) delete stages[goal];
@@ -489,9 +493,9 @@ export class GuardProcess extends ColonyChild {
         const overdue = !complete && Game.time - stages[goal] > Tuning.GUARD_STAGE_WAIT_TICKS;
         const here = creep.pos.roomName;
         const waitAt = overdue ? home : stage;
-        const forward = mates.filter((g) => g.pos.roomName === stage || g.pos.roomName === goal).length;
+        const forward = mates.filter((g) => g.pos.roomName === goal || g.pos.roomName === stageFor(g)).length;
         // Where this creep belongs now: in the fight, or waiting.
-        const enter = complete && (stage === home || here === goal || forward >= squadWant);
+        const enter = complete && ((stage === home && !both) || here === goal || forward >= squadWant);
         if (!enter) {
           const to = complete ? stage : waitAt;
           if (here === to) {
