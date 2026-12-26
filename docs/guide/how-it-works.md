@@ -452,26 +452,41 @@ rooms that have sources. It never fights other players.
   guards would win: their damage must beat the group's healing, and the
   damage they take before the group is dead must stay under 70% of their
   health. One or two guards are sent without further sums.
-- **What a squad is made of.** Three kinds of creep, each built as
-  large as the home room's spawn allows:
-  - *guard*: close combat with some reach. Sets of 3 ATTACK, 1
-    RANGED_ATTACK and 4 MOVE (590 energy a set, 100 damage a tick), up
-    to 6 sets.
+- **What a squad is made of.** Four kinds of creep, each built from
+  sets of parts:
+  - *guard*: close combat with some reach. A set is 3 ATTACK, 1
+    RANGED_ATTACK and 4 MOVE (590 energy, 100 damage a tick), up to 6
+    sets.
+  - *close fighter*: 1 ATTACK and 1 MOVE a set (130 energy, 30 damage a
+    tick), up to 10 sets. The most damage for the energy, but it must
+    reach its enemy.
   - *ranged guard*: 1 RANGED_ATTACK and 1 MOVE a set (200 energy, 10
     damage a tick from three tiles), up to 10 sets. It steps back from
     anything that strikes hand to hand.
   - *healer*: 1 HEAL and 1 MOVE a set (300 energy, mends 12 a tick
     beside a creep or 4 from a distance), up to 10 sets. It keeps beside
     the fighters and mends the most hurt.
-- **Which mix goes.** Every mix of the three kinds up to six creeps is a
-  candidate. They are played in the battle model from the cheapest up,
-  against the enemy creeps as they were seen one by one, and the first
-  that wins is taken: the cheapest squad that wins
-  (`src/combat/SquadPlan.ts`). A mix whose damage could not get through
-  all the group's healing at once is not even played. The same choice
-  is made for Invaders and for a hostile player's force; against a
-  player's raiders the squad is ranged guards and healers only, because
-  raiders keep away from close fighters.
+  Any of them can carry TOUGH parts in front, each with a MOVE of its
+  own at the back (60 energy the pair): 200 hit points that take the
+  first blows, at a fraction of what a fighting set costs.
+- **Which squad goes.** Every mix of the four kinds up to six creeps is
+  a candidate. With each kind at the largest body the room makes, they
+  are played in the battle model from the cheapest up, against the enemy
+  creeps as they were seen one by one, until one wins. A mix whose
+  damage could not get through all the group's healing with 30% to
+  spare is not even played (`src/combat/SquadPlan.ts`).
+- **Bodies cut to the fight.** The winning squad's bodies are then cut
+  down: for each kind the fewest sets that still win, and for close
+  fighters and guards one more set swapped for TOUGH where that still
+  wins. A cut-down body has to win against a harder version of the
+  group, with half again the hit points and a quarter more fighting
+  parts, so the squad keeps a margin. Other mixes with no more creeps
+  are cut down the same way where they could come out cheaper, and the
+  cheapest goes. So a large room no longer sends its 3,540-energy guard
+  against one small Invader. The same choice is made for Invaders and
+  for a hostile player's force; against a player's raiders the squad is
+  ranged guards and healers only, because raiders keep away from close
+  fighters.
 - **Is the room worth a fight?** A squad that costs no more than two
   guards goes without further sums. A dearer one is sent when it costs
   no more than what the room's sources (and those reached through it,
@@ -480,10 +495,16 @@ rooms that have sources. It never fights other players.
   creep's life, because they come back. The time to make the squad and
   walk there is taken off. Otherwise the room is waited out, and
   `explain("Guard ROOM")` gives the squad, its cost and the gain.
-- **By hand.** `squad("ROOM", guards, ranged, healers)` sets the mix for
-  a room yourself; it goes whatever it costs when enemies we may fight
-  hold that room, and `explain` says how the battle model expects it to
-  do. `squad("ROOM")` takes the setting off, `squad()` lists them.
+- **By hand.** `squad("ROOM", guards, ranged, healers, fighters)` sets
+  the mix for a room yourself, each creep as large as the room makes it.
+  To set bodies too, give a list with `[how many, sets, TOUGH]` for a
+  kind: `squad("ROOM", { guard: [2, 3, 4], healer: 1 })` is two guards
+  of 3 sets with 4 TOUGH in front and one full-size healer (the words
+  are `guard`, `ranged`, `healer`, `fighter`). Sizes are cut to what the
+  room can make and to 50 parts. The squad goes whatever it costs when
+  enemies we may fight hold that room, and `explain` says how the battle
+  model expects it to do. `squad("ROOM")` takes the setting off,
+  `squad()` lists them.
 - **Together.** A squad waits at home until all its creeps are made and
   then goes in as one. A replacement follows the others.
 - **Help from a sister.** A colony that cannot answer a group says so,
@@ -1916,3 +1937,4 @@ is removed once a live check has seen it work.
 | Guards for a young colony that cannot defend itself | Armed Invaders in a room of ours with no tower and under 550 spawn capacity, a grown colony within 4 rooms | `explain("Guard PARENT")` names the young room and the guards wanted; the young room's log says "No defenders are made here" | 0103 |
 | Mixed squads: guards, ranged guards and healers chosen by the battle model | Armed Invaders or a hostile player's fighters in a room where we dig that one or two guards cannot beat | `explain("Guard ROOM")` names the mix ("2 ranged guards, 1 healer"), its cost and the expected fight; the squad gathers at home, goes in together and wins; a healer stays beside the fighters | 0140 |
 | A squad set by hand | You type `squad("ROOM", guards, ranged, healers)` while enemies we may fight hold that room | `explain("Guard ROOM")` says "set by hand" with the battle model's forecast; exactly that mix is made | 0140 |
+| Squad bodies cut to the fight: fewer sets, close fighters, TOUGH in front | A group in a room where we dig that the room's largest bodies would beat with much to spare | `explain("Guard ROOM")` names bodies, for example "2 close fighters (7 sets)", with the cost and "at full size" beside it; the creeps made have that many parts; the squad still wins | 0141 |

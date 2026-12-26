@@ -791,9 +791,20 @@ export const Tuning = {
   SQUAD_PLAYS_MAX: 40,
   // A squad's damage must beat all the group's healing by this factor
   // before a mix is even played.
-  SQUAD_HEAL_MARGIN: 1.1,
+  SQUAD_HEAL_MARGIN: 1.3,
   // A choice of squad is kept this long while the group looks the same.
   SQUAD_CHOICE_TICKS: 100,
+  // Most model fights played to cut a winning squad's bodies down.
+  SQUAD_TRIM_PLAYS: 16,
+  // A cut-down body must still win against the group with this many
+  // times the hit points seen, and this many times its fighting parts.
+  SQUAD_TRIM_SAFETY: 1.5,
+  SQUAD_TRIM_PARTS: 1.25,
+  // Most further fights played, after a winner is found, to see whether
+  // another mix is cheaper once cut down.
+  SQUAD_MORE_PLAYS: 30,
+  // Most TOUGH parts tried in front of a close fighter.
+  SQUAD_TOUGH_MAX: 6,
   // Ticks allowed for the squad's walk when that time is counted.
   GUARD_SQUAD_WALK_TICKS: 100,
   // A colony that cannot answer a group says so; one of ours within

@@ -41,7 +41,15 @@ export class Bodies {
     return kind === "worker" ? 200 : kind === "miner" ? 250 : kind === "upgrader" ? 300 : kind === "defender" ? 130 : 150;
   }
 
-  static build(kind: BodyKind, energy: number): BodyPartConstant[] {
+  // `tough` puts that many TOUGH parts in front, each with a MOVE of its
+  // own at the back (60 energy the pair), paid out of `energy`.
+  static build(kind: BodyKind, energy: number, tough = 0): BodyPartConstant[] {
+    if (tough > 0) {
+      const inner = Bodies.build(kind, energy - tough * 60);
+      const fits = Math.min(tough, Math.floor((MAX_CREEP_SIZE - inner.length) / 2));
+      if (inner.length === 0 || fits <= 0) return inner;
+      return [...Bodies.repeat(["tough"], fits), ...inner, ...Bodies.repeat(["move"], fits)];
+    }
     if (energy < Bodies.minimumCost(kind)) return [];
     if (kind === "worker") return Bodies.worker(energy);
     // The second hauler of a room whose links carry what the sources
