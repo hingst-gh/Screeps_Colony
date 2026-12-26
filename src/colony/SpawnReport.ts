@@ -20,6 +20,7 @@ export class SpawnReport {
     const jobName = (job: string): string => {
       if (!job.startsWith("remote:")) return job;
       const id = job.slice(7);
+      if (id.startsWith("room ")) return `reservers for ${id.slice(5)}`;
       const source = colony.outposts?.sources.find((s) => s.id === id);
       return source ? `remote source at ${source.x},${source.y} in ${source.room}` : "a remote source no longer used";
     };

@@ -50,6 +50,7 @@ interface CreepMemory {
   at?: { x: number; y: number }; // standard upgraders: the tile it stands on
   idle?: number; // remote crew: the tick since which it has had no source to work
   retired?: boolean; // remote haulers: too old for another round trip, so staying home
+  waited?: number; // remote haulers: ticks spent beside the source holding part of a load
   had?: number; // remote haulers: energy carried last tick, to count what they hand in
   dep?: { id: string; room: string; x: number; y: number; n: number }; // deposit harvesters: the deposit they work, and its distance in rooms
   job?: { f: string; t: string; r: string; n: number }; // keepers: the move in hand (from, to, resource, amount)

@@ -208,7 +208,7 @@ describe("swamp on the way to a remote source", () => {
   });
 
   it("keeps an old hauler home sooner when the trip is slower", () => {
-    const ticks = RemotePlan.round(50, hauler) + Tuning.REMOTE_TRIP_MARGIN_TICKS;
+    const ticks = RemotePlan.round(50, hauler) + Math.ceil(RemotePlan.walk(50, hauler, true) * Tuning.REMOTE_RETURN_MARGIN) + Tuning.REMOTE_TRIP_MARGIN_TICKS;
     expect(RemotePlan.canFetch(ticks, 50, hauler)).toBe(true);
     expect(RemotePlan.canFetch(ticks, 50, hauler, false, 10)).toBe(false);
   });
@@ -264,13 +264,15 @@ describe("a remote hauler's last trip", () => {
     // 50 tiles: 1 tick a tile out, 2 back, plus turning around.
     const round = RemotePlan.round(50, body);
     expect(round).toBe(50 * 3 + Tuning.REMOTE_TURNAROUND_TICKS);
-    expect(RemotePlan.canFetch(round + Tuning.REMOTE_TRIP_MARGIN_TICKS, 50, body)).toBe(true);
-    expect(RemotePlan.canFetch(round + Tuning.REMOTE_TRIP_MARGIN_TICKS - 1, 50, body)).toBe(false);
+    // The loaded way back counts a quarter longer than the tile count.
+    const least = round + Math.ceil(100 * Tuning.REMOTE_RETURN_MARGIN) + Tuning.REMOTE_TRIP_MARGIN_TICKS;
+    expect(RemotePlan.canFetch(least, 50, body)).toBe(true);
+    expect(RemotePlan.canFetch(least - 1, 50, body)).toBe(false);
     // A creep still being made has no age yet.
     expect(RemotePlan.canFetch(undefined, 50, body)).toBe(true);
     // A road makes the trip shorter, so an older hauler can still go.
-    expect(RemotePlan.canFetch(140, 50, body, true)).toBe(true);
-    expect(RemotePlan.canFetch(140, 50, body)).toBe(false);
+    expect(RemotePlan.canFetch(155, 50, body, true)).toBe(true);
+    expect(RemotePlan.canFetch(155, 50, body)).toBe(false);
   });
 
   it("orders the successor early enough to be made before the old one stops fetching", () => {
