@@ -394,7 +394,7 @@ export class OutpostsProcess extends ColonyChild {
         swamp: c.swamp,
         shared: c.shared,
         via: c.via,
-        haulers: Math.max(without.haulers, held),
+        haulers: this.steady(c.id, Math.max(without.haulers, held)),
         ratio: Math.round(without.ratio * 10) / 10,
       };
       const route = routeTo(c.room, c.x, c.y, c.via ? 2 * WorldPos.roomsApart(home, c.room) + 2 : undefined);
@@ -444,6 +444,9 @@ export class OutpostsProcess extends ColonyChild {
       if (sources.some((s) => s.id === old.id)) continue;
       const refusal = OutpostPlan.refusal(Intel.of(old.room), spawn?.owner.username ?? "", Game.time, true, [], undefined, keeperGate);
       this.decide(`Stopped harvesting the source at ${old.x},${old.y} in ${old.room}: ${refusal ?? "the colony no longer needs it or it no longer pays"}`);
+      // Its wishes are taken back at once. (Seen live: a miner made for
+      // a source 42 ticks after it had been handed to another colony.)
+      for (const kind of ["rminer", "rhaul", "rroad"]) ColonyStore.withdraw(home, `${kind}:${old.id}`);
     }
     // Reserving: for each room with a worked source, the extra energy its
     // sources would give reserved, against the reserver, the bigger miner
@@ -686,12 +689,57 @@ export class OutpostsProcess extends ColonyChild {
     this.state.boxed = boxed;
   }
 
+  // RULE: a source's hauler count rises at once and falls only after
+  // the lower figure has stood for REMOTE_HAULERS_LOWER_TICKS. Whatever
+  // makes it dip for a while (a reservation that lapses, a road tile
+  // that decays, another player's creep at the source) would otherwise
+  // have a hauler taken apart and made again. (Seen live twice: 5, 3, 5
+  // and 4, 2, 3 on one source within 1,500 ticks, a hauler scrapped
+  // each time.)
+  private steady(id: string, now: number): number {
+    const all = ((this.state.haulHold as Record<string, { n: number; t?: number }> | undefined) ?? {});
+    this.state.haulHold = all;
+    const held = all[id];
+    if (!held || now >= held.n) {
+      all[id] = { n: now };
+      return now;
+    }
+    held.t ??= Game.time;
+    if (Game.time - held.t < Tuning.REMOTE_HAULERS_LOWER_TICKS) return held.n;
+    all[id] = { n: now };
+    return now;
+  }
+
   // A creep whose source is gone for now comes home and waits there.
   private waitHome(creep: Creep, view: RoomView): void {
     if (creep.pos.roomName === this.roomName) return;
     if (creep.memory.task?.t === "travel" && creep.memory.task.room === this.roomName) return;
     const hub = view.hub ?? view.spawns[0]?.pos;
     creep.memory.task = { t: "travel", id: "", room: this.roomName, x: hub?.x, y: hub?.y, by: this.label, why: "its source was given up" };
+  }
+
+  // A creep whose source this colony no longer works.
+  private handOver(creep: Creep, role: "remoteMiner" | "remoteHauler"): boolean {
+    const home = this.roomName;
+    // RULE: when another colony of ours works its source now, the
+    // creep goes over to that colony with the source. (Seen live: a
+    // source was handed to a nearer colony, which made a whole new
+    // crew, while the old crew of four haulers and a miner stood idle
+    // at home with 800 to 900 ticks left.)
+    const sister = Object.keys(Memory.colonies ?? {}).find(
+      (name) => name !== home && Game.rooms[name]?.controller?.my && Object.values(Game.spawns).some((sp) => sp.pos.roomName === name) && Memory.colonies![name].outposts?.sources.some((s) => s.id === creep.memory.src),
+    );
+    if (sister) {
+      const theirs = Memory.colonies![sister].outposts!.sources.find((s) => s.id === creep.memory.src)!;
+      creep.memory.colony = sister;
+      creep.memory.out = theirs.room;
+      creep.memory.req = `${role === "remoteMiner" ? "rminer" : "rhaul"}:${theirs.id}`;
+      delete creep.memory.task;
+      delete creep.memory.idle;
+      this.decide(`${creep.name} goes over to our colony ${sister}, which works its source at ${theirs.x},${theirs.y} in ${theirs.room} now`);
+      return true;
+    }
+    return false;
   }
 
   // Give one remote miner or hauler its next task.
@@ -724,11 +772,16 @@ export class OutpostsProcess extends ColonyChild {
       else if (spawn.recycleCreep?.(creep) === OK) this.decide(`Took ${creep.name} apart at the spawn (surplus, ${creep.ticksToLive} ticks left)`);
       return;
     }
+    if (!source && creep.memory.src && this.handOver(creep, role)) return;
     if (!source && sources.length > 0) {
       // Its source was given up. It goes to a source that lacks one like
       // it; if none does, it is surplus.
+      // A creep near its end, whose replacement is on order, does not
+      // fill a place: the creep without a source takes it, and the
+      // spawn makes one creep fewer.
+      const lead = (s: RemoteSourceMemory): number => (role === "remoteMiner" ? Tuning.REMOTE_SPARE_MINER_LIFE : Lifecycle.lead(creep.body.map((b) => b.type), s.distance));
       const count = (s: RemoteSourceMemory): number =>
-        ColonyStore.byRole(home, role).filter((c) => c.memory.src === s.id && !c.memory.retired).length;
+        ColonyStore.byRole(home, role).filter((c) => c.memory.src === s.id && !c.memory.retired && (c.spawning || (c.ticksToLive ?? CREEP_LIFE_TIME) > lead(s))).length;
       const short = sources.filter((s) => count(s) < (role === "remoteMiner" ? 1 : s.haulers)).sort((a, b) => count(a) - count(b))[0];
       if (!short) {
         // A room closed for an Invader drops out of the plan too and is

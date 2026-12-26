@@ -384,7 +384,9 @@ is left to a clearly nearer colony that is still looking for one. A road
 that is finished holds a source for the colony that built it. One that
 is only started holds it too, except against a colony that is far
 nearer (the holder more than 1.5 times as far): the few sites placed
-are not worth a walk nearly twice as long for every load.
+are not worth a walk nearly twice as long for every load. When a
+source changes hands, its miner and haulers go over to the new colony
+with it.
 `explain("Outposts ROOM")` says "left to our colony X" for such a source.
 
 ### Reserving outpost rooms
