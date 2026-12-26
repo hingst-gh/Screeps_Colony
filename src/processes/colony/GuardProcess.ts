@@ -328,7 +328,7 @@ export class GuardProcess extends ColonyChild {
           role: "guard",
           kind,
           want: part[kind],
-          ...(job.forms ? { max: SquadPlan.price(kind, job.forms[kind]), tough: job.forms[kind].tough } : {}),
+          ...(job.forms ? { max: SquadPlan.price(kind, job.forms[kind]), tough: job.forms[kind].tough, ...(job.forms[kind].order ? { order: job.forms[kind].order } : {}) } : {}),
           priority: Tuning.SPAWN_PRIORITY_GUARD,
           memory: { out: job.room },
           by: this.label,

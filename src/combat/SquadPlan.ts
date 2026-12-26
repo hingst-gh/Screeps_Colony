@@ -20,6 +20,7 @@ export interface SquadForm {
   sets: number;
   tough: number;
   boost?: SquadBoosts; // compounds its parts are boosted with at the labs
+  order?: "split"; // half the weapons in front of the MOVE parts, half behind
 }
 
 // A compound the home room can spare for one kind of part: which, its
@@ -102,7 +103,7 @@ export class SquadPlan {
     const sets = Math.max(1, Math.min(set.most, Math.floor(form.sets), Math.floor(capacity / set.cost)));
     const parts = Bodies.build(kind, sets * set.cost).length;
     const tough = Math.max(0, Math.min(Math.floor(form.tough), Math.floor((MAX_CREEP_SIZE - parts) / 2), Math.floor((capacity - sets * set.cost) / SquadPlan.TOUGH_COST)));
-    return form.boost ? { sets, tough, boost: form.boost } : { sets, tough };
+    return { sets, tough, ...(form.boost ? { boost: form.boost } : {}), ...(form.order ? { order: form.order } : {}) };
   }
 
   // What one creep of the kind costs the spawn in that form.
@@ -156,7 +157,7 @@ export class SquadPlan {
   }
 
   static body(kind: SquadKind, form: SquadForm): BodyPartConstant[] {
-    return Bodies.build(kind, SquadPlan.price(kind, form), form.tough);
+    return Bodies.build(kind, SquadPlan.price(kind, form), form.tough, form.order);
   }
 
   static cost(mix: SquadMix, forms: SquadForms): number {
@@ -186,7 +187,7 @@ export class SquadPlan {
       const f = forms?.[k];
       const small = f && full && f.sets < full[k].sets;
       const lab = f?.boost ? Object.keys(SquadPlan.compounds(k, f)) : [];
-      const notes = [...(f && (small || f.tough > 0) ? [`${f.sets} ${f.sets === 1 ? "set" : "sets"}`] : []), ...(f && f.tough > 0 ? [`${f.tough} TOUGH`] : []), ...(lab.length > 0 ? [`boosted with ${lab.join(" and ")}`] : [])];
+      const notes = [...(f && (small || f.tough > 0) ? [`${f.sets} ${f.sets === 1 ? "set" : "sets"}`] : []), ...(f && f.tough > 0 ? [`${f.tough} TOUGH`] : []), ...(lab.length > 0 ? [`boosted with ${lab.join(" and ")}`] : []), ...(f?.order === "split" ? ["weapons on both sides of MOVE"] : [])];
       const body = notes.length > 0 ? ` (${notes.join(", ")})` : "";
       return `${mix[k]} ${names[k][mix[k] === 1 ? 0 : 1]}${body}`;
     });
@@ -305,8 +306,56 @@ export class SquadPlan {
       best = { mix: c.mix, forms: cut.forms, size: SquadPlan.size(c.mix), cost, wins: true, ticks: out.ticks, lost: out.lost, tried, text: "" };
       best.text = `in the battle model ${SquadPlan.words(c.mix, cut.forms, full)} (${cost} energy${cost < c.cost ? `, ${c.cost} at full size` : ""}) win in ${out.ticks} ticks and lose ${out.lost} energy worth of parts`;
     }
-    if (best) return { ...best, tried, text: `${best.text}; the cheapest of ${tried} squads played that wins` };
+    if (best) {
+      const ordered = SquadPlan.order(armed, best.mix, best.forms, habit);
+      tried += ordered.tried;
+      if (ordered.changed) {
+        best.forms = ordered.forms;
+        best.text = best.text.replace(SquadPlan.words(best.mix, ordered.before, full), SquadPlan.words(best.mix, ordered.forms, full));
+      }
+      return { ...best, tried, text: `${best.text}; the cheapest of ${tried} squads played that wins` };
+    }
     return { mix: none, forms: full, size: 0, cost: 0, wins: false, ticks: 0, lost: 0, tried, text: `in the battle model no mix of ${least > 1 ? `${least} to` : "up to"} ${most} ${kinds.includes("guard") ? "guards, close fighters, ranged guards and healers" : "ranged guards and healers"} this room can make wins (${tried} played)` };
+  }
+
+  // The same group with more hit points and more parts than were seen:
+  // what a squad is tried against once it is no longer at full size.
+  static sturdy(enemies: Raider[]): Raider[] {
+    const up = (n: number): number => Math.ceil(n * Tuning.SQUAD_TRIM_PARTS);
+    return enemies.map((r) => ({ ...r, attack: up(r.attack), ranged: up(r.ranged), heal: up(r.heal), hits: r.hits === undefined ? undefined : r.hits * Tuning.SQUAD_TRIM_SAFETY }));
+  }
+
+  // The part order of the squad's close fighters and guards. The usual
+  // order (MOVE in front) keeps the weapons longest, but a creep that
+  // has lost its MOVE parts can be left standing out of reach; with
+  // nobody to heal the MOVE back, weapons on both sides of the MOVE
+  // parts can do better. Which is so here is played: both orders
+  // against the harder group, once with the enemy acting as expected
+  // and once stepping away from whoever is slowed. The split order
+  // goes only where it does better over the two and still wins the
+  // expected fight.
+  static order(enemies: Raider[], mix: SquadMix, forms: SquadForms, habit: Habit): { forms: SquadForms; before: SquadForms; changed: boolean; tried: number } {
+    const kinds = (["defender", "guard"] as SquadKind[]).filter((k) => mix[k] > 0 && SquadPlan.body(k, forms[k]).length >= 4);
+    if (kinds.length === 0) return { forms, before: forms, changed: false, tried: 0 };
+    const split: SquadForms = { ...forms };
+    for (const kind of kinds) split[kind] = { ...forms[kind], order: "split" };
+    const hard = SquadPlan.sturdy(enemies);
+    const habits: Habit[] = habit === "dodge" ? ["dodge"] : [habit, "dodge"];
+    const score = (f: SquadForms): { sum: number; first: boolean } => {
+      let sum = 0;
+      let first = false;
+      habits.forEach((h, i) => {
+        const out = BattleSim.run(SquadPlan.battle(hard, mix, f), [Playbooks.enemy("chase", 0), Playbooks.enemy(h, 0)], Tuning.SQUAD_FIGHT_TICKS);
+        if (i === 0) first = out.winner === 0;
+        sum += (out.winner === 0 ? 100000 : out.winner === 1 ? -100000 : 0) + out.lost[1] - out.lost[0];
+      });
+      return { sum, first };
+    };
+    const usual = score(forms);
+    const other = score(split);
+    // Not for a hair's breadth: by a twentieth of the squad's price.
+    const changed = other.sum > usual.sum + SquadPlan.cost(mix, forms) / 20 && (other.first || !usual.first);
+    return { forms: changed ? split : forms, before: forms, changed, tried: habits.length * 2 };
   }
 
   // Cuts a winning squad's bodies down while it still wins. For each
@@ -320,8 +369,7 @@ export class SquadPlan {
     let out: { wins: boolean; ticks: number; lost: number } | undefined;
     // A smaller body has to win with room to spare: it is tried against
     // the same group with more hit points and more parts than were seen.
-    const up = (n: number): number => Math.ceil(n * Tuning.SQUAD_TRIM_PARTS);
-    const sturdy = enemies.map((r) => ({ ...r, attack: up(r.attack), ranged: up(r.ranged), heal: up(r.heal), hits: r.hits === undefined ? undefined : r.hits * Tuning.SQUAD_TRIM_SAFETY }));
+    const sturdy = SquadPlan.sturdy(enemies);
     const wins = (kind: SquadKind, form: SquadForm): boolean => {
       if (tried >= Tuning.SQUAD_TRIM_PLAYS) return false;
       const next = { ...forms, [kind]: form };

@@ -26,8 +26,8 @@ export class SpawnChoice {
 
     // A wish may ask for a body smaller than the room could make.
     const limit = Math.min(capacity, top.max ?? capacity);
-    const full = Bodies.build(top.kind, limit, top.tough);
-    const now = Bodies.build(top.kind, Math.min(energy, limit), top.tough);
+    const full = Bodies.build(top.kind, limit, top.tough, top.order);
+    const now = Bodies.build(top.kind, Math.min(energy, limit), top.tough, top.order);
     const fullCost = Bodies.cost(full);
 
     // Enough for the best body this room can make: go.

@@ -152,3 +152,59 @@ describe("the part order of fighting bodies", () => {
     expect(Bodies.build("medic", 600)).toEqual(["move", "move", "heal", "heal"]);
   });
 });
+
+// The owner's follow-up (note 0146): a creep that cannot get in reach
+// does no damage at all, so does the best order depend on whether the
+// squad can heal? Close fighters of 4, 8 and 12 ATTACK, one to three of
+// them, alone or with a healer, against enemies that step away from a
+// slowed creep ("dodge"), stand, or always keep away.
+describe("part order with and without healing, against an enemy that steps away from the slowed", () => {
+  const SPLIT: Maker = (t, f, m) => [...rep("tough", t), ...f.slice(0, Math.floor(f.length / 2)), ...rep("move", m), ...f.slice(Math.floor(f.length / 2))];
+  const TWO: Record<string, Maker> = { "MOVE, weapons": ORDERS["MOVE, weapons"], alternating: ORDERS.alternating, "weapons, MOVE": ORDERS["weapons, MOVE"], "half weapons, MOVE, half weapons": SPLIT };
+  const medic = (habit: Habit): Side => ({ fight: H(5), n: 1, habit, order: "MOVE, weapons" });
+  const ENEMIES: Array<{ name: string; habit: Habit; groups: Side[][] }> = [
+    { name: "ranged that step away from the slowed", habit: "dodge", groups: [3, 5, 7, 10].map((s) => [{ fight: R(s), n: 2, habit: "dodge" as Habit }]) },
+    { name: "guards that step away from the slowed", habit: "dodge", groups: [1, 2, 3, 4].map((s) => [{ fight: G(s), n: 2, habit: "dodge" as Habit }]) },
+    { name: "close fighters and a ranged one, stepping away", habit: "dodge", groups: [4, 6, 8, 10].map((s) => [{ fight: A(s), n: 2, habit: "dodge" as Habit }, { fight: R(s), n: 1, habit: "dodge" as Habit }]) },
+    { name: "close fighters that stand and fight", habit: "chase", groups: [6, 8, 10, 12].map((s) => [{ fight: A(s), n: 2, habit: "chase" as Habit }]) },
+    { name: "ranged that always keep away", habit: "kite", groups: [3, 5, 7, 10].map((s) => [{ fight: R(s), n: 2, habit: "kite" as Habit }]) },
+  ];
+  it("wins most with weapons on both sides of MOVE when nobody heals, and with MOVE in front beside a healer", () => {
+    const saved = { ...ORDERS };
+    Object.assign(ORDERS, TWO);
+    const totals: Record<string, Record<string, { win: number; dealt: number }>> = { alone: {}, healed: {} };
+    try {
+      for (const squad of ["alone", "healed"]) {
+        for (const order of Object.keys(TWO)) {
+          const t = (totals[squad][order] = { win: 0, dealt: 0 });
+          for (const size of [4, 8, 12]) {
+            for (const n of [1, 2, 3]) {
+              const ours: Side[] = [{ fight: A(size), n, habit: "chase" }, ...(squad === "healed" ? [medic("chase")] : [])];
+              for (const e of ENEMIES) {
+                for (const ground of [1, 2, 10]) {
+                  for (const theirs of e.groups) {
+                    const r = play(ours, theirs, order, ground);
+                    if (r.win > 0) t.win++;
+                    t.dealt += r.dealt;
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    } finally {
+      for (const k of Object.keys(ORDERS)) delete ORDERS[k];
+      Object.assign(ORDERS, saved);
+    }
+    if (OUT) {
+      appendFileSync(OUT, "\n== close fighters, 540 fights an order: wins, damage dealt\n");
+      for (const [squad, rows] of Object.entries(totals)) for (const [order, t] of Object.entries(rows)) appendFileSync(OUT, `${squad.padEnd(8)} ${order.padEnd(34)} wins ${t.win}, damage dealt ${t.dealt}\n`);
+    }
+    const split = "half weapons, MOVE, half weapons";
+    expect(totals.alone[split].win).toBeGreaterThan(totals.alone["MOVE, weapons"].win);
+    expect(totals.alone[split].win).toBeGreaterThan(totals.alone["weapons, MOVE"].win);
+    expect(totals.healed["MOVE, weapons"].win).toBeGreaterThan(totals.healed[split].win);
+    expect(totals.healed["MOVE, weapons"].dealt).toBeGreaterThan(totals.healed[split].dealt);
+  }, 240000);
+});

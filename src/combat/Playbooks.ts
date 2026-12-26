@@ -6,7 +6,7 @@ import { Battle, BattleSim, Order, Orders, Policy, Unit } from "./BattleSim";
 //
 // The enemy is played by the habit seen of that player (`Habit`), and
 // by the worst case for us where nothing has been seen.
-export type Habit = "hold" | "chase" | "kite" | "siege";
+export type Habit = "hold" | "chase" | "kite" | "siege" | "dodge";
 
 export class Playbooks {
   // The target a side should all hit: the one that dies soonest under
@@ -51,6 +51,11 @@ export class Playbooks {
   }
 
   // Healing: the most hurt friend in reach, itself included.
+  // Can this unit no longer step every tick on the battle's ground?
+  static slowed(battle: Battle, unit: Unit): boolean {
+    return battle.ground !== undefined && BattleSim.weight(unit) * battle.ground > 2 * BattleSim.parts(unit, "move");
+  }
+
   private static patient(unit: Unit, friends: Unit[]): Unit | undefined {
     let best: Unit | undefined;
     for (const f of friends) {
@@ -138,6 +143,25 @@ export class Playbooks {
           }
         } else if (habit === "chase" && foe) {
           if (BattleSim.range(u, foe) > (BattleSim.parts(u, "attack") > 0 ? 1 : 3)) order.move = foe;
+        } else if (habit === "dodge" && foe) {
+          // Reacts to a slowed enemy: keeps out of reach of a close
+          // fighter that can no longer step every tick, shooting it
+          // from range 3 if it can, and goes for the others first.
+          const armed = (f: Unit): boolean => BattleSim.parts(f, "attack") > 0;
+          const pool = open.length > 0 ? open : foes;
+          const lame = pool.filter((f) => armed(f) && Playbooks.slowed(battle, f));
+          const prey = Playbooks.nearest(u, pool.filter((f) => !lame.includes(f)));
+          const threat = Playbooks.nearest(u, lame);
+          const shoots = BattleSim.parts(u, "ranged") > 0;
+          if (threat && BattleSim.range(u, threat) < (shoots ? 3 : 2) && (shoots || prey)) {
+            order.move = { x: u.x + (u.x - threat.x) * 5, y: u.y + (u.y - threat.y) * 5 };
+            delete order.attack;
+          } else if (prey) {
+            if (BattleSim.range(u, prey) > (BattleSim.parts(u, "attack") > 0 ? 1 : 3)) order.move = prey;
+          } else if (threat) {
+            const reach = shoots ? 3 : 1;
+            if (BattleSim.range(u, threat) > reach) order.move = threat;
+          }
         } else if (habit === "kite" && foe) {
           const r = BattleSim.range(u, foe);
           if (r > 3) order.move = foe;
