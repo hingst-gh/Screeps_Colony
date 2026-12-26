@@ -574,7 +574,12 @@ export class OutpostsProcess extends ColonyChild {
         role: "remoteMiner",
         kind: lair ? `lairMiner_${away}` : deep ? "lairMiner_0" : big ? "reservedMiner" : "remoteMiner",
         want: 1,
-        priority: Tuning.SPAWN_PRIORITY_REMOTE_MINER + first(source.id),
+        // RULE: a source whose haulers are alive gets its miner before
+        // builders, upgraders and reservers. (Seen live: a miner died
+        // of age and its replacement came 316 and 124 ticks late,
+        // behind a builder, an upgrader and two reservers, while the
+        // source stood full and its haulers waited.)
+        priority: (crewOf("remoteHauler", source.id) > 0 ? Tuning.SPAWN_PRIORITY_REMOTE_MINER_MISSING : Tuning.SPAWN_PRIORITY_REMOTE_MINER) + first(source.id),
         memory: { src: source.id, out: source.room },
         lead: Lifecycle.lead(minerBody, source.distance) + slowed(source) * (RemotePlan.pace(minerBody, false, "swamp") - RemotePlan.pace(minerBody, false)),
         by: this.label,

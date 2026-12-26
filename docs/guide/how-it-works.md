@@ -924,11 +924,16 @@ Once storage stands:
 - The colony keeps a **reserve of 10,000 energy** in it
   (`STORAGE_RESERVE_ENERGY`). Extra upgrading only spends what is above
   the reserve. One standard upgrader always works.
+- **The bottom half of the reserve is not the upgraders'.** While
+  storage holds less than half the reserve kept for now
+  (`RESERVE_HOLD_SHARE`), haulers fill storage before the upgraders'
+  container, and the upgraders alive work on what comes in once it is
+  back.
 - **What counts against the reserve is what storage holds.** Energy
   in the source containers and in the upgraders' own container is on
   its way, not saved, so it does not call for more upgraders. What
-  storage holds over the reserve is spread over 500 ticks
-  (`STORAGE_SPEND_TICKS`) to give WORK parts, and a further standard
+  storage holds over the reserve is spread over 1,500 ticks, an
+  upgrader's whole working life (`STORAGE_SPEND_TICKS`), to give WORK parts, and a further standard
   upgrader is ordered only for a whole one's worth; the rest goes to
   small excess upgraders. An upgrader works 1,500 ticks whatever
   becomes of the surplus that called for it, so a passing surplus must

@@ -165,7 +165,12 @@ export class HaulingProcess extends ColonyChild {
       // again and the reserve grows by fewer upgraders being ordered,
       // not by letting the ones alive stand idle. (Seen live: three
       // upgraders with nothing to do while storage crept up.)
-      view.storage.store[RESOURCE_ENERGY] < Math.min(floor - Tuning.EXCESS_RESERVE_ENERGY, Tuning.RESERVE_CUSHION) &&
+      // RULE: nor is the bottom half of the reserve the upgraders'.
+      // Under it storage is filled first, and the upgraders alive get
+      // what comes in once it is back. (Seen live: with a reserve of
+      // 5,400 kept, two standing upgraders ordered in a full spell
+      // drew storage from 12,200 to 0 in 765 ticks.)
+      view.storage.store[RESOURCE_ENERGY] < Math.max(Math.min(floor - Tuning.EXCESS_RESERVE_ENERGY, Tuning.RESERVE_CUSHION), Math.floor(floor * Tuning.RESERVE_HOLD_SHARE)) &&
       (view.room.controller?.ticksToDowngrade ?? 0) >= Downgrade.guardBelow(view.room.controller?.level ?? 0);
     this.state.saving = saving;
     if (upgradeBox && !kept && !rebuilding && !saving) {
