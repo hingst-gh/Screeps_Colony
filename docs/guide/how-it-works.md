@@ -543,9 +543,9 @@ rooms that have sources. It never fights other players.
   a guard of ours is counted 50% stronger for each guard lost (up to
   three, for 1,500 ticks), so the next squad is larger. They go in
   when the squad then wanted is complete. Creeps kept waiting in the
-  staging room for 600 ticks come home and wait there. Squads made by
-  two colonies keep their own timing (both parts leave so as to arrive
-  together).
+  staging room for 600 ticks come home and wait there. A squad made
+  by two colonies follows the same rule: the creeps of both are
+  counted, and each part stages in the last room of its own way.
 - **What is counted of an Invader.** Its parts at their boosted worth,
   all its hit points (a creep with WORK or spare MOVE parts keeps its
   weapons longer than its weapons alone suggest), and boosted TOUGH in
