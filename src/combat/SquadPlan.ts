@@ -19,7 +19,19 @@ export type SquadMix = Record<SquadKind, number>;
 export interface SquadForm {
   sets: number;
   tough: number;
+  boost?: SquadBoosts; // compounds its parts are boosted with at the labs
 }
+
+// A compound the home room can spare for one kind of part: which, its
+// tier (1 to 3: the part does 2, 3 or 4 times its work; boosted TOUGH
+// lets 0.7, 0.5 or 0.3 of the damage through), and how much there is.
+export interface SquadBoost {
+  compound: string;
+  tier: number;
+  have: number;
+}
+export type BoostedPart = "attack" | "ranged_attack" | "heal" | "tough";
+export type SquadBoosts = Partial<Record<BoostedPart, SquadBoost>>;
 export type SquadForms = Record<SquadKind, SquadForm>;
 
 export interface SquadChoice {
@@ -67,9 +79,20 @@ export class SquadPlan {
     return SQUAD_KINDS.reduce((sum, kind) => sum + mix[kind], 0);
   }
 
-  // The largest body of each kind the room can make.
-  static full(capacity: number): SquadForms {
-    const form = (kind: SquadKind): SquadForm => ({ sets: Math.min(SquadPlan.SET[kind].most, Math.floor(capacity / SquadPlan.SET[kind].cost)), tough: 0 });
+  // The parts of each kind that a boost can go on.
+  static readonly BOOSTED: Record<SquadKind, BoostedPart[]> = { guard: ["attack", "ranged_attack", "tough"], defender: ["attack", "tough"], archer: ["ranged_attack", "tough"], medic: ["heal", "tough"] };
+  static readonly TOUGH_SHARE = [1, 0.7, 0.5, 0.3];
+
+  // The largest body of each kind the room can make, boosted with what
+  // the room can spare when `boosts` is given.
+  static full(capacity: number, boosts?: SquadBoosts): SquadForms {
+    const form = (kind: SquadKind): SquadForm => {
+      const plain: SquadForm = { sets: Math.min(SquadPlan.SET[kind].most, Math.floor(capacity / SquadPlan.SET[kind].cost)), tough: 0 };
+      if (!boosts) return plain;
+      const mine: SquadBoosts = {};
+      for (const part of SquadPlan.BOOSTED[kind]) if (boosts[part]) mine[part] = boosts[part];
+      return Object.keys(mine).length > 0 ? { ...plain, boost: mine } : plain;
+    };
     return { guard: form("guard"), defender: form("defender"), archer: form("archer"), medic: form("medic") };
   }
 
@@ -79,12 +102,57 @@ export class SquadPlan {
     const sets = Math.max(1, Math.min(set.most, Math.floor(form.sets), Math.floor(capacity / set.cost)));
     const parts = Bodies.build(kind, sets * set.cost).length;
     const tough = Math.max(0, Math.min(Math.floor(form.tough), Math.floor((MAX_CREEP_SIZE - parts) / 2), Math.floor((capacity - sets * set.cost) / SquadPlan.TOUGH_COST)));
-    return { sets, tough };
+    return form.boost ? { sets, tough, boost: form.boost } : { sets, tough };
   }
 
-  // What one creep of the kind costs in that form.
+  // What one creep of the kind costs the spawn in that form.
   static price(kind: SquadKind, form: SquadForm): number {
     return form.sets * SquadPlan.SET[kind].cost + form.tough * SquadPlan.TOUGH_COST;
+  }
+
+  // The compounds one creep of the kind takes at the labs: 30 a part.
+  static compounds(kind: SquadKind, form: SquadForm): { [compound: string]: number } {
+    const need: { [compound: string]: number } = {};
+    if (!form.boost) return need;
+    const body = SquadPlan.body(kind, form);
+    for (const part of SquadPlan.BOOSTED[kind]) {
+      const boost = form.boost[part];
+      const parts = body.filter((p) => p === part).length;
+      if (boost && parts > 0) need[boost.compound] = parts * LAB_BOOST_MINERAL;
+    }
+    return need;
+  }
+
+  // All the compounds a squad takes.
+  static compoundsOf(mix: SquadMix, forms: SquadForms): { [compound: string]: number } {
+    const need: { [compound: string]: number } = {};
+    for (const kind of SQUAD_KINDS) {
+      if (mix[kind] === 0) continue;
+      for (const [compound, amount] of Object.entries(SquadPlan.compounds(kind, forms[kind]))) need[compound] = (need[compound] ?? 0) + amount * mix[kind];
+    }
+    return need;
+  }
+
+  // Does the room hold what the squad's boosts take?
+  static stocked(mix: SquadMix, forms: SquadForms): boolean {
+    const need = SquadPlan.compoundsOf(mix, forms);
+    for (const kind of SQUAD_KINDS) {
+      for (const boost of Object.values(forms[kind].boost ?? {})) if ((need[boost.compound] ?? 0) > boost.have) return false;
+    }
+    return true;
+  }
+
+  // What one creep is worth in energy: its body, and its compounds at
+  // what they are reckoned to be worth, with the labs' energy.
+  static worth(kind: SquadKind, form: SquadForm): number {
+    let sum = SquadPlan.price(kind, form);
+    if (!form.boost) return sum;
+    const need = SquadPlan.compounds(kind, form);
+    for (const boost of Object.values(form.boost)) {
+      const amount = need[boost.compound] ?? 0;
+      sum += amount * Tuning.SQUAD_BOOST_WORTH[boost.tier - 1] + (amount / LAB_BOOST_MINERAL) * LAB_BOOST_ENERGY;
+    }
+    return Math.round(sum);
   }
 
   static body(kind: SquadKind, form: SquadForm): BodyPartConstant[] {
@@ -92,7 +160,22 @@ export class SquadPlan {
   }
 
   static cost(mix: SquadMix, forms: SquadForms): number {
-    return SQUAD_KINDS.reduce((sum, kind) => sum + mix[kind] * SquadPlan.price(kind, forms[kind]), 0);
+    return SQUAD_KINDS.reduce((sum, kind) => sum + mix[kind] * SquadPlan.worth(kind, forms[kind]), 0);
+  }
+
+  // The battle model's unit for one creep of a kind.
+  static unit(kind: SquadKind, form: SquadForm, id: string, x: number, y: number): Unit {
+    const body = DefencePlan.body(SquadPlan.body(kind, form));
+    const b = form.boost;
+    const unit: Unit = { id, side: 0, x, y, body, hits: body.length * 100 };
+    if (b) {
+      unit.boost = {};
+      if (b.attack) unit.boost.attack = b.attack.tier + 1;
+      if (b.ranged_attack) unit.boost.ranged = b.ranged_attack.tier + 1;
+      if (b.heal) unit.boost.heal = b.heal.tier + 1;
+      if (b.tough && form.tough > 0) unit.tough = SquadPlan.TOUGH_SHARE[b.tough.tier];
+    }
+    return unit;
   }
 
   // What the mix is, in words. With forms, the bodies are named too
@@ -102,7 +185,9 @@ export class SquadPlan {
     const said = SQUAD_KINDS.filter((k) => mix[k] > 0).map((k) => {
       const f = forms?.[k];
       const small = f && full && f.sets < full[k].sets;
-      const body = f && (small || f.tough > 0) ? ` (${f.sets} ${f.sets === 1 ? "set" : "sets"}${f.tough > 0 ? `, ${f.tough} TOUGH` : ""})` : "";
+      const lab = f?.boost ? Object.keys(SquadPlan.compounds(k, f)) : [];
+      const notes = [...(f && (small || f.tough > 0) ? [`${f.sets} ${f.sets === 1 ? "set" : "sets"}`] : []), ...(f && f.tough > 0 ? [`${f.tough} TOUGH`] : []), ...(lab.length > 0 ? [`boosted with ${lab.join(" and ")}`] : [])];
+      const body = notes.length > 0 ? ` (${notes.join(", ")})` : "";
       return `${mix[k]} ${names[k][mix[k] === 1 ? 0 : 1]}${body}`;
     });
     return said.length > 0 ? said.join(", ") : "nobody";
@@ -117,9 +202,8 @@ export class SquadPlan {
     let i = 0;
     for (const kind of SQUAD_KINDS) {
       if (mix[kind] === 0) continue;
-      const body = DefencePlan.body(SquadPlan.body(kind, forms[kind]));
       for (let n = 0; n < mix[kind]; n++, i++) {
-        units.push({ id: `${kind}${n}`, side: 0, x: spots[i % spots.length], y: row - (kind === "guard" || kind === "defender" ? 0 : kind === "archer" ? 1 : 2) - 3 * Math.floor(i / spots.length), body, hits: body.length * 100 });
+        units.push(SquadPlan.unit(kind, forms[kind], `${kind}${n}`, spots[i % spots.length], row - (kind === "guard" || kind === "defender" ? 0 : kind === "archer" ? 1 : 2) - 3 * Math.floor(i / spots.length)));
       }
     }
     const front = enemies.filter((r) => r.attack > 0);
@@ -138,8 +222,8 @@ export class SquadPlan {
 
   // Every mix up to `most` creeps that this room can make, each kind
   // at its largest, cheapest first.
-  static candidates(capacity: number, most: number, kinds: SquadKind[] = SQUAD_KINDS, least = 1): Array<{ mix: SquadMix; cost: number }> {
-    const full = SquadPlan.full(capacity);
+  static candidates(capacity: number, most: number, kinds: SquadKind[] = SQUAD_KINDS, least = 1, boosts?: SquadBoosts): Array<{ mix: SquadMix; cost: number }> {
+    const full = SquadPlan.full(capacity, boosts);
     const able = SQUAD_KINDS.filter((kind) => kinds.includes(kind) && full[kind].sets > 0);
     const list: Array<{ mix: SquadMix; cost: number }> = [];
     const fill = (i: number, left: number, mix: SquadMix): void => {
@@ -163,7 +247,8 @@ export class SquadPlan {
     return SQUAD_KINDS.reduce((sum, kind) => {
       if (mix[kind] === 0) return sum;
       const body = SquadPlan.body(kind, forms[kind]);
-      return sum + mix[kind] * (body.filter((p) => p === "attack").length * ATTACK_POWER + body.filter((p) => p === "ranged_attack").length * RANGED_ATTACK_POWER);
+      const b = forms[kind].boost;
+      return sum + mix[kind] * (body.filter((p) => p === "attack").length * ATTACK_POWER * ((b?.attack?.tier ?? 0) + 1) + body.filter((p) => p === "ranged_attack").length * RANGED_ATTACK_POWER * ((b?.ranged_attack?.tier ?? 0) + 1));
     }, 0);
   }
 
@@ -171,9 +256,19 @@ export class SquadPlan {
   // `kinds` narrows what the squad may be made of. First the cheapest
   // mix with every kind at its largest; then its bodies are cut down
   // while the squad still wins (trim).
-  static choose(enemies: Raider[], capacity: number, most: number = Tuning.GUARD_SQUAD_MAX, habit: Habit = "chase", kinds: SquadKind[] = SQUAD_KINDS, least = 1): SquadChoice {
+  // With `boosts` (what the room's labs can spare) the same search is
+  // made once more with boosted bodies, and the cheaper winner goes,
+  // the compounds counted at what they are reckoned to be worth.
+  static choose(enemies: Raider[], capacity: number, most: number = Tuning.GUARD_SQUAD_MAX, habit: Habit = "chase", kinds: SquadKind[] = SQUAD_KINDS, least = 1, boosts?: SquadBoosts): SquadChoice {
+    const plain = SquadPlan.search(enemies, capacity, most, habit, kinds, least);
+    if (!boosts || Object.keys(boosts).length === 0 || plain.size === 0 && plain.wins) return plain;
+    const strong = SquadPlan.search(enemies, capacity, most, habit, kinds, least, boosts);
+    return strong.wins && (!plain.wins || strong.cost < plain.cost) ? strong : plain;
+  }
+
+  private static search(enemies: Raider[], capacity: number, most: number, habit: Habit, kinds: SquadKind[], least: number, boosts?: SquadBoosts): SquadChoice {
     const none = SquadPlan.none();
-    const full = SquadPlan.full(capacity);
+    const full = SquadPlan.full(capacity, boosts);
     const armed = enemies.filter((r) => r.attack + r.ranged + r.heal > 0);
     if (armed.length === 0) return { mix: none, forms: full, size: 0, cost: 0, wins: true, ticks: 0, lost: 0, tried: 0, text: "nothing there that fights" };
     // Damage that cannot get through their healing kills nothing,
@@ -185,7 +280,7 @@ export class SquadPlan {
     let tried = 0;
     let more = 0;
     let best: SquadChoice | undefined;
-    for (const c of SquadPlan.candidates(capacity, most, kinds, least)) {
+    for (const c of SquadPlan.candidates(capacity, most, kinds, least, boosts)) {
       if (SquadPlan.damage(c.mix, full) <= needed) continue;
       if (best) {
         // A dearer mix at full size may still be the cheaper one once
@@ -200,6 +295,8 @@ export class SquadPlan {
       const first = SquadPlan.play(armed, c.mix, full, habit);
       if (!first.wins) continue;
       const cut = SquadPlan.trim(armed, c.mix, full, habit, needed, capacity);
+      // The labs must hold what the squad's boosts take, once cut down.
+      if (boosts && !SquadPlan.stocked(c.mix, cut.forms)) continue;
       const out = cut.out ?? first;
       const cost = SquadPlan.cost(c.mix, cut.forms);
       tried += cut.tried;
@@ -241,10 +338,10 @@ export class SquadPlan {
       let high = forms[kind].sets;
       while (low < high) {
         const mid = Math.floor((low + high) / 2);
-        if (wins(kind, { sets: mid, tough: 0 })) high = mid;
+        if (wins(kind, { ...forms[kind], sets: mid, tough: 0 })) high = mid;
         else low = mid + 1;
       }
-      forms[kind] = { sets: high, tough: 0 };
+      forms[kind] = { ...forms[kind], sets: high, tough: 0 };
     }
     for (const kind of used) {
       if (kind !== "guard" && kind !== "defender") continue;
@@ -252,7 +349,7 @@ export class SquadPlan {
       if (forms[kind].sets < 2) continue;
       // As many TOUGH as cost less than the set they stand in for.
       const tough = Math.min(Tuning.SQUAD_TOUGH_MAX, Math.floor((set.cost - 1) / SquadPlan.TOUGH_COST));
-      const form = SquadPlan.fit(kind, { sets: forms[kind].sets - 1, tough }, capacity);
+      const form = SquadPlan.fit(kind, { ...forms[kind], sets: forms[kind].sets - 1, tough }, capacity);
       if (form.tough > 0 && form.sets === forms[kind].sets - 1 && wins(kind, form)) forms[kind] = form;
     }
     return { forms, tried, out };

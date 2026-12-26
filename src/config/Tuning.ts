@@ -805,6 +805,15 @@ export const Tuning = {
   SQUAD_MORE_PLAYS: 30,
   // Most TOUGH parts tried in front of a close fighter.
   SQUAD_TOUGH_MAX: 6,
+  // What a unit of a boost compound is reckoned to be worth in energy,
+  // by tier (1 to 3), when a boosted squad is set against a plain one.
+  SQUAD_BOOST_WORTH: [2, 4, 8],
+  // A squad for a room outside only takes compounds the home room holds
+  // beyond this much of each: the rest is for its own defenders.
+  SQUAD_BOOST_RESERVE: 600,
+  // After the labs failed a squad creep, squads from that room go
+  // unboosted for this long.
+  SQUAD_BOOST_RETRY_TICKS: 1500,
   // Ticks allowed for the squad's walk when that time is counted.
   GUARD_SQUAD_WALK_TICKS: 100,
   // A sister colony within this many rooms of the place makes part of

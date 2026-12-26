@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Sim } from "../helpers/sim";
-import { SquadPlan } from "../../src/combat/SquadPlan";
+import { SquadPlan, type SquadBoosts } from "../../src/combat/SquadPlan";
 import { Raider } from "../../src/combat/DefencePlan";
 
 new Sim("W1N1");
@@ -97,5 +97,55 @@ describe("squad bodies", () => {
     expect(c.size).toBe(3);
     expect(c.cost).toBe(2 * (3 * 590 + 240) + 7 * 300);
     expect(c.text).toContain("set by hand: 2 guards (3 sets, 4 TOUGH), 1 healer");
+  });
+});
+
+describe("boosted squads", () => {
+  const spare = (have: number, tier = 3): SquadBoosts => ({ attack: { compound: "XUH2O", tier, have }, ranged_attack: { compound: "XKHO2", tier, have }, heal: { compound: "XLHO2", tier, have }, tough: { compound: "XGHO2", tier, have } });
+  const army: Raider[] = Array.from({ length: 3 }, () => ({ attack: 0, ranged: 20, work: 0, heal: 10, hits: 5000 }));
+
+  it("wins a fight no plain squad of the room can, with what the labs can spare", () => {
+    expect(SquadPlan.choose(army, 1300).wins).toBe(false);
+    const c = SquadPlan.choose(army, 1300, 6, "chase", undefined, 1, spare(3000));
+    expect(c.wins).toBe(true);
+    expect(c.text).toContain("boosted with");
+    const need = SquadPlan.compoundsOf(c.mix, c.forms);
+    expect(Object.keys(need).length).toBeGreaterThan(0);
+    for (const amount of Object.values(need)) expect(amount).toBeLessThanOrEqual(3000);
+    // The compounds are counted in what it costs.
+    const energy = (["guard", "defender", "archer", "medic"] as const).reduce((sum, k) => sum + c.mix[k] * SquadPlan.price(k, c.forms[k]), 0);
+    expect(c.cost).toBeGreaterThan(energy);
+  });
+
+  it("stays plain when the room holds too little, and when a plain squad is cheaper", () => {
+    expect(SquadPlan.choose(army, 1300, 6, "chase", undefined, 1, spare(60)).wins).toBe(false);
+    const c = SquadPlan.choose(small, 5600, 6, "chase", undefined, 1, spare(3000));
+    expect(c.wins).toBe(true);
+    expect(SquadPlan.compoundsOf(c.mix, c.forms)).toEqual({});
+    expect(c.cost).toBe(SquadPlan.choose(small, 5600).cost);
+  });
+
+  it("goes boosted when that is cheaper, compounds counted, and never dearer than the plain squad", () => {
+    for (const tier of [1, 3]) {
+      const plain = SquadPlan.choose(healers, 800);
+      const c = SquadPlan.choose(healers, 800, 6, "chase", undefined, 1, spare(3000, tier));
+      expect(c.wins).toBe(true);
+      expect(c.cost).toBeLessThanOrEqual(plain.cost);
+      expect(SquadPlan.play(healers, c.mix, c.forms, "chase").wins).toBe(true);
+    }
+  });
+
+  it("counts 30 of the compound a part, and what it is reckoned to be worth", () => {
+    const form = { sets: 4, tough: 2, boost: spare(3000) };
+    // Close fighter: 2 TOUGH, 6 MOVE, 4 ATTACK.
+    expect(SquadPlan.compounds("defender", form)).toEqual({ XUH2O: 120, XGHO2: 60 });
+    expect(SquadPlan.price("defender", form)).toBe(4 * 130 + 2 * 60);
+    expect(SquadPlan.worth("defender", form)).toBe(640 + 180 * 8 + 6 * 20);
+    expect(SquadPlan.worth("defender", { sets: 4, tough: 2 })).toBe(640);
+    expect(SquadPlan.stocked(SquadPlan.mix({ defender: 2 }), { ...SquadPlan.full(1300), defender: form })).toBe(true);
+    expect(SquadPlan.stocked(SquadPlan.mix({ defender: 2 }), { ...SquadPlan.full(1300), defender: { ...form, boost: spare(200) } })).toBe(false);
+    const unit = SquadPlan.unit("defender", form, "a", 1, 1);
+    expect(unit.boost).toMatchObject({ attack: 4 });
+    expect(unit.tough).toBe(0.3);
   });
 });
