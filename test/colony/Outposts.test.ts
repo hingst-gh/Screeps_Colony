@@ -403,6 +403,26 @@ describe("surplus remote crew", () => {
   }, 120000);
 });
 
+describe("a room without storage where energy piles up unused", () => {
+  it("winds its weakest remote source down and takes nobody apart for it", () => {
+    const sim = oneSourceRoom();
+    const kernel = newKernel();
+    run(sim, kernel, 1200);
+    const young = sim.creeps.filter((c) => c.my && c.memory.role?.startsWith("remote") && c.ticksToLive > 600).map((c) => c.name);
+    expect(young.length).toBeGreaterThan(0);
+    let scrapped = 0;
+    let said = false;
+    run(sim, kernel, 300, () => {
+      sim.drop(new SimPos(27, 27, "W24S27"), 9000);
+      for (const c of sim.creeps) if (young.includes(c.name) && c.memory.retired) scrapped++;
+      if (Explain.explain(kernel, "Outposts W24S27").includes("it is wound down while energy lies unused")) said = true;
+    });
+    expect(said).toBe(true);
+    expect(scrapped).toBe(0);
+    expect(Memory.colonies!.W24S27.outposts!.sources.length).toBe(2);
+  });
+});
+
 describe("an old remote hauler away from home", () => {
   it("turns for home with what it has instead of waiting for a full load, and does not die loaded", () => {
     const sim = oneSourceRoom();
