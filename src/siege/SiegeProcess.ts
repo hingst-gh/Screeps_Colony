@@ -698,8 +698,19 @@ export class SiegeProcess extends Process {
       if (Game.time - op.since > Tuning.SIEGE_GATHER_TICKS) stop(no ?? "no raider could be made from spare spawn time");
       return;
     }
-    // They go as a pair: the first waits at home for the second.
-    if (!r.at && raiders.length < Tuning.SIEGE_RAID_CREEPS && !no && Game.time - op.since <= Tuning.SIEGE_GATHER_TICKS) return;
+    // They go as a pair and act only as a pair: the first waits at home
+    // for the second, and one left alone walks home and waits there for
+    // its replacement, for a limited time. Nobody goes in one at a time.
+    if (raiders.length < Tuning.SIEGE_RAID_CREEPS) {
+      r.short ??= Game.time;
+      for (const c of raiders) {
+        if (c.hits < c.hitsMax) c.heal(c);
+        if (c.pos.roomName !== home) this.send(c, home, `waiting at home for the other raider before ${room}`);
+      }
+      if (Game.time - r.short > Tuning.SIEGE_STAGING_WAIT) stop(no ?? "the pair of raiders could not be completed in time");
+      return;
+    }
+    delete r.short;
     // The trade, once it can be judged: after three raiders' worth.
     const each = raiders[0].body.reduce((sum, p) => sum + BODYPART_COST[p.type], 0);
     if (op.spent >= each * (Tuning.SIEGE_RAID_CREEPS + 1) && r.theirs < op.spent * Tuning.SIEGE_ATTRITION_RATIO) return stop("the raids cost more than they take");
@@ -1181,12 +1192,24 @@ export class SiegeProcess extends Process {
     const waiting = outside.filter((c) => (c.ticksToLive ?? 1500) >= need);
     const heals = (c: Creep): boolean => c.body.some((p) => p.type === HEAL);
     const pair = waiting.filter((c) => c.pos.roomName === stage).length >= 2 && waiting.some((c) => c.pos.roomName === stage && heals(c));
+    // With no squad inside to join, only a whole squad goes in.
+    const size = (op.squad?.w ?? 0) + (op.squad?.h ?? 0) + (op.squad?.r ?? 0);
+    const whole = inside.length === 0 && waiting.filter((c) => c.pos.roomName === stage).length >= size;
     this.boostAll(op, home, waiting);
     for (const c of waiting) {
       if (!this.fit(op, c)) continue; // still at the labs
       if (c.pos.roomName !== stage && c.memory.task?.room !== room) this.send(c, stage, `joining the squad for ${room}`);
-      else if (c.pos.roomName === stage && (pair || inside.length === 0 || Game.time - op.since < 5 || this.safeAlone(c, target, inside))) this.send(c, room, `going into ${room} to join the squad`);
+      else if (c.pos.roomName === stage && (pair || whole || Game.time - op.since < 5 || this.safeAlone(c, target, inside))) this.send(c, room, `going into ${room} to join the squad`);
     }
+    // Nobody of the squad is inside any more: those next door wait for a
+    // whole squad, for a limited time, then the siege is given up for now.
+    if (inside.length === 0 && Game.time - op.since >= 5 && !waiting.some((c) => c.memory.task?.room === room)) {
+      op.alone ??= Game.time;
+      if (Game.time - op.alone > Tuning.SIEGE_STAGING_WAIT) {
+        this.tell(room, op, `the squad is gone from the room and no whole squad gathered next door in ${Tuning.SIEGE_STAGING_WAIT} ticks. Those left come home.`);
+        return this.set(room, op, "leave", "no whole squad could be gathered again");
+      }
+    } else delete op.alone;
     if (!target || inside.length === 0) return;
 
     // A joint siege is the ally's fight too. Once its creeps were seen
