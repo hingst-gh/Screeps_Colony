@@ -291,7 +291,13 @@ stage 2.
 out when it has a whole round trip plus `REMOTE_TRIP_MARGIN_TICKS` (30)
 left to live. One that has not stays home, so it does not die on the
 way and leave its load on the ground in another room. Its successor is
-ordered early enough to be made by then.
+ordered early enough to be made by then. The loaded way back is counted
+a quarter longer than its tiles (`REMOTE_RETURN_MARGIN`), because the
+real walk is. The same sum is checked while the hauler is away: when
+its life is down to the loaded walk home plus that margin, it turns for
+home at once with whatever it carries. And a hauler holding part of a
+load beside the source carries it home after `REMOTE_WAIT_MAX_TICKS`
+(100) of waiting, instead of standing there until it is half full.
 
 **A started road is kept.** The two gates decide only whether a road is
 started. Once building has begun, the road is finished before any other

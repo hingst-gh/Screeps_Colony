@@ -870,12 +870,41 @@ export class OutpostsProcess extends ColonyChild {
       return;
     }
     if (!source) return;
+    // Away from home with just enough life left for the loaded walk
+    // back: it turns for home now, with whatever it carries, instead of
+    // waiting for a fuller load and dying with it on the way. The walk
+    // is counted without roads unless the whole way is paved, and with
+    // a margin, because the real way is longer than the tile count.
+    const parts = creep.body.map((p) => p.type);
+    const back = RemotePlan.walk(source.distance, parts, true, paved(source), source.swamp);
+    const lastCall = Math.ceil(back * (1 + Tuning.REMOTE_RETURN_MARGIN)) + Tuning.REMOTE_TRIP_MARGIN_TICKS;
+    const late = (creep.ticksToLive ?? Infinity) <= lastCall;
+    // One that arrives empty this late still takes what lies ready.
+    if (late && (energy > 0 || here !== source.room)) {
+      if (!creep.memory.retired) {
+        creep.memory.retired = true;
+        this.decide(`${creep.name} has ${creep.ticksToLive} ticks left, about what the loaded walk home from ${source.room} takes, so it turns for home now with ${energy} energy instead of dying loaded on the way`);
+      }
+      goHome("too old to wait for more, carrying what it has home");
+      return;
+    }
     if (here !== source.room) {
       if (energy > 0) goHome("carrying energy home");
       else goOut(source);
       return;
     }
     const free = creep.store.getFreeCapacity();
+    // Waiting beside the source with part of a load: after a while it
+    // carries home what it has. Energy held in a waiting creep is no
+    // use to anyone.
+    if (energy > 0 && free > 0) {
+      creep.memory.waited = (creep.memory.waited ?? 0) + 1;
+      if (creep.memory.waited > Tuning.REMOTE_WAIT_MAX_TICKS) {
+        delete creep.memory.waited;
+        goHome(`carrying a part load home after waiting ${Tuning.REMOTE_WAIT_MAX_TICKS} ticks in ${source.room}`);
+        return;
+      }
+    } else delete creep.memory.waited;
     const remote = RoomView.of(creep.room);
     const at = { x: source.x, y: source.y };
     // The gift: handed to one of the other player's creeps near the
@@ -913,8 +942,8 @@ export class OutpostsProcess extends ColonyChild {
     } else if (box && inBox >= Tuning.MIN_PICKUP) {
       remote.claim(box.id, free);
       task({ t: "withdraw", id: box.id, why: `collecting from the miner's container in ${source.room}` });
-    } else if (free === 0 || energy >= creep.store.getCapacity() * Tuning.REMOTE_HAULER_LEAVE_AT) {
-      goHome("carrying energy home");
+    } else if (late || free === 0 || energy >= creep.store.getCapacity() * Tuning.REMOTE_HAULER_LEAVE_AT) {
+      goHome(late ? "too old to wait, going home" : "carrying energy home");
     } else if (Matcher.range(creep.pos, at) > Tuning.TRAVEL_ARRIVE_RANGE) {
       goOut(source);
     }

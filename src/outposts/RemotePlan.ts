@@ -75,7 +75,8 @@ export class RemotePlan {
   // more load. One that has not would die on the way and leave its load
   // on the ground in another room.
   static canFetch(ticksToLive: number | undefined, distance: number, hauler: BodyPartConstant[], road = false, swamp = 0): boolean {
-    return ticksToLive === undefined || ticksToLive >= RemotePlan.round(distance, hauler, road, swamp) + Tuning.REMOTE_TRIP_MARGIN_TICKS;
+    const back = RemotePlan.walk(distance, hauler, true, road, swamp);
+    return ticksToLive === undefined || ticksToLive >= RemotePlan.round(distance, hauler, road, swamp) + Math.ceil(back * Tuning.REMOTE_RETURN_MARGIN) + Tuning.REMOTE_TRIP_MARGIN_TICKS;
   }
 
   // How long before its death a hauler's successor must be ordered: the

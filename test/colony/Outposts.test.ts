@@ -56,12 +56,18 @@ describe("a colony whose room has one source", () => {
     expect(outposts.wanted).toBe(2);
     expect(outposts.sources.map((s) => s.room)).toEqual(["W23S27", "W23S27"]);
 
-    run(sim, kernel, 1600);
-    // One miner per source; a successor may overlap with one about to die.
-    const mined = new Set(Object.values(Game.creeps).filter((c) => c.memory.role === "remoteMiner").map((c) => c.memory.src));
+    // One miner per source; a successor may overlap with one about to
+    // die. Counted over the run: at one given tick a first crew may have
+    // aged out while its successors wait for an extension.
+    const mined = new Set<string | undefined>();
+    let haulers = 0;
+    run(sim, kernel, 1600, () => {
+      for (const c of Object.values(Game.creeps)) if (c.memory.role === "remoteMiner") mined.add(c.memory.src);
+      haulers = Math.max(haulers, roles(sim).remoteHauler ?? 0);
+    });
     expect(mined.size).toBe(2);
     expect(roles(sim).remoteMiner).toBeLessThanOrEqual(3);
-    expect(roles(sim).remoteHauler).toBeGreaterThanOrEqual(2);
+    expect(haulers).toBeGreaterThanOrEqual(2);
     // The drop-off point was planned, and energy was put down or handed in there.
     const hub = Memory.colonies!.W24S27.hub!;
     expect(new SimPos(hub.x, hub.y, "W24S27").getRangeTo(new SimPos(hub.sx, hub.sy, "W24S27"))).toBe(1);
@@ -343,7 +349,8 @@ describe("a remote miner whose source was given up", () => {
           moved = second;
         }
       }
-      if (moved && moved.memory.src !== "given-up" && moved.memory.src !== from && moved.memory.task?.t === "mine" && moved.memory.task.id === moved.memory.src) arrived = true;
+      // Either planned source will do: both lost their miner at once.
+      if (moved && moved.memory.src !== "given-up" && moved.memory.task?.t === "mine" && moved.memory.task.id === moved.memory.src) arrived = true;
     });
     expect(moved).toBeDefined();
     expect(arrived).toBe(true);
@@ -396,6 +403,32 @@ describe("surplus remote crew", () => {
     expect(sim.recycled).toContain(marked);
     expect(Explain.explain(kernel, "Outposts W24S27")).toMatch(/Took .* apart at the spawn \(surplus/);
   }, 120000);
+});
+
+describe("an old remote hauler away from home", () => {
+  it("turns for home with what it has instead of waiting for a full load, and does not die loaded", () => {
+    const sim = oneSourceRoom();
+    const kernel = newKernel();
+    let lost = 0;
+    let turned = false;
+    const last = new Map<string, number>();
+    run(sim, kernel, 4500, () => {
+      for (const c of sim.creeps) {
+        if (!c.my || c.memory.role !== "remoteHauler") continue;
+        // Its load on its last tick alive, unless the spawn takes it apart.
+        last.set(c.name, c.ticksToLive === 1 ? c.store.energy : 0);
+        if (c.memory.retired && c.pos.roomName !== "W24S27" && c.store.energy > 0) turned = true;
+      }
+      for (const [name, load] of last) {
+        if (!sim.creeps.some((c) => c.name === name)) {
+          lost += load;
+          last.delete(name);
+        }
+      }
+    });
+    expect(lost).toBe(0);
+    expect(turned).toBe(true);
+  });
 });
 
 describe("a room a league member works, outside the agreed rooms", () => {

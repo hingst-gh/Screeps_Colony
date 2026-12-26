@@ -467,6 +467,12 @@ export const Tuning = {
   // plus this many ticks left to live, so it does not die on the way
   // and drop its load in another room.
   REMOTE_TRIP_MARGIN_TICKS: 30,
+  // A remote hauler away from home turns back when its life is down to
+  // the loaded walk home plus this share of it (and the margin above).
+  REMOTE_RETURN_MARGIN: 0.25,
+  // A remote hauler holding part of a load beside the source carries it
+  // home after waiting this long.
+  REMOTE_WAIT_MAX_TICKS: 100,
   // Energy lost each tick from one pile lying on the ground (the game takes
   // 1 per 1,000, rounded up). Counted once for the pile at a remote source,
   // and once more while the colony's drop-off point has no container.
