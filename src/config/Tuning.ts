@@ -283,6 +283,9 @@ export const Tuning = {
   // ...and it is never under this much: enough to fill the spawn's
   // extensions and the tower once.
   RESERVE_QUIET_LEAST: 2500,
+  // Storage under this is filled before the upgraders' container in
+  // quiet times; above it the upgraders come first.
+  RESERVE_CUSHION: 500,
   // The defence reserve, by controller level: energy in storage that
   // ordinary work does not spend. Extra upgrading starts only above it;
   // builders and other workers stop drawing from storage at half of it

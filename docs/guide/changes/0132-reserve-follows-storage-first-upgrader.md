@@ -18,3 +18,10 @@ Live check after 0129: upgrading fell from 38 to 14 points a tick.
   ahead of remote miners and haulers (priority 47.5).
 - A backlog of haulers counts only when, on average, fewer than half a
   hauler has been waiting.
+
+## Follow-up the same evening
+Filling storage before the upgraders' container left three upgraders
+at home with nothing to do. It now applies only while storage holds
+under 500. Above that the upgraders' container comes first again; the
+reserve grows because fewer upgraders are ordered while the room holds
+less than the level kept back.
