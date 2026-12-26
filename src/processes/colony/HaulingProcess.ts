@@ -160,7 +160,12 @@ export class HaulingProcess extends ColonyChild {
     const saving =
       view.storage !== undefined &&
       floor !== undefined &&
-      view.storage.store[RESOURCE_ENERGY] < floor - Tuning.EXCESS_RESERVE_ENERGY &&
+      // Only for a first cushion: below it the spawn and tower have
+      // nothing to fall back on. Above it the upgraders come first
+      // again and the reserve grows by fewer upgraders being ordered,
+      // not by letting the ones alive stand idle. (Seen live: three
+      // upgraders with nothing to do while storage crept up.)
+      view.storage.store[RESOURCE_ENERGY] < Math.min(floor - Tuning.EXCESS_RESERVE_ENERGY, Tuning.RESERVE_CUSHION) &&
       (view.room.controller?.ticksToDowngrade ?? 0) >= Downgrade.guardBelow(view.room.controller?.level ?? 0);
     this.state.saving = saving;
     if (upgradeBox && !kept && !rebuilding && !saving) {
