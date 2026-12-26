@@ -1,3 +1,4 @@
+import { Mover } from "../../movement/Mover";
 import { ColonyStore } from "../../colony/ColonyStore";
 import { Rules } from "../../conduct/Rules";
 import { Conduct } from "../../conduct/Conduct";
@@ -90,6 +91,26 @@ export class GuardProcess extends ColonyChild {
       else lines.push(`${ours.name}: ${what}. Too strong for ${Tuning.GUARDS_MAX} guards of ${body.length} parts.`);
     }
 
+    // One colony answers a room. When two of ours see the same Invader,
+    // the one that already has a guard for it keeps the job; with none
+    // yet, the one whose name sorts first. (Seen live: four guards from
+    // two colonies for one Invader.)
+    for (let i = jobs.length - 1; i >= 0; i--) {
+      const room = jobs[i].room;
+      if (room === home) continue;
+      const mine = Object.values(Game.creeps).some((c) => c.memory.role === "guard" && c.memory.colony === home && c.memory.out === room);
+      const sister = Object.keys(Memory.colonies ?? {}).find(
+        (name) =>
+          name !== home &&
+          (Object.values(Game.creeps).some((c) => c.memory.role === "guard" && c.memory.colony === name && c.memory.out === room) ||
+            (!mine && name < home && Memory.colonies![name].spawn?.[`guard:${room}`] !== undefined)),
+      );
+      if (sister && !mine) {
+        lines.push(`${room}: ${jobs[i].why}. Left to our colony ${sister}, which answers it.`);
+        jobs.splice(i, 1);
+      }
+    }
+
     // Home comes first: no guards are made while the room itself is under attack.
     // A hostile player's fighters next door raise the home room's alarm
     // by themselves, so for them "under attack" means enemies inside it.
@@ -123,8 +144,26 @@ export class GuardProcess extends ColonyChild {
     for (const job of jobs) this.state[`told:${job.room}`] = job.why;
 
     const guards = ColonyStore.byRole(home, "guard");
+    // Nothing to guard against for a while: the guards walk home and
+    // are taken apart at the spawn, which gives back part of their cost.
+    if (jobs.length > 0 || guards.length === 0) delete this.state.idleSince;
+    else this.state.idleSince ??= Game.time;
+    const standDown = this.state.idleSince !== undefined && Game.time - (this.state.idleSince as number) >= Tuning.DEFENDERS_STAND_DOWN_TICKS && view.spawns.length > 0;
     for (const creep of guards) {
       if (creep.spawning) continue;
+      if (standDown) {
+        const spawn = view.spawns[0];
+        if (creep.pos.roomName !== home) {
+          if (creep.memory.task?.t !== "travel" || creep.memory.task.room !== home) {
+            creep.memory.task = { t: "travel", id: "", room: home, x: spawn.pos.x, y: spawn.pos.y, by: this.label, why: "nothing left to guard against, so going home" };
+          }
+        } else {
+          delete creep.memory.task;
+          if (creep.pos.getRangeTo(spawn) > 1) Mover.go(creep, spawn, 1);
+          else if (spawn.recycleCreep?.(creep) === OK) this.decide(`Took ${creep.name} apart at the spawn: no Invader or raider has been known next door for ${Tuning.DEFENDERS_STAND_DOWN_TICKS} ticks`);
+        }
+        continue;
+      }
       // A guard whose room is clear moves on to one that is not.
       if (!jobs.some((j) => j.room === creep.memory.out) && jobs.length > 0) creep.memory.out = jobs[0].room;
       const goal = creep.memory.out;
