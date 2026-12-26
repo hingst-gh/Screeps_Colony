@@ -128,6 +128,16 @@ export class Playbooks {
         const hurt = Playbooks.patient(u, friends);
         if (hurt && BattleSim.parts(u, "heal") > 0) order.heal = hurt.id;
         Playbooks.fire(u, order, target, open);
+        // A fighter with HEAL parts of its own strikes when a foe is
+        // beside it and heals when none is: the game allows one of the
+        // two a tick, and out of reach the heal costs nothing.
+        if (order.heal !== undefined && BattleSim.parts(u, "attack") > 0 && BattleSim.parts(u, "attack") * 30 >= BattleSim.parts(u, "heal") * 12) {
+          const beside = target && BattleSim.range(u, target) <= 1 ? target : open.find((f) => BattleSim.range(u, f) <= 1);
+          if (beside) {
+            delete order.heal;
+            order.attack = beside.id;
+          }
+        }
         const fighter = BattleSim.parts(u, "attack") + BattleSim.parts(u, "ranged") + BattleSim.parts(u, "work") > 0;
         const foe = Playbooks.nearest(u, open.length > 0 ? open : foes);
         if (retreatAt > 0 && u.hits < u.body.length * 100 * retreatAt && foe) {

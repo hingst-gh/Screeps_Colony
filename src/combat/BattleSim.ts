@@ -91,7 +91,8 @@ export type Policy = (battle: Battle, side: 0 | 1) => Orders;
 export interface Outcome {
   ticks: number;
   left: [number, number]; // units alive on each side
-  lost: [number, number]; // body parts' energy value lost by each side
+  lost: [number, number];
+  hurt?: [number, number]; // price share of the hit points the survivors are short of, by side // body parts' energy value lost by each side
   breached: boolean; // a rampart of side 0 fell
   winner: 0 | 1 | undefined; // the side with units left when the other has none
 }
@@ -305,6 +306,10 @@ export class BattleSim {
     const lost: [number, number] = [worth[0], worth[1]];
     for (const u of battle.units) lost[u.side] -= BattleSim.cost(u);
     const left: [number, number] = [alive(0), alive(1)];
-    return { ticks, left, lost, breached, winner: stands(0) && !stands(1) ? 0 : stands(1) && !stands(0) ? 1 : undefined };
+    // What the survivors are short of: the share of each one's price
+    // that its missing hit points stand for.
+    const hurt: [number, number] = [0, 0];
+    for (const u of battle.units) hurt[u.side] += Math.round(BattleSim.cost(u) * (1 - u.hits / (u.body.length * 100)));
+    return { ticks, left, lost, hurt, breached, winner: stands(0) && !stands(1) ? 0 : stands(1) && !stands(0) ? 1 : undefined };
   }
 }

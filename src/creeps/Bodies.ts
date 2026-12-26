@@ -45,7 +45,17 @@ export class Bodies {
   // own behind them (60 energy the pair), paid out of `energy`.
   // `order` "split" puts half the weapons in front of the MOVE parts
   // and half behind (see split).
-  static build(kind: BodyKind, energy: number, tough = 0, order?: "split"): BodyPartConstant[] {
+  // `heal` puts that many HEAL parts at the very back, each with a
+  // MOVE added to the others (300 energy the pair), paid out of
+  // `energy`: a fighter that mends itself when nothing is in reach.
+  static build(kind: BodyKind, energy: number, tough = 0, order?: "split", heal = 0): BodyPartConstant[] {
+    if (heal > 0) {
+      const inner = Bodies.build(kind, energy - heal * 300, tough, order);
+      const fits = Math.min(heal, Math.floor((MAX_CREEP_SIZE - inner.length) / 2));
+      if (inner.length === 0 || fits <= 0) return inner;
+      const at = inner.lastIndexOf("move") + 1;
+      return [...inner.slice(0, at), ...Bodies.repeat(["move"], fits), ...inner.slice(at), ...Bodies.repeat(["heal"], fits)];
+    }
     if (order === "split") return Bodies.split(Bodies.build(kind, energy, tough));
     if (tough > 0) {
       const inner = Bodies.build(kind, energy - tough * 60);

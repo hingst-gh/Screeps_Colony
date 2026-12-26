@@ -3,6 +3,7 @@ import { Sim } from "../helpers/sim";
 import { SquadPlan, type SquadBoosts } from "../../src/combat/SquadPlan";
 import { Raider } from "../../src/combat/DefencePlan";
 import { Bodies } from "../../src/creeps/Bodies";
+import { Playbooks } from "../../src/combat/Playbooks";
 
 new Sim("W1N1");
 
@@ -69,7 +70,7 @@ describe("the cheapest squad that wins", () => {
 
   it("stays within its budget of model fights", () => {
     for (const capacity of [550, 1300, 5600]) {
-      for (const group of [healers, brawl, small]) expect(SquadPlan.choose(group, capacity).tried).toBeLessThanOrEqual(40 + 30 + 16 + 4);
+      for (const group of [healers, brawl, small]) expect(SquadPlan.choose(group, capacity).tried).toBeLessThanOrEqual(40 + 30 + 16 + 4 + 15);
     }
   });
 });
@@ -190,5 +191,42 @@ describe("the part order chosen with the squad", () => {
     // Healers never change order, and archers are left as they are.
     expect(healed.forms.medic.order).toBeUndefined();
     expect(SquadPlan.order(shooters, SquadPlan.mix({ archer: 2 }), forms, "kite").tried).toBe(0);
+  });
+});
+
+describe("fighters with HEAL parts of their own", () => {
+  it("carry them at the very back, each with a MOVE, for 300 energy the pair", () => {
+    expect(Bodies.build("defender", 260 + 300, 0, undefined, 1)).toEqual(["move", "move", "move", "attack", "attack", "heal"]);
+    expect(Bodies.build("defender", 260 + 60 + 300, 1, "split", 1)).toEqual(["tough", "attack", "move", "move", "move", "move", "attack", "heal"]);
+    const form = SquadPlan.fit("defender", { sets: 10, tough: 0, heal: 2 }, 1300);
+    // 1,300 capacity: two HEAL pairs take 600, which leaves five sets.
+    expect(form).toEqual({ sets: 5, tough: 0, heal: 2 });
+    expect(SquadPlan.price("defender", form)).toBe(5 * 130 + 600);
+    expect(SquadPlan.fit("medic", { sets: 2, tough: 0, heal: 2 }, 1300).heal).toBeUndefined();
+    expect(SquadPlan.words(SquadPlan.mix({ defender: 1 }), { ...SquadPlan.full(1300), defender: form })).toContain("2 HEAL of its own");
+  });
+
+  it("are chosen where the fight would otherwise use up more than they cost, and not beside a healer or against a harmless group", () => {
+    // The boosted Invader seen live in W27S22.
+    const invader: Raider[] = [{ attack: 2, ranged: 2, work: 0, heal: 0, hits: 1000, tough: 200, soak: 0.7 }];
+    const c = SquadPlan.choose(invader, 1300);
+    expect(c.wins).toBe(true);
+    expect(c.text).toContain("HEAL of its own");
+    expect(SquadPlan.play(invader, c.mix, c.forms, "chase").wins).toBe(true);
+    const forms = SquadPlan.full(1300);
+    expect(SquadPlan.mend(invader, SquadPlan.mix({ defender: 1, medic: 1 }), forms, "chase", 0, 1300).forms).toBeUndefined();
+    expect(SquadPlan.mend(healers.filter((r) => r.heal > 0), SquadPlan.mix({ defender: 2 }), forms, "chase", 0, 1300).forms).toBeUndefined();
+  });
+
+  it("strike when a foe is beside them and heal when none is, in the battle model", () => {
+    const hurt = SquadPlan.unit("defender", { sets: 2, tough: 0, heal: 1 }, "a", 10, 10);
+    hurt.hits -= 100;
+    const foe = { id: "b", side: 1 as const, x: 10, y: 11, body: ["move" as const], hits: 100 };
+    const beside = Playbooks.enemy("chase", 0)({ units: [hurt, foe], towers: [], ramparts: {} }, 0).units.a;
+    expect(beside.attack).toBe("b");
+    expect(beside.heal).toBeUndefined();
+    const far = Playbooks.enemy("chase", 0)({ units: [hurt, { ...foe, y: 20 }], towers: [], ramparts: {} }, 0).units.a;
+    expect(far.heal).toBe("a");
+    expect(far.attack).toBeUndefined();
   });
 });

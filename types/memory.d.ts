@@ -86,6 +86,7 @@ interface SpawnRequest {
   max?: number; // the most energy its body may cost, when a smaller body than the room could make is wanted
   tough?: number; // TOUGH parts in front of the body, each with a MOVE behind, paid out of max
   order?: "split"; // half the weapons in front of the MOVE parts, half behind (Bodies.split)
+  heal?: number; // HEAL parts at the back of the body, each with a MOVE, paid out of max
   lead?: number; // ticks before death at which one of its creeps stops counting (default: worked out from its body)
   fullOnly?: boolean; // never settle for a smaller body, however long the wait
   by: string; // label of the requesting process
@@ -139,7 +140,7 @@ interface ColonyMemory {
   // Squads this colony plans and a sister colony makes part of: the
   // sister, her part, the whole squad's size, and the tick the squad
   // stood complete (from which both parts time their leaving).
-  guardShare?: { [room: string]: { to: string; at: number; since: number; go?: number; want: number; sig: string; mix: { guard: number; defender: number; archer: number; medic: number }; forms: { [kind: string]: { sets: number; tough: number; order?: "split" } } } };
+  guardShare?: { [room: string]: { to: string; at: number; since: number; go?: number; want: number; sig: string; mix: { guard: number; defender: number; archer: number; medic: number }; forms: { [kind: string]: { sets: number; tough: number; order?: "split"; heal?: number } } } };
   guardHelp?: { [room: string]: number }; // rooms with Invaders this colony cannot clear by itself, and the tick it last said so
   stage: number;
   stageSince: number;
