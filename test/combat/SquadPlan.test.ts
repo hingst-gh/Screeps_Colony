@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Sim } from "../helpers/sim";
 import { SquadPlan, type SquadBoosts } from "../../src/combat/SquadPlan";
 import { Raider } from "../../src/combat/DefencePlan";
+import { Bodies } from "../../src/creeps/Bodies";
 
 new Sim("W1N1");
 
@@ -68,7 +69,7 @@ describe("the cheapest squad that wins", () => {
 
   it("stays within its budget of model fights", () => {
     for (const capacity of [550, 1300, 5600]) {
-      for (const group of [healers, brawl, small]) expect(SquadPlan.choose(group, capacity).tried).toBeLessThanOrEqual(40 + 30 + 16);
+      for (const group of [healers, brawl, small]) expect(SquadPlan.choose(group, capacity).tried).toBeLessThanOrEqual(40 + 30 + 16 + 4);
     }
   });
 });
@@ -147,5 +148,47 @@ describe("boosted squads", () => {
     const unit = SquadPlan.unit("defender", form, "a", 1, 1);
     expect(unit.boost).toMatchObject({ attack: 4 });
     expect(unit.tough).toBe(0.3);
+  });
+});
+
+describe("the part order chosen with the squad", () => {
+  it("can put the weapons on both sides of the MOVE parts", () => {
+    expect(Bodies.build("defender", 520, 0, "split")).toEqual(["attack", "attack", "move", "move", "move", "move", "attack", "attack"]);
+    expect(Bodies.build("guard", 710, 2, "split")).toEqual(["tough", "tough", "attack", "attack", "move", "move", "move", "move", "move", "move", "attack", "ranged_attack"]);
+    expect(SquadPlan.body("defender", { sets: 2, tough: 0, order: "split" })).toEqual(["attack", "move", "move", "attack"]);
+    expect(SquadPlan.price("defender", { sets: 2, tough: 0, order: "split" })).toBe(260);
+  });
+
+  it("keeps MOVE in front where nothing shoots back, and whatever it picks still wins the fight expected", () => {
+    // Nothing there can hurt the squad, so the order cannot matter.
+    const quiet = SquadPlan.choose(healers.filter((r) => r.heal > 0), 1300);
+    expect(quiet.wins).toBe(true);
+    expect(quiet.text).not.toContain("both sides");
+    const shooters: Raider[] = [
+      { attack: 0, ranged: 6, work: 0, heal: 0, hits: 1200 },
+      { attack: 0, ranged: 6, work: 0, heal: 0, hits: 1200 },
+    ];
+    for (const habit of ["chase", "kite"] as const) {
+      for (const capacity of [1300, 2300]) {
+        const c = SquadPlan.choose(shooters, capacity, 6, habit);
+        expect(c.wins).toBe(true);
+        expect(SquadPlan.play(shooters, c.mix, c.forms, habit).wins).toBe(true);
+      }
+    }
+  });
+
+  it("takes the split order only where it does better against the harder group, the enemy stepping away included", () => {
+    const shooters: Raider[] = [
+      { attack: 0, ranged: 6, work: 0, heal: 0, hits: 1200 },
+      { attack: 0, ranged: 6, work: 0, heal: 0, hits: 1200 },
+    ];
+    const forms = SquadPlan.full(2300);
+    const alone = SquadPlan.order(shooters, SquadPlan.mix({ defender: 2 }), forms, "kite");
+    const healed = SquadPlan.order(shooters, SquadPlan.mix({ defender: 2, medic: 2 }), forms, "kite");
+    expect(alone.tried).toBe(4);
+    expect(alone.changed ? alone.forms.defender.order : undefined).toBe(alone.changed ? "split" : undefined);
+    // Healers never change order, and archers are left as they are.
+    expect(healed.forms.medic.order).toBeUndefined();
+    expect(SquadPlan.order(shooters, SquadPlan.mix({ archer: 2 }), forms, "kite").tried).toBe(0);
   });
 });

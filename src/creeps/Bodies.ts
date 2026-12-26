@@ -43,7 +43,10 @@ export class Bodies {
 
   // `tough` puts that many TOUGH parts in front, each with a MOVE of its
   // own behind them (60 energy the pair), paid out of `energy`.
-  static build(kind: BodyKind, energy: number, tough = 0): BodyPartConstant[] {
+  // `order` "split" puts half the weapons in front of the MOVE parts
+  // and half behind (see split).
+  static build(kind: BodyKind, energy: number, tough = 0, order?: "split"): BodyPartConstant[] {
+    if (order === "split") return Bodies.split(Bodies.build(kind, energy, tough));
     if (tough > 0) {
       const inner = Bodies.build(kind, energy - tough * 60);
       const fits = Math.min(tough, Math.floor((MAX_CREEP_SIZE - inner.length) / 2));
@@ -235,6 +238,20 @@ export class Bodies {
   // alternating, and dealt 31% more damage than weapons in front. So
   // every fighting body is: TOUGH, then MOVE, then weapons, with
   // RANGED_ATTACK behind ATTACK and HEAL last of all.
+
+  // The same parts with the weapons on both sides of the MOVE parts:
+  // TOUGH, half the weapons, all MOVE, the other half. A creep with
+  // nobody to heal it then loses weapons and speed turn about, where
+  // the usual order (MOVE in front) gives up all its speed first and
+  // can be left standing out of reach. Measured in note 0146: better
+  // for a close fighter without healing, worse for one with a healer.
+  static split(body: BodyPartConstant[]): BodyPartConstant[] {
+    const tough = body.filter((p) => p === TOUGH);
+    const move = body.filter((p) => p === MOVE);
+    const rest = body.filter((p) => p !== TOUGH && p !== MOVE);
+    const front = Math.floor(rest.length / 2);
+    return [...tough, ...rest.slice(0, front), ...move, ...rest.slice(front)];
+  }
 
   // Close-combat guard: one MOVE per ATTACK so it keeps full speed, up to
   // 10 of each (1,300 energy).
