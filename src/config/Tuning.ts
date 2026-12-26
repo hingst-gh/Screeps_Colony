@@ -826,6 +826,25 @@ export const Tuning = {
   // Planning takes a burst of CPU; it waits for a bucket this full.
   WALL_PLAN_MIN_BUCKET: 3000,
 
+  // Ally gates: ramparts of the line made public for league creeps
+  // (defense/GatePlan.ts). A league creep this close to the line gets
+  // the nearest gates.
+  GATE_NEAR: 2,
+  // One that stays beside the line longer than this is parked, and gets
+  // no gate until it has moved off.
+  GATE_HOLD_TICKS: 30,
+  // Where the line shuts a road through the room, the way across is
+  // open for this many ticks of a league creep's visit: a slow walk
+  // across a room, with room to spare.
+  GATE_THROUGH_TICKS: 150,
+  // A gate stays this many ticks after its creep moved on.
+  GATE_LINGER_TICKS: 3,
+  // With no league creep in the room, a look this often.
+  GATE_WATCH_TICKS: 3,
+  // No gate opens under this bucket: with CPU short a tick might be
+  // missed, and a gate must be shut every tick it is not needed.
+  GATE_MIN_BUCKET: 2000,
+
   // --- Links -------------------------------------------------------------
   // A link loses 3% of what it sends. A hauler on roads costs about 0.2%
   // of what it carries per step of distance (its body, over its life, for

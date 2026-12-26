@@ -281,7 +281,14 @@ interface PlayerMemory {
   hostileUntil?: number; // from the first version of the rules; converted on first use
 }
 
+// Ally gates (defense/Gates.ts).
+interface GateMemory {
+  open: { [rampartId: string]: number }; // ramparts made public for league creeps, with the tick a process last said each may be open
+  mode?: "off" | "unarmed"; // the owner's switch (console: gates); absent means on
+}
+
 interface Memory {
+  gates?: GateMemory;
   schema?: number;
   kernel?: KernelMemory;
   log?: LogMemory;

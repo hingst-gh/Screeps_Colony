@@ -1,4 +1,5 @@
 import { CreepRunner } from "./creeps/CreepRunner";
+import { Gates } from "./defense/Gates";
 import { Explain } from "./kernel/Explain";
 import { Kernel } from "./kernel/Kernel";
 import { Pixels } from "./kernel/Pixels";
@@ -19,9 +20,19 @@ kernel.onAct(() => CreepRunner.runAll());
 Explain.install(kernel);
 PowerConsole.install();
 Thrift.install();
+Gates.install();
 
 export const loop = (): void => {
-  kernel.tick();
+  // First of all: a gate in the rampart line that nobody spoke for last
+  // tick is shut, before anything else can fail.
+  Gates.sweep();
+  try {
+    kernel.tick();
+  } finally {
+    // And every gate no process spoke for this tick is shut, whatever
+    // happened above.
+    Gates.settle();
+  }
   // Last of all: CPU the colony has no use for becomes a pixel.
   Pixels.tick(kernel.lastTick);
 };
