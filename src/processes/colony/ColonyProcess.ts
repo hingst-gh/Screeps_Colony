@@ -27,6 +27,7 @@ export class ColonyProcess extends ColonyChild {
     ["reserve", "Reserve", "normal"],
     ["guard", "Guard", "high"],
     ["keepers", "Keepers", "high"],
+    ["strongholds", "Strongholds", "low"],
     ["links", "Links", "high"],
     ["walls", "Walls", "low"],
     ["gates", "Gates", "normal"],

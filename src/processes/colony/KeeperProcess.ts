@@ -177,9 +177,13 @@ export class KeeperProcess extends ColonyChild {
 
   // One hunter, one tick.
   // Whether an Invader stronghold (a core above level 0) stands there.
+  // One that is still deploying has no towers yet and does not count
+  // until shortly before they appear: the room is worked till then.
   static fort(room: string): boolean {
     const intel = Intel.of(room);
-    return intel?.core === true && (intel.coreLvl ?? 0) > 0;
+    if (intel?.core !== true || (intel.coreLvl ?? 0) <= 0) return false;
+    if (intel.coreUntil !== undefined && intel.coreUntil < Game.time) return false; // collapsed since the last look
+    return intel.coreDeploy === undefined || intel.coreDeploy - Game.time <= Tuning.STRONGHOLD_DEPLOY_LEAVE_TICKS;
   }
 
   private direct(creep: Creep, rooms: string[]): void {
