@@ -124,9 +124,11 @@ export class SquadPlan {
     }
     const front = enemies.filter((r) => r.attack > 0);
     const back = enemies.filter((r) => r.attack === 0).sort((a, b) => a.heal - b.heal);
-    front.forEach((r, n) => units.push(DefencePlan.raider(r, `e${n}`, spots[n % spots.length], row + 10)));
-    back.forEach((r, n) => units.push(DefencePlan.raider(r, `f${n}`, spots[n % spots.length], row + 11 + Math.floor(n / spots.length))));
-    return { units, towers: [], ramparts: {} };
+    front.forEach((r, n) => units.push(DefencePlan.raider(r, `e${n}`, spots[n % spots.length], row + 10, true)));
+    back.forEach((r, n) => units.push(DefencePlan.raider(r, `f${n}`, spots[n % spots.length], row + 11 + Math.floor(n / spots.length), true)));
+    // Plain ground: a step costs fatigue, so a hurt creep with its MOVE
+    // parts gone slows down, on either side.
+    return { units, towers: [], ramparts: {}, ground: 2 };
   }
 
   static play(enemies: Raider[], mix: SquadMix, forms: SquadForms, habit: Habit): { wins: boolean; ticks: number; lost: number } {

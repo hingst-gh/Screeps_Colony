@@ -467,8 +467,18 @@ rooms that have sources. It never fights other players.
     beside a creep or 4 from a distance), up to 10 sets. It keeps beside
     the fighters and mends the most hurt.
   Any of them can carry TOUGH parts in front, each with a MOVE of its
-  own at the back (60 energy the pair): 200 hit points that take the
-  first blows, at a fraction of what a fighting set costs.
+  own (60 energy the pair): 200 hit points that take the first blows,
+  at a fraction of what a fighting set costs.
+- **The order of the parts.** Every fighting body is built TOUGH first,
+  then all its MOVE, then its weapons, with RANGED_ATTACK behind ATTACK
+  and HEAL last of all. The game destroys parts from the front, and a
+  destroyed part still weighs at every step, so a hurt creep never gets
+  lighter: it either loses speed first and keeps every weapon to its
+  last 100 hit points (MOVE in front), or keeps its speed and loses its
+  weapons (weapons in front). Played through 156 whole fights of 13
+  kinds on road, plain and swamp, MOVE in front won 100, weapons and
+  MOVE alternating 91, weapons in front 70 (`test/combat/PartOrder.test.ts`).
+  The squad chooser's fights count this slowing too, for both sides.
 - **Which squad goes.** Every mix of the four kinds up to six creeps is
   a candidate. With each kind at the largest body the room makes, they
   are played in the battle model from the cheapest up, against the enemy
@@ -1952,3 +1962,4 @@ is removed once a live check has seen it work.
 | A squad set by hand | You type `squad("ROOM", guards, ranged, healers)` while enemies we may fight hold that room | `explain("Guard ROOM")` says "set by hand" with the battle model's forecast; exactly that mix is made | 0140 |
 | Squad bodies cut to the fight: fewer sets, close fighters, TOUGH in front | A group in a room where we dig that the room's largest bodies would beat with much to spare | `explain("Guard ROOM")` names bodies, for example "2 close fighters (7 sets)", with the cost and "at full size" beside it; the creeps made have that many parts; the squad still wins | 0141 |
 | One squad made by two colonies | A group that needs two or more creeps, in a room within three rooms of a second colony of ours with a spawn | `explain("Guard ROOM")` of the planning colony says "... of them is made by our colony X", the sister's says "this colony makes part of it"; nobody leaves before all stand; both parts are in the room within about 50 ticks of each other | 0143 |
+| Fighting bodies with MOVE in front and weapons behind | Any guard, close fighter, ranged guard, healer or home defender made after note 0144 takes damage | The creep's parts read TOUGH, MOVE, then weapons; hurt, it slows down but its ATTACK, RANGED_ATTACK or HEAL parts are the last to go | 0144 |

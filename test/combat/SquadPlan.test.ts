@@ -74,13 +74,14 @@ describe("the cheapest squad that wins", () => {
 });
 
 describe("squad bodies", () => {
-  it("puts TOUGH in front and a MOVE for each at the back", () => {
+  it("puts TOUGH in front, then MOVE, then the weapons", () => {
     const body = SquadPlan.body("guard", { sets: 3, tough: 4 });
     expect(body.slice(0, 4)).toEqual(["tough", "tough", "tough", "tough"]);
     expect(body.filter((p) => p === "attack").length).toBe(9);
     expect(body.filter((p) => p === "ranged_attack").length).toBe(3);
     expect(body.filter((p) => p === "move").length).toBe(16);
-    expect(body[body.length - 1]).toBe("move");
+    expect(body.slice(4, 20).every((p) => p === "move")).toBe(true);
+    expect(body[body.length - 1]).toBe("ranged_attack");
     expect(SquadPlan.price("guard", { sets: 3, tough: 4 })).toBe(3 * 590 + 4 * 60);
   });
 
