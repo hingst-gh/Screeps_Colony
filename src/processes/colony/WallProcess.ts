@@ -2,6 +2,7 @@ import { SiegePlan } from "../../defense/SiegePlan";
 import { LabPlan } from "../../labs/LabPlan";
 import { Tuning } from "../../config/Tuning";
 import { WallPlan } from "../../defense/WallPlan";
+import { SourceLine, SourceSite } from "../../defense/SourceLine";
 import { Conduct } from "../../conduct/Conduct";
 import { Point } from "../../hauling/Matcher";
 import { Placement } from "../../layout/Placement";
@@ -44,6 +45,7 @@ export class WallProcess extends ColonyChild {
     }
 
     let wall = this.colony.wall;
+    let planned = false;
     const stale = !wall || wall.level !== level || Game.time - wall.at > Tuning.WALL_REPLAN_TICKS;
     if (stale && Game.cpu.bucket >= Tuning.WALL_PLAN_MIN_BUCKET) {
       const terrain = room.getTerrain();
@@ -92,8 +94,11 @@ export class WallProcess extends ColonyChild {
       this.state.margin = margin;
       if (line) {
         const changed = !wall || wall.t.length !== line.length || line.some((p) => !wall!.t.includes(p.x * 50 + p.y));
-        wall = { t: line.map((p) => p.x * 50 + p.y), at: Game.time, level };
+        // What was added for the sources is kept until it is planned
+        // again against the new line, at the next look.
+        wall = { t: line.map((p) => p.x * 50 + p.y), at: Game.time, level, o: wall?.o };
         this.colony.wall = wall;
+        planned = true;
         delete this.state.failed;
         if (changed) this.decide(`Planned a rampart line of ${line.length} tiles around the base (${base.length} tiles of base, ${margin} tiles of margin)` + (shut.length > 0 ? `; it shuts the way between ${shut.join(", ")} for other players` : ""));
       } else {
@@ -104,6 +109,7 @@ export class WallProcess extends ColonyChild {
       }
     }
     if (!wall) return;
+    if (!planned) this.planSources(wall);
 
     // Sites, a few at a time, so builders are not spread thin and each
     // new rampart is raised past its first fragile hits at once.
@@ -129,6 +135,44 @@ export class WallProcess extends ColonyChild {
     }
     if (placed > 0) this.decide(`Placed ${placed} rampart sites on the line; ${missing.length - placed} more to come`);
 
+    // The ramparts that bring sources inside come after the base's own
+    // line: only when that stands whole and half raised, storage has
+    // energy to spare and nothing threatens the room. A room short of
+    // energy is not handed a second wall to raise.
+    const added = wall.o ?? [];
+    const addedMissing = added.filter((t) => !has.has(t));
+    delete this.state.addedWaits;
+    if (addedMissing.length > 0) {
+      const lineHits = view.structures.filter((s) => s.structureType === STRUCTURE_RAMPART && wall!.t.includes(s.pos.x * 50 + s.pos.y)).map((s) => s.hits);
+      const enough = Tuning.SOURCE_LINE_AFTER_SHARE * (Tuning.RAMPART_HITS[level] ?? 0);
+      const waits =
+        lineHits.length < wall.t.length
+          ? "the base's own line does not stand whole yet"
+          : Math.min(...lineHits) < enough
+            ? `the weakest rampart of the base's line is still under ${enough} hits`
+            : (view.storage?.store.getUsedCapacity(RESOURCE_ENERGY) ?? 0) < Tuning.SOURCE_LINE_MIN_STOCK
+              ? `storage holds less than ${Tuning.SOURCE_LINE_MIN_STOCK} energy`
+              : this.colony.war !== undefined || siege || view.hostiles.length > 0
+                ? "a war or an enemy force is on"
+                : fragile
+                  ? "a rampart is close to decaying away"
+                  : undefined;
+      if (waits) this.state.addedWaits = waits;
+      else {
+        let more = 0;
+        for (const t of addedMissing) {
+          if (open <= 0) break;
+          if (room.createConstructionSite(Math.floor(t / 50), t % 50, STRUCTURE_RAMPART) === OK) {
+            open--;
+            more++;
+          }
+        }
+        if (more > 0) this.decide(`Placed ${more} rampart sites that bring sources inside; ${addedMissing.length - more} more to come`);
+      }
+    }
+    this.state.added = added.length;
+    this.state.addedBuilt = added.length - addedMissing.length;
+
     const standing = view.structures.filter((s) => s.structureType === STRUCTURE_RAMPART && wall!.t.includes(s.pos.x * 50 + s.pos.y));
     this.state.note = undefined;
     this.state.length = wall.t.length;
@@ -138,6 +182,64 @@ export class WallProcess extends ColonyChild {
     this.state.goal = SiegePlan.rampartGoal(level, this.colony.war !== undefined || braced, braced || this.colony.raise === true);
     this.state.braced = braced;
     this.sleep(Tuning.WALL_CHECK_TICKS);
+  }
+
+  // Which sources are brought inside the ramparts, and with which extra
+  // tiles (defense/SourceLine.ts). Planned again when the base's line
+  // changed, when a miner's tile changed, and at the usual interval.
+  private planSources(wall: NonNullable<ColonyMemory["wall"]>): void {
+    const view = this.view!;
+    const room = view.room;
+    const level = room.controller!.level;
+    const storage = view.storage;
+    if (level < Tuning.SOURCE_LINE_FROM_LEVEL || !storage || wall.t.length === 0) {
+      this.state.sources = [`Sources are brought inside the ramparts from level ${Tuning.SOURCE_LINE_FROM_LEVEL}, once storage and the base's line stand.`];
+      return;
+    }
+    // Where each miner stands: on the container beside its source.
+    const boxes = view.sources.map((source) => ({ source, box: view.containers.find((c) => c.pos.getRangeTo(source.pos) <= 1) }));
+    const sign = boxes.map((b) => (b.box ? `${b.source.id}:${b.box.pos.x * 50 + b.box.pos.y}` : "")).join(",");
+    const due = wall.oa === undefined || wall.oa < wall.at || wall.og !== sign || Game.time - wall.oa > Tuning.WALL_REPLAN_TICKS;
+    if (!due || Game.cpu.bucket < Tuning.WALL_PLAN_MIN_BUCKET) return;
+    const sites: SourceSite[] = [];
+    const named = new Map<string, string>();
+    const none: string[] = [];
+    for (const { source, box } of boxes) {
+      const name = `The source at ${source.pos.x},${source.pos.y}`;
+      if (!box) {
+        none.push(`${name}: not planned yet, its container does not stand.`);
+        continue;
+      }
+      named.set(source.id, name);
+      // The way home as the road to the source was laid (BuildProcess).
+      const hub = this.colony.hub;
+      const centre = hub ? new RoomPosition(hub.x, hub.y, room.name) : storage.pos;
+      const way = [{ x: centre.x, y: centre.y }, ...centre.findPathTo(box.pos, { ignoreCreeps: true, range: 0, plainCost: 2, swampCost: 3 }).map((step) => ({ x: step.x, y: step.y }))];
+      sites.push({ id: source.id, spot: { x: box.pos.x, y: box.pos.y }, way });
+    }
+    const terrain = room.getTerrain();
+    const walkable = (x: number, y: number): boolean => terrain.get(x, y) !== TERRAIN_MASK_WALL;
+    const line = wall.t.map((t) => ({ x: Math.floor(t / 50), y: t % 50 }));
+    const choice = SourceLine.choose(
+      walkable,
+      line,
+      sites,
+      { each: Tuning.SOURCE_LINE_EXTRA_EACH, all: Tuning.SOURCE_LINE_EXTRA_ALL, range: Tuning.SOURCE_LINE_RANGE },
+      // With a league that travels through our rooms, no way through
+      // the room is shut that the base's line leaves open.
+      Conduct.leaguers().length === 0,
+    );
+    const tiles = choice.tiles.map((p) => p.x * 50 + p.y);
+    const changed = !wall.o || wall.o.length !== tiles.length || tiles.some((t) => !wall.o!.includes(t));
+    wall.o = tiles;
+    wall.oa = Game.time;
+    wall.og = sign;
+    const lines = [
+      ...choice.verdicts.map((v) => `${named.get(v.id)}: ${v.taken ? "inside" : "left outside"}, ${v.why}${v.taken && v.other !== undefined && v.how !== "is" ? ` (the other way, ${v.how === "cover" ? "more line round it" : "ramparts over its way"}, would take ${v.other})` : ""}.`),
+      ...none,
+    ];
+    this.state.sources = lines;
+    if (changed) this.decide(`Planned ${tiles.length} ramparts beyond the base's line to keep ${choice.taken.length} of ${view.sources.length} sources harvesting under siege. ${lines.join(" ")}`);
   }
 
   override status(): string {
@@ -158,6 +260,13 @@ export class WallProcess extends ColonyChild {
         (this.state.braced ? " That is the higher goal: the room is open to every player, or will be within three weeks, and storage has energy to spare." : ""),
       `It is drawn ${(this.state.margin as number | undefined) ?? Tuning.WALL_MARGIN} tiles out from the base and the ground its extensions will use, and planned again when the controller level changes.`,
       `At most ${Tuning.WALL_SITES_MAX} rampart sites at a time. Builders raise the weakest rampart first.`,
+      ...(((this.state.sources as string[] | undefined) ?? []).length > 0
+        ? [
+            `Sources inside the ramparts, so the room goes on harvesting when besieged: ${(this.state.added as number | undefined) ?? 0} ramparts are added to the base's line for them, ${(this.state.addedBuilt as number | undefined) ?? 0} stand or are being built. One source may add ${Tuning.SOURCE_LINE_EXTRA_EACH} at most, all together ${Tuning.SOURCE_LINE_EXTRA_ALL}.`,
+            ...(this.state.sources as string[]),
+            ...(this.state.addedWaits ? [`The added ramparts wait: ${this.state.addedWaits as string}.`] : []),
+          ]
+        : []),
     ];
   }
 }

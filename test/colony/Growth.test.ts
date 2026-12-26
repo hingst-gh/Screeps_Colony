@@ -444,10 +444,22 @@ describe("the rampart line", () => {
     sim.controller.level = 4;
     sim.addStructure("storage", hub.sx, hub.sy, 50000);
     let mostSites = 0;
+    let early = 0;
     run(sim, kernel, 4000, () => {
       mostSites = Math.max(mostSites, sim.sites.filter((s) => s.structureType === "rampart").length);
+      // Ramparts for the sources are never started before the base's own line stands whole.
+      const now = Memory.colonies!.W24S27.wall;
+      if (!now) return;
+      const whole = now.t.every((t) => sim.structures.some((s) => s.structureType === "rampart" && s.pos.x * 50 + s.pos.y === t));
+      if (!whole && sim.sites.some((s) => s.structureType === "rampart" && (now.o ?? []).includes(s.pos.x * 50 + s.pos.y))) early++;
     });
+    expect(early).toBe(0);
     const wall = Memory.colonies!.W24S27.wall!;
+    // The sources were looked at, and the answer is in the explanation.
+    expect(wall.o).toBeDefined();
+    expect(wall.o!.length).toBeLessThanOrEqual(Tuning.SOURCE_LINE_EXTRA_ALL);
+    expect(wall.o!.some((t) => wall.t.includes(t))).toBe(false);
+    expect(Explain.explain(kernel, "Walls W24S27")).toContain("Sources inside the ramparts");
     expect(wall.t.length).toBeGreaterThan(20);
     expect(wall.t.length).toBeLessThanOrEqual(Tuning.WALL_MAX_TILES);
     expect(mostSites).toBeLessThanOrEqual(Tuning.WALL_SITES_MAX + 1);
