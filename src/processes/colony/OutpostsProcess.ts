@@ -113,7 +113,28 @@ export class OutpostsProcess extends ColonyChild {
         }
       }
     } else delete this.state.wantedWhy;
-    // (Fewer while the account is short of CPU: see kernel/Thrift.ts.)
+    // A room without storage can only use what it spends as it comes.
+    // When energy piles up unused there, more remote sources add spawn
+    // time and CPU for nothing: none is added, and with twice as much
+    // one is given up, at most one in a miner's life. (Seen live: a
+    // level 2 room with 12,000 lying about, 13 remote haulers bringing
+    // more, and 8 remote sources wanted.)
+    if (!view.storage && wanted > 0) {
+      const unused =
+        view.dropped.reduce((sum, r) => sum + (r.resourceType === RESOURCE_ENERGY ? r.amount : 0), 0) +
+        view.structures.reduce((sum, x) => sum + (x.structureType === STRUCTURE_CONTAINER ? (x as StructureContainer).store[RESOURCE_ENERGY] : 0), 0);
+      if (unused < Tuning.REMOTE_GLUT_ENERGY) delete this.state.glutDrop;
+      else {
+        let drop = (this.state.glutDrop as { n: number; t: number } | undefined) ?? { n: 0, t: 0 };
+        if (unused >= 2 * Tuning.REMOTE_GLUT_ENERGY && current.length > 0 && Game.time - drop.t >= Tuning.REMOTE_UNPAID_TICKS) drop = { n: current.length - 1, t: Game.time };
+        this.state.glutDrop = drop;
+        const most = drop.t > 0 ? Math.min(drop.n, current.length) : current.length;
+        if (wanted > most) {
+          wanted = most;
+          this.state.wantedWhy = `${wanted} remote sources wanted, no more for now: ${unused} energy lies unused in this room, which has no storage to keep it in. More are taken on once it is under ${Tuning.REMOTE_GLUT_ENERGY}; with over ${2 * Tuning.REMOTE_GLUT_ENERGY} one is given up, at most one in ${Tuning.REMOTE_UNPAID_TICKS} ticks.`;
+        }
+      }
+    } else delete this.state.glutDrop;
     const beforeThrift = wanted;
     wanted = Thrift.remotes(wanted);
     if (wanted < beforeThrift) this.state.wantedWhy = `${wanted} remote sources wanted instead of ${beforeThrift}: the account is short of CPU (thrift level ${Thrift.level()}, see thrift())`;
@@ -259,7 +280,20 @@ export class OutpostsProcess extends ColonyChild {
           const spawnTicks = (miner.length + estimate.haulers * haulerBody.length) * CREEP_SPAWN_TIME;
           const perSpawnTick = spawnTicks > 0 ? estimate.net / spawnTicks : 0;
           const score = scarce === "time" ? perSpawnTick : estimate.ratio;
-          candidates.push({ room, ...source, capacity, shared: theirs > 0 ? source.p : undefined, distance, swamp, via: via.length > 0 ? via : undefined, pays: estimate.pays, score });
+          // A source being worked is not given up the moment it stops
+          // paying: a reservation that lapses for a few ticks halves it,
+          // and a crew sent home and made again costs far more than the
+          // gap. Only one that has not paid for a miner's life is left.
+          // (Seen live: a source stopped and started again 430 ticks
+          // later, five new haulers ordered for it.)
+          const unpaid = ((this.state.unpaid as Record<string, number> | undefined) ??= {});
+          let pays = estimate.pays;
+          if (pays || !mineNow) delete unpaid[source.id];
+          else {
+            unpaid[source.id] ??= Game.time;
+            if (Game.time - unpaid[source.id] < Tuning.REMOTE_UNPAID_TICKS) pays = true;
+          }
+          candidates.push({ room, ...source, capacity, shared: theirs > 0 ? source.p : undefined, distance, swamp, via: via.length > 0 ? via : undefined, pays, score });
           roomEstimates.push(estimate);
           if (keepers) lairEstimates.set(source.id, estimate);
           verdicts.push(

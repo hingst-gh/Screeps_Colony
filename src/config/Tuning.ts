@@ -246,6 +246,12 @@ export const Tuning = {
   // kept for this long after it was last seen, so the count does not flap.
   HAULER_BACKLOG: 1000,
   HAULER_BACKLOG_TICKS: 500,
+  // Haulers waiting with nothing to move are averaged over this many
+  // ticks; while the average is a whole hauler, one fewer is wanted,
+  // and at most one is dropped per this many ticks.
+  HAULER_IDLE_TICKS: 300,
+  // A backlog gives a dropped hauler back, one per this many ticks.
+  HAULER_UNTRIM_TICKS: 100,
   // Haulers are sized for a round trip this much longer than the straight
   // distance, to allow for detours, loading and waiting.
   HAUL_DETOUR: 1.3,
@@ -274,6 +280,9 @@ export const Tuning = {
   // what storage held, so the reserve fills from part of the income and
   // the rest is upgraded (10,000 takes about 3,300 ticks).
   RESERVE_FILL_PER_TICK: 3,
+  // ...and it is never under this much: enough to fill the spawn's
+  // extensions and the tower once.
+  RESERVE_QUIET_LEAST: 2500,
   // The defence reserve, by controller level: energy in storage that
   // ordinary work does not spend. Extra upgrading starts only above it;
   // builders and other workers stop drawing from storage at half of it
@@ -391,6 +400,16 @@ export const Tuning = {
   // crew is a miner and this many haulers. And what one remote source
   // costs in CPU a tick, for the same count against the CPU limit.
   REMOTE_USUAL_HAULERS: 3,
+  // A worked source that stops paying is kept this long before it is
+  // given up (a miner's life): short dips do not send a crew home.
+  REMOTE_UNPAID_TICKS: 1500,
+  // A standing one-CLAIM reserver's successor is ordered this much
+  // earlier than its spawn time and walk ask for.
+  RESERVE_STAND_MARGIN: 60,
+  // A room without storage that holds this much unused energy takes on
+  // no further remote source; with twice as much it gives one up, at
+  // most one per REMOTE_UNPAID_TICKS.
+  REMOTE_GLUT_ENERGY: 4000,
   REMOTE_SOURCE_CPU: 0.8,
   // The owner's rule: a remote source is only used when the energy expected
   // home over its miner's life is at least this many times the cost of the
