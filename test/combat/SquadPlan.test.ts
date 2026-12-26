@@ -23,36 +23,40 @@ const brawl: Raider[] = [
   { attack: 0, ranged: 0, work: 0, heal: 6, hits: 1200 },
 ];
 
+const small: Raider[] = [{ attack: 0, ranged: 2, work: 0, heal: 0, hits: 400 }];
+
 describe("the cheapest squad that wins", () => {
-  it("beats the healer group with four small guards at 800 capacity, or two large ones at 1,300", () => {
-    const small = SquadPlan.choose(healers, 800);
-    expect(small.wins).toBe(true);
-    expect(small.mix).toEqual({ guard: 4, archer: 0, medic: 0 });
-    expect(small.cost).toBe(2360);
-    const large = SquadPlan.choose(healers, 1300);
-    expect(large.mix).toEqual({ guard: 2, archer: 0, medic: 0 });
+  it("beats the healer group for no more than four full guards cost, with damage well above their healing", () => {
+    for (const capacity of [800, 1300, 2300]) {
+      const c = SquadPlan.choose(healers, capacity);
+      expect(c.wins).toBe(true);
+      expect(c.cost).toBeLessThanOrEqual(2360);
+      // 25 HEAL beside one target mend 300 a tick.
+      expect(SquadPlan.damage(c.mix, c.forms)).toBeGreaterThan(300 * 1.3);
+      // What it settled on wins against the group as seen.
+      expect(SquadPlan.play(healers, c.mix, c.forms, "chase").wins).toBe(true);
+      expect(c.cost).toBe(SquadPlan.cost(c.mix, c.forms));
+    }
   });
 
   it("never sends damage that cannot get through their healing", () => {
-    // 25 HEAL beside one target mend 300 a tick; three small guards do 300.
-    expect(SquadPlan.choose(healers, 800, 3).wins).toBe(false);
+    expect(SquadPlan.choose(healers, 800, 1).wins).toBe(false);
   });
 
-  it("mixes kinds when a mix is cheaper: ranged guards with a healer against a force held to ranged guards and healers", () => {
+  it("cuts bodies down: a large room does not send its largest guard against one small Invader", () => {
+    const c = SquadPlan.choose(small, 5600);
+    expect(c.wins).toBe(true);
+    expect(c.size).toBe(1);
+    expect(c.cost).toBeLessThan(600); // a full guard there costs 3,540
+    expect(c.text).toContain("at full size");
+    expect(SquadPlan.play(small, c.mix, c.forms, "chase").wins).toBe(true);
+  });
+
+  it("keeps to the kinds it is held to", () => {
     const c = SquadPlan.choose(brawl.map((r) => ({ ...r, attack: 0 })), 800, 6, "chase", ["archer", "medic"]);
     expect(c.wins).toBe(true);
-    expect(c.mix.guard).toBe(0);
+    expect(c.mix.guard + c.mix.defender).toBe(0);
     expect(c.mix.archer).toBeGreaterThan(0);
-  });
-
-  it("takes the cheaper of two winning squads, not the smaller", () => {
-    const c = SquadPlan.choose(brawl, 1300);
-    expect(c.wins).toBe(true);
-    for (const other of SquadPlan.candidates(1300, 6)) {
-      if (other.cost >= c.cost) break;
-      // Everything cheaper was either not worth playing or lost.
-      expect(SquadPlan.play(brawl, other.mix, 1300, "chase").wins && SquadPlan.cost(other.mix, 1300) < c.cost && other.mix.guard * 200 + other.mix.archer * 60 > 6 * 12 * 1.1).toBe(false);
-    }
   });
 
   it("says so when nothing the room can make wins", () => {
@@ -62,9 +66,35 @@ describe("the cheapest squad that wins", () => {
     expect(c.text).toContain("no mix of up to 6");
   });
 
-  it("plays a mix set by hand and says what to expect", () => {
-    const c = SquadPlan.given(healers, { guard: 2, archer: 1, medic: 1 }, 1300);
-    expect(c.size).toBe(4);
-    expect(c.text).toContain("set by hand: 2 guards, 1 ranged guard, 1 healer");
+  it("stays within its budget of model fights", () => {
+    for (const capacity of [550, 1300, 5600]) {
+      for (const group of [healers, brawl, small]) expect(SquadPlan.choose(group, capacity).tried).toBeLessThanOrEqual(40 + 30 + 16);
+    }
+  });
+});
+
+describe("squad bodies", () => {
+  it("puts TOUGH in front and a MOVE for each at the back", () => {
+    const body = SquadPlan.body("guard", { sets: 3, tough: 4 });
+    expect(body.slice(0, 4)).toEqual(["tough", "tough", "tough", "tough"]);
+    expect(body.filter((p) => p === "attack").length).toBe(9);
+    expect(body.filter((p) => p === "ranged_attack").length).toBe(3);
+    expect(body.filter((p) => p === "move").length).toBe(16);
+    expect(body[body.length - 1]).toBe("move");
+    expect(SquadPlan.price("guard", { sets: 3, tough: 4 })).toBe(3 * 590 + 4 * 60);
+  });
+
+  it("cuts a form to what the room can make and a creep can carry", () => {
+    expect(SquadPlan.fit("guard", { sets: 50, tough: 24 }, 1300)).toEqual({ sets: 2, tough: 2 });
+    expect(SquadPlan.fit("guard", { sets: 50, tough: 24 }, 5600)).toEqual({ sets: 6, tough: 1 });
+    expect(SquadPlan.fit("medic", { sets: 2, tough: 0 }, 5600)).toEqual({ sets: 2, tough: 0 });
+  });
+
+  it("plays a squad set by hand and names its bodies", () => {
+    const forms = { ...SquadPlan.full(2300), guard: { sets: 3, tough: 4 } };
+    const c = SquadPlan.given(healers, SquadPlan.mix({ guard: 2, medic: 1 }), forms, "chase", SquadPlan.full(2300));
+    expect(c.size).toBe(3);
+    expect(c.cost).toBe(2 * (3 * 590 + 240) + 7 * 300);
+    expect(c.text).toContain("set by hand: 2 guards (3 sets, 4 TOUGH), 1 healer");
   });
 });

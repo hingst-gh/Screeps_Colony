@@ -84,6 +84,7 @@ interface SpawnRequest {
   priority: number;
   memory?: CreepMemory;
   max?: number; // the most energy its body may cost, when a smaller body than the room could make is wanted
+  tough?: number; // TOUGH parts in front of the body, each with a MOVE behind, paid out of max
   lead?: number; // ticks before death at which one of its creeps stops counting (default: worked out from its body)
   fullOnly?: boolean; // never settle for a smaller body, however long the wait
   by: string; // label of the requesting process
@@ -322,7 +323,7 @@ interface GateMemory {
 }
 
 interface Memory {
-  squads?: { [room: string]: { guard?: number; archer?: number; medic?: number } }; // a room's guard squad set by hand with squad()
+  squads?: { [room: string]: { guard?: number; defender?: number; archer?: number; medic?: number; forms?: { [kind: string]: { sets: number; tough: number } } } }; // a room's guard squad set by hand with squad()
   gates?: GateMemory;
   schema?: number;
   kernel?: KernelMemory;
