@@ -33,6 +33,11 @@ interface TaskMemory {
   sa?: number; // for "travel": where it stood (x * 50 + y) when it last got on, and since which tick
   st?: number;
   ic?: string; // for "travel": the room in which the way onward was checked after coming in
+  dr?: string; // for "travel": the neighbouring room it walks round through, because the goal tile cannot be reached from where it came in
+  dx?: number; // the edge tile of that room that carries it back into the goal room
+  dy?: number;
+  dl?: boolean; // it has left the goal room on that way round
+  dt?: number; // the tick the way round was started
   by?: string; // label of the process that gave the task
   why?: string; // its reason, shown by why(creepName)
 }
@@ -50,6 +55,7 @@ interface CreepMemory {
   at?: { x: number; y: number }; // standard upgraders: the tile it stands on
   idle?: number; // remote crew: the tick since which it has had no source to work
   retired?: boolean; // remote haulers: too old for another round trip, so staying home
+  reach?: { id: string; ok: boolean; t: number }; // guards: whether the target can be walked to inside the room, and when that was looked at
   waited?: number; // remote haulers: ticks spent beside the source holding part of a load
   had?: number; // remote haulers: energy carried last tick, to count what they hand in
   dep?: { id: string; room: string; x: number; y: number; n: number }; // deposit harvesters: the deposit they work, and its distance in rooms

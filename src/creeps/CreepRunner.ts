@@ -1,6 +1,7 @@
 import { BlockedWay } from "../movement/BlockedWay";
 import { Pockets, type Side } from "../movement/Pockets";
 import { Mover } from "../movement/Mover";
+import { RoomCosts } from "../movement/RoomCosts";
 import { SafeRoute } from "../world/SafeRoute";
 import { NukeShelter } from "../defense/NukeShelter";
 import { Tuning } from "../config/Tuning";
@@ -130,6 +131,77 @@ export class CreepRunner {
     return true;
   }
 
+  // In the goal room, but no walk inside it reaches the goal tile: the
+  // part of the room it came into is cut off from the goal by rock or
+  // walls, and the way leads out through a neighbouring room and back
+  // in by another opening. (Seen live: a guard came into a corner whose
+  // only way to the Invader ran through the room next door. Told to
+  // walk to it, it stepped out, was sent back in, and bounced on the
+  // border for 450 ticks.) The way round is laid once, and the creep
+  // keeps to it until it is back inside. Returns true while it walks it.
+  private static wayRound(creep: Creep, task: TaskMemory, goal: RoomPosition): boolean {
+    const p = creep.pos;
+    const clear = (): void => {
+      delete task.dr;
+      delete task.dx;
+      delete task.dy;
+      delete task.dl;
+      delete task.dt;
+    };
+    if (task.dr !== undefined && task.dx !== undefined && task.dy !== undefined) {
+      const out = new RoomPosition(task.dx, task.dy, task.dr);
+      if (Game.time - (task.dt ?? 0) > Tuning.TRAVEL_ROUND_TICKS || (p.roomName !== task.room && p.roomName !== task.dr)) {
+        clear();
+        return false;
+      }
+      if (p.roomName === task.dr) {
+        task.dl = true;
+        // On the tile that carries it over it stands still.
+        if (p.x !== out.x || p.y !== out.y) Mover.go(creep, out, 0, { maxRooms: 1 });
+        return true;
+      }
+      if (task.dl) {
+        // Back in the goal room, by the other opening.
+        clear();
+        return false;
+      }
+      Mover.go(creep, out, 0, { maxRooms: 2 });
+      return true;
+    }
+    if (p.roomName !== task.room || task.ic === p.roomName) return false;
+    task.ic = p.roomName;
+    const range = Tuning.TRAVEL_ARRIVE_RANGE;
+    const status = (name: string): string | undefined => Game.map.getRoomStatus?.(name)?.status;
+    const search = (rooms: number) =>
+      PathFinder.search(
+        p,
+        { pos: goal, range },
+        {
+          maxRooms: rooms,
+          maxOps: Tuning.MOVE_SEARCH_OPS * rooms,
+          roomCallback: (name: string) => {
+            if (name !== p.roomName && (rooms === 1 || !SafeRoute.passable(p.roomName, name) || status(name) !== status(p.roomName))) return false;
+            return RoomCosts.of(name) ?? new PathFinder.CostMatrix();
+          },
+        },
+      );
+    if (!search(1).incomplete) return false;
+    const wide = search(3);
+    if (wide.incomplete) return false;
+    // The last tile outside the goal room: stepping onto it carries
+    // the creep back in.
+    let last: RoomPosition | undefined;
+    for (const step of wide.path) if (step.roomName !== task.room) last = step;
+    if (!last) return false;
+    task.dr = last.roomName;
+    task.dx = last.x;
+    task.dy = last.y;
+    task.dt = Game.time;
+    delete task.dl;
+    Mover.go(creep, last, 0, { maxRooms: 2 });
+    return true;
+  }
+
   static run(creep: Creep, task: TaskMemory): Outcome {
     if (task.t === "park") {
       // Walk to the waiting area and stand there. The process that parked
@@ -150,6 +222,9 @@ export class CreepRunner {
       // With a tile named, keep going until close to it.
       const close = task.x === undefined || task.y === undefined || (inside && p.getRangeTo(goal) <= Tuning.TRAVEL_ARRIVE_RANGE);
       if (inside && close) return "done";
+      // On a way round through the room next door: nothing below may
+      // turn it back at the border.
+      if (task.dr !== undefined && CreepRunner.wayRound(creep, task, goal)) return "busy";
       // Further than next door: room by room along a way that avoids
       // Source Keepers, other players' rooms and zone walls.
       const via = p.roomName === task.room ? undefined : SafeRoute.next(p.roomName, task.room, creep.memory.role === "scout");
@@ -240,6 +315,7 @@ export class CreepRunner {
           return "busy";
         }
       }
+      if (task.x !== undefined && task.y !== undefined && CreepRunner.wayRound(creep, task, goal)) return "busy";
       Mover.go(creep, goal, 1, { maxRooms: p.roomName === task.room ? 1 : 2 });
       return "busy";
     }
