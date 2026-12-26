@@ -514,7 +514,11 @@ rooms that have sources. It never fights other players.
   To set bodies too, give a list with `[how many, sets, TOUGH]` for a
   kind: `squad("ROOM", { guard: [2, 3, 4], healer: 1 })` is two guards
   of 3 sets with 4 TOUGH in front and one full-size healer (the words
-  are `guard`, `ranged`, `healer`, `fighter`). Sizes are cut to what the
+  are `guard`, `ranged`, `healer`, `fighter`). For guards and close
+  fighters a fourth number gives HEAL parts of their own at the back (at
+  most 3, 300 energy each) and the word `"split"` puts half their
+  weapons in front of the MOVE parts:
+  `squad("ROOM", { fighter: [2, 6, 2, 1, "split"] })`. Sizes are cut to what the
   room can make and to 50 parts. The squad goes whatever it costs when
   enemies we may fight hold that room, and `explain` says how the battle
   model expects it to do. `squad("ROOM")` takes the setting off,

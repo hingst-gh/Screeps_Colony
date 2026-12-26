@@ -168,16 +168,20 @@ export class Explain {
     // large as the home room makes it. Or a list that also gives the
     // bodies: squad("ROOM", { guard: [2, 3, 4], healer: 1 }) is two
     // guards of 3 sets with 4 TOUGH in front, and one full-size healer.
+    // A fourth number gives guards and close fighters HEAL parts of
+    // their own at the back (at most 3), and the word "split" puts
+    // half their weapons in front of the MOVE parts:
+    // squad("ROOM", { fighter: [2, 6, 2, 1, "split"] }).
     // squad("ROOM") alone takes the setting off again, and the bot
     // chooses the cheapest squad that wins by itself.
-    g.squad = (room: string, guards?: number | Record<string, number | number[]>, ranged?: number, healers?: number, fighters?: number) => {
+    g.squad = (room: string, guards?: number | Record<string, number | Array<number | string>>, ranged?: number, healers?: number, fighters?: number) => {
       const all = (Memory.squads ??= {});
       const whole = (n: number | undefined, most = 6): number => Math.max(0, Math.min(most, Math.floor(Number(n) || 0)));
       const say = (r: string): string => {
         const m = all[r];
         const one = (kind: string, name: string): string => {
           const f = m.forms?.[kind];
-          return `${(m as Record<string, number | undefined>)[kind] ?? 0} ${name}${f ? ` (${f.sets} sets${f.tough ? `, ${f.tough} TOUGH` : ""})` : ""}`;
+          return `${(m as Record<string, number | undefined>)[kind] ?? 0} ${name}${f ? ` (${f.sets} sets${f.tough ? `, ${f.tough} TOUGH` : ""}${f.heal ? `, ${f.heal} HEAL of its own` : ""}${f.order ? ", weapons on both sides of MOVE" : ""})` : ""}`;
         };
         return `${one("guard", "guards")}, ${one("archer", "ranged guards")}, ${one("medic", "healers")}, ${one("defender", "close fighters")}`;
       };
@@ -196,16 +200,22 @@ export class Explain {
             unknown.push(word);
             continue;
           }
-          const [count, sets, tough] = Array.isArray(value) ? value : [value];
+          const list = Array.isArray(value) ? value : [value];
+          const [count, sets, tough, heal] = list.filter((v): v is number => typeof v === "number");
+          // HEAL of their own and the split order are for the kinds that fight in close combat.
+          const close = kind === "guard" || kind === "defender";
+          const split = close && list.some((v) => v === "split");
           entry[kind] = whole(count);
-          if (sets !== undefined || tough !== undefined) (entry.forms ??= {})[kind] = { sets: sets === undefined ? 50 : Math.max(1, whole(sets, 50)), tough: whole(tough, 24) };
+          if (sets !== undefined || tough !== undefined || split) {
+            (entry.forms ??= {})[kind] = { sets: sets === undefined ? 50 : Math.max(1, whole(sets, 50)), tough: whole(tough, 24), ...(close && whole(heal, 3) > 0 ? { heal: whole(heal, 3) } : {}), ...(split ? { order: "split" as const } : {}) };
+          }
         }
-        if (unknown.length > 0) return show(`Not understood: ${unknown.join(", ")}. Use guard, ranged, healer and fighter, each a number or [how many, sets, TOUGH].`);
+        if (unknown.length > 0) return show(`Not understood: ${unknown.join(", ")}. Use guard, ranged, healer and fighter, each a number or [how many, sets, TOUGH, HEAL, "split"].`);
         all[room] = entry;
       } else {
         all[room] = { guard: whole(guards), archer: whole(ranged), medic: whole(healers), defender: whole(fighters) };
       }
-      return show(`${room}: when enemies we may fight hold it, ${say(room)} go, whatever they cost. Bodies without sizes are as large as the home room's spawn allows; sizes are cut to what it can make. A set is 3 ATTACK, 1 RANGED_ATTACK, 4 MOVE for a guard; 1 RANGED_ATTACK, 1 MOVE for a ranged guard; 1 HEAL, 1 MOVE for a healer; 1 ATTACK, 1 MOVE for a close fighter. explain("Guard HOME") shows how the battle model expects the squad to do. squad("${room}") takes the setting off.`);
+      return show(`${room}: when enemies we may fight hold it, ${say(room)} go, whatever they cost. Bodies without sizes are as large as the home room's spawn allows; sizes are cut to what it can make. A set is 3 ATTACK, 1 RANGED_ATTACK, 4 MOVE for a guard; 1 RANGED_ATTACK, 1 MOVE for a ranged guard; 1 HEAL, 1 MOVE for a healer; 1 ATTACK, 1 MOVE for a close fighter. A fourth number gives guards and close fighters HEAL parts of their own at the back (300 energy each, at most 3), and "split" puts half their weapons in front of MOVE: { fighter: [2, 6, 2, 1, "split"] }. explain("Guard HOME") shows how the battle model expects the squad to do. squad("${room}") takes the setting off.`);
     };
     g.designate = (room: string) => {
       const list = (Memory.designated ??= []);
