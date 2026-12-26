@@ -123,15 +123,21 @@ export class OutpostsProcess extends ColonyChild {
       const unused =
         view.dropped.reduce((sum, r) => sum + (r.resourceType === RESOURCE_ENERGY ? r.amount : 0), 0) +
         view.structures.reduce((sum, x) => sum + (x.structureType === STRUCTURE_CONTAINER ? (x as StructureContainer).store[RESOURCE_ENERGY] : 0), 0);
-      if (unused < Tuning.REMOTE_GLUT_ENERGY) delete this.state.glutDrop;
+      // After a source was given up for this, the lower number holds
+      // for a miner's life even when the pile is gone: taking the
+      // source straight back costs a crew each time. (Seen live: a
+      // source dropped and restarted within 500 ticks.)
+      const held = this.state.glutDrop as { n: number; t: number } | undefined;
+      const holding = held !== undefined && held.t > 0 && Game.time - held.t < Tuning.REMOTE_UNPAID_TICKS;
+      if (unused < Tuning.REMOTE_GLUT_ENERGY && !holding) delete this.state.glutDrop;
       else {
-        let drop = (this.state.glutDrop as { n: number; t: number } | undefined) ?? { n: 0, t: 0 };
+        let drop = held ?? { n: 0, t: 0 };
         if (unused >= 2 * Tuning.REMOTE_GLUT_ENERGY && current.length > 0 && Game.time - drop.t >= Tuning.REMOTE_UNPAID_TICKS) drop = { n: current.length - 1, t: Game.time };
         this.state.glutDrop = drop;
         const most = drop.t > 0 ? Math.min(drop.n, current.length) : current.length;
         if (wanted > most) {
           wanted = most;
-          this.state.wantedWhy = `${wanted} remote sources wanted, no more for now: ${unused} energy lies unused in this room, which has no storage to keep it in. More are taken on once it is under ${Tuning.REMOTE_GLUT_ENERGY}; with over ${2 * Tuning.REMOTE_GLUT_ENERGY} one is given up, at most one in ${Tuning.REMOTE_UNPAID_TICKS} ticks.`;
+          this.state.wantedWhy = unused < Tuning.REMOTE_GLUT_ENERGY ? `${wanted} remote sources wanted, no more for now: one was given up at tick ${drop.t} because energy lay unused in this room, and that holds for ${Tuning.REMOTE_UNPAID_TICKS} ticks.` : `${wanted} remote sources wanted, no more for now: ${unused} energy lies unused in this room, which has no storage to keep it in. More are taken on once it is under ${Tuning.REMOTE_GLUT_ENERGY}; with over ${2 * Tuning.REMOTE_GLUT_ENERGY} one is given up, at most one in ${Tuning.REMOTE_UNPAID_TICKS} ticks.`;
         }
       }
     } else delete this.state.glutDrop;
