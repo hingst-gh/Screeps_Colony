@@ -17,7 +17,12 @@ import { Sim, SimPos } from "../helpers/sim";
 // <dir of SIEGE_EXPORT_LIVE> holds, per room, ROOM-room-terrain.json and
 // ROOM-room-objects.json as the game's API returns them
 // (game/room-terrain?encoded=1 and game/room-objects). SIEGE_EXPORT_ROOMS
-// names the rooms, comma separated (default: every room found there).
+// names the rooms, comma separated.
+//
+// SIEGE_EXPORT_NAMES=W1N1=map-a,W2N2=map-b writes a room under another
+// name, in file names and inside the files, for files that leave the
+// project: the real names then stand only in private-names.json, which
+// stays behind.
 //
 // For each room the bot itself is run on that terrain in the test
 // simulator, from a lone spawn where ours stands, level by level with
@@ -94,6 +99,7 @@ describe.skipIf(!live || !out)("export for the Sim Lab's siege harness", () => {
     const tuning = Tuning as unknown as Record<string, unknown>;
     const kept = { hold: tuning.SOURCE_LINE_HOLD, shield: tuning.SOURCE_LINE_SHIELD, each: tuning.SOURCE_LINE_EXTRA_EACH, all: tuning.SOURCE_LINE_EXTRA_ALL };
     const index: unknown[] = [];
+    const names = new Map((process.env.SIEGE_EXPORT_NAMES ?? "").split(",").filter(Boolean).map((pair) => pair.split("=") as [string, string]));
     // The test simulator has no commodity table; the trade process reads one from level 6.
     const g = globalThis as unknown as Record<string, unknown>;
     g.COMMODITIES = { battery: { amount: 50, cooldown: 10, components: { energy: 600 } }, energy: { amount: 500, cooldown: 10, components: { battery: 50 } } };
@@ -104,6 +110,9 @@ describe.skipIf(!live || !out)("export for the Sim Lab's siege harness", () => {
         const objects: Array<{ type: string; x: number; y: number; mineralType?: string }> = JSON.parse(readFileSync(`${live}/${room}-room-objects.json`, "utf8")).objects;
         const rock = (x: number, y: number): boolean => (Number(terrain[y * 50 + x]) & 1) === 1;
         const swamp = (x: number, y: number): boolean => (Number(terrain[y * 50 + x]) & 2) === 2;
+        const label = names.get(room) ?? room;
+        // The ground itself, so a base can be loaded on a map that is not there yet: 0 open, 1 rock, 2 swamp, row by row.
+        writeFileSync(`${out}/${label}-terrain.json`, JSON.stringify({ room: label, terrain: [...terrain].map((c) => (Number(c) & 1 ? "1" : Number(c) & 2 ? "2" : "0")).join("") }));
         const sim = new Sim(room);
         for (let x = 0; x < 50; x++) for (let y = 0; y < 50; y++) if (rock(x, y)) sim.walls.add(`${x},${y}`);
         const spawn = objects.find((o) => o.type === "spawn")!;
@@ -142,11 +151,11 @@ describe.skipIf(!live || !out)("export for the Sim Lab's siege harness", () => {
             const structures = mine.filter((s) => s.structureType !== "road" || !rock(s.pos.x, s.pos.y)).map((s) => ({ type: s.structureType, x: s.pos.x, y: s.pos.y }));
             const count: Record<string, number> = {};
             for (const s of structures) count[s.type] = (count[s.type] ?? 0) + 1;
-            const baseFile = `${room}-rcl${level}-base.json`;
+            const baseFile = `${label}-rcl${level}-base.json`;
             writeFileSync(
               `${out}/${baseFile}`,
               JSON.stringify({
-                room,
+                room: label,
                 rcl: level,
                 structures,
                 meta: {
@@ -202,9 +211,9 @@ describe.skipIf(!live || !out)("export for the Sim Lab's siege harness", () => {
               for (const [innerName, innerWhat, innerTiles] of inner) {
                 const seen = new Set<number>();
                 const ramparts = [...lineTiles, ...innerTiles].filter((p) => !seen.has(p.x * 50 + p.y) && seen.add(p.x * 50 + p.y)).map((p) => ({ type: "rampart", x: p.x, y: p.y, hits }));
-                const file = `${room}-rcl${level}-ramparts-${lineName}-${innerName}.json`;
-                writeFileSync(`${out}/${file}`, JSON.stringify({ room, rcl: level, name: `${lineName}-${innerName}`, structures: ramparts, meta: { line: lineWhat, inner: innerWhat, hits: `${hits} each: the bot's peace goal at level ${level}` } }));
-                index.push({ room, rcl: level, base: baseFile, ramparts: file, line: lineName, inner: innerName, lineTiles: new Set(lineTiles.map((p) => p.x * 50 + p.y)).size, innerTiles: innerTiles.length, total: ramparts.length, buildings: count });
+                const file = `${label}-rcl${level}-ramparts-${lineName}-${innerName}.json`;
+                writeFileSync(`${out}/${file}`, JSON.stringify({ room: label, rcl: level, name: `${lineName}-${innerName}`, structures: ramparts, meta: { line: lineWhat, inner: innerWhat, hits: `${hits} each: the bot's peace goal at level ${level}` } }));
+                index.push({ room: label, rcl: level, terrain: `${label}-terrain.json`, base: baseFile, ramparts: file, line: lineName, inner: innerName, lineTiles: new Set(lineTiles.map((p) => p.x * 50 + p.y)).size, innerTiles: innerTiles.length, total: ramparts.length, buildings: count });
               }
             }
           }
@@ -220,6 +229,7 @@ describe.skipIf(!live || !out)("export for the Sim Lab's siege harness", () => {
       tuning.SOURCE_LINE_EXTRA_ALL = kept.all;
     }
     writeFileSync(`${out}/index.json`, JSON.stringify(index, null, 1));
+    if (names.size > 0) writeFileSync(`${out}/private-names.json`, JSON.stringify(Object.fromEntries(names), null, 1));
     expect(index.length).toBe(rooms.length * 5 * 12);
   }, 1200000);
 });

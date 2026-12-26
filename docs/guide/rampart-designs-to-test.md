@@ -135,7 +135,12 @@ SIEGE_EXPORT_ROOMS=W29S22,W29S24 npx vitest run test/export/SiegeExport.test.ts
 `ROOM-room-objects.json` as the game's API gives them (any room, not
 only ours). Without the two variables the test is skipped.
 
-It writes, for each room and level 4 to 8:
+`SIEGE_EXPORT_NAMES=W1N1=map-a,W2N2=map-b` writes rooms under other
+names, for files that leave the project; the real names then stand only
+in `private-names.json`, which is not handed on.
+
+It writes `ROOM-terrain.json` (`{ room, terrain }`, 2,500 characters row
+by row: 0 open, 1 rock, 2 swamp), and for each room and level 4 to 8:
 
 - `ROOM-rclN-base.json`: the base stamp, `{ room, rcl, structures:
   [{ type, x, y }], meta }`. No ramparts in it.
