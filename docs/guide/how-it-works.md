@@ -553,6 +553,19 @@ rooms that have sources. It never fights other players.
 - **A guard with no weapon left** (no ATTACK, RANGED_ATTACK or HEAL
   part working, and no healer of ours beside it) walks home and is
   taken apart at the spawn, so that a whole one is made in its place.
+- **Fighters that heal themselves.** A close fighter or guard can
+  carry one or two HEAL parts of its own at the very back, each with a
+  MOVE, 300 energy the pair. The game lets a creep strike in close
+  combat or heal in one tick, not both, so it strikes when an enemy is
+  beside it and heals itself (or a hurt creep of ours beside it) when
+  none is: out of reach the heal costs nothing, and what it mends
+  first are the MOVE parts that bring it back into the fight. After
+  the fight it mends the rest, where a creep without healing stays as
+  broken as the fight left it. For a squad without a healer the
+  chooser weighs both: what the squad costs plus what the fight uses
+  up (creeps that die and, with no HEAL in the squad, the parts the
+  survivors are short of). HEAL parts go on where that sum is lower.
+  The squad line then says "1 HEAL of its own".
 - **The part order is chosen with the squad.** Fighting bodies are
   built TOUGH, MOVE, weapons: that keeps the weapons longest. Its weak
   spot is a creep that has lost its MOVE parts and is left standing out
@@ -2025,6 +2038,7 @@ is removed once a live check has seen it work.
 | Squad bodies cut to the fight: fewer sets, close fighters, TOUGH in front | A group in a room where we dig that the room's largest bodies would beat with much to spare | `explain("Guard ROOM")` names bodies, for example "2 close fighters (7 sets)", with the cost and "at full size" beside it; the creeps made have that many parts; the squad still wins | 0141 |
 | One squad made by two colonies | A group that needs two or more creeps, in a room within three rooms of a second colony of ours with a spawn | `explain("Guard ROOM")` of the planning colony says "... of them is made by our colony X", the sister's says "this colony makes part of it"; nobody leaves before all stand; both parts are in the room within about 50 ticks of each other | 0143 |
 | Fighting bodies with MOVE in front and weapons behind | Any guard, close fighter, ranged guard, healer or home defender made after note 0144 takes damage | The creep's parts read TOUGH, MOVE, then weapons; hurt, it slows down but its ATTACK, RANGED_ATTACK or HEAL parts are the last to go | 0144 |
+| Fighters with HEAL parts of their own | A squad without a healer is sent against enemies that would kill or cripple part of it | `explain("Guard ROOM")` says "HEAL of its own"; those creeps end in a HEAL part, heal themselves while walking and stand whole again after the fight | 0150 |
 | Squads stage, pull back after a loss, and unarmed guards come home | A squad of two or more is sent, or a guard is killed or loses its weapons in a room outside | Decisions of `Guard ROOM` read "pulls back from ... nobody fights there alone", "has no weapon left working and comes home", and the squad line says the group "has killed N of our guards and is counted ...% stronger" | 0147 |
 | Part order chosen with the squad | A squad of close fighters or guards without a healer is sent against a group with ranged attack | `explain("Guard ROOM")` says "weapons on both sides of MOVE"; those creeps' bodies read TOUGH, weapons, MOVE, weapons | 0146 |
 | Boosted squads for rooms outside | A colony with labs and storage holds more than 600 of a fighting compound (for example XUH2O, XKHO2, XLHO2, XGHO2 or their lower tiers) while a group stands in a room it uses that no plain squad beats, or only at more cost | `explain("Guard ROOM")` says "boosted with ..."; the squad's creeps stand at the labs before gathering, and `colony.boosts` names them meanwhile | 0145 |

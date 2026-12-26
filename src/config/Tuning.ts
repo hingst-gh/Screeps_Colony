@@ -810,6 +810,10 @@ export const Tuning = {
   SQUAD_MORE_PLAYS: 30,
   // Most TOUGH parts tried in front of a close fighter.
   SQUAD_TOUGH_MAX: 6,
+  // Model fights spent on cutting a squad's bodies down again for each
+  // number of HEAL parts of the fighters' own that is tried.
+  SQUAD_MEND_PLAYS: 5,
+  SQUAD_MEND_HEAL_MAX: 2,
   // A group of Invaders that killed a guard of ours is counted this
   // much stronger for each guard lost to it (parts and hit points), up
   // to GUARD_LOST_MAX guards, for GUARD_LOST_MEMORY ticks.

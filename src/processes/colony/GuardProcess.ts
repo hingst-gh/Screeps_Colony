@@ -348,7 +348,7 @@ export class GuardProcess extends ColonyChild {
           role: "guard",
           kind,
           want: part[kind],
-          ...(job.forms ? { max: SquadPlan.price(kind, job.forms[kind]), tough: job.forms[kind].tough, ...(job.forms[kind].order ? { order: job.forms[kind].order } : {}) } : {}),
+          ...(job.forms ? { max: SquadPlan.price(kind, job.forms[kind]), tough: job.forms[kind].tough, ...(job.forms[kind].order ? { order: job.forms[kind].order } : {}), ...(job.forms[kind].heal ? { heal: job.forms[kind].heal } : {}) } : {}),
           priority: Tuning.SPAWN_PRIORITY_GUARD,
           memory: { out: job.room },
           by: this.label,
@@ -384,6 +384,9 @@ export class GuardProcess extends ColonyChild {
       }
       if (creep.pos.roomName !== home && creep.pos.roomName === creep.memory.out) away[creep.name] = { room: creep.pos.roomName, life: creep.ticksToLive ?? CREEP_LIFE_TIME };
       else delete away[creep.name];
+      // Out of the fight (waiting, pulled back, on the way), a fighter
+      // with HEAL parts of its own mends itself.
+      if (creep.hits < creep.hitsMax && creep.pos.roomName !== creep.memory.out && creep.body.some((p) => p.type === HEAL && p.hits > 0) && creep.body.some((p) => p.type === ATTACK || p.type === RANGED_ATTACK)) creep.heal(creep);
       // RULE: a guard with no weapon or HEAL part left working is no
       // guard. Seen live: one wandered beside an Invader for 90 ticks
       // with its ATTACK parts gone, until it died. It goes home, unless
@@ -576,6 +579,8 @@ export class GuardProcess extends ColonyChild {
       }
       return;
     }
+    // The fight over, a fighter with HEAL parts of its own mends itself.
+    if (!target && parts(creep, HEAL) > 0 && creep.hits < creep.hitsMax) creep.heal(creep);
     if (!target) return; // the travel task walks it to the controller, where it waits
     const range = creep.pos.getRangeTo(target);
     if (range <= 3 && parts(creep, RANGED_ATTACK) > 0) creep.rangedAttack(target);
@@ -602,7 +607,17 @@ export class GuardProcess extends ColonyChild {
     delete creep.memory.task;
     if (parts(creep, ATTACK) > 0) {
       if (range <= 1) creep.attack(target);
-      else creep.moveTo(target, { reusePath: 3, range: 1 });
+      else {
+        // A fighter with HEAL parts of its own: out of reach a heal
+        // costs it nothing (in reach the game lets it strike or heal,
+        // not both), so it mends itself, or a hurt creep of ours
+        // beside it.
+        if (parts(creep, HEAL) > 0) {
+          const hurt = creep.hits < creep.hitsMax ? creep : (creep.room.find(FIND_MY_CREEPS) as Creep[]).filter((c) => c.hits < c.hitsMax && creep.pos.getRangeTo(c) <= 1).sort((a, b) => a.hits / a.hitsMax - b.hits / b.hitsMax)[0];
+          if (hurt) creep.heal(hurt);
+        }
+        creep.moveTo(target, { reusePath: 3, range: 1 });
+      }
       return;
     }
     // Ranged only: shoot from three tiles, and step back from anything
