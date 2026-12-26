@@ -278,8 +278,8 @@ export const Tuning = {
   STORAGE_RESERVE_ENERGY: 10000,
   // In quiet times the level kept back rises by this much a tick from
   // what storage held, so the reserve fills from part of the income and
-  // the rest is upgraded (10,000 takes about 3,300 ticks).
-  RESERVE_FILL_PER_TICK: 3,
+  // the rest is upgraded (10,000 takes at least 10,000 ticks).
+  RESERVE_FILL_PER_TICK: 1,
   // ...and it is never under this much: enough to fill the spawn's
   // extensions and the tower once.
   RESERVE_QUIET_LEAST: 2500,

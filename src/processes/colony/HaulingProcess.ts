@@ -49,7 +49,9 @@ export class HaulingProcess extends ColonyChild {
       // free. One more is kept while that lasts (seen live: 2,000 beside
       // a full source container, the spawn empty, two haulers).
       const loose = view.dropped.reduce((sum, r) => sum + r.amount, 0);
-      const behind = loose >= Tuning.HAULER_BACKLOG && ((this.state.open as number) ?? 0) > 0 && ((this.state.parked as number) ?? 0) === 0;
+      // (Not when haulers have mostly been waiting: one busy tick among
+      // idle ones is no backlog. Seen live: six idle haulers, a seventh ordered.)
+      const behind = loose >= Tuning.HAULER_BACKLOG && ((this.state.open as number) ?? 0) > 0 && ((this.state.parked as number) ?? 0) === 0 && ((this.state.idle as number | undefined) ?? 0) < 0.5;
       if (behind) this.state.behind = Game.time;
       // It can be too high as well: the count assumes every source is
       // dug in full and all of it has to be carried, but workers load
