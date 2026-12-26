@@ -1024,6 +1024,10 @@ export const Tuning = {
   // How long an opening that led into a closed pocket is avoided. Walls
   // of an earlier owner decay or are taken down, so it is tried again.
   POCKET_MEMORY_TICKS: 20000,
+  // The search that decides whether a room's onward edge can be reached
+  // gets more room than the usual 2,000 steps: one that runs out says
+  // "no way", and that reads as a pocket.
+  POCKET_SEARCH_OPS: 8000,
   // A traveller that has not got further than two tiles in this many
   // ticks, with another player's creep beside it, is held up by it.
   TRAVEL_BLOCKED_TICKS: 30,

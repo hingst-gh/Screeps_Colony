@@ -375,6 +375,14 @@ export class OutpostsProcess extends ColonyChild {
     const sources: RemoteSourceMemory[] = chosen.map((c) => {
       const miner = minerFor(c.room, c.capacity);
       const without = RemotePlan.estimate(c.distance, c.capacity, miner, haulerBody, { ...plain, swamp: c.swamp });
+      // RULE: in a room this colony reserves, the haulers are counted
+      // for the full source even in the ticks the reservation has
+      // lapsed and the source holds half. (Seen live: the count for one
+      // source went 5, 3, 5 with the reservation, and a hauler with
+      // 1,048 ticks left was taken apart while another was being made.)
+      const held = this.colony.outposts?.reserve?.[c.room]?.ok && !c.shared && c.capacity < SOURCE_ENERGY_CAPACITY
+        ? RemotePlan.estimate(c.distance, SOURCE_ENERGY_CAPACITY, bigMinerBody, haulerBody, { ...plain, swamp: c.swamp }).haulers
+        : 0;
       const memory: RemoteSourceMemory = {
         room: c.room,
         id: c.id,
@@ -386,7 +394,7 @@ export class OutpostsProcess extends ColonyChild {
         swamp: c.swamp,
         shared: c.shared,
         via: c.via,
-        haulers: without.haulers,
+        haulers: Math.max(without.haulers, held),
         ratio: Math.round(without.ratio * 10) / 10,
       };
       const route = routeTo(c.room, c.x, c.y, c.via ? 2 * WorldPos.roomsApart(home, c.room) + 2 : undefined);

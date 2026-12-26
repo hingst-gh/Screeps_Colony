@@ -349,7 +349,7 @@ interface Memory {
   keepRooms?: number; // rooms of the account's limit the bot leaves unclaimed for the owner to decide (console: keepRooms; default EXPAND_ROOMS_KEPT)
   agreed?: string[]; // rooms the owner has agreed with allies that we may claim (console: agree, disagree)
   blockedWays?: Record<string, { t: number; by: string }>; // rooms where a traveller of ours was held up by another player's creep: tick and whose (movement/BlockedWay.ts)
-  pockets?: Record<string, Array<{ s: "1" | "3" | "5" | "7"; a: number; b: number; t: number }>>; // openings in a room's edge that lead into a closed pocket (movement/Pockets.ts)
+  pockets?: Record<string, Array<{ s: "1" | "3" | "5" | "7"; a: number; b: number; t: number; o?: "1" | "3" | "5" | "7" }>>; // openings in a room's edge that lead into a closed pocket, for a creep bound for edge o (movement/Pockets.ts)
   pixels?: { made: number; last?: number; why?: string }; // pixels the bot made from spare CPU
   market?: { reserve?: number; noBuy?: boolean; earned?: number; spent?: number; fees?: number }; // the owner's market settings (console: market) and running totals in credits
   operators?: { [name: string]: { home?: string } }; // our power creeps and the room each works in (processes/empire/OperatorProcess.ts)
