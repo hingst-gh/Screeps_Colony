@@ -301,6 +301,11 @@ export const Tuning = {
   // tick, and so WORK parts. Standard upgraders take them first; excess
   // upgraders, which roam for their energy, take what is left over.
   EXCESS_SPEND_TICKS: 100,
+  // With storage the surplus is safe where it lies, and an upgrader
+  // made for it works 1,500 ticks: the surplus over the reserve is
+  // spread over this many ticks instead, so a further upgrader is only
+  // ordered for a surplus that pays a good part of its working life.
+  STORAGE_SPEND_TICKS: 500,
   // The most excess upgraders at once, and the most WORK parts on one.
   // The most WORK parts on one standing upgrader below controller level
   // 8. Two of the old 15-WORK bodies in one creep.

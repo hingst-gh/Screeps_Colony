@@ -76,6 +76,20 @@ describe("the upgrading budget", () => {
     expect(crew.excess.count).toBe(0);
   });
 
+  it("with storage orders a further standard upgrader only for a whole one's worth, spread over the longer time", () => {
+    const S = Tuning.STORAGE_SPEND_TICKS;
+    // Seen live: 12 WORK on each, 500 over the reserve. Rounded up that was a second upgrader.
+    const little = UpgradePlan.crew(3000, 1300, 12, 6, 2500, false, 15, S, true);
+    expect(little.standard).toBe(1);
+    expect(little.excess).toEqual({ count: 1, works: 1, energy: 200 });
+    expect(UpgradePlan.crew(2500 + 11 * S, 1300, 12, 6, 2500, false, 15, S, true).standard).toBe(1);
+    expect(UpgradePlan.crew(2500 + 12 * S, 1300, 12, 6, 2500, false, 15, S, true).standard).toBe(2);
+    // Under the reserve: the one standing upgrader, nothing more.
+    const none = UpgradePlan.crew(0, 1300, 12, 6, 2500, false, 15, S, true);
+    expect(none.standard).toBe(1);
+    expect(none.excess.count).toBe(0);
+  });
+
   it("gives what the spots cannot hold to excess upgraders", () => {
     const crew = UpgradePlan.crew(R + 11 * T, 550, 4, 2);
     expect(crew.standard).toBe(2);
