@@ -1268,6 +1268,10 @@ export const Tuning = {
   // outposts meanwhile.
   SIEGE_RAID_FALLBACK: true,
   SIEGE_RAID_CREEPS: 2,
+  // Creeps of a squad or pair that is no longer complete wait at most
+  // this long (at home or next door) for the rest, then it is given up.
+  // The same limit the guard squads use.
+  SIEGE_STAGING_WAIT: 600,
   SIEGE_RAID_RANGE: 2,
   SIEGE_RAID_REVISIT: 300,
   SIEGE_RAID_AVOID: 300,

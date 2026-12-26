@@ -1174,6 +1174,38 @@ describe("SiegeProcess: raiding a named player's outposts", () => {
     expect(kernel.lastTick.crashed).toBe(0);
   });
 
+  it("acts only as a pair: a raider left alone walks home and does not go out again alone", () => {
+    const { sim, kernel } = setup();
+    // The second raider is lost as the pair first arrives.
+    let lost = "";
+    let alone = 0; // ticks one raider stood in the outpost without the other
+    let wentHome = false;
+    let pairAgain = false;
+    run(kernel, sim, 4000, () => {
+      const raiders = siegeCreeps(sim).filter((c) => c.body.length > 1);
+      const out = raiders.filter((c) => c.pos.roomName === OUTPOST);
+      if (!lost && out.length === 2) {
+        lost = out[1].name;
+        out[1].hits = 0;
+        sim.creeps.splice(sim.creeps.indexOf(out[1]), 1);
+        return false;
+      }
+      if (lost) {
+        // Two ticks to turn around are allowed.
+        if (raiders.length === 1 && out.length === 1 && Game.time > 0) alone++;
+        if (raiders.length === 1 && raiders[0].pos.roomName === HOME) wentHome = true;
+        if (wentHome && out.length === 2) pairAgain = true;
+      }
+      // It ends with the pair out again, or with the raid called off as
+      // not worth a third raider.
+      return pairAgain || (wentHome && op()?.state === "wait");
+    });
+    expect(lost, `${op()?.state} ${op()?.why}`).not.toBe("");
+    expect(wentHome, `${op()?.state} ${op()?.why}`).toBe(true);
+    expect(pairAgain || op()?.state === "wait", `${op()?.state} ${op()?.why}`).toBe(true);
+    expect(alone).toBeLessThan(60); // the walk out of the room, no more
+  });
+
   it("raids the outposts by itself when the named room cannot be taken", () => {
     const sim = world({ tower: true, extensions: 20, sources: 2 });
     sim.addRoom(OUTPOST);
