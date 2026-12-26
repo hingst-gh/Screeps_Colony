@@ -300,6 +300,9 @@ export const Tuning = {
   // What a standing upgrader may cost at level 8, where the game takes
   // 15 energy a tick: 15 WORK, one CARRY, one MOVE.
   UPGRADER_CAPPED_ENERGY: 1600,
+  // A standing building of a limited kind gives way to one it blocks
+  // when the gain over this many ticks is more than the new one costs.
+  LIMITED_PAYBACK_TICKS: 3000,
   EXCESS_UPGRADERS_MAX: 6,
   // With a spawn too small for full-size ones, up to this many, so the
   // WORK parts come to the same (6 of 5 WORK).

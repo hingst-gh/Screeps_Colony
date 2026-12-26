@@ -1,3 +1,5 @@
+import { Bodies } from "../../creeps/Bodies";
+import { LimitedPlan, Standing } from "../../layout/LimitedPlan";
 import { RoomCosts } from "../../movement/RoomCosts";
 import { LeftoverGoal, LeftoverPlan } from "../../layout/LeftoverPlan";
 import { Mover } from "../../movement/Mover";
@@ -280,7 +282,12 @@ export class BuildProcess extends ColonyChild {
             !(hub && s.pos.x === hub.x && s.pos.y === hub.y),
         );
       if (!has) {
-        this.freeContainer(view, allSites, "the upgraders' container by the controller");
+        // It lets standing upgraders work; without it only small roaming
+        // ones do. Worth what two standard upgraders spend.
+        this.freeContainer(view, allSites, {
+          what: "the upgraders' container by the controller",
+          value: 2 * Bodies.build("upgrader", room.energyCapacityAvailable).filter((p) => p === WORK).length,
+        });
         const free = (x: number, y: number): boolean =>
           walkable(x, y) && !taken.has(`${x},${y}`) && !keepClear.some((p) => Math.max(Math.abs(p.x - x), Math.abs(p.y - y)) <= 1);
         const spot = Placement.controllerSpot(controller.pos, anchor.pos, free);
@@ -618,14 +625,15 @@ export class BuildProcess extends ColonyChild {
   // falls into a ruin, which haulers empty). One that holds something
   // other than energy is never removed here; the owner decides.
   // A room may hold five containers, whoever built them, and they have
-  // no owner: one left by an earlier owner counts like ours. Those at a
-  // source, the drop-off point, the controller or the mineral are used.
-  // When the room is full and one of ours cannot be placed, a container
-  // that serves none of these is taken down, the emptiest first, once
-  // it holds little. (Seen live: a room taken over with five containers
-  // standing never got one by its controller, so one upgrader worked
-  // while 12,000 energy lay unused.)
-  private freeContainer(view: RoomView, sites: ConstructionSite[], what: string): void {
+  // no owner: one left by an earlier owner counts like ours. When the
+  // room is full and one we need cannot be placed, each standing one is
+  // weighed against it (layout/LimitedPlan.ts): energy a tick that goes
+  // through it now, against what the blocked one would do. (Seen live:
+  // a room taken over with five containers never got one by its
+  // controller, so one upgrader worked while 12,000 energy lay unused.
+  // The two at its sources were right to keep; the two that served
+  // nothing were not.)
+  private freeContainer(view: RoomView, sites: ConstructionSite[], blocked: { what: string; value: number }): void {
     const limit = (CONTROLLER_STRUCTURES as Record<string, Record<number, number>>)[STRUCTURE_CONTAINER]?.[view.room.controller?.level ?? 0] ?? 5;
     const boxes = view.containers;
     if (boxes.length + sites.filter((s) => s.structureType === STRUCTURE_CONTAINER).length < limit) return;
@@ -633,22 +641,37 @@ export class BuildProcess extends ColonyChild {
     const hub = view.hub;
     const controller = view.room.controller;
     const mineral = view.room.find(FIND_MINERALS)[0];
-    const used = (c: StructureContainer): boolean =>
-      view.sources.some((src) => c.pos.isNearTo(src)) ||
-      (hub !== undefined && c.pos.x === hub.x && c.pos.y === hub.y) ||
-      (controller !== undefined && c.pos.getRangeTo(controller) <= 3) ||
-      (mineral !== undefined && c.pos.isNearTo(mineral));
-    const spare = boxes
-      .filter((c) => !used(c) && c.store.getUsedCapacity() === c.store[RESOURCE_ENERGY] && c.store[RESOURCE_ENERGY] <= Tuning.LEFTOVER_RUIN_ENERGY)
-      .sort((a, b) => a.store[RESOURCE_ENERGY] - b.store[RESOURCE_ENERGY])[0];
+    const extractor = view.structures.some((s) => s.structureType === STRUCTURE_EXTRACTOR && (s as StructureExtractor).my);
+    const perSource = (SOURCE_ENERGY_CAPACITY as number) / (ENERGY_REGEN_TIME as number);
+    const standing: Standing[] = boxes.map((c) => {
+      const source = view.sources.find((src) => c.pos.isNearTo(src));
+      const atHub = hub !== undefined && c.pos.x === hub.x && c.pos.y === hub.y;
+      let use = "nothing";
+      let value = 0;
+      if (atHub) {
+        // Everything the room takes in passes the drop-off point until storage stands.
+        use = view.storage ? "the old drop-off point, with storage beside it" : "the drop-off point";
+        value = view.storage ? 0 : perSource * Math.max(1, view.sources.length);
+      } else if (source) {
+        use = view.sourceLink(source.id) ? "a source that has a link" : "a source";
+        value = view.sourceLink(source.id) ? 0 : perSource;
+      } else if (controller !== undefined && c.pos.getRangeTo(controller) <= 3) {
+        use = "the upgraders";
+        value = blocked.value;
+      } else if (mineral !== undefined && c.pos.isNearTo(mineral)) {
+        use = extractor ? "the mineral" : "a mineral nobody digs yet";
+        value = extractor ? 1 : 0;
+      }
+      return { id: c.id, x: c.pos.x, y: c.pos.y, use, value, holds: c.store[RESOURCE_ENERGY], other: c.store.getUsedCapacity() > c.store[RESOURCE_ENERGY] };
+    });
+    const verdict = LimitedPlan.weigh(standing, { ...blocked, cost: CONSTRUCTION_COST[STRUCTURE_CONTAINER] });
+    const spare = verdict.remove ? boxes.find((c) => c.id === verdict.remove!.id) : undefined;
     if (!spare) {
-      this.state.boxNote = `The room holds all ${limit} containers the game allows, so ${what} cannot be built, and none of them is spare and nearly empty.`;
+      this.state.boxNote = `The room holds all ${limit} containers the game allows. ${verdict.why}`;
       return;
     }
     delete this.state.boxNote;
-    if (spare.destroy() === OK) {
-      this.decide(`Took down the container at ${spare.pos.x},${spare.pos.y}: the room held all ${limit} containers the game allows, it served no source, drop-off point, controller or mineral, and ${what} could not be built`);
-    }
+    if (spare.destroy() === OK) this.decide(`Took down the container at ${spare.pos.x},${spare.pos.y}; the room held all ${limit} the game allows: ${verdict.why}`);
   }
 
   private freeSlots(view: RoomView): void {
