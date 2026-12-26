@@ -163,6 +163,11 @@ export class Intel {
     if (core) {
       intel.core = true;
       intel.coreLvl = core.level;
+      intel.coreAt = { x: core.pos.x, y: core.pos.y };
+      // A stronghold says when its towers appear and when it collapses.
+      if (core.ticksToDeploy) intel.coreDeploy = Game.time + core.ticksToDeploy;
+      const collapse = (core.effects ?? []).find((e) => (e.effect as number) === 1002); // EFFECT_COLLAPSE_TIMER
+      if (collapse) intel.coreUntil = Game.time + collapse.ticksRemaining;
     }
     // What a player has built here, as far as it says how strong the
     // room is: level, towers, spawns, energy in store, safe mode.

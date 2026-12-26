@@ -1731,6 +1731,7 @@ is removed once a live check has seen it work.
 
 | What | Runs when | Look for | Change note |
 |---|---|---|---|
+| Invader strongholds | Controller level 6, and a stronghold (core above level 0) known within 4 rooms | `explain("Strongholds ROOM")` listing it with "Leave it alone", "Wait for it to go" or "Attack" and the numbers; on an attack, creeps of role fort, "The squad goes into ROOM", then "The core ... is destroyed" and loot arriving in the terminal; hunters staying in a keeper room while a stronghold there still deploys. Rules and costs: `docs/guide/strongholds.md` | 0132 |
 | Sharing boost compounds | Two rooms with terminals, one with a lab holding under 1,500 of a compound another holds over 3,000 of | "sends 1500 XUH2O to ..." in `explain("Share")`; a room under attack served first | 0068 |
 | Boosted upgraders | Labs and 30 GH, GH2O (or XGH2O at level 8) per WORK part in the room | "goes to the labs for 450 GH" in Upgrade's log; the upgrader's WORK parts boosted; "Boosted so far" rising in `explain("Upgrade ROOM")`; it gives up after 300 ticks if the labs are busy | 0068 |
 | Factory: bars, batteries, higher goods | A factory (level 7) and a mineral over 60,000, energy over 600,000, or a power creep running the factory | "The factory makes X_bar next" (or battery, or a level's good) in the Trade log; the keeper carrying bars and batteries to storage; bars above 2,000 offered for sale | 0066 |

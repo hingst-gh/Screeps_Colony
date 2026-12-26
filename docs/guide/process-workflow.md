@@ -31,6 +31,7 @@ flowchart TD
   C --> RS[Reserve<br/>normal]
   C --> GU[Guard<br/>high]
   C --> KE[Keepers<br/>high, idle until a keeper room is worked]
+  C --> SH[Strongholds<br/>low, idle below level 6 and while no stronghold is near]
   C --> LI[Links<br/>high]
   C --> NU[Nukes<br/>low]
   C --> WA[Walls<br/>low, every 20 ticks]
@@ -63,6 +64,7 @@ flowchart TD
 | Trade ROOM | Colony | low | every tick | Choose what the factory makes, direct the keeper between storage, terminal, labs, factory, power spawn and nuker; sell surplus and buy lab minerals on the market within its price and credit limits. |
 | Deposits ROOM | Colony | low | every tick | Choose a deposit in the highway rooms nearby, order one harvester and direct it. |
 | Bank ROOM | Colony | normal | every tick (sleeps 50 below level 8) | Choose a power bank worth its creeps, order attacker and healer pairs and carriers, direct them, bring the power to storage. |
+| Strongholds ROOM | Colony | low | every tick (looks every 25; idle below level 6) | Weigh each Invader stronghold within 4 rooms: ignore it, wait for it to collapse, or attack it (levels 1 to 3) when loot and freed room income are 1.5 times the squad's cost; order and direct that squad and bring the loot home. |
 | Power ROOM | Colony | low | every tick (sleeps 100 without a power spawn) | Process one power and 50 energy in the power spawn while storage can spare it. |
 | Defense ROOM | Colony | critical | every tick | Record hostile acts and staging, rate the threat (a force waiting over the border included), mark siege and war for the other processes, direct towers, move workers away, order close-combat and ranged defenders by the force sighted and post them on the ramparts (they walk only behind the wall), safe mode. |
 | Spawn ROOM | Colony | critical | every tick | Make the most important missing creep. |

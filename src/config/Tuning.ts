@@ -1324,5 +1324,48 @@ export const Tuning = {
   POWER_BANK_HAULER_MARGIN: 100,
   // An attacker hits only while it has this share of its hits.
   POWER_BANK_ATTACK_HEALTH: 0.6,
-  SPAWN_PRIORITY_BANK: 23,
+    SPAWN_PRIORITY_BANK: 23,
+
+  // --- Invader strongholds (strongholds/StrongholdPlan.ts) ------------------
+  // All starting values from reasoning and a model; none seen live yet.
+  // A stronghold is looked at when it stands within this many rooms.
+  STRONGHOLD_RANGE: 4,
+  // An attack is made only when what it brings (loot, and the income of
+  // a keeper room it frees) is at least this many times what it costs.
+  STRONGHOLD_MIN_RETURN: 1.5,
+  // What loot is worth, in energy for each of the game's loot points.
+  // From the shard1 market on 2026-12-26 (energy about 140 a unit):
+  // container goods (bars, battery, composite, crystal, liquid) came to
+  // 0.6 to 10 energy a point, taken at 3; the core's factory goods to
+  // 0.4 to 2 on a thin market, taken at 1. Without a terminal nothing
+  // can be sold yet, and loot counts at this share of that.
+  STRONGHOLD_CONTAINER_POINT_VALUE: 3,
+  STRONGHOLD_CORE_POINT_VALUE: 1,
+  STRONGHOLD_NO_TERMINAL_SHARE: 0.5,
+  // One unit of a boost compound, in energy (2,900 to 11,000 credits
+  // against 140 for energy on that day; the dear one is for TOUGH).
+  STRONGHOLD_COMPOUND_VALUE: 40,
+  // Towers are counted as firing every tick with this much on top, and
+  // healing has to cover that again by the siege margin.
+  STRONGHOLD_FIRE_MARGIN: 1.1,
+  // Shooters in the row, at most; healers beside each one, at most.
+  STRONGHOLD_MAX_SHOOTERS: 3,
+  // Ticks of a squad's life kept spare beyond walking and being made.
+  STRONGHOLD_SPARE_TICKS: 100,
+  // Storage must hold the defence reserve and the squad's cost and this.
+  STRONGHOLD_SPARE_ENERGY: 20000,
+  // From this controller level (a terminal to sell loot, labs for boosts).
+  STRONGHOLD_FROM_LEVEL: 6,
+  // The squad pulls back when its target is under this share of its hits
+  // and returns when all are above the second.
+  STRONGHOLD_RETREAT_BELOW: 0.5,
+  STRONGHOLD_RETURN_ABOVE: 0.95,
+  // After a squad pulled back this often, or lost a creep, the attack is
+  // called off and not tried again on this stronghold.
+  STRONGHOLD_MAX_RETREATS: 3,
+  // Hunters and miners stay in a keeper room while a stronghold there is
+  // still deploying, and leave this many ticks before its towers appear.
+  STRONGHOLD_DEPLOY_LEAVE_TICKS: 150,
+  // Below every other wish, like siege creeps.
+  SPAWN_PRIORITY_STRONGHOLD: -9,
 } as const;

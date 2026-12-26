@@ -90,7 +90,10 @@ export class OutpostPlan {
     if (now - intel.at > 2 * Tuning.SCOUT_REFRESH_TICKS) return `it was last seen ${now - intel.at} ticks ago`;
     if (intel.reserver && intel.reserver !== me) return `${intel.reserver} has reserved it`;
     if (intel.lairs > 0 && keeper !== true) return keeper ?? "it is a Source Keeper room, and no hunter is planned for it";
-    if (intel.core) return intel.coreLvl === 0 ? "an Invader core stands in it and holds its controller; a guard is sent to destroy it" : "an Invader stronghold stands in it";
+    // A stronghold still deploying has no towers yet, and one whose
+    // collapse tick has passed is gone, whatever the old note says.
+    const harmless = (intel.coreLvl ?? 0) > 0 && ((intel.coreDeploy !== undefined && intel.coreDeploy - now > Tuning.STRONGHOLD_DEPLOY_LEAVE_TICKS) || (intel.coreUntil !== undefined && intel.coreUntil < now));
+    if (intel.core && !harmless) return intel.coreLvl === 0 ? "an Invader core stands in it and holds its controller; a guard is sent to destroy it" : "an Invader stronghold stands in it";
     if (intel.sources.length === 0) return "it has no sources";
     if (intel.danger !== undefined && intel.danger > now) return `armed enemies were seen there; left alone until tick ${intel.danger}`;
     // RULE: a room another player works without having reserved it is
