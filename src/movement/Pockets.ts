@@ -29,17 +29,36 @@ export class Pockets {
     return { a, b };
   }
 
-  static mark(room: string, side: Side, opening: { a: number; b: number }): void {
+  // RULE: a pocket is written down for the edge the creep wanted to
+  // reach from it. A part of a room shut off from its north edge may
+  // lie open to its south one, so the mark turns away only creeps bound
+  // the same way.
+  static mark(room: string, side: Side, opening: { a: number; b: number }, onward: Side): void {
     const all = (Memory.pockets ??= {});
     const list = (all[room] ??= []);
-    const known = list.find((p) => p.s === side && p.a === opening.a && p.b === opening.b);
+    const known = list.find((p) => p.s === side && p.a === opening.a && p.b === opening.b && p.o === onward);
     if (known) known.t = Game.time;
-    else list.push({ s: side, a: opening.a, b: opening.b, t: Game.time });
+    else list.push({ s: side, a: opening.a, b: opening.b, t: Game.time, o: onward });
+  }
+
+  // The opening on that edge marked last for a creep bound for `onward`.
+  static newest(room: string, side: Side, onward: Side | undefined): { a: number; b: number } | undefined {
+    const marks = (Memory.pockets?.[room] ?? []).filter((p) => p.s === side && p.o === onward && onward !== undefined);
+    return marks.sort((x, y) => y.t - x.t)[0];
+  }
+
+  // The edge of `room` that `next` lies beyond.
+  static edgeTo(room: string, next: string | undefined): Side | undefined {
+    if (!next) return undefined;
+    const exits = (Game.map.describeExits(room) as Record<string, string> | null) ?? {};
+    return (Object.keys(exits) as Side[]).find((k) => exits[k] === next);
   }
 
   // Whether entering `room` by this tile of that edge leads into a
-  // pocket somebody found not long ago.
-  static shut(room: string, side: Side, at: number): boolean {
+  // pocket somebody found not long ago, for a creep that goes on to
+  // the edge `onward`. A mark with no edge noted (written before marks
+  // carried one) turns nobody away.
+  static shut(room: string, side: Side, at: number, onward: Side | undefined): boolean {
     const list = Memory.pockets?.[room];
     if (!list) return false;
     const fresh = list.filter((p) => Game.time - p.t <= Tuning.POCKET_MEMORY_TICKS);
@@ -47,6 +66,6 @@ export class Pockets {
       if (fresh.length > 0) Memory.pockets![room] = fresh;
       else delete Memory.pockets![room];
     }
-    return fresh.some((p) => p.s === side && at >= p.a && at <= p.b);
+    return onward !== undefined && fresh.some((p) => p.o === onward && p.s === side && at >= p.a && at <= p.b);
   }
 }

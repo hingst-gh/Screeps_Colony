@@ -1683,6 +1683,18 @@ creeps asked aside and an estimate of the CPU spent on walking.
 `walking("stock")` switches every creep back to the game's own `moveTo`
 at once, without new code; `walking("new")` undoes it.
 
+
+### Openings that lead nowhere
+
+A creep crossing a room that finds the part it walked into shut off
+from the edge it needs (rock, or somebody's walls) writes that opening
+down in `Memory.pockets`, with the edge it wanted, walks back out and
+takes another opening. Creeps bound for the same edge avoid the
+opening for 20,000 ticks; creeps bound elsewhere are not turned away.
+If every opening into the next room is marked, the marks are set
+aside, and a creep never marks a room because of marks on the room
+ahead.
+
 ## CPU: what runs when things get tight
 
 Each process has a priority: critical, high, normal or low.

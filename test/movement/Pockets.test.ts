@@ -58,4 +58,45 @@ describe("an opening that leads into a closed pocket", () => {
     expect(second.entered.length).toBe(1);
     expect(second.entered[0]).toBeGreaterThanOrEqual(37);
   });
+
+  it("turns away only creeps bound for the edge the pocket is shut off from, and old marks without one turn nobody away", () => {
+    new Sim("W24S27");
+    Pockets.mark("W23S27", "7", { a: 18, b: 26 }, "3");
+    expect(Pockets.shut("W23S27", "7", 20, "3")).toBe(true);
+    expect(Pockets.shut("W23S27", "7", 20, "5")).toBe(false);
+    expect(Pockets.shut("W23S27", "7", 20, undefined)).toBe(false);
+    Memory.pockets!.W23S27 = [{ s: "7", a: 18, b: 26, t: Game.time }];
+    expect(Pockets.shut("W23S27", "7", 20, "3")).toBe(false);
+  });
+
+  it("with every opening ahead marked, a creep still goes through and writes nothing down about the room it stands in", () => {
+    // Seen live: marks spread backwards room by room, and crews bounced on the borders.
+    const sim = new Sim("W24S27");
+    sim.solid = true;
+    sim.addRoom("W23S27");
+    sim.addRoom("W22S27");
+    sim.addRoom("W25S27");
+    for (let y = 1; y <= 48; y++) {
+      if ((y >= 18 && y <= 26) || (y >= 37 && y <= 42)) continue;
+      sim.walls.add(`49,${y}`);
+      sim.walls.add(`W23S27:0,${y}`);
+    }
+    // Both openings are marked, wrongly: the room ahead is open.
+    Pockets.mark("W23S27", "7", { a: 18, b: 26 }, "3");
+    Pockets.mark("W23S27", "7", { a: 37, b: 42 }, "3");
+    // The creep came into this room from the west, on its way east.
+    const creep = sim.addCreep("crosser", ["move"], 1, 22);
+    creep.memory = { role: "pioneer", task: { t: "travel", id: "", room: "W22S27", ir: "W24S27", ix: 0, iy: 22, ip: "W25S27" } };
+    let crossings = 0;
+    for (let i = 0; i < 300 && creep.memory.task; i++) {
+      const before = creep.pos.roomName;
+      if (CreepRunner.run(creep as unknown as Creep, creep.memory.task) === "done") delete creep.memory.task;
+      Mover.settle();
+      sim.step();
+      if (before !== creep.pos.roomName) crossings++;
+    }
+    expect(creep.pos.roomName).toBe("W22S27");
+    expect(crossings).toBe(2);
+    expect(Memory.pockets?.W24S27).toBeUndefined();
+  });
 });
