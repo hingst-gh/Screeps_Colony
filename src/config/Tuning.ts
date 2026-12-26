@@ -780,6 +780,18 @@ export const Tuning = {
   NUKE_RETURN_TICKS: 5,
   NUKE_SPAWN_HOLD: 150,
   GUARDS_MAX: 2,
+  // A group too strong for that many gets a squad of up to this many,
+  // when the squad wins and costs no more than this share of what the
+  // room's sources bring in the time the Invaders have left.
+  GUARD_SQUAD_MAX: 6,
+  GUARD_SQUAD_WORTH: 1,
+  // Ticks allowed for the squad's walk when that time is counted.
+  GUARD_SQUAD_WALK_TICKS: 100,
+  // A colony that cannot answer a group says so; one of ours within
+  // this many rooms of the place may answer instead. The call is
+  // renewed every tick and counts for this long.
+  GUARD_HELP_RANGE: 2,
+  GUARD_HELP_TICKS: 20,
   // Raiders of a player who has attacked us, seen in a room where we dig
   // within this many ticks, are answered with ranged guards. After that
   // long without a sighting the guards are no longer replaced.

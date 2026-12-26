@@ -294,6 +294,10 @@ neighbouring room and back in by another opening, and nothing turns it
 round at the border on the way (`CreepRunner.wayRound`). Guards use the
 same way round for a target they cannot walk to inside the room.
 
+**A shut room.** No new miner or hauler is ordered for a source whose
+room, or a room on the way to it, is unsafe. The crew it has waits at
+home; a new one would only wait beside it.
+
 **No last load.** A creep of the home room with under 50 ticks to live
 takes no new load of energy it would have to carry somewhere: it would
 die with it. What it already holds it still delivers or spends.
@@ -447,8 +451,22 @@ rooms that have sources. It never fights other players.
   RANGED_ATTACK and HEAL parts and its health) it works out how many
   guards would win: their damage must beat the group's healing, and the
   damage they take before the group is dead must stay under 70% of their
-  health. One or two guards are sent. A group two could not beat is
-  waited out as before.
+  health. One or two guards are sent without further sums.
+- **Is the room worth a fight?** A group two guards could not beat gets
+  one evaluation, the same for Invaders and for a hostile player's
+  force (`GuardPlan.answer`): the smallest squad of up to six that wins,
+  what it costs, and what the room's sources (and those reached through
+  it, for all our colonies) bring in the time won. For Invaders that
+  time runs until the last of them dies of age; for a player's force it
+  is a creep's life, because they come back. The time to make the squad
+  and walk there is taken off. The squad is sent when it costs no more
+  than it wins back; otherwise the room is waited out, and
+  `explain("Guard ROOM")` gives both numbers.
+- **Together.** A squad waits at home until all its guards are made and
+  then goes in as one. A replacement follows the others.
+- **Help from a sister.** A colony that cannot answer a group says so,
+  and a colony of ours within two rooms of the place makes the same
+  evaluation with its own, larger guards.
 - **Invader cores.** A level 0 core only reserves the room's controller,
   which stops all harvesting there. One guard is sent to destroy it.
   Higher levels are strongholds and are left alone.
@@ -466,8 +484,8 @@ rooms that have sources. It never fights other players.
   and MOVE in equal numbers): they shoot from three tiles and step back
   from anything that can strike in close combat. They are ordered while
   the raiders were seen within 1,500 ticks and no enemy is inside the
-  home room, and at most two go; a group two could not beat is waited
-  out. A Neutral player's fighters, an ally's or a league partner's are
+  home room. More than two go only when the evaluation above says the
+  room is worth it. A Neutral player's fighters, an ally's or a league partner's are
   never fired on.
 
 `explain("Guard W24S27")` shows what is known next door and what was

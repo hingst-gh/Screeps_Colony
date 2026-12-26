@@ -532,8 +532,16 @@ export class OutpostsProcess extends ColonyChild {
       const w = sources.find((x) => x.id === winding);
       if (w) this.texts().waiting.push(`No creeps are being ordered for the source at ${w.x},${w.y} in ${w.room}: it is wound down while energy lies unused at home; its crew works on until it dies.`);
     }
+    // Nor does a source whose room, or a room on the way to it, is
+    // unsafe: the creeps would stand at home until it opens. (Seen
+    // live: a miner and five haulers made for a source behind a room
+    // Invaders held, 4,550 energy waiting at home.)
+    const shut = (x: RemoteSourceMemory): boolean => Intel.unsafe(x.room) || (x.via ?? []).some((r) => Intel.unsafe(r));
+    for (const x of sources) {
+      if (shut(x) && x.id !== winding) this.texts().waiting.push(`No creeps are being ordered for the source at ${x.x},${x.y} in ${x.room}: the room or the way to it is unsafe; the crew it has waits at home.`);
+    }
     for (const source of sources) {
-      if (!calm || source.id === winding || staffing.find((s) => s.id === source.id)?.wait) {
+      if (!calm || source.id === winding || shut(source) || staffing.find((s) => s.id === source.id)?.wait) {
         for (const kind of ["rminer", "rhaul", "rroad"]) ColonyStore.withdraw(home, `${kind}:${source.id}`);
         continue;
       }
