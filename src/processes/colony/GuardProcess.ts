@@ -613,7 +613,7 @@ export class GuardProcess extends ColonyChild {
         // not both), so it mends itself, or a hurt creep of ours
         // beside it.
         if (parts(creep, HEAL) > 0) {
-          const hurt = creep.hits < creep.hitsMax ? creep : (creep.pos.findInRange(FIND_MY_CREEPS, 1) as Creep[]).filter((c) => c.hits < c.hitsMax).sort((a, b) => a.hits / a.hitsMax - b.hits / b.hitsMax)[0];
+          const hurt = creep.hits < creep.hitsMax ? creep : (creep.room.find(FIND_MY_CREEPS) as Creep[]).filter((c) => c.hits < c.hitsMax && creep.pos.getRangeTo(c) <= 1).sort((a, b) => a.hits / a.hitsMax - b.hits / b.hitsMax)[0];
           if (hurt) creep.heal(hurt);
         }
         creep.moveTo(target, { reusePath: 3, range: 1 });
