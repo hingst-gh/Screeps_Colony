@@ -998,9 +998,16 @@ export class OutpostsProcess extends ColonyChild {
     // one after another and none is left half built, then the nearest.
     // At home it only builds what is within reach.
     const site = RemotePlan.nextSite(
-      view.sites.filter((s) => s.structureType === STRUCTURE_ROAD && (away || Matcher.range(s.pos, creep.pos) <= 3)),
+      // Away, only sites near where it walks: those are on its own
+      // route. Another colony's road through the same room is built by
+      // that colony's hauler. And not with little life left: it would
+      // die loaded out there. (Seen live: three such haulers brought
+      // home nothing, built a sister colony's road 20 tiles off their
+      // way, and died with 350 aboard.)
+      view.sites.filter((s) => s.structureType === STRUCTURE_ROAD && Matcher.range(s.pos, creep.pos) <= (away ? Tuning.REMOTE_PAVE_RANGE : 3)),
       creep.pos,
     );
+    if (site && away && (creep.ticksToLive ?? CREEP_LIFE_TIME) < Tuning.REMOTE_PAVE_LIFE_LEAST) return;
     if (site) {
       if (creep.room.name === this.roomName) creep.build(site);
       else if (creep.memory.task?.t !== "build") {

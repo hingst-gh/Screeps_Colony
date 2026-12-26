@@ -409,6 +409,10 @@ export const Tuning = {
   // crew is a miner and this many haulers. And what one remote source
   // costs in CPU a tick, for the same count against the CPU limit.
   REMOTE_USUAL_HAULERS: 3,
+  // A hauler with a WORK part leaves its way for a road site at most
+  // this many tiles off, and not with less life than this left.
+  REMOTE_PAVE_RANGE: 5,
+  REMOTE_PAVE_LIFE_LEAST: 250,
   // A worked source that stops paying is kept this long before it is
   // given up (a miner's life): short dips do not send a crew home.
   REMOTE_UNPAID_TICKS: 1500,
