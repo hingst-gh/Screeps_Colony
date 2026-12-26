@@ -301,6 +301,9 @@ export const Tuning = {
   // 15 energy a tick: 15 WORK, one CARRY, one MOVE.
   UPGRADER_CAPPED_ENERGY: 1600,
   EXCESS_UPGRADERS_MAX: 6,
+  // With a spawn too small for full-size ones, up to this many, so the
+  // WORK parts come to the same (6 of 5 WORK).
+  EXCESS_UPGRADERS_SMALL_MAX: 12,
   EXCESS_UPGRADER_WORK_MAX: 5,
 
   // --- Stages -------------------------------------------------------------

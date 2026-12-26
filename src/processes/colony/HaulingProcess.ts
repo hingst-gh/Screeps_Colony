@@ -150,7 +150,18 @@ export class HaulingProcess extends ColonyChild {
       }
     }
     const rebuilding = spawnSite !== undefined && (view.room.controller?.ticksToDowngrade ?? 0) >= Downgrade.guardBelow(view.room.controller?.level ?? 0);
-    if (upgradeBox && !kept && !rebuilding) {
+    // In quiet times the storage reserve fills from part of the income
+    // (see UpgradeProcess). While storage is under the level kept back
+    // for now, it comes before the upgraders' container; otherwise the
+    // container takes everything and storage stays empty. (Seen live.)
+    const floor = this.colony.reserveFrom?.now;
+    const saving =
+      view.storage !== undefined &&
+      floor !== undefined &&
+      view.storage.store[RESOURCE_ENERGY] < floor - Tuning.EXCESS_RESERVE_ENERGY &&
+      (view.room.controller?.ticksToDowngrade ?? 0) >= Downgrade.guardBelow(view.room.controller?.level ?? 0);
+    this.state.saving = saving;
+    if (upgradeBox && !kept && !rebuilding && !saving) {
       demands.push({
         id: upgradeBox.id,
         pos: upgradeBox.pos,
@@ -393,6 +404,7 @@ export class HaulingProcess extends ColonyChild {
     ];
     if (this.stage < 2) lines.push("Stage 1: no haulers are ordered. Pioneers carry what they and the miners dig.");
     lines.push("Delivery order: towers under threat, spawn and extensions, towers, the upgraders' container, then the drop-off container or storage.");
+    if (this.state.saving) lines.push("The upgraders' container gets no energy for now: storage is under the reserve kept back in quiet times, and is filled first.");
     if (this.state.kept) lines.push(`The upgraders get no energy for now: ${this.state.kept}.`);
     if ((this.state.held as number) > 0) {
       lines.push(`${this.state.held} spawn, tower or extension sites are waiting to be built, so the upgraders' container is filled last, after the drop-off container where builders load.`);

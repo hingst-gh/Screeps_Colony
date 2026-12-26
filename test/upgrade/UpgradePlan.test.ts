@@ -99,7 +99,9 @@ describe("the upgrading budget", () => {
   });
 
   it("never asks for more excess upgraders than allowed", () => {
-    expect(UpgradePlan.crew(1000000, 300, 2, 1).excess.count).toBe(Tuning.EXCESS_UPGRADERS_MAX);
+    // A spawn too small for full-size ones gets more, small ones.
+    expect(UpgradePlan.crew(1000000, 300, 2, 1).excess.count).toBe(Tuning.EXCESS_UPGRADERS_SMALL_MAX);
+    expect(UpgradePlan.crew(1000000, 1300, 2, 1).excess.count).toBe(Tuning.EXCESS_UPGRADERS_MAX);
   });
 });
 
