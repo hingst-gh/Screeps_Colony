@@ -1,3 +1,4 @@
+import { WallPlan } from "../../defense/WallPlan";
 import { Boosts } from "../../combat/Boosts";
 import { Habits } from "../../combat/Habits";
 import { DefenceChoice, DefencePlan } from "../../combat/DefencePlan";
@@ -265,7 +266,7 @@ export class DefenseProcess extends ColonyChild {
               ((s.structureType === STRUCTURE_CONTAINER || s.structureType === STRUCTURE_ROAD) &&
                 s.hits < s.hitsMax * Tuning.REPAIR_BELOW &&
                 !view.isRetired(s.id)) ||
-              (s.structureType === STRUCTURE_RAMPART && s.my && s.hits < Math.min(rampartGoal, Tuning.RAMPART_URGENT_HITS)),
+              (s.structureType === STRUCTURE_RAMPART && s.my && !WallPlan.retired(this.colony, s.pos) && s.hits < Math.min(rampartGoal, Tuning.RAMPART_URGENT_HITS)),
           )
         : [];
     const orders = TowerPlan.choose(

@@ -1,3 +1,4 @@
+import { WallPlan } from "../../defense/WallPlan";
 import { Bodies } from "../../creeps/Bodies";
 import { LimitedPlan, Standing } from "../../layout/LimitedPlan";
 import { RoomCosts } from "../../movement/RoomCosts";
@@ -55,7 +56,7 @@ export class BuildProcess extends ColonyChild {
       if (SiegePlan.spending(this.colony.spend === true, view.storage?.store[RESOURCE_ENERGY], exposed)) this.colony.spend = true;
       else delete this.colony.spend;
       const full = SiegePlan.rampartGoal(level, true);
-      if (view.structures.some((s) => s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my && s.hits < 0.9 * full)) this.colony.wallLow = true;
+      if (view.structures.some((s) => s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my && !WallPlan.retired(this.colony, s.pos) && s.hits < 0.9 * full)) this.colony.wallLow = true;
       else delete this.colony.wallLow;
     } else {
       delete this.colony.raise;
@@ -68,7 +69,7 @@ export class BuildProcess extends ColonyChild {
     if (!war && SiegePlan.bracing(this.colony.brace === true, view.storage?.store[RESOURCE_ENERGY], SiegePlan.open(status?.status, status?.timestamp, Date.now()))) this.colony.brace = true;
     else delete this.colony.brace;
     const rampartGoal = SiegePlan.rampartGoal(level, war || this.colony.brace === true, war ? this.colony.raise === true : true);
-    const weakRamparts = view.structures.filter((s) => s.structureType === STRUCTURE_RAMPART && s.hits < (war ? 1 : 0.8) * rampartGoal).length;
+    const weakRamparts = view.structures.filter((s) => s.structureType === STRUCTURE_RAMPART && !WallPlan.retired(this.colony, s.pos) && s.hits < (war ? 1 : 0.8) * rampartGoal).length;
     // Roads and containers wear out; someone has to mend them.
     const worn = view.structures.filter(
       (s) =>

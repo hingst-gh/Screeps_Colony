@@ -159,9 +159,11 @@ interface ColonyMemory {
   outposts?: OutpostMemory;
   hub?: HubMemory;
   // The rampart line: tiles as x*50+y, when planned, at which level.
-  // o: ramparts added to bring sources inside (defense/SourceLine.ts),
-  // oa: when those were planned, og: the miners' tiles they were planned for.
-  wall?: { t: number[]; at: number; level: number; o?: number[]; oa?: number; og?: string };
+  // v: the way it was planned, og: the miners' tiles it was planned for.
+  // n: a new line being raised; t stays the line until n stands as strong.
+  // o: ramparts besides the line, over miners and road tiles within range of fire.
+  // r: ramparts given up, no longer mended.
+  wall?: { t: number[]; at: number; level: number; v?: number; og?: string; n?: number[]; o?: number[]; r?: number[] };
   core?: { lx: number; ly: number; tx?: number; ty?: number }; // tiles beside storage: its link, and the terminal to come
   clink?: { x: number; y: number; d: number; ok: boolean }; // the controller's link: tile, steps from storage, worth building
   slinks?: { [sourceId: string]: { x: number; y: number; d: number; ok: boolean } }; // a link beside a source's digging tile: tile, steps from storage, worth building
