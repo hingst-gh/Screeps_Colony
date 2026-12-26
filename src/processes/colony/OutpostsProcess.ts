@@ -276,8 +276,10 @@ export class OutpostsProcess extends ColonyChild {
                 // settlers, and nobody dug it, while this spawn idled.)
                 const crewed = works !== undefined && Object.values(Game.creeps).some((c) => c.memory.colony === name && c.memory.src === source.id);
                 const able = (Game.rooms[name]?.energyCapacityAvailable ?? 0) >= Tuning.EXPAND_PARENT_CAPACITY;
-                return { colony: name, works: crewed ? works?.distance : undefined, kept: works?.road?.kept, near: theirs?.near?.[source.id], free: able && !!theirs && theirs.wanted > theirs.sources.length };
+                return { colony: name, works: crewed ? works?.distance : undefined, kept: works?.road?.kept, left: works?.road?.left, near: theirs?.near?.[source.id], free: able && !!theirs && theirs.wanted > theirs.sources.length };
               }),
+            undefined,
+            mineNow?.road?.left ?? 0,
           );
           if (sister) {
             verdicts.push(`${room} source at ${source.x},${source.y}: about ${distance} tiles from here; left to our colony ${sister}, which works it or is nearer`);

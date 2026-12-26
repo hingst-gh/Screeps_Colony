@@ -145,31 +145,46 @@ export class OutpostPlan {
   //   others: our other colonies. works: its tiles, if it works the
   //   source; near: its tiles, if the source would pay from there;
   //   free: it is looking for another source.
+  //   left: energy of road still to build (0 or unknown: finished).
+  // RULE: a started road holds a source for its colony, but an
+  // unfinished one does not hold it against a colony that is far
+  // nearer (REMOTE_ROAD_HOLD_FACTOR). (Seen live: a source 112 tiles
+  // from one colony and 66 from another stayed with the far one, at
+  // 1.3 times its cost, because that one had placed the first sites
+  // of a road with 11,700 energy still to build.)
+  static holds(kept: boolean | undefined, left: number | undefined, own: number, other: number): boolean {
+    return !!kept && (!left || own <= Tuning.REMOTE_ROAD_HOLD_FACTOR * other);
+  }
+
   static leaveTo(
     home: string,
     mine: number,
     held: boolean,
     kept: boolean,
-    others: Array<{ colony: string; works?: number; kept?: boolean; near?: number; free: boolean }>,
+    others: Array<{ colony: string; works?: number; kept?: boolean; left?: number; near?: number; free: boolean }>,
     margin: number = Tuning.REMOTE_SHIFT_MARGIN,
+    left: number = 0,
   ): string | undefined {
     for (const o of others) {
+      const theirs = o.works ?? o.near;
+      const mineHolds = OutpostPlan.holds(kept, left, mine, theirs ?? mine);
       if (o.works !== undefined) {
+        const theirsHolds = OutpostPlan.holds(o.kept, o.left, o.works, mine);
         // Both work it (they started in the same tick): the one with the road, then the nearer one, keeps it.
         if (held) {
-          if (kept !== !!o.kept) {
-            if (o.kept) return o.colony;
+          if (mineHolds !== theirsHolds) {
+            if (theirsHolds) return o.colony;
             continue;
           }
           if (o.works < mine || (o.works === mine && o.colony < home)) return o.colony;
           continue;
         }
         // Theirs, unless we are clearly nearer and they have built no road.
-        if (o.kept || mine + margin >= o.works) return o.colony;
+        if (theirsHolds || mine + margin >= o.works) return o.colony;
         continue;
       }
       // Not worked by them yet, but clearly nearer and they would take it.
-      if (o.near !== undefined && o.free && o.near + margin < mine && !(held && kept)) return o.colony;
+      if (o.near !== undefined && o.free && o.near + margin < mine && !(held && mineHolds)) return o.colony;
     }
     return undefined;
   }
