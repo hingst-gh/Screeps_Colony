@@ -196,6 +196,26 @@ describe("haulers that fall behind", () => {
   }, 120000);
 });
 
+describe("a home hauler about to die of age", () => {
+  it("takes no new load, so it does not die with energy aboard", () => {
+    const sim = bareRoom();
+    const kernel = newKernel();
+    let died = 0;
+    let lost = 0;
+    run(sim, kernel, 6000, () => {
+      for (const c of sim.creeps) {
+        if (c.my && c.memory.role === "hauler" && c.ticksToLive === 1) {
+          died++;
+          lost += c.store.energy;
+        }
+      }
+    });
+    expect(died).toBeGreaterThan(2);
+    // Less than a tenth of a load each; without the rule most die full.
+    expect(lost / died).toBeLessThan(30);
+  }, 120000);
+});
+
 describe("upgraders in a room with energy to spare", () => {
   it("stands standard upgraders on their own tiles by the controller, fed only from its container", () => {
     const sim = bareRoom();

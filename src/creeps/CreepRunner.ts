@@ -202,6 +202,20 @@ export class CreepRunner {
     return true;
   }
 
+  // A creep of the home room about to die of age takes no new load:
+  // what it picks up now it dies with, and the energy is gone. (Seen
+  // live: eleven home haulers died with 4,775 energy aboard in 1,800
+  // ticks, nearly a full load each.) A hauler stops taking loads for
+  // its last LAST_LOAD_TICKS; a worker only when it would first have
+  // to walk to the energy. Remote crews have their own rule.
+  private static readonly HOME_ROLES = ["hauler", "builder", "upgrader", "excessUpgrader", "pioneer"];
+  private static lastLegs(creep: Creep, from: RoomPosition): boolean {
+    if ((creep.ticksToLive ?? Infinity) >= Tuning.LAST_LOAD_TICKS) return false;
+    const role = creep.memory.role;
+    if (!role || !CreepRunner.HOME_ROLES.includes(role)) return false;
+    return role === "hauler" || creep.pos.roomName !== from.roomName || creep.pos.getRangeTo(from) > 1;
+  }
+
   static run(creep: Creep, task: TaskMemory): Outcome {
     if (task.t === "park") {
       // Walk to the waiting area and stand there. The process that parked
@@ -372,12 +386,12 @@ export class CreepRunner {
       }
       case "pickup": {
         const pile = target as Resource;
-        if (creep.store.getFreeCapacity() === 0) return "done";
+        if (creep.store.getFreeCapacity() === 0 || CreepRunner.lastLegs(creep, pile.pos)) return "done";
         return CreepRunner.act(creep, creep.pickup(pile), pile, 1, "done");
       }
       case "withdraw": {
         const from = target as StructureContainer;
-        if (creep.store.getFreeCapacity() === 0 || from.store[RESOURCE_ENERGY] === 0) return "done";
+        if (creep.store.getFreeCapacity() === 0 || from.store[RESOURCE_ENERGY] === 0 || CreepRunner.lastLegs(creep, from.pos)) return "done";
         // A task may name an amount (the link beside storage: only what
         // is beyond what goes on to the controller).
         if (task.n !== undefined) return CreepRunner.act(creep, creep.withdraw(from, RESOURCE_ENERGY, Math.max(1, Math.min(task.n, from.store[RESOURCE_ENERGY], creep.store.getFreeCapacity()))), from, 1, "done");

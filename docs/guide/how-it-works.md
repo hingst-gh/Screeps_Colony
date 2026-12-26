@@ -294,6 +294,10 @@ neighbouring room and back in by another opening, and nothing turns it
 round at the border on the way (`CreepRunner.wayRound`). Guards use the
 same way round for a target they cannot walk to inside the room.
 
+**No last load.** A creep of the home room with under 50 ticks to live
+takes no new load of energy it would have to carry somewhere: it would
+die with it. What it already holds it still delivers or spends.
+
 **Energy piling up at home.** A room without storage that holds 4,000
 unused energy takes on no further remote source. With 8,000 it winds
 one down, the one with the lowest return: that source's crew works on
