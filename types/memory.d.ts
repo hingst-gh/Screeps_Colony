@@ -332,7 +332,7 @@ interface GateMemory {
 }
 
 interface Memory {
-  squads?: { [room: string]: { guard?: number; defender?: number; archer?: number; medic?: number; forms?: { [kind: string]: { sets: number; tough: number } } } }; // a room's guard squad set by hand with squad()
+  squads?: { [room: string]: { guard?: number; defender?: number; archer?: number; medic?: number; forms?: { [kind: string]: { sets: number; tough: number; heal?: number; order?: "split" } } } }; // a room's guard squad set by hand with squad()
   gates?: GateMemory;
   schema?: number;
   kernel?: KernelMemory;
