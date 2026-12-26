@@ -331,7 +331,6 @@ describe("a remote miner whose source was given up", () => {
     const kernel = newKernel();
     const miners = (): SimCreep[] => sim.creeps.filter((c) => c.my && c.memory.role === "remoteMiner" && !c.spawning);
     let moved: SimCreep | undefined;
-    let from = "";
     let arrived = false;
     run(sim, kernel, 6000, () => {
       const sources = Memory.colonies?.W24S27?.outposts?.sources ?? [];
@@ -344,7 +343,6 @@ describe("a remote miner whose source was given up", () => {
           // The first source loses its miner; the second miner's source
           // is no longer in the plan.
           first.ticksToLive = 1;
-          from = second.memory.src!;
           second.memory.src = "given-up";
           moved = second;
         }
