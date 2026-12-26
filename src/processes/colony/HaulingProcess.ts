@@ -1,3 +1,4 @@
+import { Mover } from "../../movement/Mover";
 import { BuildOrder } from "../../build/BuildOrder";
 import { ColonyStore } from "../../colony/ColonyStore";
 import { SiegePlan } from "../../defense/SiegePlan";
@@ -31,6 +32,7 @@ export class HaulingProcess extends ColonyChild {
       const needed = this.haulersNeeded(view);
       // A room that needs the second hauler only as a spare gets a small one.
       const small = Tuning.HAULER_SMALL_SETS > 0 && needed === 1 && view.room.energyCapacityAvailable >= Tuning.HAULER_LARGE_FROM_CAPACITY && !siege;
+      this.state.small = small ? 1 : 0;
       if (small) {
         ColonyStore.request(room, {
           key: "smallHauler",
@@ -49,8 +51,39 @@ export class HaulingProcess extends ColonyChild {
       const loose = view.dropped.reduce((sum, r) => sum + r.amount, 0);
       const behind = loose >= Tuning.HAULER_BACKLOG && ((this.state.open as number) ?? 0) > 0 && ((this.state.parked as number) ?? 0) === 0;
       if (behind) this.state.behind = Game.time;
+      // It can be too high as well: the count assumes every source is
+      // dug in full and all of it has to be carried, but workers load
+      // at the sources and a room without storage only moves what
+      // somebody needs. That shows as haulers waiting with nothing to
+      // move. While on average a whole hauler waits, one fewer is kept;
+      // a backlog brings it back. (Seen live: six haulers in a level 2
+      // room, four of them empty.)
+      // Only before storage stands: with storage, haulers bank what
+      // nobody needs, and waiting ones are a reserve for refilling.
+      if (view.storage) this.state.trim = 0;
+      const waiting = ((this.state.idle as number | undefined) ?? 0) * (1 - 1 / Tuning.HAULER_IDLE_TICKS) + (((this.state.parked as number) ?? 0) / Tuning.HAULER_IDLE_TICKS);
+      this.state.idle = waiting;
+      let trim = (this.state.trim as number | undefined) ?? 0;
+      const settled = Game.time - ((this.state.trimAt as number | undefined) ?? 0) >= Tuning.HAULER_IDLE_TICKS;
+      // A backlog first brings the one extra hauler below; a dropped
+      // hauler comes back when the backlog outlasts that.
+      if (!behind && Game.time - ((this.state.behind as number | undefined) ?? -Infinity) > Tuning.HAULER_BACKLOG_TICKS) delete this.state.behind0;
+      else if (behind) this.state.behind0 ??= Game.time;
+      const lasting = behind && Game.time - ((this.state.behind0 as number | undefined) ?? Game.time) >= Tuning.HAULER_UNTRIM_TICKS;
+      if (trim > 0 && (siege || (lasting && Game.time - ((this.state.trimAt as number | undefined) ?? 0) >= Tuning.HAULER_UNTRIM_TICKS))) {
+        trim = siege ? 0 : trim - 1;
+        this.state.trimAt = Game.time;
+        this.state.idle = 0;
+      } else if (!siege && !behind && !view.storage && settled && waiting >= 1 && needed - trim > 1 && haulers.length <= needed - trim) {
+        trim++;
+        this.state.trimAt = Game.time;
+        this.state.idle = 0;
+      }
+      trim = Math.min(trim, needed - 1);
+      this.state.trim = trim;
       const extra = Game.time - ((this.state.behind as number | undefined) ?? -Infinity) <= Tuning.HAULER_BACKLOG_TICKS && needed < Tuning.HAULERS_MAX ? 1 : 0;
-      const want = needed + (siege ? 1 : 0) + extra;
+      const want = needed - trim + (siege ? 1 : 0) + extra;
+      this.state.want = want;
       ColonyStore.request(room, {
         key: "hauler",
         role: "hauler",
@@ -63,7 +96,7 @@ export class HaulingProcess extends ColonyChild {
         reason:
           haulers.length === 0
             ? "no hauler alive"
-            : `${want} haulers can carry what the sources produce${siege ? ", one of them extra while an enemy force is near" : ""}${extra ? `, one of them extra because ${loose} energy lay uncollected while recipients waited` : ""}`,
+            : `${want} haulers can carry what the sources produce${trim ? ` (${trim} fewer than the walk asks for, since haulers stood waiting with nothing to move)` : ""}${siege ? ", one of them extra while an enemy force is near" : ""}${extra ? `, one of them extra because ${loose} energy lay uncollected while recipients waited` : ""}`,
       });
     }
 
@@ -260,6 +293,22 @@ export class HaulingProcess extends ColonyChild {
         } else {
           delete creep.memory.task;
         }
+      }
+    }
+
+    // More haulers alive than wanted: one that waits empty is taken
+    // apart at the spawn, the one with the least life left first. Its
+    // CPU and part of its cost come back.
+    const surplus = haulers.filter((c) => !c.spawning).length - ((this.state.want as number | undefined) ?? Infinity) - ((this.state.small as number | undefined) ?? 0);
+    const spawn = view.spawns[0];
+    if (surplus > 0 && spawn && !view.storage && (this.colony.siege === undefined || this.colony.siege <= Game.time)) {
+      const spare = haulers
+        .filter((c) => !c.spawning && c.store.getUsedCapacity() === 0 && (!c.memory.task || c.memory.task.t === "park"))
+        .sort((a, b) => (a.ticksToLive ?? 0) - (b.ticksToLive ?? 0) || (a.name < b.name ? -1 : 1))[0];
+      if (spare && parked > 0) {
+        delete spare.memory.task;
+        if (spare.pos.getRangeTo(spawn) > 1) Mover.go(spare, spawn, 1);
+        else if (spawn.recycleCreep?.(spare) === OK) this.decide(`Took ${spare.name} apart at the spawn: ${surplus} more haulers than the ${this.state.want} wanted, and it had nothing to move`);
       }
     }
 

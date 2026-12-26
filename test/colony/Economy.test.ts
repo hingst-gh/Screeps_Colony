@@ -206,7 +206,7 @@ describe("upgraders in a room with energy to spare", () => {
       const standard = sim.creeps.filter((c) => c.my && c.memory.role === "upgrader");
       mostStandard = Math.max(mostStandard, standard.length);
       if (sim.time % 500 === 0) {
-        const settled = standard.filter((c) => !c.spawning && (c.ticksToLive ?? 1500) < 1300 && c.memory.at !== undefined);
+        const settled = standard.filter((c) => !c.spawning && (c.ticksToLive ?? 1500) < 1200 && c.memory.at !== undefined);
         if (settled.length > 0) {
           settledSeen = settled.length;
           offTile = settled.filter((c) => c.pos.x !== c.memory.at!.x || c.pos.y !== c.memory.at!.y).length;

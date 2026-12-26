@@ -38,7 +38,10 @@ export class ReserveProcess extends ColonyChild {
       const intel = Intel.of(room);
       const ours = intel?.reserver !== undefined && intel.reserver === me;
       const left = ours && intel?.resv !== undefined ? Math.max(0, intel.resv - (Game.time - intel.at)) : 0;
-      const lead = body.length * CREEP_SPAWN_TIME + RemotePlan.walk(plan.distance, body, false);
+      // A standing reserver's successor is ordered a creep's spawn time
+      // earlier still: the spawn may be busy, and a gap of one tick
+      // ends the reservation.
+      const lead = body.length * CREEP_SPAWN_TIME + RemotePlan.walk(plan.distance, body, false) + (plan.stand ? Tuning.RESERVE_STAND_MARGIN : 0);
       // With one CLAIM part the room is reserved only while a reserver
       // stands there: one is kept there, the next made in time to overlap.
       const renew = plan.stand ? true : ReservePlan.renew(left, lead);

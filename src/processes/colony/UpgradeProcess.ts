@@ -74,8 +74,8 @@ export class UpgradeProcess extends ColonyChild {
       if (!quiet) delete memory.reserveFrom;
       else {
         const stored = view.storage!.store[RESOURCE_ENERGY];
-        if (!memory.reserveFrom) memory.reserveFrom = { v: Math.min(full, stored), t: Game.time };
-        reserve = Math.min(full, Math.max(Tuning.EXCESS_RESERVE_ENERGY, memory.reserveFrom.v + Math.floor((Game.time - memory.reserveFrom.t) * Tuning.RESERVE_FILL_PER_TICK)));
+        if (!memory.reserveFrom) memory.reserveFrom = { v: Math.min(full, Math.max(stored, Tuning.RESERVE_QUIET_LEAST)), t: Game.time };
+        reserve = Math.min(full, Math.max(Tuning.RESERVE_QUIET_LEAST, memory.reserveFrom.v + Math.floor((Game.time - memory.reserveFrom.t) * Tuning.RESERVE_FILL_PER_TICK)));
         if (reserve >= full) memory.reserveFrom = { v: full, t: Game.time };
       }
     }

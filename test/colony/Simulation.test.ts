@@ -85,7 +85,9 @@ describe("a colony grown from a bare spawn", () => {
     run(sim, kernel, 5500);
     const before = sim.upgraded;
     run(sim, kernel, 1500);
-    expect(sim.controller.level).toBe(2);
+    // (Level 3 may be reached inside the window since haulers that only
+    // wait are no longer kept; the rate below is what matters.)
+    expect(sim.controller.level).toBeGreaterThanOrEqual(2);
     // Two sources give 20 energy a tick; a healthy colony turns a good share into upgrades.
     expect((sim.upgraded - before) / 1500).toBeGreaterThan(8);
   }, 60000);
