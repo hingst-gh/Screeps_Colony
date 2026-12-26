@@ -11,14 +11,17 @@ import { Point } from "../hauling/Matcher";
 // tiles that end up full are the line.
 export class WallPlan {
   private static readonly SIZE = 50;
-  private static readonly BIG = 1e6;
+  private static readonly BIG = 1e9;
+  // What a tile costs to cut, and what one that already stands costs:
+  // a little less, never enough to make a longer line the cheaper one.
+  private static readonly TILE = 1000;
 
   //   walkable: false for natural walls
   //   protect: tiles that must end up inside
   //   most: give up when the line would be longer than this
-  //   standing: tiles of a line already planned. They cost nothing and
-  //     are left out of the answer, so what comes back is only what has
-  //     to be added to that line.
+  //   standing: tiles of the line as it stands. Among lines of the same
+  //     length the one that keeps most of these is taken, so a plan made
+  //     again does not move ramparts for nothing.
   static cut(walkable: (x: number, y: number) => boolean, protect: Point[], most = 150, standing: Point[] = []): Point[] | undefined {
     const size = WallPlan.SIZE;
     const tiles = size * size;
@@ -81,7 +84,7 @@ export class WallPlan {
       for (let y = 0; y < size; y++) {
         const i = at(x, y);
         if (!open[i]) continue;
-        edge(2 * i, 2 * i + 1, inside[i] || outside[i] ? WallPlan.BIG : given[i] ? 0 : 1);
+        edge(2 * i, 2 * i + 1, inside[i] || outside[i] ? WallPlan.BIG : given[i] ? WallPlan.TILE - 1 : WallPlan.TILE);
         if (inside[i]) edge(source, 2 * i, WallPlan.BIG);
         if (outside[i]) {
           edge(2 * i + 1, sink, WallPlan.BIG);
@@ -139,7 +142,7 @@ export class WallPlan {
       for (let sent = push(source, WallPlan.BIG); sent > 0; sent = push(source, WallPlan.BIG)) {
         flow += sent;
         // A protected tile touches the exits, or the line would be absurdly long.
-        if (flow > most) return undefined;
+        if (flow > most * WallPlan.TILE) return undefined;
       }
     }
 
@@ -149,10 +152,17 @@ export class WallPlan {
     for (let x = 0; x < size; x++) {
       for (let y = 0; y < size; y++) {
         const i = at(x, y);
-        if (open[i] && !inside[i] && !outside[i] && !given[i] && level[2 * i] !== -1 && level[2 * i + 1] === -1) line.push({ x, y });
+        if (open[i] && !inside[i] && !outside[i] && level[2 * i] !== -1 && level[2 * i + 1] === -1) line.push({ x, y });
       }
     }
     return line;
+  }
+
+  // Is this one of the ramparts the colony has given up? A new line made
+  // it needless; it is no longer mended and decays by itself.
+  static retired(colony: { wall?: { r?: number[] } } | undefined, pos: { x: number; y: number }): boolean {
+    const r = colony?.wall?.r;
+    return r !== undefined && r.length > 0 && r.includes(pos.x * 50 + pos.y);
   }
 
   // Every tile that can be walked to from an exit of the room without

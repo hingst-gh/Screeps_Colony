@@ -1,3 +1,4 @@
+import { WallPlan } from "../defense/WallPlan";
 import { BuildOrder } from "../build/BuildOrder";
 import { Tuning } from "../config/Tuning";
 import { SiegePlan } from "../defense/SiegePlan";
@@ -169,7 +170,7 @@ export class WorkerDuties {
         // (engine: RAMPART_DECAY_AMOUNT, RAMPART_DECAY_TIME), so a new
         // one is gone within 100 ticks unless somebody mends it.
         const target = nearest(
-          view.structures.filter((s) => s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my && s.hits < Tuning.RAMPART_URGENT_HITS),
+          view.structures.filter((s) => s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my && !WallPlan.retired(Memory.colonies?.[view.room.name], s.pos) && s.hits < Tuning.RAMPART_URGENT_HITS),
         );
         if (!target) return undefined;
         return { t: "repair", id: target.id, why: "a rampart is about to decay away" };
@@ -181,11 +182,11 @@ export class WorkerDuties {
         if (nuke && nuke.left > 0) {
           const site = view.sites.find((x) => x.structureType === STRUCTURE_RAMPART && nuke.need[x.pos.x * 50 + x.pos.y] !== undefined);
           if (site) return { t: "build", id: site.id, why: "a nuke is coming: a rampart over a building to keep" };
-          const low = view.structures.find((s) => s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my && s.hits < (nuke.need[s.pos.x * 50 + s.pos.y] ?? 0));
+          const low = view.structures.find((s) => s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my && !WallPlan.retired(Memory.colonies?.[view.room.name], s.pos) && s.hits < (nuke.need[s.pos.x * 50 + s.pos.y] ?? 0));
           if (low) return { t: "repair", id: low.id, why: "a nuke is coming: raising the rampart over a building to keep" };
         }
         const target = nearest(
-          view.structures.filter((s) => s.structureType === STRUCTURE_RAMPART && s.hits < Tuning.RAMPART_URGENT_HITS),
+          view.structures.filter((s) => s.structureType === STRUCTURE_RAMPART && !WallPlan.retired(Memory.colonies?.[view.room.name], s.pos) && s.hits < Tuning.RAMPART_URGENT_HITS),
         );
         if (target) return { t: "repair", id: target.id, why: "a rampart is about to decay away" };
         // A rampart that is gone comes before raising those that stand:
@@ -211,7 +212,7 @@ export class WorkerDuties {
         const siege = Memory.colonies?.[view.room.name]?.siege;
         if (siege !== undefined && siege > Game.time) {
           const hit = view.structures
-            .filter((s) => s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my && s.hits < s.hitsMax)
+            .filter((s) => s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my && !WallPlan.retired(Memory.colonies?.[view.room.name], s.pos) && s.hits < s.hitsMax)
             // With an enemy in the room, the one being taken down. In
             // a lull the line rises evenly: ramparts within one step
             // of each other count as equal and the nearest is taken,
@@ -226,7 +227,7 @@ export class WorkerDuties {
         const goal = SiegePlan.rampartGoal(controller?.level ?? 0, true, Memory.colonies?.[view.room.name]?.raise === true);
         const step = Tuning.RAMPART_RAISE_STEP;
         const weak = view.structures
-          .filter((s) => s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my && s.hits < goal)
+          .filter((s) => s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my && !WallPlan.retired(Memory.colonies?.[view.room.name], s.pos) && s.hits < goal)
           .sort((a, b) => Math.floor(a.hits / step) - Math.floor(b.hits / step) || creep.pos.getRangeTo(a) - creep.pos.getRangeTo(b))[0];
         if (!weak) return undefined;
         return { t: "repair", id: weak.id, why: "at war: raising the weakest rampart" };
@@ -257,7 +258,7 @@ export class WorkerDuties {
         const goal = (Tuning.RAMPART_HITS[controller?.level ?? 0] ?? 0) * (Memory.colonies?.[view.room.name]?.brace === true ? Tuning.WAR_RAMPART_FACTOR : 1);
         const step = Tuning.RAMPART_RAISE_STEP;
         const weak = view.structures
-          .filter((s) => s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my && s.hits < 0.8 * goal)
+          .filter((s) => s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my && !WallPlan.retired(Memory.colonies?.[view.room.name], s.pos) && s.hits < 0.8 * goal)
           .sort((a, b) => Math.floor(a.hits / step) - Math.floor(b.hits / step) || creep.pos.getRangeTo(a) - creep.pos.getRangeTo(b))[0];
         const target = worn ?? weak;
         if (!target) return undefined;

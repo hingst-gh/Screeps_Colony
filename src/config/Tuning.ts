@@ -926,26 +926,38 @@ export const Tuning = {
   WALL_PLAN_MIN_BUCKET: 3000,
 
   // --- Sources inside the ramparts (defense/SourceLine.ts) ---------------
-  // So a besieged room goes on harvesting, ramparts are added to the
-  // base's line for its sources: from this level, once storage stands.
+  // So a besieged room goes on harvesting, the rampart line takes its
+  // sources in: from this level, once storage stands.
   SOURCE_LINE_FROM_LEVEL: 4,
-  // The most ramparts one source may add, and all sources together. A
-  // rampart costs 0.03 energy a tick to keep (300 hits lost every 100
-  // ticks) and a source brings 10, so 15 ramparts take under a twentieth
-  // of what the source gives. Raising them is the real price: a
-  // hundredth of the level's goal in energy each, 1,000 at level 4 and
-  // 100,000 at level 8. The base's own line is 19 to 32 tiles in our
-  // first four rooms; 25 in all keeps the wall from doubling.
-  SOURCE_LINE_EXTRA_EACH: 15,
-  SOURCE_LINE_EXTRA_ALL: 25,
+  // The most ramparts one source may add to the wall in the end, and
+  // all sources together, counted against the line round the base
+  // alone. A rampart costs 0.03 energy a tick to keep (300 hits lost
+  // every 100 ticks) and a source brings 10, so upkeep is nothing.
+  // Raising them is the price: a hundredth of the level's goal in
+  // energy each, 1,000 at level 4 and 100,000 at level 8. The line
+  // round the base alone is 19 to 32 tiles in our first four rooms; 15
+  // in all keeps the wall from growing by more than half.
+  SOURCE_LINE_EXTRA_EACH: 10,
+  SOURCE_LINE_EXTRA_ALL: 15,
   // Ranged attacks carry this far: ground this near a miner or its way
-  // home counts as exposed.
+  // home counts as under fire.
   SOURCE_LINE_RANGE: 3,
-  // The added ramparts are started only when the base's line stands
-  // whole with its weakest rampart at this share of the level's goal,
-  // storage holds this much, and no war or enemy force is on.
+  // How well miners and haulers are shielded from fire over the wall:
+  // "range" (no enemy within range of a miner or its way), "miner"
+  // (a rampart over a miner within range; the way may be fired on) or
+  // "none" (walled in and nothing more).
+  // The owner chose "miner" on 2026-12-26: the same number of ramparts
+  // on the line as before, and one more over each miner.
+  SOURCE_LINE_SHIELD: "miner" as "range" | "miner" | "none",
+  // A new line, and ramparts over miners and road tiles, are started
+  // only when the line that stands is whole with its weakest rampart at
+  // this share of the level's goal, storage holds this much, and no
+  // war or enemy force is on.
   SOURCE_LINE_AFTER_SHARE: 0.5,
   SOURCE_LINE_MIN_STOCK: 10000,
+  // While true, a new line is planned and explained but no rampart of
+  // it is started.
+  SOURCE_LINE_HOLD: false as boolean,
 
   // Ally gates: ramparts of the line made public for league creeps
   // (defense/GatePlan.ts). A league creep this close to the line gets

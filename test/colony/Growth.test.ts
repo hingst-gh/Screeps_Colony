@@ -444,22 +444,15 @@ describe("the rampart line", () => {
     sim.controller.level = 4;
     sim.addStructure("storage", hub.sx, hub.sy, 50000);
     let mostSites = 0;
-    let early = 0;
     run(sim, kernel, 4000, () => {
       mostSites = Math.max(mostSites, sim.sites.filter((s) => s.structureType === "rampart").length);
-      // Ramparts for the sources are never started before the base's own line stands whole.
-      const now = Memory.colonies!.W24S27.wall;
-      if (!now) return;
-      const whole = now.t.every((t) => sim.structures.some((s) => s.structureType === "rampart" && s.pos.x * 50 + s.pos.y === t));
-      if (!whole && sim.sites.some((s) => s.structureType === "rampart" && (now.o ?? []).includes(s.pos.x * 50 + s.pos.y))) early++;
     });
-    expect(early).toBe(0);
     const wall = Memory.colonies!.W24S27.wall!;
-    // The sources were looked at, and the answer is in the explanation.
-    expect(wall.o).toBeDefined();
-    expect(wall.o!.length).toBeLessThanOrEqual(Tuning.SOURCE_LINE_EXTRA_ALL);
-    expect(wall.o!.some((t) => wall.t.includes(t))).toBe(false);
-    expect(Explain.explain(kernel, "Walls W24S27")).toContain("Sources inside the ramparts");
+    // The sources were looked at when the line was planned, and the answer is in the explanation.
+    expect(wall.v).toBe(2);
+    expect(wall.n).toBeUndefined();
+    expect((wall.o ?? []).some((t) => wall.t.includes(t))).toBe(false);
+    expect(Explain.explain(kernel, "Walls W24S27")).toContain("Sources inside the line");
     expect(wall.t.length).toBeGreaterThan(20);
     expect(wall.t.length).toBeLessThanOrEqual(Tuning.WALL_MAX_TILES);
     expect(mostSites).toBeLessThanOrEqual(Tuning.WALL_SITES_MAX + 1);
@@ -492,5 +485,80 @@ describe("the rampart line", () => {
     expect(built.length).toBeGreaterThan(10);
     expect(built.filter((r) => r.hits > Tuning.RAMPART_URGENT_HITS).length).toBeGreaterThan(built.length / 2);
     expect(Explain.explain(kernel, "Walls W24S27")).toContain("ramparts stand on it");
+  }, 240000);
+
+  it("changes over to a new line without ever opening the old one: new stretches first, then the old ones are left to decay", () => {
+    const tuning = Tuning as unknown as Record<string, number>;
+    const hold = Tuning.SOURCE_LINE_HOLD;
+    (Tuning as { SOURCE_LINE_HOLD: boolean }).SOURCE_LINE_HOLD = false;
+    const kept = { from: tuning.SOURCE_LINE_FROM_LEVEL, share: tuning.SOURCE_LINE_AFTER_SHARE, each: tuning.SOURCE_LINE_EXTRA_EACH, all: tuning.SOURCE_LINE_EXTRA_ALL };
+    try {
+      // Rock round a field with one gap in the east, so lines are short.
+      const sim = new Sim("W24S27");
+      for (let i = 8; i <= 34; i++) {
+        sim.walls.add(`${i},12`);
+        sim.walls.add(`${i},38`);
+        sim.walls.add(`8,${i + 4}`);
+        if (i + 4 < 22 || i + 4 > 28) sim.walls.add(`34,${i + 4}`);
+      }
+      sim.addStructure("spawn", 20, 25, 300);
+      sim.addSource(12, 20);
+      sim.addSource(41, 24);
+      const kernel = newKernel();
+      run(sim, kernel, 3000);
+      const hub = Memory.colonies!.W24S27.hub!;
+      sim.controller.level = 4;
+      sim.addStructure("storage", hub.sx, hub.sy, 300000);
+      // First a line round the base alone, as rooms had before sources were counted.
+      tuning.SOURCE_LINE_FROM_LEVEL = 9;
+      tuning.SOURCE_LINE_AFTER_SHARE = 0.02;
+      run(sim, kernel, 2500);
+      const before = [...Memory.colonies!.W24S27.wall!.t];
+      const rampartAt = (t: number) => sim.structures.find((s) => s.structureType === "rampart" && s.pos.x * 50 + s.pos.y === t);
+      expect(before.length).toBeGreaterThan(0);
+      expect(before.every((t) => rampartAt(t) !== undefined)).toBe(true);
+
+      // Now sources count, generously, so the far one is taken in.
+      tuning.SOURCE_LINE_FROM_LEVEL = 4;
+      tuning.SOURCE_LINE_EXTRA_EACH = 60;
+      tuning.SOURCE_LINE_EXTRA_ALL = 60;
+      delete Memory.colonies!.W24S27.wall!.v;
+      let pending = 0;
+      let holes = 0;
+      let switched = -1;
+      run(sim, kernel, 6000, () => {
+        const tick = sim.time;
+        const now = Memory.colonies!.W24S27.wall!;
+        if (now.n) {
+          pending++;
+          // While the new line is raised, the old one stays the line and stays whole.
+          if (now.t.length !== before.length || !now.t.every((t) => rampartAt(t) !== undefined)) holes++;
+        } else if (pending > 0 && switched < 0) {
+          switched = tick;
+          // At the change every rampart of the new line stands.
+          if (!now.t.every((t) => rampartAt(t) !== undefined)) holes++;
+        }
+      });
+      expect(pending).toBeGreaterThan(0);
+      expect(holes).toBe(0);
+      expect(switched).toBeGreaterThan(0);
+      const wall = Memory.colonies!.W24S27.wall!;
+      expect(wall.t).not.toEqual(before);
+      // The old stretches the new line made needless are given up, not torn down: they stand, unmended, or have decayed.
+      const left = before.filter((t) => !wall.t.includes(t));
+      for (const t of left) {
+        const r = rampartAt(t);
+        if (r) expect((wall.r ?? []).includes(t)).toBe(true);
+      }
+      expect(left.length).toBeGreaterThan(0);
+      const explained = Explain.explain(kernel, "Walls W24S27");
+      expect(explained).toContain("is the line from now on");
+    } finally {
+      (Tuning as { SOURCE_LINE_HOLD: boolean }).SOURCE_LINE_HOLD = hold;
+      tuning.SOURCE_LINE_FROM_LEVEL = kept.from;
+      tuning.SOURCE_LINE_AFTER_SHARE = kept.share;
+      tuning.SOURCE_LINE_EXTRA_EACH = kept.each;
+      tuning.SOURCE_LINE_EXTRA_ALL = kept.all;
+    }
   }, 240000);
 });

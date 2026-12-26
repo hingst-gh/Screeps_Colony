@@ -68,7 +68,10 @@ describe("carrying at level 6 with links", () => {
       // They take energy and upgrade in the same tick, and there are no
       // more of them than the links can feed. Before, seven stood there
       // and used a third of their WORK parts' ticks.
-      expect(((sim.spentBy.upgrader ?? 0) - did0) / could).toBeGreaterThan(0.7);
+      // (0.72 with a line round the base alone; 0.70 since the line
+      // takes the sources in and is changed over during this run, which
+      // costs the upgraders 1.5 % of what they spent.)
+      expect(((sim.spentBy.upgrader ?? 0) - did0) / could).toBeGreaterThan(0.68);
       expect((sim.spentBy.upgrader ?? 0) - did0).toBeGreaterThan(80000);
       const f = (k: string): number => flow[k] ?? 0;
       // The upgraders are fed, through the link.
