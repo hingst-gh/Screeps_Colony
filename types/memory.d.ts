@@ -12,7 +12,7 @@ interface LogMemory {
   tags: { [tag: string]: LogLevel };
 }
 
-type Role = "pioneer" | "miner" | "hauler" | "builder" | "upgrader" | "excessUpgrader" | "defender" | "remoteMiner" | "remoteHauler" | "reserver" | "claimer" | "guard" | "scout" | "mineralMiner" | "keeper" | "depositMiner" | "siege" | "hunter" | "lairDigger" | BankBodyKind | "idle";
+type Role = "pioneer" | "miner" | "hauler" | "builder" | "upgrader" | "excessUpgrader" | "defender" | "remoteMiner" | "remoteHauler" | "reserver" | "claimer" | "guard" | "scout" | "mineralMiner" | "keeper" | "depositMiner" | "siege" | "hunter" | "lairDigger" | "fort" | BankBodyKind | "idle";
 
 // One job a creep is carrying out. Written by a process, performed by the
 // creep runner, deleted when finished.
@@ -84,6 +84,28 @@ interface SpawnRequest {
   tick: number; // last renewed
 }
 
+// One attack on an Invader stronghold: the squad, where it stands and
+// how far it has come.
+interface FortJobMemory {
+  room: string;
+  x: number; // the core
+  y: number;
+  level: number;
+  until?: number; // the tick the stronghold collapses by itself
+  phase: "gather" | "march" | "fight" | "loot" | "over";
+  since: number;
+  tier: number; // boost tier of the squad
+  shooters: number;
+  healers: number;
+  stage: string; // the room next door where the squad meets and mends
+  walk: number; // ticks from the spawn
+  form?: { s: Array<[number, number]>; h: Array<[number, number]> }; // the tiles its shooters and healers stand on
+  retreats: number; // times it pulled back to mend
+  back?: boolean; // it is pulled back now
+  cost: number; // energy of the squad
+  why: string;
+}
+
 // The creeps of a power bank crew: both a role and a body recipe.
 type BankBodyKind = "bankAttacker" | "bankHealer" | "bankHauler";
 
@@ -109,6 +131,7 @@ interface ColonyMemory {
   stageSince: number;
   spawn: { [key: string]: SpawnRequest };
   threat: number; // hostiles the bot may fire on, seen last check
+  fort?: FortJobMemory; // the Invader stronghold this colony is attacking (processes/colony/StrongholdProcess.ts)
   bank?: BankJobMemory; // the power bank this colony is breaking (processes/colony/BankProcess.ts)
   minersSent?: Record<string, number>; // young colony: sources whose miner the parent sends, with the tick Expansion last said so
   reserveFrom?: { v: number; t: number; now?: number }; // quiet times: the storage level kept back from upgrading started at v on tick t and rises from there
@@ -218,6 +241,9 @@ interface RoomIntelMemory {
   lairs: number; // Source Keeper lairs
   core: boolean; // an Invader core or stronghold stands here
   coreLvl?: number; // its level: 0 is the weak kind that only reserves the room
+  coreAt?: { x: number; y: number }; // where it stands
+  coreDeploy?: number; // a stronghold still deploying: the tick its towers appear
+  coreUntil?: number; // the tick it collapses by itself, when its timer was seen
   npc?: { n: number; attack: number; ranged: number; heal: number; hits: number }; // armed Invader creeps at that look
   dnpc?: boolean; // the danger below came from Invader creeps only
   others: string[]; // other players whose creeps were there
