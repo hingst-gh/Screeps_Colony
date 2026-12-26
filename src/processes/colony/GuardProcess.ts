@@ -5,9 +5,12 @@ import { Rules } from "../../conduct/Rules";
 import { Conduct } from "../../conduct/Conduct";
 import { Tuning } from "../../config/Tuning";
 import { Bodies } from "../../creeps/Bodies";
+import { DefenceBoosts } from "../../labs/DefenceBoosts";
+import { LabBoosts } from "../../labs/LabBoosts";
+import { LabDesk } from "../../labs/LabDesk";
 import { GuardPool } from "../../defense/GuardPool";
 import { GuardPlan } from "../../defense/GuardPlan";
-import { SquadPlan, SQUAD_KINDS, type SquadChoice, type SquadForms, type SquadKind, type SquadMix } from "../../combat/SquadPlan";
+import { SquadPlan, SQUAD_KINDS, type BoostedPart, type SquadBoosts, type SquadChoice, type SquadForms, type SquadKind, type SquadMix } from "../../combat/SquadPlan";
 import type { Raider } from "../../combat/DefencePlan";
 import type { Habit } from "../../combat/Playbooks";
 import { Intel } from "../../world/Intel";
@@ -107,6 +110,21 @@ export class GuardProcess extends ColonyChild {
     // can set a room's mix by hand: squad("ROOM", guards, ranged, healers).
     const capacity = view.room.energyCapacityAvailable;
     const free = 2 * Bodies.cost(body);
+    // What the labs can spare for a squad: for each kind of fighting
+    // part the strongest compound the room holds beyond the reserve for
+    // its own defenders and what waiting creeps were promised.
+    const boostFail = this.state.boostFail as number | undefined;
+    let boosts: SquadBoosts | undefined;
+    if (this.colony.labs && LabBoosts.ready(home) && (boostFail === undefined || Game.time - boostFail >= Tuning.SQUAD_BOOST_RETRY_TICKS)) {
+      const stock = LabDesk.look(view, this.colony)?.stock ?? {};
+      const promised: Record<string, number> = {};
+      for (const entry of Object.values(this.colony.boosts ?? {})) for (const [c, n] of Object.entries(entry.need)) promised[c] = (promised[c] ?? 0) + n;
+      for (const [part, tiers] of Object.entries(DefenceBoosts.TIERS)) {
+        const i = tiers.findIndex((c) => (stock[c] ?? 0) - (promised[c] ?? 0) - Tuning.SQUAD_BOOST_RESERVE >= LAB_BOOST_MINERAL);
+        if (i >= 0) (boosts ??= {})[part as BoostedPart] = { compound: tiers[i], tier: 3 - i, have: (stock[tiers[i]] ?? 0) - (promised[tiers[i]] ?? 0) - Tuning.SQUAD_BOOST_RESERVE };
+      }
+    }
+    const boostSig = boosts ? Object.values(boosts).map((b) => `${b.compound}${Math.floor(b.have / 300)}`).join(",") : "";
     const kept = (this.state.squads as { [room: string]: { sig: string; t: number; choice: SquadChoice; n?: number; power?: number } } | undefined) ?? {};
     const live: typeof kept = {};
     const single = (kind: SquadKind): SquadMix => SquadPlan.mix({ [kind]: 1 });
@@ -125,13 +143,13 @@ export class GuardProcess extends ColonyChild {
         const choice = SquadPlan.given(enemies, mix, forms, habit, full);
         return { mix, forms, want: choice.size, why: "", text: choice.text };
       }
-      const sig = `${capacity}|${sisterFor(room) ? "p" : ""}|${habit}|${kinds.join("")}|${enemies.map((e) => `${e.attack},${e.ranged},${e.heal},${Math.round((e.hits ?? 0) / 200)}`).join(";")}`;
+      const sig = `${capacity}|${sisterFor(room) ? "p" : ""}${boostSig}|${habit}|${kinds.join("")}|${enemies.map((e) => `${e.attack},${e.ranged},${e.heal},${Math.round((e.hits ?? 0) / 200)}`).join(";")}`;
       const old = kept[room];
       // With a sister to make part of it, a squad may be twice the
       // size where none of the usual size wins.
       const sister = sisterFor(room);
       const pick = (): SquadChoice => {
-        const first = SquadPlan.choose(enemies, capacity, Tuning.GUARD_SQUAD_MAX, habit, kinds);
+        const first = SquadPlan.choose(enemies, capacity, Tuning.GUARD_SQUAD_MAX, habit, kinds, 1, boosts);
         if (first.wins || !sister) return first;
         const large = SquadPlan.choose(enemies, capacity, 2 * Tuning.GUARD_SQUAD_MAX, habit, kinds, Tuning.GUARD_SQUAD_MAX + 1);
         return large.wins ? large : first;
@@ -248,6 +266,8 @@ export class GuardProcess extends ColonyChild {
     this.state.poolFail = pooling;
     for (const job of jobs) {
       if (!job.forms || job.want < 2) continue;
+      // A boosted squad is made here, beside the labs that boost it.
+      if (SQUAD_KINDS.some((kind) => job.mix[kind] > 0 && job.forms![kind].boost)) continue;
       const sister = sisterFor(job.room);
       // A sister who did not deliver her part in time is not asked
       // again for a while; this colony makes the whole squad.
@@ -352,6 +372,33 @@ export class GuardProcess extends ColonyChild {
       // left, the others follow.
       const job = jobs.find((j) => j.room === goal);
       const squadWant = job?.want ?? 1;
+      // Fresh from the spawn, a creep of a boosted squad goes by the
+      // labs first. If they cannot do it, it goes as it is, and squads
+      // are chosen without boosts for a while.
+      if (creep.pos.roomName === home && !creep.memory.boosted) {
+        const kind: SquadKind = creep.body.some((p) => p.type === HEAL) ? "medic" : !creep.body.some((p) => p.type === ATTACK) ? "archer" : creep.body.some((p) => p.type === RANGED_ATTACK) ? "guard" : "defender";
+        const form = job?.forms?.[kind];
+        const need: { [compound: string]: number } = {};
+        for (const [part, boost] of Object.entries(form?.boost ?? {})) {
+          const parts = creep.body.filter((p) => p.type === part).length;
+          if (parts > 0) need[boost.compound] = parts * LAB_BOOST_MINERAL;
+        }
+        const waiting = this.colony.boosts?.[creep.name];
+        if (!waiting && (Object.keys(need).length === 0 || (creep.ticksToLive ?? CREEP_LIFE_TIME) < Tuning.DEFENDER_BOOST_MIN_LIFE)) {
+          creep.memory.boosted = true;
+        } else {
+          const answer = LabBoosts.boost(creep, waiting?.need ?? need);
+          if (answer === "working") {
+            delete creep.memory.task;
+            continue;
+          }
+          creep.memory.boosted = true;
+          if (answer === "failed") {
+            this.state.boostFail = Game.time;
+            this.decide(`The labs could not boost ${creep.name} for ${goal}; it goes as it is, and squads are chosen without boosts for ${Tuning.SQUAD_BOOST_RETRY_TICKS} ticks`);
+          }
+        }
+      }
       // Nothing known there any more: no setting out for it.
       if (!job && creep.pos.roomName === home) {
         delete creep.memory.task;
@@ -361,7 +408,8 @@ export class GuardProcess extends ColonyChild {
         const pooled = job !== undefined && (job.helper !== undefined || job.lead !== undefined);
         // A squad of two colonies counts the creeps of both.
         const mates = pooled ? Object.values(Game.creeps).filter((g) => g.memory.role === "guard" && g.memory.out === goal) : guards.filter((g) => g.memory.out === goal);
-        const ready = mates.filter((g) => !g.spawning).length;
+        // One still at the labs is not ready.
+        const ready = mates.filter((g) => !g.spawning && (g.memory.boosted || g.memory.colony !== home)).length;
         const gone = mates.some((g) => !g.spawning && g.pos.roomName !== g.memory.colony);
         const leadName = job?.lead ?? home;
         const share = pooled ? Memory.colonies?.[leadName]?.guardShare?.[goal] : undefined;
