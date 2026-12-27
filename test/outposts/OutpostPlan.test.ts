@@ -129,6 +129,18 @@ describe("the arithmetic of a remote source", () => {
     expect(RemotePlan.pace(miner, false, true)).toBe(1);
   });
 
+  it("counts the end of a hauler's life it cannot use: a far source costs more haulers than it has places", () => {
+    // 91 tiles with 10 of swamp and no road, as W29S25 18,35 from W29S24.
+    const far = RemotePlan.estimate(91, 3000, Bodies.build("remoteMiner", 1800), Bodies.build("hauler", 1800), { ...usual, swamp: 10 });
+    const plain = Bodies.cost(Bodies.build("remoteMiner", 1800)) + far.haulers * Bodies.cost(Bodies.build("hauler", 1800));
+    expect(far.crew / plain).toBeGreaterThan(1.15);
+    expect(far.crew / plain).toBeLessThan(1.35);
+    // Near home it hardly matters.
+    const near = RemotePlan.estimate(20, 3000, Bodies.build("remoteMiner", 1800), Bodies.build("hauler", 1800), usual);
+    const nearPlain = Bodies.cost(Bodies.build("remoteMiner", 1800)) + near.haulers * Bodies.cost(Bodies.build("hauler", 1800));
+    expect(near.crew / nearPlain).toBeLessThan(1.06);
+  });
+
   it("loses energy to decay where it lies on the ground", () => {
     // 40 tiles out. The miner digs 4 a tick; without containers one pile
     // decays at the source and one at the drop-off point.
@@ -138,7 +150,9 @@ describe("the arithmetic of a remote source", () => {
     expect(e.round).toBe(130); // 40 out, 80 back loaded, 10 lost
     expect(e.haulers).toBe(2); // 2 a tick over 130 ticks is 260; a hauler carries 200
     expect(e.upkeep).toBe(0);
-    expect(e.cost).toBe(300 + 2 * 300);
+    // A hauler stops fetching 115 ticks before its end (half a round trip,
+    // a quarter of the walk back, 30 to spare), so a place costs 1500/1385 haulers.
+    expect(e.cost).toBeCloseTo(300 + 2 * 300 * (1500 / 1385));
     expect(e.income).toBe(2 * (1500 - 80)); // the miner walks 2 ticks a tile
     expect(RemotePlan.estimate(40, 1500, miner, hauler, { boxed: true, container: false }).lost).toBe(1);
   });
@@ -147,11 +161,12 @@ describe("the arithmetic of a remote source", () => {
     const e = RemotePlan.estimate(40, 1500, miner, hauler, usual);
     expect(e.lost).toBe(0);
     expect(e.haulers).toBe(3); // 4 a tick over 130 ticks is 520
-    expect(e.crew).toBe(300 + 3 * 300);
+    expect(e.crew).toBeCloseTo(300 + 3 * 300 * (1500 / 1385));
     expect(e.upkeep).toBe(750); // 5000 hits every 100 ticks, 100 hits per energy
-    expect(e.cost).toBe(1950);
-    expect(e.ratio).toBeCloseTo((4 * 1420) / 1950);
-    expect(e.net).toBe(4 * 1420 - 1950);
+    const cost = 1050 + 900 * (1500 / 1385);
+    expect(e.cost).toBeCloseTo(cost);
+    expect(e.ratio).toBeCloseTo((4 * 1420) / cost);
+    expect(e.net).toBeCloseTo(4 * 1420 - cost);
     expect(e.pays).toBe(true);
   });
 
@@ -295,7 +310,7 @@ describe("whether a road is worth having", () => {
     expect(withRoad.round).toBe(90); // one tick a tile both ways
     expect(without.haulers).toBe(3);
     expect(withRoad.haulers).toBe(2);
-    expect(withRoad.crew).toBe(300 + 2 * 300 + 150);
+    expect(withRoad.crew).toBeCloseTo(300 + 2 * 300 * (1500 / 1415) + 150);
     expect(withRoad.upkeep).toBeGreaterThan(750 + 40 * 1.5); // decay plus wear from traffic
     expect(withRoad.upkeep).toBeLessThan(750 + 40 * 3);
     expect(withRoad.ratio).toBeGreaterThan(without.ratio);
