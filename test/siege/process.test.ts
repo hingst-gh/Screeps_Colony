@@ -261,6 +261,49 @@ describe("SiegeProcess: a siege from start to finish", () => {
 
   // Seen in self-play with a route that could not be walked: squad after
   // squad was made until the budget was gone, and nobody ever arrived.
+  // Seen in self-play: ten of eleven creeps stood at home until the
+  // first were too old, twice, for 130,000 energy and no march.
+  it("does not wait at home for a squad that stops growing: one wrecker short it goes, short of a healer it rests", () => {
+    const hasPart = (c: SimCreep, part: string): boolean => c.body.some((p) => ((p as { type?: string }).type ?? p) === part);
+    for (const missing of ["work", "heal"]) {
+      const sim = world();
+      const kernel = boot(sim);
+      run(kernel, sim, 5);
+      Memory.siege = { targets: { [TARGET]: { goal: "threat", at: Game.time } } };
+      // The spawn never gets to the last creep of one kind.
+      const starve = (): boolean => {
+        const want = op()?.squad;
+        if (!want || op()?.state !== "gather") return false;
+        const kind = siegeCreeps(sim).filter((c) => hasPart(c, missing) && (missing === "work" || !hasPart(c, "ranged_attack")));
+        const most = (missing === "work" ? want.w : want.h) - 1;
+        for (const c of kind.slice(most)) sim.creeps.splice(sim.creeps.indexOf(c), 1);
+        return false;
+      };
+      run(kernel, sim, 4000, () => starve() || (op()?.state !== undefined && !["scout", "gather"].includes(op()!.state)));
+      const text = `${missing}: ${Explain.explain(kernel, "Siege")}`;
+      if (missing === "work") {
+        expect(op()?.squad?.w, text).toBe(3);
+        expect(op()?.state, text).toBe("march");
+        expect(op()?.why).toMatch(/goes 1 wrecker\(s\) short/);
+        expect(sim.notifications.join("\n")).toMatch(/goes 1 wrecker\(s\) short, with 2 of 3/);
+        expect(Game.time - op()!.since).toBeLessThan(5);
+      } else {
+        expect(op()?.state, text).toBe("leave");
+        expect(op()?.why, text).toMatch(/only \d+ of \d+ creeps could be made/);
+        const spent = op()!.spent;
+        run(kernel, sim, 1500, () => op()?.state === "wait");
+        expect(op()?.why).toMatch(/resting until called again/);
+        expect(sim.notifications.join("\n")).toMatch(/call besiege\("W22S27"\) again when the spawns have time to spare/);
+        run(kernel, sim, 3000);
+        expect(op()?.state).toBe("wait");
+        expect(op()!.spent).toBe(spent);
+        SiegeTargets.add(TARGET);
+        run(kernel, sim, 50, () => op()?.state === "scout");
+        expect(op()?.state).toBe("scout");
+      }
+    }
+  });
+
   it("calls a squad that never reaches its meeting room home, and makes no third one", () => {
     const sim = world();
     const kernel = boot(sim);

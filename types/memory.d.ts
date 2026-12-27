@@ -400,6 +400,8 @@ interface SiegeOpMemory {
   seen: string[]; // names of creeps already counted in `spent`
   retry?: number; // "wait": tick to look again
   mended?: { at: number; hits: number }; // wall repair a tick measured by a squad standing at the wall (believed over the count of WORK parts)
+  grew?: { n: number; at: number }; // while gathering: the squad's size and the tick it last changed
+  rest?: string; // why the siege rests until it is called again (a squad that was paid for and never left home)
   unmet?: number; // squads in a row that never reached the room where they meet
   told?: string; // the last thing the owner was told, so it is said once
   tier?: number; // boost tier the squad is made for: 0 or absent for none
