@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DefencePlan, Raider } from "../../src/combat/DefencePlan";
 import { SquadPlan } from "../../src/combat/SquadPlan";
+import { Tuning } from "../../src/config/Tuning";
 import { Explain } from "../../src/kernel/Explain";
 import { EmpireRun } from "../helpers/empire";
 import { Sim } from "../helpers/sim";
@@ -77,6 +78,49 @@ describe("guards in the simulator", () => {
     }
     expect(said).toContain("has killed 1 of our guards and is counted 50% stronger");
   }, 240000);
+
+  it("keeps the squad it chose while the Invader only gets weaker, however long the fight lasts", () => {
+    const run = new EmpireRun("W21S27");
+    run.colony("W21S27", 4);
+    run.outland("W22S27");
+    run.run(1500);
+    const sim = run.sim;
+    const raider = sim.addCreep("raider", ["tough", "tough", "tough", "tough", "attack", "attack", "move", "move"], 24, 26, "Invader", "W22S27");
+    const wishes = (): string =>
+      JSON.stringify(
+        Object.entries(Memory.colonies!.W21S27.spawn)
+          .filter(([, w]) => w.role === "guard")
+          .map(([key, w]) => [key, w.kind, w.want])
+          .sort(),
+      );
+    let first = "";
+    let since = 0;
+    for (let t = 0; t < 400 && !first; t++) {
+      run.run(1);
+      raider.hits = raider.hitsMax;
+      if (wishes() !== "[]") {
+        first = wishes();
+        since = sim.time;
+      }
+    }
+    expect(first, "no guard was asked for").not.toBe("");
+    // The fight drags on past the time a choice is usually kept, and the
+    // Invader is down to a few hits: nothing new is asked for.
+    while (sim.time - since < Tuning.SQUAD_CHOICE_TICKS + 20) {
+      run.run(1);
+      raider.hits = raider.hitsMax;
+    }
+    const made = sim.spawned.filter((n) => n.startsWith("guard")).length;
+    for (let t = 0; t < 30; t++) {
+      for (const p of raider.body) p.hits = 0;
+      raider.body[raider.body.length - 1].hits = 20;
+      raider.hits = 20;
+      run.run(1);
+      if (!sim.creeps.includes(raider)) break;
+      expect(wishes(), `tick ${sim.time}`).toBe(first);
+    }
+    expect(sim.spawned.filter((n) => n.startsWith("guard")).length - made).toBeLessThanOrEqual(JSON.parse(first).reduce((n: number, w: [string, string, number]) => n + w[2], 0));
+  });
 
   it("stages: after a loss the rest of the squad pulls back and goes in again only when complete", () => {
     const run = new EmpireRun("W21S27");
