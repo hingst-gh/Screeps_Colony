@@ -482,6 +482,74 @@ describe("staging by a player who has not attacked", () => {
   });
 });
 
+// The owner, 2026-12-27: "We should fire on unknowns sooner if they are
+// that large or are able to do significant damage to our base". Played
+// against ourselves, eight siege creeps had walked up to the wall and
+// stood there for 21 ticks without a shot.
+describe("a large force of a player who has not attacked", () => {
+  const body = (part: string, n: number): string[] => [...Array<string>(n).fill(part), ...Array<string>(n).fill("move")];
+  function arrive(creeps: Array<[string, string[]]>, x: number, ally = false) {
+    const sim = bareRoom();
+    sim.controller.level = 3;
+    const tower = sim.addStructure("tower", 27, 25, 1000);
+    const kernel = newKernel();
+    run(sim, kernel, 3);
+    if (ally) {
+      Explain.install(kernel);
+      (globalThis as unknown as { ally: (n: string) => string }).ally("Neighbor");
+    }
+    const made = creeps.map(([name, parts], i) => {
+      const c = sim.addCreep(name, parts, x, 20 + i, "Neighbor");
+      c.hitsMax = c.hits = 1_000_000;
+      return c;
+    });
+    return { sim, kernel, tower, made };
+  }
+  const squad: Array<[string, string[]]> = [
+    ["w1", body("work", 20)], ["w2", body("work", 20)], ["w3", body("work", 20)],
+    ["h1", body("heal", 15)], ["h2", body("heal", 15)], ["h3", body("heal", 15)], ["h4", body("heal", 15)],
+    ["r1", body("ranged_attack", 10)],
+  ];
+
+  it("is left alone at the room's edge, and fired on as soon as it comes near the base", () => {
+    const { sim, kernel, tower, made } = arrive(squad, 3);
+    run(sim, kernel, 10);
+    expect(tower.shots, "far from the base: still only watched").toEqual([]);
+    made.forEach((c, i) => (c.pos = new SimPos(18, 20 + i, "W24S27")));
+    run(sim, kernel, 3);
+    expect(tower.shots.length).toBeGreaterThan(0);
+    expect(sim.notifications.join("\n")).toMatch(/Neighbor is now treated as hostile: brought 8 fighting creeps with 130 fighting parts within 10 tiles of our base/);
+  });
+
+  it("still gives a small armed stranger beside the base the first shot", () => {
+    const { sim, kernel, tower } = arrive([["raider", body("attack", 5)], ["medic", body("heal", 4)]], 24);
+    run(sim, kernel, 15);
+    expect(tower.shots).toEqual([]);
+  });
+
+  it("leaves a middling force alone when the tower could hold it, and not when its healing beats the tower", () => {
+    // 24 ATTACK parts and no healing: the tower out-damages it.
+    const weak = arrive([["a1", body("attack", 12)], ["a2", body("attack", 12)]], 20);
+    run(weak.sim, weak.kernel, 15);
+    expect(weak.tower.shots).toEqual([]);
+    // 10 ATTACK and 45 HEAL: 540 healing a tick against one tower.
+    const strong = arrive([["a1", body("attack", 10)], ["h1", body("heal", 15)], ["h2", body("heal", 15)], ["h3", body("heal", 15)]], 18);
+    strong.made.forEach((c, i) => (c.pos = new SimPos(18 + (i % 2), 25 + Math.floor(i / 2), "W24S27")));
+    run(strong.sim, strong.kernel, 3);
+    // Hostile at once. (Whether the tower then fires is its own rule:
+    // it does not waste energy on healing it cannot beat; defenders and
+    // the rest of the defence start from here.)
+    expect(strong.sim.notifications.join("\n")).toMatch(/Neighbor is now treated as hostile: brought 4 fighting creeps with 55 fighting parts.*more than the towers can hold alone/);
+    expect(weak.sim.notifications.join("\n")).not.toMatch(/hostile/);
+  });
+
+  it("does not apply to a cooperative player, however large the force", () => {
+    const { sim, kernel, tower } = arrive(squad, 18, true);
+    run(sim, kernel, 20);
+    expect(tower.shots).toEqual([]);
+  });
+});
+
 describe("a cooperative player who was hostile before", () => {
   function room(parts: number) {
     const sim = bareRoom();

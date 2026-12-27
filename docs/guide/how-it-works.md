@@ -1406,6 +1406,16 @@ time in which none of their creeps there carried weapons.
   within 3 tiles of one spot in your room for 25 ticks. A group walking
   through never counts, and neither does anything a Cooperative player's
   creeps do short of attacking, with the one limit below.
+- A large force, by a Neutral player, close to your base (your rule of
+  December 27). Counted are the fighting parts of their creeps in the
+  room: ATTACK, RANGED_ATTACK, HEAL, and WORK on creeps that carry
+  nothing, boosted parts for what they do. With 20 or more such parts
+  and towers that could not hold the force alone, or with 60 or more
+  whatever the towers, the player is hostile as soon as one of those
+  creeps is within 10 tiles of a rampart, spawn, tower, storage or
+  terminal of yours. At the room's edge the force is only watched. A
+  lone small raider, league members and Cooperative players are not
+  touched by this.
 - A player who was ever hostile keeps a lasting mark that does not fade
   with the hostility. Whatever their standing later, Cooperative included,
   they may keep at most 10 offensive parts (attack and ranged attack, all
@@ -1951,8 +1961,10 @@ Core colony:
 
 - **No walls, storage or links are planned yet,** and roads stop at the
   room edge. Creep bodies do not yet use fewer MOVE parts on roads.
-- **Towers hold fire until attacked or staged against**, by your rule. An
-  attacker who does not wait around gets the first shot, and a creep killed
+- **Towers hold fire until attacked or staged against**, by your rule,
+  except against a large force near the base (see "What counts as a
+  hostile act"). A small attacker who does not wait around gets the
+  first shot, and a creep killed
   in one hit by an unseen attacker is not attributed to anyone yet.
 - **Defenders are close-combat only** and do not kite or work with towers.
   Workers that step away may walk back toward the same attacker.

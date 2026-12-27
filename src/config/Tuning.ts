@@ -750,6 +750,18 @@ export const Tuning = {
   // waiting in one of our rooms, even after becoming Cooperative. More
   // counts as staging.
   STAGING_PARTS_ONCE_HOSTILE: 10,
+  // A large force of an unknown player. Fighting parts are ATTACK,
+  // RANGED_ATTACK, HEAL, and WORK on creeps that carry nothing
+  // (dismantlers), boosted parts counted for what they do. With at
+  // least FORCE_MIN_PARTS of them and towers that cannot hold the force
+  // alone, or with FORCE_LARGE_PARTS whatever the towers, the player is
+  // hostile as soon as one of its fighting creeps is within FORCE_RANGE
+  // tiles of a rampart, spawn, tower, storage or terminal of ours: near
+  // enough for towers to do real damage (450 a shot at 10 tiles), and
+  // before the force stands at the wall.
+  FORCE_MIN_PARTS: 20,
+  FORCE_LARGE_PARTS: 60,
+  FORCE_RANGE: 10,
   // The owner is told about a player's armed creeps in an owned room at
   // most once per this many ticks.
   ALERT_COOLDOWN_TICKS: 5000,
