@@ -443,7 +443,9 @@ of new harvesters, since every closed tick costs income.
   (`REMOTE_WAIT_FROM_EDGE`). Only a hauler with a load carries it home.
   Before this, a crew walked to the spawn and back, and a source 91
   tiles out stayed undug 623 ticks after an Invader that lived 93
-  (change 0175).
+  (change 0175). The source also keeps its place on the colony's list
+  while its room is closed for Invaders, so no other source is taken
+  up in its stead (change 0184).
 - **A Hostile player's fighters** may only have stepped over the border.
   The scout looks at the room and at each room next to it that can be
   entered. All seen clear: open again at once. Fighters seen: the scout

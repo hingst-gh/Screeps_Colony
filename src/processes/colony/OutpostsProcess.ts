@@ -1235,6 +1235,7 @@ export class OutpostsProcess extends ColonyChild {
     const order = (this.state.roadOrder as string[] | undefined) ?? [];
     for (const s of sources) {
       lines.push(`Working ${s.room}, source at ${s.x},${s.y}: ${s.distance} tiles from the drop-off point${s.swamp ? ` (${s.swamp} swamp with no road)` : ""}, 1 miner and ${s.haulers} haulers. Return with a container and no road: ${s.ratio.toFixed(1)} times its cost and upkeep.`);
+      if (Intel.unsafe(s.room) && Intel.of(s.room)?.dnpc) lines.push(`      Closed for an Invader until tick ${Intel.of(s.room)?.danger}: it keeps its place, its crew waits next door and no new crew is ordered meanwhile.`);
       const road = s.road;
       if (!road) lines.push("  Road: no route found, so none is planned.");
       else if (!road.ok) lines.push(`  Road: not wanted. With a road and its upkeep the return would drop to ${road.with.toFixed(1)}.`);
