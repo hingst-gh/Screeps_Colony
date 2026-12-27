@@ -345,6 +345,31 @@ export class SiegeProcess extends Process {
     }
   }
 
+  // A creep that finds the door of the meeting room shut by its own mates
+  // is carried back and forth over the border. Seen in self-play: a squad
+  // pulling back stopped on the first tiles inside, the last two changed
+  // rooms for 900 ticks, and the squad never counted as met. A creep seen
+  // on the meeting room's border tile twice within a few ticks is such a
+  // creep (one that just walks in is there once), and the mates resting
+  // near it walk on into the room.
+  private static atDoor = new Map<string, number>();
+  static clearDoor(creeps: Creep[], stage: string): void {
+    const depth = (c: Creep): number => Math.min(c.pos.x, 49 - c.pos.x, c.pos.y, 49 - c.pos.y);
+    const shut: Creep[] = [];
+    for (const c of creeps) {
+      if (c.pos.roomName !== stage || depth(c) !== 0) continue;
+      const last = SiegeProcess.atDoor.get(c.name);
+      if (last !== undefined && Game.time - last >= 2 && Game.time - last <= Tuning.SIEGE_DOOR_TICKS) shut.push(c);
+      SiegeProcess.atDoor.set(c.name, Game.time);
+    }
+    if (SiegeProcess.atDoor.size > 200) SiegeProcess.atDoor.clear();
+    if (shut.length === 0) return;
+    for (const c of creeps) {
+      if (c.pos.roomName !== stage || c.memory.task || depth(c) === 0 || depth(c) >= Tuning.SIEGE_MEET_DEPTH) continue;
+      if (shut.some((m) => Math.max(Math.abs(m.pos.x - c.pos.x), Math.abs(m.pos.y - c.pos.y)) <= Tuning.SIEGE_MEET_DEPTH)) c.moveTo(new RoomPosition(25, 25, stage), { range: 24 - Tuning.SIEGE_MEET_DEPTH, maxRooms: 1, reusePath: 3 });
+    }
+  }
+
   private send(creep: Creep, room: string, why: string): void {
     if (creep.pos.roomName === room && creep.pos.x > 0 && creep.pos.x < 49 && creep.pos.y > 0 && creep.pos.y < 49) return;
     if (creep.memory.task?.t === "travel" && creep.memory.task.room === room) return;
@@ -476,6 +501,7 @@ export class SiegeProcess extends Process {
       const stage = op.stage ?? home;
       // A squad pulling back walks out as it fights: together, healing.
       for (const c of op.regroup ? this.cover(room, op, fighters) : fighters) this.send(c, stage, `meeting in ${stage} before ${room}`);
+      SiegeProcess.clearDoor(fighters, stage);
       this.guard(room, fighters);
       if (op.regroup) this.wishes(room, op, !this.spare(home));
       const met = fighters.length > 0 && fighters.every((c) => c.pos.roomName === stage && !c.memory.task);

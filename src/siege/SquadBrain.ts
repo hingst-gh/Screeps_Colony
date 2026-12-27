@@ -44,6 +44,7 @@ export interface SquadState {
   sampleAt: number; // tick and strength of the wall at the last look
   sampleHits: number;
   stuck: number; // ticks the wall has not weakened while we stood at it
+  wary?: Record<string, boolean>; // ranged fighters that were struck from a rampart and keep out of such reach from then on
   mended?: number; // hits a tick the defender was seen to put back into the wall we worked on
   log: string[]; // decisions, newest last
 }
@@ -274,9 +275,9 @@ export class SquadBrain {
       const healTiles = way ? [...way.support].sort((a, b) => touching(b, way.stand) - touching(a, way.stand)).slice(0, Math.max(healers.length, 1)) : [];
       // A free tile that touches most of the given posts and is not in
       // front of the wreckers: for whoever has no post of its own.
-      // A ranged fighter hit two ticks running with a defender beside it
-      // in a rampart takes a tile out of that defender's reach, while one
-      // is free: seen in self-play, it stood beside such a rampart for
+      // A front creep that steps back to be healed, and a ranged fighter
+      // hit two ticks running with a defender beside it in a rampart,
+      // take a tile out of such a defender's reach, while one is free: seen in self-play, it stood beside such a rampart for
       // twelve ticks, lost more than the squad healed, and the whole
       // squad left for it. (Not for a defender merely passing through a
       // rampart on its way out: stepping aside for those breaks the
@@ -331,8 +332,8 @@ export class SquadBrain {
         // A hurt front creep steps back behind the healers, where they
         // reach it, not all the way to where the squad came in.
         if (leaving) go(w, order, plan.retreat);
-        else if (closeUp?.id === w.id) go(w, order, besidePosts(healers.filter((h) => BattleSim.range(h, w) > 1)) ?? plan.retreat);
-        else if (state.resting[w.id]) go(w, order, besidePosts(Object.values(healerSlot).filter((t): t is Tile => t !== undefined)) ?? plan.retreat);
+        else if (closeUp?.id === w.id) go(w, order, besidePosts(healers.filter((h) => BattleSim.range(h, w) > 1), true) ?? plan.retreat);
+        else if (state.resting[w.id]) go(w, order, besidePosts(Object.values(healerSlot).filter((t): t is Tile => t !== undefined), true) ?? plan.retreat);
         else if (way && !state.done) {
           const to = wreckerSlot[w.id] ?? slot(w, way.stand);
           // Arrive as one block: never further ahead than the healers.
@@ -404,7 +405,12 @@ export class SquadBrain {
         // the defender fires at whoever stands apart.
         let place: Tile | undefined = leaving || !way ? plan.retreat : undefined;
         if (!place && wallTile) {
-          place = besidePosts(Object.values(healerSlot).filter((t): t is Tile => t !== undefined), state.struck === s.id && (state.run ?? 0) >= 2 && blades.some((f) => BattleSim.range(f, s) <= 1));
+          // Once struck from a rampart it keeps out of such reach for as
+          // long as a defender stands in one: healed, it walked straight
+          // back beside the same rampart (self-play).
+          if (state.struck === s.id && (state.run ?? 0) >= 2 && blades.some((f) => BattleSim.range(f, s) <= 1)) (state.wary ??= {})[s.id] = true;
+          if (blades.length === 0 && state.wary) delete state.wary[s.id];
+          place = besidePosts(Object.values(healerSlot).filter((t): t is Tile => t !== undefined), state.wary?.[s.id] === true);
           if (!place) place = slot(s, way.support);
         }
         if (place && behind(s, place)) go(s, order, place);

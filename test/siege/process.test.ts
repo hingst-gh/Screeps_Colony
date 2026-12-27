@@ -1342,6 +1342,28 @@ describe("SiegeProcess.decide", () => {
     expect(d.cost).toBeGreaterThan(0);
   });
 
+  // Seen in self-play: mates resting on the first tiles inside the
+  // meeting room shut the door on the last two for 900 ticks.
+  it("has creeps resting in the doorway of the meeting room walk on when a mate keeps arriving on its border", () => {
+    const sim = world();
+    const moved: string[] = [];
+    const creep = (name: string, x: number, y: number, roomName: string, task?: object): Creep =>
+      ({ name, pos: { x, y, roomName }, memory: { task }, moveTo: (_: unknown, o: { range: number; maxRooms: number }) => moved.push(`${name}:${o.range}:${o.maxRooms}`) }) as unknown as Creep;
+    (globalThis as unknown as { RoomPosition: unknown }).RoomPosition ??= class { constructor(public x: number, public y: number, public roomName: string) {} };
+    const squad = (shutOut: [number, number, string]): Creep[] => [creep("shutOut", ...shutOut, { t: "travel" }), creep("inDoor", 8, 48, "W1N1"), creep("deep", 8, 40, "W1N1"), creep("farAlong", 30, 48, "W1N1"), creep("walking", 9, 48, "W1N1", { t: "travel" })];
+    // Walking in: on the border tile once. Nobody moves for that.
+    SiegeProcess.clearDoor(squad([7, 49, "W1N1"]), "W1N1");
+    expect(moved).toEqual([]);
+    // Carried out and back: on the border tile again three ticks later.
+    sim.time += 1;
+    SiegeProcess.clearDoor(squad([7, 0, "W1N2"]), "W1N1");
+    sim.time += 2;
+    SiegeProcess.clearDoor(squad([7, 49, "W1N1"]), "W1N1");
+    // Only the mate resting in the doorway: not one deep in the room, far
+    // along the border, or still walking.
+    expect(moved).toEqual([`inDoor:${24 - Tuning.SIEGE_MEET_DEPTH}:1`]);
+  });
+
   it("counts the defenders the scout saw: their blows at the wall, their shots, their mending", () => {
     const sim = world({ tower: true, sources: 1 });
     sim.addCreep("foeMelee", [...Array<string>(10).fill("attack"), ...Array<string>(10).fill("move")], 31, 31, "Foe", TARGET);
