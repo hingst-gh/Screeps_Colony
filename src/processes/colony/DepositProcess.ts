@@ -1,3 +1,6 @@
+import { KeeperWatch } from "../../keepers/KeeperWatch";
+import { Raiders } from "../../season/Raiders";
+import { Season } from "../../season/Season";
 import { Thrift } from "../../kernel/Thrift";
 import { ColonyStore } from "../../colony/ColonyStore";
 import { Mover } from "../../movement/Mover";
@@ -59,8 +62,15 @@ export class DepositProcess extends ColonyChild {
         }
         for (const note of intel.dep ?? []) {
           if (note.until <= Game.time) continue;
+          const shutUntil = (this.state.shut as { [id: string]: number } | undefined)?.[note.id];
+          if (shutUntil !== undefined && shutUntil > Game.time) {
+            lines.push(`${room}: ${note.type} left alone until tick ${shutUntil}, the highway raider stood by it.`);
+            continue;
+          }
           const choice = { room, rooms, note };
-          const refusal = DepositPlan.refusal(choice, Game.time, intel.lairs > 0, Intel.unsafe(room));
+          // (Season only: every highway room has a lair, and its raider is
+          // kept away from instead; season/Raiders.ts.)
+          const refusal = DepositPlan.refusal(choice, Game.time, intel.lairs > 0 && !Season.on(), Intel.unsafe(room));
           if (refusal) lines.push(`${room}: ${note.type} left alone, ${refusal}.`);
           else choices.push(choice);
         }
@@ -103,6 +113,18 @@ export class DepositProcess extends ColonyChild {
       if (!deposit || deposit.lastCooldown > Tuning.DEPOSIT_MAX_COOLDOWN || Intel.unsafe(here)) {
         delete creep.memory.dep;
         target = undefined;
+      }
+    }
+    // Season only: a raider close by is stepped away from, wherever the
+    // creep is and whatever it was doing; it goes on when clear again.
+    const found = Raiders.in(here);
+    if (found) {
+      const close = Raiders.near(creep.pos, found.raiders);
+      if (close.length > 0) {
+        delete creep.memory.task;
+        const step = KeeperWatch.stepAway(creep, close, Raiders.STEP_AWAY_WITHIN + 1);
+        if (step) creep.move(step);
+        return;
       }
     }
     const back = DepositPlan.walk(target?.n ?? Tuning.DEPOSIT_RANGE);
@@ -149,6 +171,21 @@ export class DepositProcess extends ColonyChild {
       return;
     }
     delete creep.memory.task;
+    // Season only: with the raider or the node near the deposit it waits
+    // where it stands, clear of the raider, until they have moved on.
+    // Not for ever: after GIVE_UP_TICKS the deposit is left for SHUT_TICKS.
+    const held = this.state.held as { id: string; since: number } | undefined;
+    if (found && !Raiders.workable(target, found.raiders, found.nodes)) {
+      if (held?.id !== target.id) this.state.held = { id: target.id, since: Game.time };
+      else if (Game.time - held.since > Raiders.GIVE_UP_TICKS) {
+        ((this.state.shut ??= {}) as { [id: string]: number })[target.id] = Game.time + Raiders.SHUT_TICKS;
+        this.decide(`The deposit in ${target.room} is left for ${Raiders.SHUT_TICKS} ticks: the highway raider or the node it hunts stayed within ${Raiders.CLEAR_OF_DEPOSIT} tiles of it for ${Raiders.GIVE_UP_TICKS} ticks`);
+        delete this.state.held;
+        delete creep.memory.dep;
+      }
+      return;
+    }
+    if (held) delete this.state.held;
     const deposit = Game.getObjectById(target.id as Id<Deposit>);
     if (deposit && creep.harvest(deposit) === ERR_NOT_IN_RANGE) Mover.go(creep, deposit, 1);
   }
@@ -160,7 +197,7 @@ export class DepositProcess extends ColonyChild {
   explain(): string[] {
     const lines = [`Deposits near ${this.roomName}: ${this.state.summary ?? "not looked yet"}. Brought home so far: ${this.state.brought ?? 0}.`];
     for (const line of (this.state.lines as string[] | undefined) ?? []) lines.push(`  ${line}`);
-    lines.push(`Looks at highway rooms within ${Tuning.DEPOSIT_RANGE} rooms. One harvester at a time; a deposit is dropped once each dig waits more than ${Tuning.DEPOSIT_MAX_COOLDOWN} ticks. Rooms with a keeper lair are never entered.`);
+    lines.push(`Looks at highway rooms within ${Tuning.DEPOSIT_RANGE} rooms. One harvester at a time; a deposit is dropped once each dig waits more than ${Tuning.DEPOSIT_MAX_COOLDOWN} ticks. ${Season.on() ? "Season: a highway raider is kept away from by 5 tiles, and a deposit waits while the raider or the node is within 5 of it." : "Rooms with a keeper lair are never entered."}`);
     return lines;
   }
 }
