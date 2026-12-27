@@ -114,6 +114,39 @@ describe("a colony whose room has one source", () => {
     expect(sim.creeps.some((c) => c.my && (c.memory.role === "remoteMiner" || c.memory.role === "remoteHauler") && c.pos.roomName === "W23S27")).toBe(true);
   }, 60000);
 
+  it("only steps out for an Invader: the miner waits just inside the next room, not at the spawn, and is back at its source soon after", () => {
+    const sim = oneSourceRoom();
+    const kernel = newKernel();
+    run(sim, kernel, 1200);
+    const miner = sim.creeps.find((c) => c.my && c.memory.role === "remoteMiner" && c.pos.roomName === "W23S27")!;
+    expect(miner).toBeDefined();
+    const spawn = sim.structures.find((b) => b.structureType === "spawn")!;
+    const invader = sim.addCreep("invader1", ["attack", "move"], 25, 25, "Invader", "W23S27");
+    invader.hitsMax = invader.hits = 100000;
+    run(sim, kernel, 150);
+    // Out of the room, a few tiles from the edge, and it stays there.
+    expect(miner.pos.roomName).toBe("W24S27");
+    const edge = Math.min(miner.pos.x, 49 - miner.pos.x, miner.pos.y, 49 - miner.pos.y);
+    expect(edge).toBeGreaterThanOrEqual(Tuning.REMOTE_WAIT_FROM_EDGE);
+    expect(edge).toBeLessThan(Tuning.REMOTE_WAIT_FROM_EDGE + 4);
+    expect(miner.pos.getRangeTo(spawn.pos), "not walked home to the spawn").toBeGreaterThan(8);
+    const at = { x: miner.pos.x, y: miner.pos.y };
+    run(sim, kernel, 20);
+    expect({ x: miner.pos.x, y: miner.pos.y }).toEqual(at);
+    // The Invader dies with nobody there to see it. The scout's look
+    // reopens the room, and the miner is digging again well inside the
+    // time the walk home and back would have taken.
+    invader.hits = 0;
+    const from = sim.time;
+    let back = 0;
+    for (let i = 0; i < 400 && !back; i++) {
+      run(sim, kernel, 1);
+      if (miner.pos.roomName === "W23S27" && miner.memory.task?.t === "mine") back = sim.time;
+    }
+    expect(back).toBeGreaterThan(0);
+    expect(back - from).toBeLessThan(Tuning.REMOTE_AVOID_TICKS / 2);
+  }, 60000);
+
   it("stays out of a room another player owns or has reserved", () => {
     for (const setup of ["owned", "reserved"]) {
       const sim = new Sim("W24S27");

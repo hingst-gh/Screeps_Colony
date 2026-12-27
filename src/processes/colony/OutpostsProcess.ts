@@ -870,11 +870,36 @@ export class OutpostsProcess extends ColonyChild {
     }
 
     // Danger overrides whatever it was doing out there.
-    if (unsafe && here !== home) {
-      if (creep.memory.task?.t !== "travel" || creep.memory.task.room !== home) {
-        goHome(source ? `armed enemies were seen in ${source.room}` : "its source was given up");
+    const homeward = creep.memory.task?.t === "travel" && creep.memory.task.room === home;
+    const loaded = role === "remoteHauler" && energy > 0;
+    if (unsafe && (here !== home || (homeward && creep.memory.fled === true))) {
+      // Invader creeps never leave their room and are dead within a
+      // creep's walk home. So from them the crew only steps out: in the
+      // first safe room, a few tiles from its edge, it stops and waits.
+      // (A miner that walked 91 tiles home and back kept its source
+      // undug for 600 ticks after an Invader that lived 93.) From a
+      // player's creeps, which follow, it goes all the way home; so does
+      // a hauler with a load.
+      // (A closed room's sources are taken off the list, so the crew may
+      // have no source now: the room it was sent to is what counts then.)
+      const out = creep.memory.out;
+      const shut = (source ? [source.room, ...(source.via ?? [])] : out ? [out] : []).filter((r) => Intel.unsafe(r));
+      const npcOnly = shut.length > 0 && shut.every((r) => Intel.of(r)?.dnpc === true);
+      const edge = Tuning.REMOTE_WAIT_FROM_EDGE;
+      const inside = creep.pos.x >= edge && creep.pos.x <= 49 - edge && creep.pos.y >= edge && creep.pos.y <= 49 - edge;
+      creep.memory.fled = true;
+      if (npcOnly && !loaded && !Intel.unsafe(here) && inside) {
+        if (homeward) delete creep.memory.task;
+        return;
       }
-      return;
+      if (!homeward) goHome(source ? `armed enemies were seen in ${source.room}` : "its source was given up");
+      // (At home it walks on to the spawn and waits there.)
+      if (here !== home) return;
+    }
+    // The danger is over: a creep still walking home from it turns round.
+    if (creep.memory.fled && !unsafe) {
+      delete creep.memory.fled;
+      if (source && homeward && !loaded && here !== home) delete creep.memory.task;
     }
     // Beside a keeper's lair: stand clear before the keeper appears and
     // while it lives. A loaded hauler takes what it has home instead.
@@ -1226,7 +1251,7 @@ export class OutpostsProcess extends ColonyChild {
         ? "Haulers hand everything in at the drop-off point (storage, or the container beside where storage will stand)."
         : `The drop-off container${hub ? ` at ${hub.x},${hub.y}` : ""} is not built yet, so haulers top up the spawn and extensions first and put the rest on the ground there. Energy on the ground decays, and that loss is counted.`,
     );
-    lines.push("While a room is unsafe its miner and haulers come home and wait.");
+    lines.push("While a room is unsafe its miner and haulers leave it: for Invader creeps they wait just inside the next safe room and go back the moment it is clear; for a player's creeps, and with a load, they come home.");
     lines.push(`A source another player digs at too is shared, not given up: only our part of its energy is counted, the room is not reserved, and ${Tuning.GIFT_SHARE * 100}% of what we dig there is handed to their creeps. Given so far: ${this.state.gifted ?? 0}.`);
     lines.push("What it found in the neighbouring rooms:");
     for (const verdict of this.texts().verdicts) lines.push(`  ${verdict}`);

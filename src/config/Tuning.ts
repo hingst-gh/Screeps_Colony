@@ -506,6 +506,9 @@ export const Tuning = {
   PILE_DECAY: 1,
   // A remote hauler waiting at the source leaves once it is this full.
   REMOTE_HAULER_LEAVE_AT: 0.5,
+  // A remote crew that steps out of a room with Invader creeps in it
+  // waits this many tiles inside the next safe room.
+  REMOTE_WAIT_FROM_EDGE: 4,
   // After armed enemies are seen in an outpost, it is left alone this long.
   REMOTE_AVOID_TICKS: 500,
   // After a hostile player's armed creeps, or an attack on ours: longer,
