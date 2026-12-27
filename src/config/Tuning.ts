@@ -1339,6 +1339,11 @@ export const Tuning = {
   // this long (at home or next door) for the rest, then it is given up.
   // The same limit the guard squads use.
   SIEGE_STAGING_WAIT: 600,
+  // A squad creep seen on the meeting room's border tile twice within
+  // this many ticks finds the door shut by its mates; those within the
+  // depth below of it then walk on until they are that deep in the room.
+  SIEGE_DOOR_TICKS: 6,
+  SIEGE_MEET_DEPTH: 4,
   SIEGE_RAID_RANGE: 2,
   SIEGE_RAID_REVISIT: 300,
   SIEGE_RAID_AVOID: 300,

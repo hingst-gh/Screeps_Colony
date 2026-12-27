@@ -87,6 +87,16 @@ describe("siege squad in the battle model", () => {
     expect(to, "hit again by the same defender: it steps aside").toBeDefined();
     expect(BattleSim.range(to!, guard)).toBeGreaterThan(1);
     expect(BattleSim.range(to!, { x: 23, y: 26 }), "still beside a healer").toBe(1);
+    // Healed there, it does not walk back beside the same rampart (in
+    // self-play it did, every twelve ticks).
+    Object.assign(gun, to, { hits: gun.body.length * 100 });
+    for (let i = 0; i < 5; i++) {
+      const back = brain(battle, 1).units.gun.move;
+      if (back) expect(BattleSim.range(back, guard)).toBeGreaterThan(1);
+    }
+    // With the defender gone from the ramparts it takes the best tile again.
+    battle.units.splice(battle.units.indexOf(guard), 1);
+    expect(brain(battle, 1).units.gun.move).toEqual({ x: 24, y: 23 });
     expect(state.retreating).toBeUndefined();
   });
 
