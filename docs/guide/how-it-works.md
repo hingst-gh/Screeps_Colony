@@ -1714,6 +1714,14 @@ carried on to the upgraders' container. Without this a room rich from
 its remote sources piled energy up in storage while its spawn stood
 empty (seen live: 49,500 in storage, 63 in the spawn). See note 0163.
 
+### The housekeeper
+
+With energy in storage and three or more haulers, one hauler keeps
+house: it carries only from storage to the spawn, extensions and
+towers, and waits loaded beside storage in between. The others can
+all be away at the sources or on the long round to the upgraders'
+container without the spawn running dry. See note 0164.
+
 ### A fight stays in its room, and a scout that stepped back waits
 
 Two more ways of going back and forth over a border, both seen live
