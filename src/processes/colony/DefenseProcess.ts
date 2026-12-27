@@ -707,18 +707,41 @@ export class DefenseProcess extends ColonyChild {
       if (!(((this.state.fallback as number | undefined) ?? 0) > Game.time)) this.decide(`Falling back to the core: the enemy in the room deals ${theirs} a tick against our fighters' ${ours}, and nothing can be killed at the line`);
       this.state.fallback = Game.time + Tuning.FALLBACK_HOLD;
     }
-    const fallback = ((this.state.fallback as number | undefined) ?? 0) > Game.time && allowed.length > 0;
+    // Armed enemies that already stand behind the line: the ramparts of
+    // the line no longer stand between them and anything, and a fighter
+    // on one is out of every fight. So the fighters stay with the
+    // building the enemy is at and strike there, where the tower hits
+    // hardest and heals them. (Self-play, level 4: the one free defender
+    // walked from rampart to rampart while eight creeps took the spawn
+    // apart.)
+    const within = !unarmed && cover && cover.size > 0 ? fighters.filter((h) => cover.has(h.pos.x * 50 + h.pos.y) && !line.has(h.pos.x * 50 + h.pos.y)) : [];
+    if (within.length > 0 && !this.state.inside) this.decide(`${within.length} armed enemies are behind the rampart line: the fighters leave the line and fight beside the spawn, tower and storage`);
+    if (within.length > 0) this.state.inside = within.length;
+    else delete this.state.inside;
+    const fallback = (((this.state.fallback as number | undefined) ?? 0) > Game.time && allowed.length > 0) || within.length > 0;
     if (!fallback && this.state.fallback !== undefined && (this.state.fallback as number) <= Game.time) delete this.state.fallback;
-    const core = fallback ? view.structures.find((st) => st.structureType === STRUCTURE_TOWER) ?? view.spawns[0] : undefined;
+    const keep = view.structures.filter((st) => st.structureType === STRUCTURE_TOWER || st.structureType === STRUCTURE_SPAWN || st.structureType === STRUCTURE_STORAGE);
+    const nearness = (st: Structure): number => Math.min(...within.map((h) => far(h, st.pos)));
+    const core = !fallback
+      ? undefined
+      : within.length > 0 && keep.length > 0
+        ? keep.reduce((best, st) => (nearness(st) < nearness(best) ? st : best))
+        : view.structures.find((st) => st.structureType === STRUCTURE_TOWER) ?? view.spawns[0];
     const relieved = new Set<number>();
     for (const creep of [...defenders].sort((a, b) => Number(isArcher(a)) - Number(isArcher(b)))) {
       if (creep.spawning || isPlug(creep) || traded.has(creep.name)) continue;
       const here = { x: creep.pos.x, y: creep.pos.y };
       if (core) {
         delete creep.memory.task;
-        if (far(creep, core.pos) > 2) walk(creep, { x: core.pos.x, y: core.pos.y }, 2);
         const reach = isArcher(creep) ? 3 : 1;
         const inReach = allowed.filter((h) => far(h, here) <= reach);
+        if (far(creep, core.pos) > 2) walk(creep, { x: core.pos.x, y: core.pos.y }, 2);
+        else if (inReach.length === 0) {
+          // By the building with nobody in reach: step up to the enemy
+          // that is at it.
+          const at = within.filter((h) => far(h, core.pos) <= 3).sort((a, b) => far(creep, a.pos) - far(creep, b.pos))[0];
+          if (at) walk(creep, { x: at.pos.x, y: at.pos.y }, reach);
+        }
         const target = marked(inReach) ?? inReach.sort((a, b) => (support[b.id] ?? 0) - (support[a.id] ?? 0) || a.hits - b.hits)[0];
         if (target) {
           if (isArcher(creep)) {
@@ -1009,6 +1032,7 @@ export class DefenseProcess extends ColonyChild {
       `${this.state.towers ?? 0} towers, ${this.state.defenders ?? 0} defenders. Right now: ${this.state.summary ?? "no visitors"}.`,
       `Threat level ${this.state.threat ?? 0} of 3 (${this.state.threatText ?? "no attackers"}). 1 is harmless visitors, 2 the towers can hold, 3 they cannot.`,
     ];
+    if (this.state.inside) lines.push(`${this.state.inside as number} armed enemies are behind the rampart line: the fighters have left the line and fight beside the building the enemy is at.`);
     if (((this.state.fallback as number | undefined) ?? 0) > Game.time) lines.push(`Fallen back to the core: the enemy in the room outmatches our fighters by ${Tuning.FALLBACK_RATIO} to 1 or more and nothing could be killed at the line. Fighters stay by the tower and spawn until that has not been so for ${Tuning.FALLBACK_HOLD} ticks.`);
     if (this.state.mark) lines.push(`Everyone in reach is firing on ${this.state.mark} to kill: together they do more than its healing.`);
     if (this.state.force && this.state.model) lines.push(`Fight played ahead: ${this.state.model}.`);

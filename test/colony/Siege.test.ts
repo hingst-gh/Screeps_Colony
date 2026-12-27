@@ -186,6 +186,22 @@ describe("block and outlast", () => {
     expect(sim.attacks.some((a) => a === "archer1>wrecker")).toBe(true);
   });
 
+  it("takes the fighters off the line when armed enemies are behind it, to strike at the building under attack", () => {
+    const { sim, kernel } = room();
+    for (let y = 0; y < 50; y++) if (y !== 25) sim.addStructure("rampart", 32, y, 0).hits = 50000;
+    run(sim, kernel, 2);
+    Memory.colonies!.W24S27.wall = { t: Array.from({ length: 50 }, (_, y) => 32 * 50 + y), at: Game.time, level: 4 };
+    // Through the breach and at the spawn, with healing no tower beats.
+    const wrecker = sim.addCreep("wrecker", [...Array(5).fill("work"), "ranged_attack", ...Array(20).fill("heal"), "move"], 24, 26, "Raider");
+    wrecker.hitsMax = wrecker.hits = 100000;
+    const fighter = sim.addCreep("fighter", ["attack", "attack", "move", "move"], 32, 10);
+    fighter.memory = { role: "defender", colony: "W24S27" };
+    run(sim, kernel, 30);
+    expect(Math.max(Math.abs(fighter.pos.x - wrecker.pos.x), Math.abs(fighter.pos.y - wrecker.pos.y))).toBe(1);
+    expect(sim.attacks.some((a) => a === "fighter>wrecker")).toBe(true);
+    expect(Explain.explain(kernel, "Defense W24S27")).toContain("behind the rampart line");
+  });
+
   it("keeps the fighter on a gap while an enemy stands next to it, with the plug waiting behind", () => {
     const { sim, kernel } = room();
     for (const y of [24, 26]) sim.addStructure("rampart", 32, y, 0).hits = 50000;
