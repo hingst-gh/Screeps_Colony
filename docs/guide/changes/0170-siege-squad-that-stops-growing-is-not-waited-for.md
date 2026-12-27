@@ -10,7 +10,7 @@ Why the last creep was not made is not known yet (the home room was not recorded
 
 `SiegeProcess`, while gathering:
 
-- The squad's size and the tick it last changed are kept (`grew`). With energy to spare and at least one creep made, a squad that has not grown for 450 ticks (`SIEGE_GATHER_STALL`; a 50-part creep takes 150 to make) is not waited for.
+- The squad's size and the tick it last changed are kept (`grew`). With energy to spare and at least one creep made, a squad that has not grown for 300 ticks (`SIEGE_GATHER_STALL`, 450 until change 0171; a 50-part creep takes 150 to make) is not waited for.
 - If all it lacks is wreckers, and at least two thirds of them stand (2 of 3), it marches: "goes 1 wrecker(s) short". The squad's healing is sized against the defender's fire and is complete; fewer wreckers only make the wall take longer.
 - Otherwise it comes home to be recycled, and the siege rests until `besiege("ROOM")` is typed again (`rest`). A squad that was paid for and never left is not ordered a second time by itself. The notice says how many of how many creeps were made.
 - The old limit of 1,500 ticks follows the same two rules.
@@ -26,5 +26,5 @@ Why the last creep was not made is not known yet (the home room was not recorded
 
 ## Limits
 
-- A home with so little spare spawn time that each creep takes more than 450 ticks now rests after the first creeps instead of waiting 1,500 ticks. Such a home could not have completed a squad in a creep's lifetime anyway.
+- A home with so little spare spawn time that each creep takes more than 300 ticks now rests after the first creeps instead of waiting 1,500 ticks. Such a home could not have completed a squad in a creep's lifetime anyway.
 - The cause of the missing creep is still open.

@@ -2,6 +2,7 @@ import { ColonyStore } from "../colony/ColonyStore";
 import { BLOCK, SafeModeBlock } from "./SafeModeBlock";
 import { Tuning } from "../config/Tuning";
 import { Process } from "../kernel/Process";
+import { Parking } from "../layout/Parking";
 import { Intel } from "../world/Intel";
 import { Arsenal, Tier } from "./Arsenal";
 import { Attrition } from "./Attrition";
@@ -288,6 +289,36 @@ export class SiegeProcess extends Process {
     return undefined;
   }
 
+  // Where a squad waits at home while it is made: open ground clear of
+  // every building, source and the controller. It used to wait round the
+  // spawn. Seen in self-play: ten creeps stood between the spawn and the
+  // storage, the haulers could not get through, the extensions ran
+  // empty and the room made nothing for 400 ticks, the squad's own last
+  // creep included. A siege may not cost the room its work.
+  private static waiting = new Map<string, { at: number; spot?: { x: number; y: number } }>();
+  static waitingSpot(home: string): { x: number; y: number } | undefined {
+    const kept = SiegeProcess.waiting.get(home);
+    if (kept && Game.time - kept.at < Tuning.SIEGE_WAIT_SPOT_TICKS) return kept.spot;
+    const room = Game.rooms[home];
+    const anchor = Object.values(Game.spawns).find((s) => s.pos.roomName === home);
+    let spot: { x: number; y: number } | undefined;
+    if (room && anchor) {
+      const terrain = room.getTerrain();
+      const built = new Set<number>();
+      const busy: Array<{ x: number; y: number }> = [...room.find(FIND_SOURCES).map((s) => s.pos)];
+      if (room.controller) busy.push(room.controller.pos);
+      for (const s of room.find(FIND_STRUCTURES)) {
+        if (s.structureType === STRUCTURE_RAMPART) continue;
+        built.add(s.pos.x * 50 + s.pos.y);
+        // Roads only make a tile unfit to stand on; the rest is kept clear of.
+        if (s.structureType !== STRUCTURE_ROAD && s.structureType !== STRUCTURE_WALL) busy.push(s.pos);
+      }
+      spot = Parking.spot(anchor.pos, busy, (x, y) => x > 0 && x < 49 && y > 0 && y < 49 && terrain.get(x, y) !== TERRAIN_MASK_WALL && !built.has(x * 50 + y));
+    }
+    SiegeProcess.waiting.set(home, { at: Game.time, spot });
+    return spot;
+  }
+
   private spawnIn(room: string): StructureSpawn | undefined {
     return Object.values(Game.spawns).find((s) => s.pos.roomName === room);
   }
@@ -476,10 +507,10 @@ export class SiegeProcess extends Process {
     if (op.state === "gather") {
       const no = this.spare(home);
       this.wishes(room, op, !no && op.spent < (op.budget ?? Infinity));
+      const wait = SiegeProcess.waitingSpot(home);
       for (const c of fighters) {
-        const spawn = this.spawnIn(home);
         if (c.pos.roomName !== home) this.send(c, home, "gathering for a siege");
-        else if (spawn && !c.memory.task && c.pos.getRangeTo(spawn) > 6) c.memory.task = { t: "park", id: "", x: spawn.pos.x, y: spawn.pos.y, by: this.label, why: "gathering for a siege" };
+        else if (wait && !c.memory.task && Math.max(Math.abs(c.pos.x - wait.x), Math.abs(c.pos.y - wait.y)) > Tuning.PARKING_RANGE) c.memory.task = { t: "park", id: "", x: wait.x, y: wait.y, by: this.label, why: "gathering for a siege, clear of the spawns and storage" };
       }
       const want = (op.squad?.w ?? 0) + (op.squad?.h ?? 0) + (op.squad?.r ?? 0);
       const need = this.travelTicks(home, room) + Tuning.SIEGE_MIN_LIFE;
