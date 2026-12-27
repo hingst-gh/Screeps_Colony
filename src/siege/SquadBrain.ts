@@ -44,6 +44,7 @@ export interface SquadState {
   sampleAt: number; // tick and strength of the wall at the last look
   sampleHits: number;
   stuck: number; // ticks the wall has not weakened while we stood at it
+  lag?: { n: number; at: number }; // the wreckers' furthest distance to their tiles, and since when it has not shrunk
   wary?: Record<string, boolean>; // ranged fighters that were struck from a rampart and keep out of such reach from then on
   mended?: number; // hits a tick the defender was seen to put back into the wall we worked on
   log: string[]; // decisions, newest last
@@ -264,7 +265,16 @@ export class SquadBrain {
           if (to) wreckersLag = Math.max(wreckersLag, BattleSim.range(w, to));
         }
       }
-      const behind = (u: Unit, to: Tile | undefined): boolean => !to || leaving || BattleSim.range(u, to) >= wreckersLag;
+      // Waiting for the wreckers must not hold them up. Where the way is
+      // one tile wide, healers nearer to their places than the wreckers
+      // stood in it and waited for wreckers who could not pass: nine
+      // creeps stood 250 ticks at a gap they had just broken (self-play).
+      // So when the wreckers have come no nearer for a few ticks, nobody
+      // waits for them until they do.
+      if (wreckersLag <= 1 || leaving) delete state.lag;
+      else if (!state.lag || wreckersLag < state.lag.n) state.lag = { n: wreckersLag, at: state.tick };
+      const jammed = state.lag !== undefined && state.tick - state.lag.at >= Tuning.SIEGE_JAM_TICKS;
+      const behind = (u: Unit, to: Tile | undefined): boolean => !to || leaving || jammed || BattleSim.range(u, to) >= wreckersLag;
 
       // Healers next, so the wreckers know how far behind they are.
       const healerSlot: Record<string, Tile | undefined> = {};
@@ -420,8 +430,12 @@ export class SquadBrain {
         else if (wallTile && BattleSim.range(s, wallTile) > 3) go(s, order, wallTile);
         const open = foes.filter((f) => BattleSim.range(s, f) <= 3 && battle.ramparts[f.x * 50 + f.y]?.side !== f.side).sort((a, b) => a.hits - b.hits)[0];
         // A blocker or defender in the open near our wall, just out of
-        // reach, is walked up to. Nothing further off is chased.
-        const near = open ? undefined : foes.filter((f) => battle.ramparts[f.x * 50 + f.y]?.side !== f.side && wallTile !== undefined && BattleSim.range(f, wallTile) <= 5).sort((a, b) => BattleSim.range(s, a) - BattleSim.range(s, b))[0];
+        // reach, is walked up to. Nothing further off is chased, and a
+        // creep without weapons only when it stands close to the squad
+        // (a blocker): with the next wall thirteen tiles inside, a ranged
+        // fighter ran through the gap alone after a hauler beside that
+        // wall and died (self-play).
+        const near = open ? undefined : foes.filter((f) => battle.ramparts[f.x * 50 + f.y]?.side !== f.side && wallTile !== undefined && BattleSim.range(f, wallTile) <= 5 && (BattleSim.parts(f, "attack") + BattleSim.parts(f, "ranged") > 0 || mine.some((u) => BattleSim.range(u, f) <= Tuning.SIEGE_STEP_UP_RANGE))).sort((a, b) => BattleSim.range(s, a) - BattleSim.range(s, b))[0];
         if (near && !leaving) order.move = near;
         if (open) order.ranged = open.id;
         else if (wall !== undefined && wallTile && BattleSim.range(s, wallTile) <= 3 && !leaving) order.wreck = wall;
