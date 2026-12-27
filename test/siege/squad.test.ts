@@ -63,6 +63,46 @@ describe("siege squad in the battle model", () => {
   // rampart with a melee defender in it, lost 130 a tick more than the
   // squad healed, and after twelve ticks the whole squad went home from
   // a wall it was breaking without a scratch.
+  it("does not let healers who wait for the wreckers stand in the wreckers' way, and sends no ranged fighter after a far hauler", () => {
+    const arsenal = Arsenal.of(5600, 0);
+    const at = (id: string, x: number, y: number, body: typeof arsenal.wrecker): Unit => ({ ...SiegeSim.squad({ ...arsenal, wrecker: body } as typeof arsenal, { wreckers: 1, healers: 0, ranged: 0 }, { x: x + 1, y: y + 1 })[0], id });
+    // A way one tile wide along y 25, rock on both sides. The healers
+    // stand in it, nearer to the wall than the wreckers behind them.
+    const units = [
+      at("h0", 10, 25, arsenal.healer), at("h1", 9, 25, arsenal.healer),
+      at("w0", 8, 25, arsenal.wrecker), at("w1", 7, 25, arsenal.wrecker),
+      at("gun", 6, 25, arsenal.ranged),
+    ];
+    // A hauler in the open beside the wall, far from all of them.
+    const hauler: Unit = { id: "hauler", side: 0, x: 23, y: 25, hits: 1000, body: [...Array<"tough">(5).fill("tough"), ...Array<"move">(5).fill("move")] };
+    const battle: Battle = { units: [...units, hauler], towers: [], ramparts: wallLine(300_000), blocked: (x: number, y: number) => x < 20 && y !== 25 };
+    const state = SquadBrain.start();
+    const brain = SquadBrain.policy({ ways: [way(25)], retreat }, state);
+    const moves = (): Record<string, boolean> => {
+      const o = brain(battle, 1).units;
+      return Object.fromEntries(units.map((u) => [u.id, o[u.id]?.move !== undefined]));
+    };
+    // At first the healers wait for the wreckers to lead.
+    const first = moves();
+    expect(first.w0 && first.w1, "the wreckers are sent on").toBe(true);
+    expect(first.h0 || first.h1, "the healers wait").toBe(false);
+    expect(first.gun, "the ranged fighter does not run after the hauler").toBe(false);
+    // The wreckers cannot pass and come no nearer: after a few ticks the
+    // healers go on ahead and clear the way.
+    for (let i = 1; i < Tuning.SIEGE_JAM_TICKS; i++) moves();
+    const later = moves();
+    expect(later.h0 && later.h1, "the healers go on").toBe(true);
+    // Once the wreckers have come nearer, the healers wait for them again.
+    for (const id of ["w0", "w1"]) units.find((u) => u.id === id)!.x += 1;
+    units.find((u) => u.id === "h0")!.x = 12;
+    units.find((u) => u.id === "h1")!.x = 11;
+    const after = moves();
+    expect(after.h0 || after.h1, "they wait again").toBe(false);
+    // A hauler close to the squad is a blocker, and is walked up to.
+    hauler.x = 16;
+    expect(brain(battle, 1).units.gun?.move, "a blocker close by").toBeDefined();
+  });
+
   it("moves its ranged fighter out of reach of a defender that keeps striking it from a rampart", () => {
     const arsenal = Arsenal.of(5600, 0);
     const at = (id: string, x: number, y: number, body: typeof arsenal.wrecker): Unit => ({ ...SiegeSim.squad({ ...arsenal, wrecker: body } as typeof arsenal, { wreckers: 1, healers: 0, ranged: 0 }, { x: x + 1, y: y + 1 })[0], id });

@@ -1220,6 +1220,13 @@ export const Tuning = {
   SIEGE_STUCK_TICKS: 50,
   // A front creep under this share of its health steps back, and comes
   // forward again above the second.
+  // Healers and ranged fighters wait for the wreckers to lead. When the
+  // wreckers have come no nearer to their tiles for this many ticks, the
+  // others are in their way and go on ahead until the wreckers move.
+  SIEGE_JAM_TICKS: 4,
+  // A ranged fighter steps up to an unarmed creep in the open only when
+  // it is this near to one of the squad.
+  SIEGE_STEP_UP_RANGE: 5,
   SIEGE_SWAP_BELOW: 0.5,
   SIEGE_SWAP_BACK: 0.9,
   // Siege creeps are wished for below every other wish, so they only
