@@ -1,3 +1,4 @@
+import { Raiders } from "../season/Raiders";
 import { Tuning } from "../config/Tuning";
 import { Logger } from "../kernel/Logger";
 import { KeeperWatch } from "../keepers/KeeperWatch";
@@ -515,7 +516,8 @@ export class Mover {
           const costs = detour && roomName === creep.pos.roomName ? RoomCosts.withCreeps(roomName, creep, edges) : RoomCosts.of(roomName, edges);
           // In a Source Keeper room the tiles a keeper reaches cost more
           // (keepers/KeeperWatch.ts); any other room comes back as it is.
-          return KeeperWatch.priced(roomName, costs) ?? new PathFinder.CostMatrix();
+          // (Season only: the tiles round a highway raider are closed.)
+          return Raiders.priced(roomName, KeeperWatch.priced(roomName, costs)) ?? new PathFinder.CostMatrix();
         },
       },
     );
