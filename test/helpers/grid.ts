@@ -89,6 +89,9 @@ export class GridCreep {
   count(type: string): number {
     return this.body.filter((p) => p.type === type).length;
   }
+  get room(): unknown {
+    return (this.world as unknown as { room(name: string): unknown }).room(this.pos.roomName);
+  }
   get memory(): CreepMemory {
     const all = Memory as unknown as { creeps?: Record<string, CreepMemory> };
     if (!all.creeps) all.creeps = {};

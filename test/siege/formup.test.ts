@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { writeFileSync } from "node:fs";
+import { Orders } from "../../src/combat/BattleSim";
 import { FormUp, Form } from "../../src/siege/FormUp";
+import { SiegeAdapter } from "../../src/siege/SiegeAdapter";
 import { SiegeMap } from "../../src/siege/EntryScore";
 import { Grid, GridCreep, GridPos } from "../helpers/grid";
 
@@ -116,5 +118,53 @@ describe("a siege squad forming up inside the target room", () => {
     const tiles = FormUp.tiles(tight, { x: 5, y: 1 }, 8);
     expect(tiles.length).toBeGreaterThan(0);
     for (const t of tiles) expect(Math.min(...map.barriers.map((b) => Math.max(Math.abs(b.x - t.x), Math.abs(b.y - t.y))))).toBeGreaterThanOrEqual(1);
+  });
+});
+
+// The next step, from the rerun of that self-play match: formed up in a
+// line along the passage, the squad never advanced. Wreckers stood on
+// the healers' tiles and waited for the healers; the game's moveTo
+// counts every creep as a wall, so nobody could pass, and one wrecker
+// set off round the whole room alone.
+describe("a siege squad advancing from its line to the wall", () => {
+  // As it stood in the rerun: w wrecker, h healer, r ranged, x 8 to 15.
+  const LINE = ["w", "h", "w", "h", "h", "h", "r", "w"];
+  const GOAL: Record<string, Array<{ x: number; y: number }>> = {
+    w: [{ x: 8, y: 2 }, { x: 9, y: 2 }, { x: 7, y: 2 }],
+    h: [{ x: 8, y: 1 }, { x: 9, y: 1 }, { x: 7, y: 1 }, { x: 10, y: 1 }],
+    r: [{ x: 6, y: 1 }],
+  };
+  function advance(how: "stock" | "squad", ticks: number): { arrivedAt: number; strayed: number } {
+    const { grid } = world();
+    const creeps = LINE.map((kind, i) => grid.add(`${kind}${i}`, 8 + i, 1, TARGET, ["work", "work", "move", "move"]));
+    const left = { w: [...GOAL.w], h: [...GOAL.h], r: [...GOAL.r] } as Record<string, Array<{ x: number; y: number }>>;
+    const goal = new Map(creeps.map((c) => [c.id, left[c.name[0]].shift()!]));
+    let arrivedAt = -1;
+    let strayed = 0;
+    for (let t = 0; t < ticks; t++) {
+      if (how === "squad") {
+        const orders: Orders = { units: Object.fromEntries(creeps.map((c) => [c.id, { move: goal.get(c.id) }])), towers: [] };
+        SiegeAdapter.applyAll(creeps as unknown as Creep[], orders);
+      } else {
+        for (const c of creeps) {
+          const to = goal.get(c.id)!;
+          if (c.pos.x !== to.x || c.pos.y !== to.y) c.moveTo(new GridPos(to.x, to.y, TARGET), { range: 0, reusePath: 0, maxRooms: 1 });
+        }
+      }
+      grid.tick();
+      strayed = Math.max(strayed, ...creeps.map((c) => (c.pos.roomName === TARGET ? c.pos.x - 15 : 99)));
+      if (arrivedAt < 0 && creeps.every((c) => c.pos.x === goal.get(c.id)!.x && c.pos.y === goal.get(c.id)!.y)) arrivedAt = t + 1;
+    }
+    return { arrivedAt, strayed };
+  }
+
+  it("gets every creep to its place by changing places in the passage, where the game's own moveTo leaves them stuck", () => {
+    const stock = advance("stock", 40);
+    const squad = advance("squad", 40);
+    if (process.env.FORMUP_OUT) writeFileSync(`${process.env.FORMUP_OUT}.advance`, JSON.stringify({ stock, squad }));
+    expect(stock.arrivedAt, "the old way never gets there").toBe(-1);
+    expect(squad.arrivedAt).toBeGreaterThan(0);
+    expect(squad.arrivedAt).toBeLessThanOrEqual(20);
+    expect(squad.strayed, "nobody leaves the passage").toBeLessThanOrEqual(0);
   });
 });
