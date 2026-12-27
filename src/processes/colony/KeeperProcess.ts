@@ -296,7 +296,7 @@ export class KeeperProcess extends ColonyChild {
       if (range <= 1 && live(ATTACK)) creep.attack(keeper);
       else {
         if (hurt && heals) creep.heal(creep);
-        if (range > 1) creep.moveTo(keeper, { reusePath: 3, range: 1 });
+        if (range > 1) creep.moveTo(keeper, { reusePath: 3, range: 1, maxRooms: 1 });
       }
       if (range <= 3 && live(RANGED_ATTACK)) creep.rangedAttack(keeper);
       return;
@@ -305,7 +305,7 @@ export class KeeperProcess extends ColonyChild {
     // keeper does not chase, so the distance is the hunter's to keep.
     if (hurt && heals) creep.heal(creep);
     if (range <= 3 && live(RANGED_ATTACK)) creep.rangedAttack(keeper);
-    if (range > 3) creep.moveTo(keeper, { reusePath: 3, range: 3 });
+    if (range > 3) creep.moveTo(keeper, { reusePath: 3, range: 3, maxRooms: 1 });
     else if (range < 3) {
       const away = KeeperWatch.stepAway(creep, [keeper.pos], 3);
       if (away) creep.move(away);
@@ -681,7 +681,7 @@ export class KeeperProcess extends ColonyChild {
       if (range <= 1) creep.attack(target);
       else {
         if (creep.hits < creep.hitsMax && live(HEAL)) creep.heal(creep);
-        creep.moveTo(target, { reusePath: 0, range: 1 });
+        creep.moveTo(target, { reusePath: 0, range: 1, maxRooms: 1 });
       }
       if (range <= 3 && live(RANGED_ATTACK)) creep.rangedAttack(target);
       return true;
@@ -698,7 +698,7 @@ export class KeeperProcess extends ColonyChild {
     if (tooNear.length > 0) {
       const away = KeeperWatch.stepAway(creep, [...strikers, ...keepers], 4);
       if (away) creep.move(away);
-    } else if (range > 3) creep.moveTo(target, { reusePath: 0, range: 3 });
+    } else if (range > 3) creep.moveTo(target, { reusePath: 0, range: 3, maxRooms: 1 });
     return true;
   }
 

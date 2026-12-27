@@ -605,6 +605,14 @@ export class GuardProcess extends ColonyChild {
     }
     if (!reach.ok) return;
     delete creep.memory.task;
+    // RULE: every walk of the fight is searched in this room alone.
+    // Seen live: a guard came in by one of two openings in the border,
+    // its target stood behind rock nearer the other one, and the game's
+    // search found the short way: out over the border and in again by
+    // the other opening. On the border tile that is no step at all, so
+    // the guard stood still, was carried out, was sent back in by its
+    // travel task, and went back and forth every tick until the
+    // Invader died of age.
     if (parts(creep, ATTACK) > 0) {
       if (range <= 1) creep.attack(target);
       else {
@@ -616,7 +624,7 @@ export class GuardProcess extends ColonyChild {
           const hurt = creep.hits < creep.hitsMax ? creep : (creep.room.find(FIND_MY_CREEPS) as Creep[]).filter((c) => c.hits < c.hitsMax && creep.pos.getRangeTo(c) <= 1).sort((a, b) => a.hits / a.hitsMax - b.hits / b.hitsMax)[0];
           if (hurt) creep.heal(hurt);
         }
-        creep.moveTo(target, { reusePath: 3, range: 1 });
+        creep.moveTo(target, { reusePath: 3, range: 1, maxRooms: 1 });
       }
       return;
     }
@@ -632,8 +640,8 @@ export class GuardProcess extends ColonyChild {
         clamp(creep.pos.y + Math.sign(creep.pos.y - striker.pos.y || 1) * 5),
         creep.pos.roomName,
       );
-      creep.moveTo(away, { reusePath: 0, range: 1 });
-    } else if (range > 3) creep.moveTo(target, { reusePath: 3, range: 3 });
+      creep.moveTo(away, { reusePath: 0, range: 1, maxRooms: 1 });
+    } else if (range > 3) creep.moveTo(target, { reusePath: 3, range: 3, maxRooms: 1 });
   }
 
   override status(): string {
