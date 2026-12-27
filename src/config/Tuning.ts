@@ -1225,6 +1225,13 @@ export const Tuning = {
   // Siege creeps are wished for below every other wish, so they only
   // use spawn time nothing else wants.
   SIEGE_SPAWN_PRIORITY: -10,
+  // Once this share of a squad stands, its last creeps are asked for at
+  // the second priority: above remote miners' and remote haulers'
+  // replacements (46, 45) and upgraders, below everything the home room
+  // itself runs on. A squad paid for and left unfinished is the dearer
+  // loss.
+  SIEGE_FINISH_SHARE: 0.66,
+  SIEGE_FINISH_PRIORITY: 46.5,
   // A siege is fed only while the home room's storage holds its defence
   // reserve plus this much.
   SIEGE_SPARE_ENERGY: 20000,
@@ -1241,6 +1248,9 @@ export const Tuning = {
   // energy to spare, is not waited for any further (a creep of 50 parts
   // takes 150 ticks to make, so two creeps' time).
   SIEGE_GATHER_STALL: 300,
+  // With less than this much life to spare on its oldest creep (one
+  // more creep's making time), a squad short only of wreckers goes.
+  SIEGE_GATHER_LAST_CALL: 150,
   // The spot where a squad waits at home is worked out again this often
   // (buildings change).
   SIEGE_WAIT_SPOT_TICKS: 1500,

@@ -341,7 +341,12 @@ export class SiegeProcess extends Process {
     return Math.max((hit.rooms + 1) * Tuning.SIEGE_TICKS_PER_ROOM, Math.ceil(walked * Tuning.SIEGE_WALK_MARGIN));
   }
 
-  private wishes(room: string, op: Op, on: boolean): void {
+  // `finish`: most of the squad stands already. Its last creeps are then
+  // asked for ahead of the room's replacements for remote crews and its
+  // upgraders (never ahead of its own miners, haulers, builders or
+  // defence): a squad left one creep short for 300 ticks while the spawns
+  // made remote haulers cost 60,000 energy and never marched (self-play).
+  private wishes(room: string, op: Op, on: boolean, finish = false): void {
     const home = op.home;
     if (!home) return;
     for (const [slot, kind] of KINDS) {
@@ -356,7 +361,7 @@ export class SiegeProcess extends Process {
         role: "siege",
         kind: `${kind}${op.tier ? op.tier : ""}` as SiegeBodyKind,
         want,
-        priority: Tuning.SIEGE_SPAWN_PRIORITY,
+        priority: finish ? Tuning.SIEGE_FINISH_PRIORITY : Tuning.SIEGE_SPAWN_PRIORITY,
         fullOnly: true,
         // Replaced early enough that the new creep overlaps the old.
         lead: this.travelTicks(home, room) + 150 + Tuning.SIEGE_OVERLAP_TICKS,
@@ -506,13 +511,13 @@ export class SiegeProcess extends Process {
 
     if (op.state === "gather") {
       const no = this.spare(home);
-      this.wishes(room, op, !no && op.spent < (op.budget ?? Infinity));
+      const want = (op.squad?.w ?? 0) + (op.squad?.h ?? 0) + (op.squad?.r ?? 0);
+      this.wishes(room, op, !no && op.spent < (op.budget ?? Infinity), fighters.length >= Math.ceil(want * Tuning.SIEGE_FINISH_SHARE));
       const wait = SiegeProcess.waitingSpot(home);
       for (const c of fighters) {
         if (c.pos.roomName !== home) this.send(c, home, "gathering for a siege");
         else if (wait && !c.memory.task && Math.max(Math.abs(c.pos.x - wait.x), Math.abs(c.pos.y - wait.y)) > Tuning.PARKING_RANGE) c.memory.task = { t: "park", id: "", x: wait.x, y: wait.y, by: this.label, why: "gathering for a siege, clear of the spawns and storage" };
       }
-      const want = (op.squad?.w ?? 0) + (op.squad?.h ?? 0) + (op.squad?.r ?? 0);
       const need = this.travelTicks(home, room) + Tuning.SIEGE_MIN_LIFE;
       const failed = this.boostAll(op, home, fighters);
       if (failed) {
@@ -529,7 +534,12 @@ export class SiegeProcess extends Process {
         // happened again 3,000 ticks later: 130,000 energy for nothing.
         if (!op.grew || op.grew.n !== fighters.length || op.grew.at < op.since) op.grew = { n: fighters.length, at: Game.time };
         const stalled = !no && fighters.length > 0 && Game.time - op.grew.at > Tuning.SIEGE_GATHER_STALL;
-        const late = Game.time - op.since > Tuning.SIEGE_GATHER_TICKS;
+        // The oldest creep sets the clock: once it has less life to
+        // spare than one more creep takes to make, waiting cannot help,
+        // and once it has none the squad as it stands cannot go at all.
+        const slack = fighters.length > 0 ? Math.min(...fighters.map((c) => c.ticksToLive ?? CREEP_LIFE_TIME)) - need : Infinity;
+        const lastCall = slack < Tuning.SIEGE_GATHER_LAST_CALL;
+        const late = Game.time - op.since > Tuning.SIEGE_GATHER_TICKS || slack < 0;
         const role = (c: Creep): "w" | "h" | "r" => (c.body.some((p) => p.type === WORK) ? "w" : c.body.some((p) => p.type === RANGED_ATTACK) ? "r" : "h");
         const have = { w: 0, h: 0, r: 0 };
         for (const c of fighters) have[role(c)]++;
@@ -537,9 +547,9 @@ export class SiegeProcess extends Process {
         // Short of wreckers only, and by no more than a third of them:
         // the wall takes longer, the healing is what it was sized to be.
         const goShort = have.h >= sq.h && have.r >= sq.r && have.w < sq.w && have.w >= Math.max(1, Math.ceil((sq.w * 2) / 3)) && fighters.every((c) => (c.ticksToLive ?? 0) >= need && this.fit(op, c));
-        if ((stalled || late) && goShort) {
+        if ((stalled || late || lastCall) && goShort) {
           op.stage = this.stagingRoom(home, room);
-          this.tell(room, op, `no further creep could be made for ${Game.time - op.grew.at} ticks. The squad goes ${sq.w - have.w} wrecker(s) short, with ${have.w} of ${sq.w}: the wall takes longer, the healing is as planned.`);
+          this.tell(room, op, `${stalled ? `no further creep could be made for ${Game.time - op.grew.at} ticks` : "its first creeps cannot wait for another to be made"}. The squad goes ${sq.w - have.w} wrecker(s) short, with ${have.w} of ${sq.w}: the wall takes longer, the healing is as planned.`);
           this.set(room, op, "march", `the squad of ${fighters.length} goes ${sq.w - have.w} wrecker(s) short`);
           delete op.grew;
         } else if (stalled || late) {
@@ -562,7 +572,7 @@ export class SiegeProcess extends Process {
       for (const c of op.regroup ? this.cover(room, op, fighters) : fighters) this.send(c, stage, `meeting in ${stage} before ${room}`);
       SiegeProcess.clearDoor(fighters, stage);
       this.guard(room, fighters);
-      if (op.regroup) this.wishes(room, op, !this.spare(home));
+      if (op.regroup) this.wishes(room, op, !this.spare(home), true);
       const met = fighters.length > 0 && fighters.every((c) => c.pos.roomName === stage && !c.memory.task);
       if (op.regroup && !met) this.block(room, op, home, all);
       // The walk to the meeting room has a time limit: several times the

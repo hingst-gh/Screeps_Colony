@@ -292,7 +292,7 @@ describe("SiegeProcess: a siege from start to finish", () => {
   // first were too old, twice, for 130,000 energy and no march.
   it("does not wait at home for a squad that stops growing: one wrecker short it goes, short of a healer it rests", () => {
     const hasPart = (c: SimCreep, part: string): boolean => c.body.some((p) => ((p as { type?: string }).type ?? p) === part);
-    for (const missing of ["work", "heal"]) {
+    for (const missing of ["work", "heal", "work, with the first creeps old"]) {
       const sim = world();
       const kernel = boot(sim);
       run(kernel, sim, 5);
@@ -301,19 +301,40 @@ describe("SiegeProcess: a siege from start to finish", () => {
       const starve = (): boolean => {
         const want = op()?.squad;
         if (!want || op()?.state !== "gather") return false;
-        const kind = siegeCreeps(sim).filter((c) => hasPart(c, missing) && (missing === "work" || !hasPart(c, "ranged_attack")));
-        const most = (missing === "work" ? want.w : want.h) - 1;
+        const part = missing.startsWith("work") ? "work" : "heal";
+        const kind = siegeCreeps(sim).filter((c) => hasPart(c, part) && (part === "work" || !hasPart(c, "ranged_attack")));
+        const most = (part === "work" ? want.w : want.h) - 1;
         for (const c of kind.slice(most)) sim.creeps.splice(sim.creeps.indexOf(c), 1);
+        const stand = siegeCreeps(sim).filter((c) => c.body.length > 1 && !c.spawning);
+        const all = want.w + want.h + want.r;
+        // The last third is asked for ahead of remote crews' replacements.
+        const asked = Memory.colonies![HOME].spawn[`siege:${TARGET}:w`]?.priority;
+        // (A creep made this tick is counted from the next.)
+        const share = Math.ceil(all * Tuning.SIEGE_FINISH_SHARE);
+        if (asked !== undefined && stand.length < share) expect(asked, `${stand.length} of ${all}`).toBe(Tuning.SIEGE_SPAWN_PRIORITY);
+        if (asked !== undefined && stand.length > share) expect(asked, `${stand.length} of ${all}`).toBe(Tuning.SIEGE_FINISH_PRIORITY);
+        // The third case: all but the last wrecker stand, and the first
+        // creep has little life to spare.
+        if (missing.endsWith("old") && stand.length === all - 1 && !aged) {
+          aged = Game.time;
+          stand[0].ticksToLive = 800;
+        }
         return false;
       };
+      let aged = 0;
       run(kernel, sim, 4000, () => starve() || (op()?.state !== undefined && !["scout", "gather"].includes(op()!.state)));
       const text = `${missing}: ${Explain.explain(kernel, "Siege")}`;
-      if (missing === "work") {
+      if (missing.startsWith("work")) {
         expect(op()?.squad?.w, text).toBe(3);
         expect(op()?.state, text).toBe("march");
         expect(op()?.why).toMatch(/goes 1 wrecker\(s\) short/);
         expect(sim.notifications.join("\n")).toMatch(/goes 1 wrecker\(s\) short, with 2 of 3/);
         expect(Game.time - op()!.since).toBeLessThan(5);
+        // Old creeps: it goes at once, not after the 300 quiet ticks.
+        if (aged) {
+          expect(op()!.since - aged, text).toBeLessThan(Tuning.SIEGE_GATHER_STALL / 2);
+          expect(sim.notifications.join("\n")).toMatch(/its first creeps cannot wait for another to be made/);
+        } else expect(sim.notifications.join("\n")).toMatch(/no further creep could be made for \d+ ticks/);
       } else {
         expect(op()?.state, text).toBe("leave");
         expect(op()?.why, text).toMatch(/only \d+ of \d+ creeps could be made/);
