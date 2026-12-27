@@ -1344,14 +1344,15 @@ export const Tuning = {
   // The stop rule's allowance for a squad out of shape: while healers
   // within this range of the struck creep would cover the damage if
   // they stood beside it, the creep falls back to them and the ticks
-  // are not counted, for at most this many ticks in one spell.
+  // are not counted, for at most this many ticks in one spell. Ten
+  // tiles: a creep that strayed that far is called back, not given up.
   // A squad may take this many times the estimated walk (plus the
   // regroup wait) to meet next door; after that the way counts as shut.
   // After this many squads in a row that never met, no more are made.
   SIEGE_MARCH_FACTOR: 4,
   SIEGE_UNMET_LIMIT: 2,
-  SIEGE_CLOSE_RANGE: 5,
-  SIEGE_CLOSE_TICKS: 6,
+  SIEGE_CLOSE_RANGE: 10,
+  SIEGE_CLOSE_TICKS: 8,
   // Nukes. The squad for a room with a nuke of ours in flight is made
   // this many ticks (plus the walk) before the landing, and waits next
   // door until it has landed. From this much stored energy the defender

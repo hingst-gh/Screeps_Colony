@@ -450,7 +450,7 @@ export class SiegeProcess extends Process {
 
     if (op.state === "gather") {
       const no = this.spare(home);
-      this.wishes(room, op, !no);
+      this.wishes(room, op, !no && op.spent < (op.budget ?? Infinity));
       for (const c of fighters) {
         const spawn = this.spawnIn(home);
         if (c.pos.roomName !== home) this.send(c, home, "gathering for a siege");
@@ -659,9 +659,19 @@ export class SiegeProcess extends Process {
     op.squad = d.squad;
     if (d.shoot) op.shoot = true;
     else delete op.shoot;
+    // The budget is for the siege, not for each try: what earlier
+    // squads cost stays counted, and a try that would go past it is not
+    // begun. Naming the room again grants a new one.
+    const budget = Math.max(op.budget ?? 0, (d.cost ?? 0) * Tuning.SIEGE_BUDGET_SQUADS);
+    if (op.spent > 0 && op.spent + (d.cost ?? 0) > budget) {
+      op.retry = Game.time + Tuning.SIEGE_MET_TICKS * 50;
+      this.set(room, op, "wait", `the budget is spent: ${op.spent} energy of at most ${budget}, and another squad costs ${d.cost}; resting until called again`);
+      this.tell(room, op, `${op.spent} energy of its budget of ${budget} is spent and another squad would cost ${d.cost}. No more are made; call besiege("${room}") again to grant a new budget.`);
+      return;
+    }
     op.cost = d.cost;
     d.why += this.forAlly(room, op, facts, energy, tier);
-    op.budget = (op.cost ?? 0) * Tuning.SIEGE_BUDGET_SQUADS;
+    op.budget = budget;
     this.set(room, op, "gather", tier > 0 ? `${d.why}; boosted, tier ${tier}` : d.why);
     return;
   }
@@ -1227,10 +1237,21 @@ export class SiegeProcess extends Process {
     }
     // Nobody of the squad is inside any more: those next door wait for a
     // whole squad, for a limited time, then the siege is given up for now.
-    if (inside.length === 0 && Game.time - op.since >= 5 && !waiting.some((c) => c.memory.task?.room === room)) {
+    // Creeps on their way in count as absent too: where the way cannot
+    // be walked they would be on their way for ever, and be replaced as
+    // they die of age until the budget is gone (seen in self-play, with
+    // the squad meeting at home). The limit allows for the walk.
+    if (inside.length === 0 && Game.time - op.since >= 5) {
       op.alone ??= Game.time;
-      if (Game.time - op.alone > Tuning.SIEGE_STAGING_WAIT) {
-        this.tell(room, op, `the squad is gone from the room and no whole squad gathered next door in ${Tuning.SIEGE_STAGING_WAIT} ticks. Those left come home.`);
+      const limit = Math.max(Tuning.SIEGE_STAGING_WAIT, this.travelTicks(stage, room) * Tuning.SIEGE_MARCH_FACTOR);
+      if (Game.time - op.alone > limit) {
+        // Nobody of this entry was ever inside: the way is shut.
+        if (op.arrived?.since !== op.since) {
+          op.unmet = (op.unmet ?? 0) + 1;
+          this.tell(room, op, `nobody of the squad reached the room within ${limit} ticks of setting out from ${stage}: the way cannot be walked, it seems. Those left come home.`);
+          return this.set(room, op, "leave", `nobody reached the room within ${limit} ticks`);
+        }
+        this.tell(room, op, `the squad is gone from the room and no whole squad gathered next door in ${limit} ticks. Those left come home.`);
         return this.set(room, op, "leave", "no whole squad could be gathered again");
       }
     } else delete op.alone;

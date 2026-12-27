@@ -15,6 +15,16 @@ const STEP_OF: Record<number, [number, number]> = { 1: [0, -1], 2: [1, -1], 3: [
 // Directions as the game numbers them, from 1 at the top, clockwise.
 const STEP: Record<string, DirectionConstant> = { "0,-1": 1, "1,-1": 2, "1,0": 3, "1,1": 4, "0,1": 5, "-1,1": 6, "-1,0": 7, "-1,-1": 8 };
 
+// What a standing creep of the squad costs a path that could go round it.
+const MATE_COST = 4;
+
+interface Ctx {
+  squad: Creep[];
+  orders: Orders;
+  swapped: Set<string>;
+  costs?: CostMatrix; // the room for this tick's paths, built once
+}
+
 export class SiegeAdapter {
   // A creep as the battle model sees it. Boosts become a multiplier for
   // each kind of part (the average, where only some parts are boosted).
@@ -72,7 +82,7 @@ export class SiegeAdapter {
   }
 
   // Carries out one creep's order. Returns what it did, for the log.
-  static apply(creep: Creep, order: Order | undefined, safe?: Set<number>, ctx?: { squad: Creep[]; orders: Orders; swapped: Set<string> }): string[] {
+  static apply(creep: Creep, order: Order | undefined, safe?: Set<number>, ctx?: Ctx): string[] {
     const did: string[] = [];
     if (!order) return did;
     const room = creep.room;
@@ -149,7 +159,7 @@ export class SiegeAdapter {
           did.push("move");
         }
       } else if (step) creep.move(step as DirectionConstant);
-      else creep.moveTo(new RoomPosition(x, y, room.name), { reusePath: far ? 3 : 0, range: 0, maxRooms: 1 });
+      else if (!ctx || !SiegeAdapter.blockStep(creep, { x, y }, ctx)) creep.moveTo(new RoomPosition(x, y, room.name), { reusePath: far ? 3 : 0, range: 0, maxRooms: 1 });
       did.push("move");
     }
     return did;
@@ -158,12 +168,75 @@ export class SiegeAdapter {
   // `safe`: the tiles a squad that shoots from a distance may walk on
   // (EntryScore.safeGround). Its creeps then keep to those tiles.
   static applyAll(squad: Creep[], orders: Orders, safe?: Set<number>): void {
-    const ctx = { squad, orders, swapped: new Set<string>() };
+    const ctx: Ctx = { squad, orders, swapped: new Set<string>() };
     for (const creep of squad) {
       // One that changed places this tick has moved already.
       if (ctx.swapped.has(creep.id)) SiegeAdapter.apply(creep, { ...orders.units[creep.id], move: undefined }, safe, ctx);
       else SiegeAdapter.apply(creep, orders.units[creep.id], safe, ctx);
     }
+  }
+
+  // One step toward a tile for a creep of a squad, the squad's own
+  // creeps not counted as closed ground.
+  //
+  // WHY: the game's own moveTo treats every creep as a wall. In a
+  // passage one tile wide (seen in self-play: the strip between the
+  // room's edge and the defender's ramparts) a squad standing in line
+  // then has no way past itself: wreckers waited for healers whose
+  // tiles the wreckers stood on, and one creep set off on a way round
+  // through the whole room, alone under the towers.
+  //
+  // RULE: the path is laid as if the squad were not there (a mate
+  // standing still costs a little, so free ground is preferred). Where
+  // the next tile holds a mate that stands still, the two change
+  // places; where it holds one that is moving, the step is ordered and
+  // succeeds if the mate gets away. The room's edge is never walked.
+  // Returns false when no step could be found, for the caller to fall
+  // back on moveTo.
+  private static blockStep(creep: Creep, to: { x: number; y: number }, ctx: Ctx): boolean {
+    const room = creep.room;
+    if (!ctx.costs) {
+      const costs = new PathFinder.CostMatrix();
+      const closed: Array<{ x: number; y: number }> = [];
+      for (const s of room.find(FIND_STRUCTURES)) {
+        if (s.structureType === STRUCTURE_ROAD) costs.set(s.pos.x, s.pos.y, 1);
+        else if (s.structureType === STRUCTURE_CONTAINER) continue;
+        else if (s.structureType === STRUCTURE_RAMPART) {
+          const rampart = s as StructureRampart;
+          if (!rampart.my && !rampart.isPublic) closed.push(s.pos);
+        } else closed.push(s.pos);
+      }
+      const ours = new Set(ctx.squad.map((c) => c.id));
+      for (const c of room.find(FIND_CREEPS)) if (!ours.has(c.id)) closed.push(c.pos);
+      for (const c of ctx.squad) {
+        if (c.pos.roomName !== room.name || !SiegeAdapter.rests(c, ctx.orders.units[c.id])) continue;
+        costs.set(c.pos.x, c.pos.y, MATE_COST);
+      }
+      for (const p of closed) costs.set(p.x, p.y, 255);
+      for (let i = 0; i < 50; i++) {
+        costs.set(i, 0, 255);
+        costs.set(i, 49, 255);
+        costs.set(0, i, 255);
+        costs.set(49, i, 255);
+      }
+      ctx.costs = costs;
+    }
+    const costs = ctx.costs;
+    const found = PathFinder.search(creep.pos, { pos: new RoomPosition(to.x, to.y, room.name), range: 0 }, { maxRooms: 1, plainCost: 1, swampCost: 5, maxOps: 2000, roomCallback: (name: string) => (name === room.name ? costs : false) });
+    const next = found.path[0];
+    if (!next || next.roomName !== room.name) return false;
+    const dir = STEP[`${next.x - creep.pos.x},${next.y - creep.pos.y}`];
+    if (!dir) return false;
+    const mate = ctx.squad.find((c) => c.id !== creep.id && c.pos.roomName === room.name && c.pos.x === next.x && c.pos.y === next.y);
+    if (mate && SiegeAdapter.rests(mate, ctx.orders.units[mate.id])) {
+      // One change of places a tick for each creep.
+      if (ctx.swapped.has(mate.id) || ctx.swapped.has(creep.id)) return true;
+      mate.move((((dir + 3) % 8) + 1) as DirectionConstant);
+      ctx.swapped.add(mate.id);
+      ctx.swapped.add(creep.id);
+    }
+    creep.move(dir);
+    return true;
   }
 
   // Whether a creep is told to stay where it is this tick.

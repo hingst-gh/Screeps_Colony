@@ -1343,7 +1343,7 @@ describe("SiegeProcess.decide", () => {
   });
 
   it("counts the defenders the scout saw: their blows at the wall, their shots, their mending", () => {
-    const sim = world({ tower: true });
+    const sim = world({ tower: true, sources: 1 });
     sim.addCreep("foeMelee", [...Array<string>(10).fill("attack"), ...Array<string>(10).fill("move")], 31, 31, "Foe", TARGET);
     sim.addCreep("foeArcher", [...Array<string>(5).fill("ranged_attack"), ...Array<string>(5).fill("move")], 32, 31, "Foe", TARGET);
     sim.addCreep("foeBuilder", ["work", "work", "work", "carry", "move"], 31, 32, "Foe", TARGET);
@@ -1352,6 +1352,11 @@ describe("SiegeProcess.decide", () => {
     expect(facts.defenders.map((u) => u.id).length).toBe(2);
     expect(facts.builders).toBe(1);
     expect(facts.map).toMatchObject({ melee: 300, shots: 50, repair: 300, armed: 2 });
+    // Mending is limited by energy: 100 hits for each, and a room with
+    // one source and nothing stored earns 10 a tick.
+    for (let i = 0; i < 6; i++) sim.addCreep(`foeWorker${i}`, ["work", "work", "work", "work", "work", "carry", "move"], 20 + i, 40, "Foe", TARGET);
+    expect(SiegeScan.scan(sim.roomOf(TARGET) as Room).map.repair).toBe(1000);
+    for (let i = 0; i < 6; i++) sim.creeps.splice(sim.creeps.findIndex((c) => c.name === `foeWorker${i}`), 1);
     // The same room with and without them: more damage to heal, so more healers.
     const bare = SiegeProcess.decide({ ...facts, defenders: [], map: { ...facts.map, melee: 0, shots: 0, armed: 0, repair: 0 } }, 5600, 1000, 2);
     const held = SiegeProcess.decide(facts, 5600, 1000, 2);

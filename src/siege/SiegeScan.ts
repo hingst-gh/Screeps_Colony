@@ -83,6 +83,14 @@ export class SiegeScan {
       if (attack > 0) brawlers.push({ blow: attack, hits: c.hitsMax });
       shots += ranged;
     }
+    // WORK parts are the ceiling, energy the limit: mending costs one
+    // energy for 100 hits, and the room has what its sources earn (10 a
+    // tick each) and what is stored, spread over a squad's working
+    // time. Without this every miner and upgrader counted as mending
+    // the wall at full rate, and a level 4 room looked unbreakable to a
+    // level 8 squad (seen in self-play).
+    const fed = (room.find(FIND_SOURCES).length * 10 + stored / Tuning.SIEGE_WORKING_TICKS) * 100;
+    mending = Math.min(mending, Math.round(fed));
     if (mending > 0) map.repair = mending;
     if (defenders.length > 0) {
       map.armed = defenders.length;
