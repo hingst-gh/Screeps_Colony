@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Conduct } from "../../src/conduct/Conduct";
+import { ColonyStore } from "../../src/colony/ColonyStore";
 import { Tuning } from "../../src/config/Tuning";
 import { CreepRunner } from "../../src/creeps/CreepRunner";
 import { Explain } from "../../src/kernel/Explain";
@@ -307,12 +308,9 @@ describe("SiegeProcess: a siege from start to finish", () => {
         for (const c of kind.slice(most)) sim.creeps.splice(sim.creeps.indexOf(c), 1);
         const stand = siegeCreeps(sim).filter((c) => c.body.length > 1 && !c.spawning);
         const all = want.w + want.h + want.r;
-        // The last third is asked for ahead of remote crews' replacements.
+        // Never ahead of anything else the room makes (the owner's rule).
         const asked = Memory.colonies![HOME].spawn[`siege:${TARGET}:w`]?.priority;
-        // (A creep made this tick is counted from the next.)
-        const share = Math.ceil(all * Tuning.SIEGE_FINISH_SHARE);
-        if (asked !== undefined && stand.length < share) expect(asked, `${stand.length} of ${all}`).toBe(Tuning.SIEGE_SPAWN_PRIORITY);
-        if (asked !== undefined && stand.length > share) expect(asked, `${stand.length} of ${all}`).toBe(Tuning.SIEGE_FINISH_PRIORITY);
+        if (asked !== undefined) expect(asked, `${stand.length} of ${all}`).toBe(Tuning.SIEGE_SPAWN_PRIORITY);
         // The third case: all but the last wrecker stand, and the first
         // creep has little life to spare.
         if (missing.endsWith("old") && stand.length === all - 1 && !aged) {
@@ -350,6 +348,30 @@ describe("SiegeProcess: a siege from start to finish", () => {
         expect(op()?.state).toBe("scout");
       }
     }
+  });
+
+  it("sizes a squad on the spawn time the room's own crews leave free, and asks for it below everything else", () => {
+    const sim = world({ extensions: 60, spawns: 2 });
+    const kernel = boot(sim);
+    run(kernel, sim, 50);
+    // What the room's own standing wishes take is taken off its spawns.
+    const before = SiegeProcess.freeSpawns(HOME);
+    expect(before).toBeGreaterThan(0);
+    expect(before).toBeLessThan(2);
+    // Remote crews that keep one more spawn busy leave that much less.
+    ColonyStore.request(HOME, { key: "test:remote", role: "remoteHauler", kind: "hauler", want: 10, priority: 45, by: "test", reason: "test" });
+    const after = SiegeProcess.freeSpawns(HOME);
+    expect(after).toBeLessThan(before - 0.5);
+    // The siege's own wishes are not counted against it.
+    ColonyStore.request(HOME, { key: `siege:${TARGET}:w`, role: "siege", kind: "siegeWrecker", want: 5, priority: Tuning.SIEGE_SPAWN_PRIORITY, by: "test", reason: "test" });
+    expect(SiegeProcess.freeSpawns(HOME)).toBe(after);
+    // A squad of 500 parts: 938 ticks from two idle spawns and 1,875 from
+    // one (the rule of thumb, a quarter lost), 985 from 1.6 spawns of
+    // spare time and 15,750 from a tenth of one (measured, 5% lost).
+    expect(SiegeProcess.making(500, 2)).toBe(938);
+    expect(SiegeProcess.making(500, 1)).toBe(1875);
+    expect(SiegeProcess.making(500, 1.6)).toBe(985);
+    expect(SiegeProcess.making(500, 0.1)).toBe(15750);
   });
 
   it("calls a squad that never reaches its meeting room home, and makes no third one", () => {

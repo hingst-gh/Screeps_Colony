@@ -1,3 +1,4 @@
+import { SpawnLedger } from "../colony/SpawnLedger";
 import { ColonyStore } from "../colony/ColonyStore";
 import { BLOCK, SafeModeBlock } from "./SafeModeBlock";
 import { Tuning } from "../config/Tuning";
@@ -86,8 +87,8 @@ export class SiegeProcess extends Process {
       if (h > all.first.support.length + 2) return { go: false, why: `the ${Math.round(taken)} damage a tick there needs ${h} healers, more than fit beside the fighters` };
       const squad = { w: 0, h, r };
       const parts = h * Arsenal.parts_(arsenal.healer).length + r * Arsenal.parts_(arsenal.ranged).length;
-      const making = Math.ceil((parts * CREEP_SPAWN_TIME * Tuning.SIEGE_GATHER_SLACK) / Math.max(1, spawns));
-      if (making > CREEP_LIFE_TIME - workingTicks + Tuning.SIEGE_GATHER_SPARE) return { go: false, why: `the squad of ${h + r} takes about ${making} ticks to make with ${spawns} spawn${spawns === 1 ? "" : "s"}` };
+      const making = SiegeProcess.making(parts, spawns);
+      if (making > CREEP_LIFE_TIME - workingTicks + Tuning.SIEGE_GATHER_SPARE) return { go: false, why: `the squad of ${h + r} takes about ${making} ticks to make from the ${Math.round(spawns * 10) / 10} spawn(s) of time the room's own crews leave free` };
       // Played from a few tiles further out, as it will walk up.
       const way = all.first;
       const first = way.stand[0];
@@ -117,8 +118,8 @@ export class SiegeProcess extends Process {
     // The squad leaves together, so the first creep made waits for the
     // last. With too few spawns it would be old before the walk begins.
     const parts = squad.w * Arsenal.parts_(arsenal.wrecker).length + squad.h * Arsenal.parts_(arsenal.healer).length + squad.r * Arsenal.parts_(arsenal.ranged).length;
-    const making = Math.ceil((parts * CREEP_SPAWN_TIME * Tuning.SIEGE_GATHER_SLACK) / Math.max(1, spawns));
-    if (making > CREEP_LIFE_TIME - workingTicks + Tuning.SIEGE_GATHER_SPARE) return { go: false, why: `the squad of ${squad.w + squad.h + squad.r} takes about ${making} ticks to make with ${spawns} spawn${spawns === 1 ? "" : "s"}; its first creep would be too old to fight` };
+    const making = SiegeProcess.making(parts, spawns);
+    if (making > CREEP_LIFE_TIME - workingTicks + Tuning.SIEGE_GATHER_SPARE) return { go: false, why: `the squad of ${squad.w + squad.h + squad.r} takes about ${making} ticks to make from the ${Math.round(spawns * 10) / 10} spawn(s) of time the room's own crews leave free; its first creep would be too old to fight` };
     // The last check: play it against a defender who fires every tick.
     const plan = SiegeProcess.plan(best, alternative, best.front);
     const start = { x: Math.max(1, Math.min(48, best.front.x)), y: Math.max(1, Math.min(48, best.front.y)) };
@@ -341,12 +342,33 @@ export class SiegeProcess extends Process {
     return Math.max((hit.rooms + 1) * Tuning.SIEGE_TICKS_PER_ROOM, Math.ceil(walked * Tuning.SIEGE_WALK_MARGIN));
   }
 
-  // `finish`: most of the squad stands already. Its last creeps are then
-  // asked for ahead of the room's replacements for remote crews and its
-  // upgraders (never ahead of its own miners, haulers, builders or
-  // defence): a squad left one creep short for 300 ticks while the spawns
-  // made remote haulers cost 60,000 energy and never marched (self-play).
-  private wishes(room: string, op: Op, on: boolean, finish = false): void {
+  // The spawn time of `home` nothing else asks for, in spawns: its
+  // spawns less the share of a spawn every standing wish but the siege's
+  // needs to stay filled for good. A siege is made below every other
+  // wish (the owner's rule: no cost to the room's work or income), so
+  // this, not the number of spawns, says how long a squad takes. A squad
+  // sized on all three spawns of a room whose crews keep two busy stood
+  // one creep short until it aged (self-play, 60,000 energy a time).
+  static freeSpawns(home: string): number {
+    const room = Game.rooms[home];
+    const count = Object.values(Game.spawns).filter((sp) => sp.pos.roomName === home).length;
+    if (!room || count === 0) return 0;
+    const others = Object.values(ColonyStore.of(home).spawn).filter((w) => w.role !== "siege");
+    const busy = Object.values(SpawnLedger.planned(others, room.energyCapacityAvailable)).reduce((a, b) => a + b, 0);
+    return Math.max(0, count - busy);
+  }
+
+  // Ticks to make a squad of `parts` body parts from `free` spawns of
+  // spare time (see freeSpawns): the longer of the old rule of thumb,
+  // every spawn with a quarter lost, and the measured spare time with a
+  // little lost to refilling.
+  static making(parts: number, free: number): number {
+    const all = Math.max(1, Math.ceil(free));
+    const ticks = parts * CREEP_SPAWN_TIME;
+    return Math.ceil(Math.max((ticks * Tuning.SIEGE_GATHER_SLACK) / all, (ticks * Tuning.SIEGE_SPARE_SLACK) / Math.max(0.05, free)));
+  }
+
+  private wishes(room: string, op: Op, on: boolean): void {
     const home = op.home;
     if (!home) return;
     for (const [slot, kind] of KINDS) {
@@ -361,7 +383,7 @@ export class SiegeProcess extends Process {
         role: "siege",
         kind: `${kind}${op.tier ? op.tier : ""}` as SiegeBodyKind,
         want,
-        priority: finish ? Tuning.SIEGE_FINISH_PRIORITY : Tuning.SIEGE_SPAWN_PRIORITY,
+        priority: Tuning.SIEGE_SPAWN_PRIORITY,
         fullOnly: true,
         // Replaced early enough that the new creep overlaps the old.
         lead: this.travelTicks(home, room) + 150 + Tuning.SIEGE_OVERLAP_TICKS,
@@ -512,7 +534,7 @@ export class SiegeProcess extends Process {
     if (op.state === "gather") {
       const no = this.spare(home);
       const want = (op.squad?.w ?? 0) + (op.squad?.h ?? 0) + (op.squad?.r ?? 0);
-      this.wishes(room, op, !no && op.spent < (op.budget ?? Infinity), fighters.length >= Math.ceil(want * Tuning.SIEGE_FINISH_SHARE));
+      this.wishes(room, op, !no && op.spent < (op.budget ?? Infinity));
       const wait = SiegeProcess.waitingSpot(home);
       for (const c of fighters) {
         if (c.pos.roomName !== home) this.send(c, home, "gathering for a siege");
@@ -572,7 +594,7 @@ export class SiegeProcess extends Process {
       for (const c of op.regroup ? this.cover(room, op, fighters) : fighters) this.send(c, stage, `meeting in ${stage} before ${room}`);
       SiegeProcess.clearDoor(fighters, stage);
       this.guard(room, fighters);
-      if (op.regroup) this.wishes(room, op, !this.spare(home), true);
+      if (op.regroup) this.wishes(room, op, !this.spare(home));
       const met = fighters.length > 0 && fighters.every((c) => c.pos.roomName === stage && !c.memory.task);
       if (op.regroup && !met) this.block(room, op, home, all);
       // The walk to the meeting room has a time limit: several times the
@@ -679,7 +701,7 @@ export class SiegeProcess extends Process {
     const energy = Game.rooms[home]?.energyCapacityAvailable ?? 0;
     delete op.block;
     this.planBlock(room, op, home);
-    const spawns = Object.values(Game.spawns).filter((sp) => sp.pos.roomName === home).length;
+    const spawns = SiegeProcess.freeSpawns(home);
     const working = Math.min(Tuning.SIEGE_WORKING_TICKS, Math.max(0, 1500 - this.travelTicks(home, room) - 50));
     // Without boosts if that works; else the lowest tier that does and
     // that the room holds the compounds for, twice over: the squad and
@@ -1430,7 +1452,7 @@ export class SiegeProcess extends Process {
       const live = target.find(FIND_STRUCTURES).filter((s) => s.structureType === STRUCTURE_TOWER && (s as StructureTower).store.getUsedCapacity(RESOURCE_ENERGY) >= 10).length;
       if (live === 0) {
         // The towers are empty: is the way in open to wreckers now?
-        const spawns = Object.values(Game.spawns).filter((sp) => sp.pos.roomName === home).length;
+        const spawns = SiegeProcess.freeSpawns(home);
         const silent = { ...facts, map: { ...facts.map, towers: [] } };
         const d = SiegeProcess.decide(silent, Game.rooms[home]?.energyCapacityAvailable ?? 0, Math.min(Tuning.SIEGE_WORKING_TICKS, Math.max(0, 1500 - this.travelTicks(home, room) - 50)), spawns);
         if (!d.go) return this.set(room, op, "leave", `the towers are empty, but ${d.why}`);
