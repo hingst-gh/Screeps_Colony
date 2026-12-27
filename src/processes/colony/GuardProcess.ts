@@ -158,8 +158,13 @@ export class GuardProcess extends ColonyChild {
       // A group that only got weaker (the fight is on) keeps the squad
       // chosen for it: nothing is worked out anew tick by tick.
       const power = enemies.reduce((sum, e) => sum + e.attack + e.ranged + e.heal, 0);
-      const same = old !== undefined && (old.sig === sig || (old.sig.split("|", 4).join("|") === sig.split("|", 4).join("|") && enemies.length <= (old.n ?? 0) && power <= (old.power ?? 0)));
-      const choice = old && same && Game.time - old.t < Tuning.SQUAD_CHOICE_TICKS ? old.choice : pick();
+      const weaker = old !== undefined && old.sig !== sig && old.sig.split("|", 4).join("|") === sig.split("|", 4).join("|") && enemies.length <= (old.n ?? 0) && power <= (old.power ?? 0);
+      const same = old !== undefined && (old.sig === sig || weaker);
+      // A weakened group keeps its squad for as long as it is seen, not
+      // only for the usual time: 102 ticks into a fight an Invader with a
+      // few hits left was judged anew, and a second, tiny guard of
+      // another kind was made the tick it died (seen live).
+      const choice = old && same && (weaker || Game.time - old.t < Tuning.SQUAD_CHOICE_TICKS) ? old.choice : pick();
       live[room] = old && old.choice === choice ? old : { sig, t: Game.time, choice, n: enemies.length, power };
       if (!choice.wins || choice.size === 0) return { mix: none, want: 0, why: choice.text, text: choice.text };
       if (!always && choice.cost > free) {
