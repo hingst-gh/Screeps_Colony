@@ -777,7 +777,10 @@ export const Tuning = {
   REMOTE_SHIFT_MARGIN: 15,
   // An unfinished road holds a source for its colony only while that
   // colony is no more than this many times as far as a sister.
-  REMOTE_ROAD_HOLD_FACTOR: 1.5,
+  // (1.5 until note 0163. Seen live: a source 95 tiles from one colony,
+  // with 7,200 of road still to build, and 69 from a sister with a
+  // free place stayed with the far one.)
+  REMOTE_ROAD_HOLD_FACTOR: 1.25,
   // On alert (an enemy about, or at war with a player) labs are kept
   // loaded with the room's best fighting compounds, so a new defender is
   // boosted at once instead of waiting for the keeper. This much of each

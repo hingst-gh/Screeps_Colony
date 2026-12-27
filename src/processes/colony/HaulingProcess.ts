@@ -406,6 +406,30 @@ export class HaulingProcess extends ColonyChild {
       if (view.sourceLink(source.id)) continue;
       carryNeeded += 10 * 2 * walks.d[source.id];
     }
+    // RULE: what the standing upgraders use beyond what this room's own
+    // sources give comes out of storage (remote crews bring it there),
+    // and has to be carried from storage to their container as well.
+    // (Seen live: a level 4 room with 36 WORK at the controller and
+    // three haulers counted for its two sources alone. Storage rose
+    // from 8,800 to 49,500, the spawn stood at 63 energy with 22
+    // recipients waiting, and new upgraders came hundreds of ticks
+    // late.) Excess upgraders fetch their own and are not counted.
+    const box = view.controllerLink ? undefined : view.controllerContainer;
+    if (view.storage && box) {
+      if (walks.d.box === undefined) {
+        const path = view.storage.pos.findPathTo(box.pos, { ignoreCreeps: true, range: 1 });
+        const straight = Math.max(Matcher.range(view.storage.pos, box.pos), 1);
+        const terrain = view.room.getTerrain();
+        const roads = new Set(view.structures.filter((s) => s.structureType === STRUCTURE_ROAD).map((s) => s.pos.x * 50 + s.pos.y));
+        const loaded = path.reduce((sum, step) => sum + (roads.has(step.x * 50 + step.y) ? 1 : terrain.get(step.x, step.y) === TERRAIN_MASK_SWAMP ? 10 : 2), 0);
+        walks.d.box = path.length >= straight ? (path.length + loaded) / 2 + Tuning.REMOTE_TURNAROUND_TICKS / 2 : straight * Tuning.HAUL_DETOUR;
+      }
+      const works = ColonyStore.byRole(this.roomName, "upgrader").reduce((sum, c) => sum + c.body.filter((b) => b.type === WORK).length, 0);
+      const own = view.sources.reduce((sum, src) => sum + (view.sourceLink(src.id) ? 0 : 10), 0);
+      const fromStorage = Math.max(0, works - own);
+      this.state.boxFlow = fromStorage;
+      carryNeeded += fromStorage * 2 * walks.d.box;
+    } else delete this.state.boxFlow;
     const least = view.room.energyCapacityAvailable >= Tuning.HAULER_LARGE_FROM_CAPACITY && Tuning.HAULER_SMALL_SETS === 0 ? Tuning.HAULERS_MIN_LARGE : 1;
     return Math.max(least, Math.min(Tuning.HAULERS_MAX, Math.ceil(carryNeeded / capacity)));
   }
@@ -421,6 +445,7 @@ export class HaulingProcess extends ColonyChild {
       `${this.state.haulers ?? 0} haulers. ${this.state.open ?? 0} recipients still need energy. ${this.state.waitingEnergy ?? 0} energy is waiting to be collected.`,
     ];
     if (this.stage < 2) lines.push("Stage 1: no haulers are ordered. Pioneers carry what they and the miners dig.");
+    if (this.state.boxFlow) lines.push(`The standing upgraders use ${this.state.boxFlow} energy a tick more than this room's own sources give; that comes out of storage, and the hauler count allows for carrying it to their container.`);
     lines.push("Delivery order: towers under threat, spawn and extensions, towers, the upgraders' container, then the drop-off container or storage.");
     if (this.state.saving) lines.push("The upgraders' container gets no energy for now: storage is under the reserve kept back in quiet times, and is filled first.");
     if (this.state.kept) lines.push(`The upgraders get no energy for now: ${this.state.kept}.`);
