@@ -1,3 +1,4 @@
+import { Season } from "../../season/Season";
 import { MiningPlan } from "../../mining/MiningPlan";
 import { ColonyStore } from "../../colony/ColonyStore";
 import { Mover } from "../../movement/Mover";
@@ -475,7 +476,7 @@ export class ExpansionProcess extends Process {
               `${Game.time >= leaves && !fresh ? " Waiting for a fresh look before it is sent." : ""}`,
           );
         }
-        const context = { me, now: Game.time, distance: from.distance, worked: worked(name), rooms: owned.length, designated: named, vacant, beside, shared: shared.length, taken, strongPair: false as boolean, foreignNeighbour: foreign, avoidUntil: memory.avoid?.[name], enemy: ExpansionPlan.nearestEnemy(name, enemyRooms), agreed: league ? (Memory.agreed ?? []).includes(name) : undefined, league: leaguers, minerals, remotes: ExpansionPlan.freeRemotes(ExpansionProcess.exits(name).filter((n) => !ours.has(n)).map((n) => Intel.of(n)), me), connected: linked(name), keepers: ExpansionProcess.exits(name).filter((n) => ExpansionPlan.kind(n) === "keeper").length, highway: ExpansionPlan.toHighway(name) };
+        const context = { me, now: Game.time, distance: from.distance, worked: worked(name), rooms: owned.length, designated: named, vacant, beside, shared: shared.length, taken, strongPair: false as boolean, foreignNeighbour: foreign, avoidUntil: memory.avoid?.[name], enemy: ExpansionPlan.nearestEnemy(name, enemyRooms), agreed: league ? (Memory.agreed ?? []).includes(name) : undefined, league: leaguers, minerals, useful: Season.usefulMinerals(), remotes: ExpansionPlan.freeRemotes(ExpansionProcess.exits(name).filter((n) => !ours.has(n)).map((n) => Intel.of(n)), me), connected: linked(name), keepers: ExpansionProcess.exits(name).filter((n) => ExpansionPlan.kind(n) === "keeper").length, highway: ExpansionPlan.toHighway(name) };
         if (beside && intel) context.strongPair = ExpansionPlan.strongPair(intel, context, Game.rooms[beside]?.find(FIND_SOURCES).length ?? 0, ownRemotes);
         const refusal = (Memory.nogo ?? []).includes(name) ? "it is on the league's no-go list" : ExpansionPlan.refusal(intel, context);
         if (refusal || !intel) {
