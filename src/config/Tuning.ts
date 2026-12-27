@@ -1335,6 +1335,23 @@ export const Tuning = {
   // The first group waits just inside the room for its last creep at
   // most this long before it advances.
   SIEGE_FORM_UP_TICKS: 40,
+  // Forming up inside (siege/FormUp.ts): nobody stands nearer than this
+  // to the tile the squad crossed at, so the next creep always finds a
+  // free tile to step onto; and the ground searched for standing tiles
+  // reaches this many steps from the crossing.
+  SIEGE_FORM_UP_DOOR: 3,
+  SIEGE_FORM_UP_REACH: 15,
+  // The stop rule's allowance for a squad out of shape: while healers
+  // within this range of the struck creep would cover the damage if
+  // they stood beside it, the creep falls back to them and the ticks
+  // are not counted, for at most this many ticks in one spell.
+  // A squad may take this many times the estimated walk (plus the
+  // regroup wait) to meet next door; after that the way counts as shut.
+  // After this many squads in a row that never met, no more are made.
+  SIEGE_MARCH_FACTOR: 4,
+  SIEGE_UNMET_LIMIT: 2,
+  SIEGE_CLOSE_RANGE: 5,
+  SIEGE_CLOSE_TICKS: 6,
   // Nukes. The squad for a room with a nuke of ours in flight is made
   // this many ticks (plus the walk) before the landing, and waits next
   // door until it has landed. From this much stored energy the defender

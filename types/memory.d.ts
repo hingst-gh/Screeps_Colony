@@ -394,10 +394,12 @@ interface SiegeOpMemory {
   squad?: { w: number; h: number; r: number }; // wreckers, healers, ranged fighters wanted
   shoot?: boolean; // the squad shoots the wall down from a distance instead of breaking it at the wall
   arrived?: { since: number; at: number }; // when the first creep of this entry was inside (`since` names the entry)
+  form?: { since: number; tiles: Array<{ x: number; y: number }>; who: { [creep: string]: number } }; // where each creep stands while the squad forms up inside (siege/FormUp.ts)
   cost?: number; // energy of one such squad
   spent: number; // energy of all siege creeps made so far
   seen: string[]; // names of creeps already counted in `spent`
   retry?: number; // "wait": tick to look again
+  unmet?: number; // squads in a row that never reached the room where they meet
   told?: string; // the last thing the owner was told, so it is said once
   tier?: number; // boost tier the squad is made for: 0 or absent for none
   attr?: { phase: "probe" | "run"; x: number; y: number; next: string; damage: number; towers: number; body: [number, number, number]; probe: number; passes: number; theirs: number; last: { [creep: string]: number }; mark: number; markTheirs: number; onStation: number; arrived?: boolean }; // war of attrition: the exit tile bounced on, the room next door, the body in use, and what the towers have spent on it

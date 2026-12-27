@@ -107,7 +107,7 @@ export class GridCreep {
   // every creep as a closed tile, kept for `reusePath` ticks and followed
   // step by step. A creep whose step fails orders the same step again
   // until the kept path runs out of time.
-  moveTo(target: GridPos | { pos: GridPos }, opts: { reusePath?: number; range?: number; ignoreCreeps?: boolean } = {}): number {
+  moveTo(target: GridPos | { pos: GridPos }, opts: { reusePath?: number; range?: number; ignoreCreeps?: boolean; maxRooms?: number; costCallback?: (room: string, costs: GridMatrix) => GridMatrix | void } = {}): number {
     const to = "pos" in target ? target.pos : target;
     if (this.fatigue > 0) return C.ERR_TIRED;
     const range = opts.range ?? 1;
@@ -123,7 +123,8 @@ export class GridCreep {
     if (!opts.ignoreCreeps) {
       for (const other of this.world.creeps) if (other !== this && other.pos.roomName === this.pos.roomName) costs.set(other.pos.x, other.pos.y, 255);
     }
-    const result = this.world.search(this.pos, { pos: to, range }, { plainCost: 1, swampCost: 5, maxOps: 2000, maxRooms: 2, roomCallback: (name: string) => (name === this.pos.roomName ? costs : this.world.matrixOf(name)) });
+    opts.costCallback?.(this.pos.roomName, costs);
+    const result = this.world.search(this.pos, { pos: to, range }, { plainCost: 1, swampCost: 5, maxOps: 2000, maxRooms: opts.maxRooms ?? 2, roomCallback: (name: string) => (name === this.pos.roomName ? costs : this.world.matrixOf(name)) });
     this.world.stockSearches++;
     this.world.stockOps += result.ops;
     if (result.path.length === 0) return C.ERR_NO_PATH;

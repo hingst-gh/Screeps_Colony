@@ -632,6 +632,12 @@ Built so far (see `changes/`):
   creep with CLAIM is made once the squad is complete, goes in behind
   it and attacks the controller. Made again only when the 1,000 ticks
   run out. Not seen live.
+- From the first self-play runs (our siege against our own room):
+  change 165. Forming up on tiles of its own, off the crossing and off
+  the wall line; a struck creep falls back to healers close by before
+  the stop rule counts; a refused second entry says why; a squad that
+  never reaches its meeting room comes home, and after two of those no
+  more are made until the room is named again.
 - A wrecker below half its hits (no WORK part left) keeps its orders,
   steps back behind the healers and leaves with the squad: change 85.
 - Defenders met in a fight are remembered for 20,000 ticks and counted
