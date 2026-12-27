@@ -29,8 +29,10 @@ import { ColonyChild } from "./ColonyChild";
 //      orders and directs defenders;
 //   5. uses safe mode as a last resort.
 //
-// A stranger who has done nothing is never fired on, whatever they carry.
-// The owner is told once when armed strangers arrive.
+// A stranger who has done nothing is not fired on, with one exception:
+// a force large enough to do significant damage, once it is close to
+// the base (watchForForce). The owner is told once when armed strangers
+// arrive.
 export class DefenseProcess extends ColonyChild {
   static readonly TYPE = "defense";
 
@@ -58,6 +60,7 @@ export class DefenseProcess extends ColonyChild {
     // Allies are no threat here, but a large armed group of theirs that
     // parks in a room we own is still watched.
     this.watchForStaging(room, room.controller?.my ? [...visitors, ...view.allied] : visitors);
+    if (room.controller?.my) this.watchForForce(view, visitors);
 
     // Creeps of this colony that can fight or were made as plugs, but
     // carry a role no process directs (left by a console action, say),
@@ -235,6 +238,51 @@ export class DefenseProcess extends ColonyChild {
         : `kept ${Rules.waitingParts(group)} offensive parts waiting in our room; the limit for a player who was hostile before is ${Tuning.STAGING_PARTS_ONCE_HOSTILE}`;
       const ticks = Conduct.record(player, room.name, what, "staging");
       this.decide(`${player} ${what}. They are hostile for about ${ticks} ticks from now.`);
+    }
+  }
+
+  // A large force of an unknown player, close to the base.
+  //
+  // WHY: played against ourselves, a squad of eight walked up to the
+  // wall and stood there for 21 ticks unharmed, because strangers get
+  // the first shot. Against a force that size the first shot is the
+  // wall coming down.
+  //
+  // RULE (Rules.isOverwhelming): Neutral players only. The force is
+  // weighed against this room's towers; once one of its fighting creeps
+  // is within FORCE_RANGE of the base, the player is hostile, and
+  // towers, defenders and the rest act as against any attacker.
+  private watchForForce(view: RoomView, visitors: Creep[]): void {
+    const room = view.room;
+    const byPlayer = new Map<string, Creep[]>();
+    for (const creep of visitors) {
+      const player = creep.owner.username;
+      if (Rules.isNpcEnemy(player) || Rules.isProtectedNpc(player) || Conduct.inLeague(player) || Conduct.isHostile(player)) continue;
+      if (Conduct.stanceOf(player) !== "neutral") continue;
+      byPlayer.set(player, [...(byPlayer.get(player) ?? []), creep]);
+    }
+    if (byPlayer.size === 0) return;
+    const posts = view.towers.map((t) => ({ pos: t.pos, energy: t.store[RESOURCE_ENERGY] }));
+    let base: RoomPosition[] | undefined;
+    for (const [player, creeps] of byPlayer) {
+      const fighters = creeps.filter((c) => Rules.combatRoles(c.body.map((p) => p.type)).length > 0);
+      if (fighters.length === 0) continue;
+      // Dismantlers count beside fighters; a worker that carries does not.
+      const force = [...fighters, ...creeps.filter((c) => !fighters.includes(c) && c.body.some((p) => p.type === WORK) && !c.body.some((p) => p.type === CARRY))];
+      const parts = force.reduce((sum, c) => sum + DefenseProcess.count(c, "attack") + DefenseProcess.count(c, "ranged_attack") + DefenseProcess.count(c, "heal") + DefenseProcess.count(c, "work"), 0);
+      if (parts < Tuning.FORCE_MIN_PARTS) continue;
+      const holds = ThreatModel.assess(force.map((c) => DefenseProcess.attacker(c)), posts).level < 3;
+      if (!Rules.isOverwhelming("neutral", parts, holds)) continue;
+      base ??= room
+        .find(FIND_STRUCTURES)
+        .filter((s) => (s as OwnedStructure).my === true)
+        .filter((s) => s.structureType === STRUCTURE_RAMPART || s.structureType === STRUCTURE_SPAWN || s.structureType === STRUCTURE_TOWER || s.structureType === STRUCTURE_STORAGE || s.structureType === STRUCTURE_TERMINAL)
+        .map((s) => s.pos);
+      const near = force.some((c) => base!.some((p) => c.pos.getRangeTo(p) <= Tuning.FORCE_RANGE));
+      if (!near) continue;
+      const what = `brought ${force.length} fighting creeps with ${parts} fighting parts within ${Tuning.FORCE_RANGE} tiles of our base${holds ? "" : ", more than the towers can hold alone"}`;
+      const ticks = Conduct.record(player, room.name, what, "staging");
+      this.decide(`${player} ${what}. No first shot for a force that size: they are hostile for about ${ticks} ticks from now.`);
     }
   }
 

@@ -64,6 +64,18 @@ describe("Rules", () => {
     expect(Rules.overStagingLimit([{ roles: ["attack"], stayed: 3, parts: limit + 5 }])).toBe(false);
   });
 
+  it("gives a large or dangerous force of a neutral player no first shot", () => {
+    // Small: never, whether or not the towers could hold it.
+    expect(Rules.isOverwhelming("neutral", Tuning.FORCE_MIN_PARTS - 1, false)).toBe(false);
+    // Middling: only when the towers cannot hold it alone.
+    expect(Rules.isOverwhelming("neutral", Tuning.FORCE_MIN_PARTS, true)).toBe(false);
+    expect(Rules.isOverwhelming("neutral", Tuning.FORCE_MIN_PARTS, false)).toBe(true);
+    // Large: always.
+    expect(Rules.isOverwhelming("neutral", Tuning.FORCE_LARGE_PARTS, true)).toBe(true);
+    // Only neutral players.
+    expect(Rules.isOverwhelming("cooperative", 500, false)).toBe(false);
+  });
+
   it("holds staging against neutral players only", () => {
     expect(Rules.stagingApplies("neutral")).toBe(true);
     expect(Rules.stagingApplies("cooperative")).toBe(false);

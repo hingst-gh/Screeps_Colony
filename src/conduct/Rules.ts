@@ -124,6 +124,18 @@ export class Rules {
       .reduce((sum, v) => sum + (v.parts ?? 0), 0);
   }
 
+  // RULE (the owner, 2026-12-27): an unknown player's force gets no
+  // first shot when it is that large, or able to do significant damage
+  // to the base. "Significant" is judged against the room itself: a
+  // force the towers cannot hold alone, of at least FORCE_MIN_PARTS
+  // fighting parts (so a lone small raider still passes), or any force
+  // of FORCE_LARGE_PARTS fighting parts and more. Boosted parts count
+  // for what they do. Only held against Neutral players, like staging.
+  static isOverwhelming(stance: Stance, parts: number, towersHold: boolean): boolean {
+    if (stance !== "neutral") return false;
+    return parts >= Tuning.FORCE_LARGE_PARTS || (parts >= Tuning.FORCE_MIN_PARTS && !towersHold);
+  }
+
   static offensiveParts(parts: string[]): number {
     return parts.filter((p) => p === "attack" || p === "ranged_attack").length;
   }
