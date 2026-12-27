@@ -356,7 +356,11 @@ In stage 1 a colony looks for the sources its income target asks for.
 From stage 2 that target is only a floor: the colony looks for as many
 remote sources as its spawn has free time to crew (a usual crew is a
 miner and three haulers) and the account has free CPU to run (0.8 CPU a
-source, once CPU has been measured), up to 8. Whether each source pays
+source, once CPU has been measured), up to 8. The spawn's time is
+counted two ways and the smaller holds: usual crews into the time the
+room's own creeps leave, and the sources held plus what is left after
+the crews as they really are, reservers included (change 0177). A source
+already held is not given up by this count. Whether each source pays
 is still decided source by source, and a crew that does not fit the
 spawn's time is not ordered. `explain("Outposts ROOM")` gives the count
 and what set it.
@@ -431,7 +435,13 @@ of new harvesters, since every closed tick costs income.
 - **Invaders** are passing events, not a lasting threat. They do not
   leave a room, so one look at the room is enough: seen empty of them,
   it is open again at once. An Invader hitting one of your creeps is not
-  a player's attack and adds no waiting time.
+  a player's attack and adds no waiting time. For the same reason the
+  crew only steps out for them: it waits four tiles inside the first
+  safe room on its way and walks back the moment the room is clear
+  (`REMOTE_WAIT_FROM_EDGE`). Only a hauler with a load carries it home.
+  Before this, a crew walked to the spawn and back, and a source 91
+  tiles out stayed undug 623 ticks after an Invader that lived 93
+  (change 0175).
 - **A Hostile player's fighters** may only have stepped over the border.
   The scout looks at the room and at each room next to it that can be
   entered. All seen clear: open again at once. Fighters seen: the scout
@@ -499,7 +509,8 @@ rooms that have sources. It never fights other players.
   parts, so the squad keeps a margin. Other mixes with no more creeps
   are cut down the same way where they could come out cheaper, and the
   cheapest goes. So a large room no longer sends its 3,540-energy guard
-  against one small Invader. The same choice is made for Invaders and
+  against one small Invader. A group that only gets weaker keeps the
+  squad chosen for it for as long as it is seen (change 0176). The same choice is made for Invaders and
   for a hostile player's force; against a player's raiders the squad is
   ranged guards and healers only, because raiders keep away from close
   fighters.

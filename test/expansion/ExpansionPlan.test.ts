@@ -139,6 +139,11 @@ describe("choosing between rooms", () => {
     // No more than four are counted: a colony cannot work them all early on.
     expect(ExpansionPlan.score(intel(), context({ remotes: 9 }))).toBe(ExpansionPlan.score(intel(), context({ remotes: 4 })));
     expect(ExpansionPlan.score(intel(), context({ connected: false }))).toBeLessThan(plain);
+    // Where only some minerals are worth having (a season's rule), a new
+    // mineral outside that list adds nothing; one on it does.
+    expect(ExpansionPlan.score(intel({ min: "X" }), context({ minerals: ["Z"], useful: ["Z", "L", "U", "K"] }))).toBe(plain);
+    expect(ExpansionPlan.score(intel({ min: "L" }), context({ minerals: ["Z"], useful: ["Z", "L", "U", "K"] }))).toBeGreaterThan(plain);
+    expect(ExpansionPlan.score(intel({ min: "Z" }), context({ minerals: ["Z"], useful: ["Z", "L", "U", "K"] }))).toBe(plain);
     // A second source still outweighs a new mineral.
     expect(ExpansionPlan.score(intel(), context())).toBeGreaterThan(ExpansionPlan.score(intel({ sources: intel().sources.slice(0, 1), min: "H" }), context({ minerals: [] })));
   });

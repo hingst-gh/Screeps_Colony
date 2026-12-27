@@ -47,6 +47,8 @@ selling depends on a live chain of nodes to it.
 | Piece | Where | Why it exists | Added |
 |---|---|---|---|
 | Season deploy step | `.github/workflows/deploy.yml`, last step | Uploads each build to the season server | PR 31, Dec 23 |
+| Season switch | `src/season/Season.ts` | `Season.on()` is true on shard `shardSeason`. Every season-only rule is read through this file | Dec 27 |
+| Useful minerals for claiming | `Season.usefulMinerals()`, used by `ExpansionProcess` (`useful` in the claim context) | Only Z, L, U and K add to a room's claim score: their bars pair with the deposits for level 0 goods. X, H and O add nothing. The second room E4S21 (catalyst) was claimed before this rule | Dec 27 |
 
 ### Shared code built because of the season (stays)
 

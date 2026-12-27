@@ -20,6 +20,7 @@ export interface ClaimContext {
   enemy?: number; // rooms to the nearest room owned by a player at war with us
   league?: string[]; // players in our league
   minerals?: string[]; // minerals our colonies already dig
+  useful?: string[]; // where only some minerals are worth having (a season's rule): those
   remotes?: number; // sources in the rooms next door that nobody owns, reserves or works
   connected?: boolean; // can a terminal there trade with one of ours? Unknown when not set.
   keepers?: number; // Source Keeper rooms next door
@@ -198,7 +199,8 @@ export class ExpansionPlan {
   }
 
   static newMineral(intel: RoomIntelMemory, context: ClaimContext): boolean {
-    return intel.min !== undefined && context.minerals !== undefined && !context.minerals.includes(intel.min);
+    if (intel.min === undefined || context.minerals === undefined || context.minerals.includes(intel.min)) return false;
+    return context.useful === undefined || context.useful.includes(intel.min);
   }
 
   // Sources a colony in this room could dig next door: in rooms seen,

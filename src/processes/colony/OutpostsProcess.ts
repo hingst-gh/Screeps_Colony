@@ -98,8 +98,16 @@ export class OutpostsProcess extends ColonyChild {
       const crew = ((minerBody.length + Tuning.REMOTE_USUAL_HAULERS * haulerBody.length) * CREEP_SPAWN_TIME) / CREEP_LIFE_TIME / spawns;
       const cpu = CpuAccount.headroom();
       const base = wanted;
-      wanted = OutpostPlan.wantedBy(base, current.length, crew > 0 ? free / crew : 0, cpu === undefined ? undefined : current.length + cpu / Tuning.REMOTE_SOURCE_CPU);
-      this.state.wantedWhy = `${wanted} remote sources wanted: the income target asks for ${base}, the spawn's free time carries about ${Math.max(0, Math.floor(crew > 0 ? free / crew : 0))} crews${cpu === undefined ? "" : `, the free CPU ${Math.max(0, Math.floor(current.length + cpu / Tuning.REMOTE_SOURCE_CPU))} sources`}.`;
+      // Counted two ways, and the smaller holds: crews of a usual size
+      // into the time the room's own creeps leave, and the sources held
+      // plus what is left after the crews as they really are (a far
+      // source takes four haulers and a reserver, not three haulers).
+      // The first alone took a third source at W26S23 when the count
+      // touched 3 for a moment; its spawn was then 90% busy (seen live).
+      const left = free - SpawnReport.plannedRemotes(home, capacity, spawns);
+      const slots = crew > 0 ? Math.min(free / crew, current.length + left / crew) : 0;
+      wanted = OutpostPlan.wantedBy(base, current.length, slots, cpu === undefined ? undefined : current.length + cpu / Tuning.REMOTE_SOURCE_CPU);
+      this.state.wantedWhy = `${wanted} remote sources wanted: the income target asks for ${base}, the spawn's free time carries about ${Math.max(0, Math.floor(slots))} crews${cpu === undefined ? "" : `, the free CPU ${Math.max(0, Math.floor(current.length + cpu / Tuning.REMOTE_SOURCE_CPU))} sources`}.`;
       // Not past what the income target asks for while the sources
       // worked have not earned their keep on the books.
       const kept = this.colony.ledger ? SpawnLedger.totals(this.colony.ledger, Game.time) : undefined;
