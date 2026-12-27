@@ -261,6 +261,33 @@ describe("SiegeProcess: a siege from start to finish", () => {
 
   // Seen in self-play with a route that could not be walked: squad after
   // squad was made until the budget was gone, and nobody ever arrived.
+  // Seen in self-play: the waiting squad stood between the spawn and the
+  // storage, the haulers could not pass, and the room made nothing more.
+  it("gathers its squad on open ground clear of the spawn, the storage and every other building", () => {
+    const sim = world();
+    const kernel = boot(sim);
+    run(kernel, sim, 5);
+    Memory.siege = { targets: { [TARGET]: { goal: "threat", at: Game.time } } };
+    const waiting = (): SimCreep[] => siegeCreeps(sim).filter((c) => c.body.length > 1 && !c.spawning && c.pos.roomName === HOME && !(c.memory as CreepMemory).task);
+    run(kernel, sim, 3000, () => op()?.state === "gather" && waiting().length >= 3);
+    expect(waiting().length, Explain.explain(kernel, "Siege")).toBeGreaterThanOrEqual(3);
+    const spot = SiegeProcess.waitingSpot(HOME)!;
+    const built = sim.structures.filter((b) => b.pos.roomName === HOME && b.structureType !== "rampart");
+    expect(built.length).toBeGreaterThan(1);
+    for (const b of built) expect(b.pos.getRangeTo(new SimPos(spot.x, spot.y, HOME)), `${b.structureType} at ${b.pos.x},${b.pos.y}`).toBeGreaterThan(Tuning.PARKING_RANGE + 1);
+    let there = 0;
+    for (const c of waiting()) {
+      // One with no task yet has just left its spawn.
+      if (c.pos.getRangeTo(new SimPos(spot.x, spot.y, HOME)) > Tuning.PARKING_RANGE) {
+        expect(built.some((b) => b.structureType === "spawn" && c.pos.getRangeTo(b.pos) <= 1), `${c.name} at ${c.pos.x},${c.pos.y}`).toBe(true);
+        continue;
+      }
+      there++;
+      for (const b of built) expect(c.pos.getRangeTo(b.pos), `${c.name} beside ${b.structureType}`).toBeGreaterThan(1);
+    }
+    expect(there).toBeGreaterThanOrEqual(2);
+  });
+
   // Seen in self-play: ten of eleven creeps stood at home until the
   // first were too old, twice, for 130,000 energy and no march.
   it("does not wait at home for a squad that stops growing: one wrecker short it goes, short of a healer it rests", () => {
