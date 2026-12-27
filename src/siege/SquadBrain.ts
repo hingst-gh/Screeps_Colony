@@ -33,6 +33,7 @@ export interface SquadState {
   tick: number;
   way: number; // index into plan.ways
   behind: number; // ticks running with healing below damage
+  closing?: number; // ticks the struck creep was given to fall back to healers that are near but not beside it
   held?: number; // ticks running that the squad stayed to shoot down defenders in the open
   run?: number; // ticks running the same creep was hit
   retreating?: string; // why the squad is leaving
@@ -175,6 +176,7 @@ export class SquadBrain {
       const target = ((state.run ?? 0) >= 2 ? struck : undefined) ?? Playbooks.focus(battle, side === 0 ? 1 : 0) ?? struck ?? exposed.sort((a, b) => SquadBrain.threat(battle, b) - SquadBrain.threat(battle, a))[0];
 
       // The stop rule.
+      let closeUp: Unit | undefined; // the struck creep, while it falls back to its healers
       if (!state.retreating && !state.done) {
         // Judged on the creep that really was hit, where one was.
         const judged = (worst > 0 ? struck : undefined) ?? target;
@@ -199,8 +201,23 @@ export class SquadBrain {
             state.held = holds ? (state.held ?? 0) + 1 : 0;
             if (state.held > Math.max(Tuning.SIEGE_SORTIE_TICKS, Math.ceil(killTicks * 2))) holds = false;
           } else state.held = 0;
+          // Healers that would cover the damage are close, only not
+          // beside the creep yet (it ran ahead, or they are still coming
+          // up from the border). That is a squad out of shape, not one
+          // that is too weak: the creep falls back to them, and the
+          // ticks are not counted, for a limited time.
+          const short = worst > 0 && healing < taken && !holds;
+          const could = mine.filter((h) => BattleSim.range(h, judged) <= Tuning.SIEGE_CLOSE_RANGE).reduce((sum, h) => sum + BattleSim.parts(h, "heal") * 12, 0);
+          // Not against fighters that came out and stand beside it: they
+          // follow, and every tick given away there costs health.
+          const chased = battle.units.some((f) => f.side !== side && BattleSim.range(f, judged) <= 1 && battle.ramparts[f.x * 50 + f.y]?.side !== f.side);
+          if (short && !chased && could >= taken && (state.closing ?? 0) < Tuning.SIEGE_CLOSE_TICKS) {
+            state.closing = (state.closing ?? 0) + 1;
+            closeUp = judged;
+            if (state.closing === 1) SquadBrain.say(state, `healing in reach is ${Math.round(healing)} under ${Math.round(taken)} damage a tick, with ${Math.round(could)} close by: closing up`);
+          } else if (!short) state.closing = 0;
           // Counted only while the defender really is hitting us.
-          state.behind = worst > 0 && healing < taken && !holds ? state.behind + 1 : 0;
+          state.behind = short && !closeUp ? state.behind + 1 : 0;
           if (state.behind >= Tuning.SIEGE_BEHIND_TICKS) state.retreating = `healing has been below the ${Math.round(taken)} damage a tick for ${state.behind} ticks`;
         } else state.behind = 0;
         if (!state.retreating && healers.length < (plan.minHealers ?? 0)) state.retreating = `only ${healers.length} healer(s) left`;
@@ -295,6 +312,7 @@ export class SquadBrain {
         // A hurt front creep steps back behind the healers, where they
         // reach it, not all the way to where the squad came in.
         if (leaving) go(w, order, plan.retreat);
+        else if (closeUp?.id === w.id) go(w, order, besidePosts(healers.filter((h) => BattleSim.range(h, w) > 1)) ?? plan.retreat);
         else if (state.resting[w.id]) go(w, order, besidePosts(Object.values(healerSlot).filter((t): t is Tile => t !== undefined)) ?? plan.retreat);
         else if (way && !state.done) {
           const to = wreckerSlot[w.id] ?? slot(w, way.stand);

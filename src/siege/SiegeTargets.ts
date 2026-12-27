@@ -54,6 +54,13 @@ export class SiegeTargets {
     if (start !== undefined && (!Number.isFinite(start) || start <= Game.time)) return `Refused. The start tick ${start} is not in the future; it is tick ${Game.time} now.`;
     const memory = (Memory.siege ??= { targets: {} });
     memory.targets[room] = { goal, at: Game.time, ...(goal === "ally" ? { ally } : {}), ...(start !== undefined ? { start: Math.floor(start) } : {}) };
+    // Named again: a siege that rested because its squads never met
+    // (SiegeProcess, "unmet") looks again at once.
+    const resting = memory.ops?.[room];
+    if (resting?.unmet) {
+      delete resting.unmet;
+      if (resting.state === "wait") resting.retry = Game.time;
+    }
     const owner = SiegeTargets.ownerOf(room);
     return [
       `${room} is on the siege list. Goal: ${SiegeTargets.GOALS[goal]}.`,

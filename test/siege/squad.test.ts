@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Battle, BattleSim, Unit } from "../../src/combat/BattleSim";
+import { Tuning } from "../../src/config/Tuning";
 import { Arsenal } from "../../src/siege/Arsenal";
 import { SiegeSim } from "../../src/siege/SiegeSim";
 import { SquadBrain, SquadPlan, WayIn } from "../../src/siege/SquadBrain";
@@ -31,6 +32,30 @@ describe("siege squad in the battle model", () => {
     expect(outcome.left[1]).toBe(8);
     expect(outcome.lost[1]).toBe(0);
     expect(outcome.ticks).toBeLessThan(150); // 300,000 at 3,750 a tick, plus the walk
+  });
+
+  // Seen in self-play: one wrecker stood at the wall while its healers
+  // were still three and four tiles back, and the squad went home whole
+  // after three ticks, though it had the healing for that fire.
+  it("closes up instead of leaving when the healers are near but not yet beside the wrecker under fire", () => {
+    const start = (): Battle => {
+      const units = SiegeSim.squad(Arsenal.of(5600, 0), { wreckers: 3, healers: 4, ranged: 1 }, { x: 19, y: 25 });
+      const lead = units.find((u) => BattleSim.parts(u, "work") > 0)!;
+      Object.assign(lead, { x: 24, y: 25 });
+      return { units, towers: towers([33, 25]), ramparts: wallLine(300_000) };
+    };
+    const plan: SquadPlan = { ways: [way(25)], retreat, minHealers: 2 };
+    const tuning = Tuning as unknown as { SIEGE_CLOSE_TICKS: number };
+    const keep = tuning.SIEGE_CLOSE_TICKS;
+    tuning.SIEGE_CLOSE_TICKS = 0;
+    const before = SiegeSim.play(start(), plan, SiegeSim.defender(), 400);
+    tuning.SIEGE_CLOSE_TICKS = keep;
+    const now = SiegeSim.play(start(), plan, SiegeSim.defender(), 400);
+    expect(before.state.retreating, "without the allowance it leaves").toMatch(/healing has been below/);
+    expect(now.state.log.join(" | ")).toMatch(/closing up/);
+    expect(now.state.retreating).toBeUndefined();
+    expect(now.state.done).toBe(true);
+    expect(now.outcome.left[1]).toBe(8);
   });
 
   it("withdraws from fire it cannot heal, with every creep alive", () => {

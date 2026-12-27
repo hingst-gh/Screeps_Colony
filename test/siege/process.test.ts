@@ -259,6 +259,53 @@ describe("SiegeProcess: a siege from start to finish", () => {
     expect(kernel.lastTick.crashed).toBe(0);
   });
 
+  // Seen in self-play with a route that could not be walked: squad after
+  // squad was made until the budget was gone, and nobody ever arrived.
+  it("calls a squad that never reaches its meeting room home, and makes no third one", () => {
+    const sim = world();
+    const kernel = boot(sim);
+    run(kernel, sim, 5);
+    Memory.siege = { targets: { [TARGET]: { goal: "threat", at: Game.time } } };
+    // The way out of the home room is shut: whoever leaves it is put back.
+    const pinned = (): boolean => {
+      for (const c of siegeCreeps(sim)) if (c.body.length > 1 && c.pos.roomName !== HOME) c.pos = new SimPos(40, 25, HOME);
+      return false;
+    };
+    const until = (done: () => boolean) => () => pinned() || done();
+    run(kernel, sim, 3000, until(() => op()?.state === "march"));
+    expect(op()?.state, Explain.explain(kernel, "Siege")).toBe("march");
+    const marched = Game.time;
+    run(kernel, sim, 3000, until(() => op()?.state !== "march"));
+    expect(op()?.state).toBe("leave");
+    expect(op()?.why).toMatch(/did not meet/);
+    expect(op()?.unmet).toBe(1);
+    expect(Game.time - marched).toBeLessThan(1200);
+    expect(sim.notifications.join("\n")).toMatch(/cannot be walked/);
+    run(kernel, sim, 1500, until(() => op()?.state === "wait"));
+    expect(op()?.state).toBe("wait");
+    // Four times the usual wait after one such failure.
+    expect(op()!.retry! - Game.time).toBeGreaterThan(Tuning.SIEGE_RETRY_TICKS * 3);
+    const spentOnce = op()!.spent;
+    // The second try, brought forward for the test, ends the same way.
+    op()!.retry = Game.time;
+    run(kernel, sim, 3000, until(() => op()?.state === "march"));
+    run(kernel, sim, 3000, until(() => op()?.state === "wait"));
+    expect(op()?.unmet).toBe(2);
+    expect(op()?.why).toMatch(/resting until called again/);
+    expect(sim.notifications.join("\n")).toMatch(/No more are made/);
+    const spentTwice = op()!.spent;
+    expect(spentTwice).toBeLessThanOrEqual(spentOnce * 2);
+    run(kernel, sim, 3000, pinned);
+    expect(op()?.state).toBe("wait");
+    expect(op()!.spent).toBe(spentTwice);
+    // Named again by the owner, it looks again at once.
+    SiegeTargets.add(TARGET);
+    expect(op()?.unmet).toBeUndefined();
+    run(kernel, sim, 50, until(() => op()?.state === "scout"));
+    expect(op()?.state).toBe("scout");
+    expect(kernel.lastTick.crashed).toBe(0);
+  });
+
   it("sends a CLAIM creep to the controller once the squad is in, and blocks the safe mode", () => {
     const sim = world({ tower: true, extensions: 100, spawns: 2 });
     const kernel = boot(sim);
