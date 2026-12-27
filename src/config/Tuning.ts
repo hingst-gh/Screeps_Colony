@@ -1237,6 +1237,10 @@ export const Tuning = {
   SIEGE_RETRY_TICKS: 1500,
   // A squad that has not gathered in this long is given up.
   SIEGE_GATHER_TICKS: 1500,
+  // A squad being gathered that has not grown for this long, with
+  // energy to spare, is not waited for any further (a creep of 50 parts
+  // takes 150 ticks to make).
+  SIEGE_GATHER_STALL: 450,
   // Life a creep must have left when the squad sets off, beyond the walk.
   SIEGE_MIN_LIFE: 600,
   // A replacement is made this many ticks before a siege creep's end,

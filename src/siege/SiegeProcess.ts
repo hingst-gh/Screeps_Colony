@@ -488,12 +488,40 @@ export class SiegeProcess extends Process {
         this.set(room, op, "leave", failed);
         this.tell(room, op, `given up for now. ${failed}.`);
       } else if (fighters.length >= want && fighters.every((c) => (c.ticksToLive ?? 0) >= need && this.fit(op, c))) {
+        delete op.grew;
         op.stage = this.stagingRoom(home, room);
         this.set(room, op, "march", `the squad of ${fighters.length} is complete`);
-      } else if (Game.time - op.since > Tuning.SIEGE_GATHER_TICKS) {
-        this.set(room, op, "leave", no ?? "the squad could not be gathered in time from spare spawn time");
-        this.tell(room, op, `given up for now. ${op.why}.`);
-      } else if (no) op.why = `waiting: ${no}`;
+      } else {
+        // A squad that stops growing is not waited for until its first
+        // creeps are old. Seen in self-play: ten of eleven creeps stood
+        // at home for 500 ticks, the squad was given up, and the same
+        // happened again 3,000 ticks later: 130,000 energy for nothing.
+        if (!op.grew || op.grew.n !== fighters.length || op.grew.at < op.since) op.grew = { n: fighters.length, at: Game.time };
+        const stalled = !no && fighters.length > 0 && Game.time - op.grew.at > Tuning.SIEGE_GATHER_STALL;
+        const late = Game.time - op.since > Tuning.SIEGE_GATHER_TICKS;
+        const role = (c: Creep): "w" | "h" | "r" => (c.body.some((p) => p.type === WORK) ? "w" : c.body.some((p) => p.type === RANGED_ATTACK) ? "r" : "h");
+        const have = { w: 0, h: 0, r: 0 };
+        for (const c of fighters) have[role(c)]++;
+        const sq = op.squad ?? { w: 0, h: 0, r: 0 };
+        // Short of wreckers only, and by no more than a third of them:
+        // the wall takes longer, the healing is what it was sized to be.
+        const goShort = have.h >= sq.h && have.r >= sq.r && have.w < sq.w && have.w >= Math.max(1, Math.ceil((sq.w * 2) / 3)) && fighters.every((c) => (c.ticksToLive ?? 0) >= need && this.fit(op, c));
+        if ((stalled || late) && goShort) {
+          op.stage = this.stagingRoom(home, room);
+          this.tell(room, op, `no further creep could be made for ${Game.time - op.grew.at} ticks. The squad goes ${sq.w - have.w} wrecker(s) short, with ${have.w} of ${sq.w}: the wall takes longer, the healing is as planned.`);
+          this.set(room, op, "march", `the squad of ${fighters.length} goes ${sq.w - have.w} wrecker(s) short`);
+          delete op.grew;
+        } else if (stalled || late) {
+          const made = fighters.length > 0;
+          const why = no ?? (made ? `only ${fighters.length} of ${want} creeps could be made from spare spawn time in ${Game.time - op.since} ticks` : "the squad could not be gathered in time from spare spawn time");
+          // Energy went into creeps that never left: not tried again
+          // until the owner calls it.
+          if (made && !no) op.rest = why;
+          delete op.grew;
+          this.set(room, op, "leave", why);
+          this.tell(room, op, `given up for now. ${op.why}.`);
+        } else if (no) op.why = `waiting: ${no}`;
+      }
       return;
     }
 
@@ -562,7 +590,12 @@ export class SiegeProcess extends Process {
       // after SIEGE_UNMET_LIMIT of them the siege rests for good, until
       // it is called again by hand.
       const unmet = op.unmet ?? 0;
-      if (unmet >= Tuning.SIEGE_UNMET_LIMIT) {
+      if (op.rest) {
+        op.retry = Game.time + Tuning.SIEGE_MET_TICKS * 50;
+        this.tell(room, op, `${op.rest}. Their energy is spent, so no more are made; call besiege("${room}") again when the spawns have time to spare.`);
+        this.set(room, op, "wait", `${op.rest}; resting until called again`);
+        delete op.rest;
+      } else if (unmet >= Tuning.SIEGE_UNMET_LIMIT) {
         op.retry = Game.time + Tuning.SIEGE_MET_TICKS * 50;
         this.tell(room, op, `${unmet} squads in a row never reached the room where they meet. No more are made; call besiege("${room}") again once the way is open.`);
         this.set(room, op, "wait", `${unmet} squads in a row never reached their meeting room; resting until called again`);
