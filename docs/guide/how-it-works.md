@@ -628,7 +628,8 @@ rooms that have sources. It never fights other players.
   the ranged part reaches enemies that keep away. It goes for healers
   first, then the nearest. With nothing left it waits in the room, which
   keeps the notes on it fresh.
-- Guards are made ahead of remote crews, and not at all while the home
+- Guards are made ahead of remote crews and of a further home hauler
+  (after miners and the first hauler; change 0183), and not at all while the home
   room is under attack or before stage 2.
 
 - **A hostile player's raiders.** In a room where we dig, or dug until

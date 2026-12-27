@@ -114,7 +114,16 @@ export class RemotePlan {
     const income = delivered * working;
 
     // One hauler on a road carries a WORK part to build and mend it.
-    const crew = Bodies.cost(miner) + haulers * Bodies.cost(hauler) + (road ? Bodies.cost(["work", "move"]) : 0);
+    // A hauler does not carry for its whole life: it stops when it has
+    // too little left for another trip (canFetch), on average half a
+    // round trip before that limit, and its successor is made to take
+    // over then. So each hauler place costs more than one hauler a
+    // life, and the further the source the more. (Seen live: a source
+    // 91 tiles off, forecast at 1.6 times its cost, cost 30% more than
+    // forecast and only broke even.)
+    const idle = round / 2 + Math.ceil(RemotePlan.walk(distance, hauler, true, road, setup.swamp) * Tuning.REMOTE_RETURN_MARGIN) + Tuning.REMOTE_TRIP_MARGIN_TICKS;
+    const places = haulers * (life / Math.max(life / 2, life - idle));
+    const crew = Bodies.cost(miner) + places * Bodies.cost(hauler) + (road ? Bodies.cost(["work", "move"]) : 0);
     // A container in a room nobody owns loses CONTAINER_DECAY hits every
     // CONTAINER_DECAY_TIME ticks, and one energy mends REPAIR_POWER hits.
     let upkeep = setup.container ? (CONTAINER_DECAY / CONTAINER_DECAY_TIME / REPAIR_POWER) * life : 0;
