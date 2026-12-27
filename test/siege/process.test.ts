@@ -1355,7 +1355,15 @@ describe("SiegeProcess.decide", () => {
     // Mending is limited by energy: 100 hits for each, and a room with
     // one source and nothing stored earns 10 a tick.
     for (let i = 0; i < 6; i++) sim.addCreep(`foeWorker${i}`, ["work", "work", "work", "work", "work", "carry", "move"], 20 + i, 40, "Foe", TARGET);
-    expect(SiegeScan.scan(sim.roomOf(TARGET) as Room).map.repair).toBe(1000);
+    const counted = SiegeScan.scan(sim.roomOf(TARGET) as Room);
+    expect(counted.map.repair).toBe(1000);
+    // A squad that stood at the wall knows what it really got back, and
+    // that is believed over the count for as long as the defenders met are.
+    const measured = (op: object): number | undefined => (SiegeProcess.prototype as unknown as { measured(op: object, f: typeof counted): typeof counted }).measured(op, counted).map.repair;
+    expect(measured({})).toBe(1000);
+    expect(measured({ mended: { at: sim.time, hits: 0 } })).toBeUndefined();
+    expect(measured({ mended: { at: sim.time, hits: 250 } })).toBe(250);
+    expect(measured({ mended: { at: sim.time - Tuning.SIEGE_MET_TICKS, hits: 0 } })).toBe(1000);
     for (let i = 0; i < 6; i++) sim.creeps.splice(sim.creeps.findIndex((c) => c.name === `foeWorker${i}`), 1);
     // The same room with and without them: more damage to heal, so more healers.
     const bare = SiegeProcess.decide({ ...facts, defenders: [], map: { ...facts.map, melee: 0, shots: 0, armed: 0, repair: 0 } }, 5600, 1000, 2);

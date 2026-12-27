@@ -571,10 +571,10 @@ export class SiegeProcess extends Process {
   private choose(room: string, op: Op, home: string, seen: SiegeFacts): void {
     // Defenders met in an earlier fight there count for a while, though
     // none may be in sight now.
-    let facts = seen;
+    let facts = this.measured(op, seen);
     const met = op.met && Game.time - op.met.at < Tuning.SIEGE_MET_TICKS ? op.met : undefined;
     const hidden = met !== undefined && (seen.map.melee ?? 0) + (seen.map.shots ?? 0) < met.force;
-    if (met && hidden) facts = { ...seen, defenders: met.units.map((u) => ({ ...u })), map: { ...seen.map, armed: met.armed, melee: met.melee, shots: met.shots, sortie: met.sortie } };
+    if (met && hidden) facts = { ...facts, defenders: met.units.map((u) => ({ ...u })), map: { ...facts.map, armed: met.armed, melee: met.melee, shots: met.shots, sortie: met.sortie } };
     if (SiegeTargets.all()[room]?.goal === "claim" && facts.safeMode === 0 && !facts.map.vital.some((v) => v.type === STRUCTURE_TOWER || v.type === STRUCTURE_SPAWN)) return this.watch(room, op, home);
     const energy = Game.rooms[home]?.energyCapacityAvailable ?? 0;
     delete op.block;
@@ -1439,6 +1439,9 @@ export class SiegeProcess extends Process {
         if (hurt) c.pos.isNearTo(hurt) ? c.heal(hurt) : c.rangedHeal(hurt);
       }
     }
+    // What the defender was seen to put back into the wall is kept for
+    // later looks at the room.
+    if (op.brain!.mended !== undefined) op.mended = { at: Game.time, hits: op.brain!.mended };
     if (op.brain!.retreating) {
       const why = op.brain!.retreating;
       const { again, no } = this.regroup(room, op, home, facts, fighters);
@@ -1459,7 +1462,21 @@ export class SiegeProcess extends Process {
   // judged again. If it can still be done with this squad and a few more
   // creeps, the squad heals next door, is joined by them and goes back
   // in. Once for each siege; else it goes home as before.
-  private regroup(room: string, op: Op, home: string, facts: SiegeFacts, fighters: Creep[]): { again?: string; no?: string } {
+  // The wall repair counted from the defender's WORK parts and energy is
+  // a ceiling. Once a squad has stood at the wall, what the wall really
+  // got back is known, and that counts for as long as the defenders met
+  // do. Seen in self-play: a wall that had just fallen was "repaired as
+  // fast as it is broken" by that count, and the squad went home.
+  private measured(op: Op, facts: SiegeFacts): SiegeFacts {
+    if (!op.mended || Game.time - op.mended.at >= Tuning.SIEGE_MET_TICKS) return facts;
+    const map = { ...facts.map };
+    if (op.mended.hits > 0) map.repair = op.mended.hits;
+    else delete map.repair;
+    return { ...facts, map };
+  }
+
+  private regroup(room: string, op: Op, home: string, seen: SiegeFacts, fighters: Creep[]): { again?: string; no?: string } {
+    const facts = this.measured(op, seen);
     if (op.mode === "drain") return { no: "a draining squad does not go in twice" };
     if ((op.regroups ?? 0) >= Tuning.SIEGE_REGROUPS) return { no: `it went in again ${op.regroups} time(s) already` };
     const need = this.travelTicks(home, room) + Tuning.SIEGE_REGROUP_MIN_LIFE;
