@@ -107,7 +107,9 @@ describe("a colony whose room has one source", () => {
     run(sim, kernel, 120);
     expect(Memory.intel!.W23S27.danger).toBeGreaterThan(sim.time);
     expect(sim.creeps.filter((c) => c.my && (c.memory.role === "remoteMiner" || c.memory.role === "remoteHauler") && c.pos.roomName === "W23S27")).toEqual([]);
-    expect(Explain.explain(kernel, "Outposts W24S27")).toContain("W23S27: not used, armed enemies were seen there");
+    // Closed for an Invader only: the source keeps its place on the list.
+    expect(Explain.explain(kernel, "Outposts W24S27")).toContain("Closed for an Invader until tick");
+    expect(Memory.colonies!.W24S27.outposts!.sources.some((x) => x.room === "W23S27")).toBe(true);
     // The invader leaves; after the waiting time the colony returns.
     invader.hits = 0;
     run(sim, kernel, Tuning.REMOTE_AVOID_TICKS + 400);

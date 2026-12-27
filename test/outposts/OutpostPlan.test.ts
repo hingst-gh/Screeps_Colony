@@ -36,6 +36,15 @@ describe("how many remote sources a colony looks for", () => {
 describe("which rooms may be harvested", () => {
   const ok = (intel: RoomIntelMemory | undefined, inUse = false) => OutpostPlan.refusal(intel, "me", 1100, inUse);
 
+  it("keeps a room we work on the list while it is closed for Invaders only", () => {
+    // Not worked: left alone, whoever the armed creeps are.
+    expect(ok(seen({ danger: 1500, dnpc: true }))).toContain("armed enemies were seen there");
+    // Worked and closed for Invaders: it keeps its place.
+    expect(ok(seen({ danger: 1500, dnpc: true }), true)).toBeUndefined();
+    // Worked and closed for a player's creeps: given up for the time.
+    expect(ok(seen({ danger: 1500 }), true)).toContain("armed enemies were seen there");
+  });
+
   it("accepts an unclaimed, quiet room that was seen recently", () => {
     expect(ok(seen())).toBeUndefined();
     expect(ok(seen({ reserver: "me" }))).toBeUndefined();

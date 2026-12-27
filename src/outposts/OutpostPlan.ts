@@ -116,7 +116,15 @@ export class OutpostPlan {
     const harmless = (intel.coreLvl ?? 0) > 0 && ((intel.coreDeploy !== undefined && intel.coreDeploy - now > Tuning.STRONGHOLD_DEPLOY_LEAVE_TICKS) || (intel.coreUntil !== undefined && intel.coreUntil < now));
     if (intel.core && !harmless) return intel.coreLvl === 0 ? "an Invader core stands in it and holds its controller; a guard is sent to destroy it" : "an Invader stronghold stands in it";
     if (intel.sources.length === 0) return "it has no sources";
-    if (intel.danger !== undefined && intel.danger > now) return `armed enemies were seen there; left alone until tick ${intel.danger}`;
+    // A room we work that is closed for Invaders only keeps its place:
+    // they are gone within a few hundred ticks, its crew waits next
+    // door, and no new crew is ordered for it meanwhile. Taken off the
+    // list, its place went to the next source at once, however poor,
+    // with a whole new crew. (Seen live: W29S23, 63 tiles and 2.7 times
+    // its cost, closed for one Invader, and its colony took a source
+    // 103 tiles off at 1.2 with five haulers in its stead.)
+    const passing = inUse && intel.dnpc === true;
+    if (intel.danger !== undefined && intel.danger > now && !passing) return `armed enemies were seen there; left alone until tick ${intel.danger}`;
     // RULE: a room another player works without having reserved it is
     // shared, not given up: on a crowded map there is no other way to
     // grow. Only a player who has attacked us keeps the bot from moving
