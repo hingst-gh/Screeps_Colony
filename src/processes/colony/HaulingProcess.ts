@@ -220,15 +220,35 @@ export class HaulingProcess extends ColonyChild {
     // Collecting more than this would only leave haulers standing around
     // with full loads, and take the piles pioneers and builders live on.
     let unmet = demands.reduce((sum, d) => sum + Math.max(0, d.need), 0);
+    // RULE: with energy in storage, a load being fetched from a source
+    // or a pile is on its way to storage, not to the spawn. It is not
+    // counted as an answer to what the spawn, towers and upgraders
+    // wait for; storage beside them answers that now. (Seen live: a
+    // spawn at 18 of 1,300 energy and 84% busy, 23 recipients waiting
+    // and 51,600 in storage. Three haulers were out at the sources,
+    // their empty space counted as energy already coming, and the
+    // fourth stood by with "nothing to move".)
+    const stocked = view.storage !== undefined && view.storage.store[RESOURCE_ENERGY] >= Tuning.MIN_PICKUP;
+    let afar = 0;
+    // (The housekeeper's load answers the spawn, extensions and towers
+    // only, so it counts for no more than they still want.)
+    const urgentNeed = demands.reduce((sum, d) => sum + (d.priority >= 7 ? Math.max(0, d.need) : 0), 0);
     for (const creep of haulers) {
       const t = creep.memory.task?.t;
-      if (t === "pickup" || t === "withdraw") unmet -= Math.min(creep.store.getFreeCapacity(), creep.memory.task?.n ?? Infinity);
-      else if (t !== "transfer") unmet -= creep.store[RESOURCE_ENERGY];
+      if (creep.name === this.state.keeper && t !== "transfer") {
+        unmet -= Math.min(urgentNeed, t === "withdraw" ? creep.store.getCapacity() : creep.store[RESOURCE_ENERGY]);
+        continue;
+      }
+      if (t === "pickup" || t === "withdraw") {
+        const taking = Math.min(creep.store.getFreeCapacity(), creep.memory.task?.n ?? Infinity);
+        unmet -= taking;
+        if (stocked && creep.memory.task?.id !== view.storage?.id) afar += taking;
+      } else if (t !== "transfer") unmet -= creep.store[RESOURCE_ENERGY];
     }
     // The same, leaving the drop-off container out: energy is taken from
     // it only for someone else, never to be carried straight back.
     const hubNeed = Math.max(0, demands.find((d) => d.id === hubBox?.id)?.need ?? 0);
-    let unmetElsewhere = unmet - hubNeed;
+    let unmetElsewhere = unmet - hubNeed + afar;
     // While building waits, the upgraders' container is no reason to empty
     // the drop-off container either, unless that one is full.
     if (held && hubNeed > 0) unmetElsewhere -= Math.max(0, demands.find((d) => d.id === upgradeBox?.id)?.need ?? 0);
@@ -273,11 +293,45 @@ export class HaulingProcess extends ColonyChild {
 
     const park = this.parkingSpot(view);
     let parked = 0;
+    // RULE: with storage stocked and three or more haulers, one of them
+    // keeps house. It carries only between storage and the spawn,
+    // extensions and towers, and waits loaded beside storage in
+    // between. (Seen live: the upgraders' container lay 35 tiles from
+    // storage; four of five haulers were on that 70-tick round at once,
+    // and the spawn, which is served first by whoever is free, waited
+    // for one to come back: 84% busy, mostly waiting for energy, with
+    // remote miners and upgraders made hundreds of ticks late.)
+    const able = haulers.filter((c) => !c.spawning);
+    let keeper = able.find((c) => c.name === this.state.keeper);
+    if (!stocked || able.length < Tuning.HOUSEKEEPER_FROM_HAULERS || (keeper && (keeper.ticksToLive ?? CREEP_LIFE_TIME) < Tuning.LAST_LOAD_TICKS)) keeper = undefined;
+    if (!keeper && stocked && able.length >= Tuning.HOUSEKEEPER_FROM_HAULERS) {
+      const at = view.storage!.pos;
+      keeper = able
+        .filter((c) => (c.ticksToLive ?? CREEP_LIFE_TIME) >= Tuning.LAST_LOAD_TICKS && (!c.memory.task || c.memory.task.t === "park"))
+        .sort((a, b) => Matcher.range(a.pos, at) - Matcher.range(b.pos, at))[0];
+    }
+    if (keeper) this.state.keeper = keeper.name;
+    else delete this.state.keeper;
     for (const creep of haulers) {
       // A parked hauler is only waiting, so it can be given work at any time.
       if (creep.spawning || (creep.memory.task && creep.memory.task.t !== "park")) continue;
       const carried = creep.store[RESOURCE_ENERGY];
       const free = creep.store.getFreeCapacity();
+      if (keeper && creep.name === keeper.name && view.storage) {
+        const urgent = demands.filter((d) => d.priority >= 7);
+        const to = carried > 0 ? Matcher.pickDemand(creep.pos, urgent) : undefined;
+        if (to) {
+          creep.memory.task = { t: "transfer", id: to.id, by: this.label, why: `keeping house: delivering to ${to.what}` };
+          to.need -= carried;
+          view.promise(to.id, carried);
+        } else if (free > 0 && (carried === 0 || urgent.some((d) => d.need > 0)) && view.storage.store[RESOURCE_ENERGY] - view.reserved(view.storage.id) >= free) {
+          creep.memory.task = { t: "withdraw", id: view.storage.id, by: this.label, why: "keeping house: loading at storage for the spawn, extensions and towers" };
+          view.claim(view.storage.id, free);
+        } else if (creep.pos.getRangeTo(view.storage) > Tuning.PARKING_RANGE) {
+          creep.memory.task = { t: "park", id: "", x: view.storage.pos.x, y: view.storage.pos.y, by: this.label, why: "keeping house: waiting loaded beside storage" };
+        } else delete creep.memory.task;
+        continue;
+      }
       // Energy is only collected when somebody actually needs it.
       const usable = unmetElsewhere > 0 ? supplies : supplies.filter((s) => s.id !== hubBox?.id);
       const supply =
@@ -307,7 +361,7 @@ export class HaulingProcess extends ColonyChild {
         supply.available -= taking;
         view.claim(supply.id, taking);
         unmet -= taking;
-        unmetElsewhere -= taking;
+        if (!stocked || supply.id === view.storage?.id) unmetElsewhere -= taking;
       } else {
         // Nothing to do: wait away from the source, spawn and controller.
         parked++;
@@ -445,6 +499,7 @@ export class HaulingProcess extends ColonyChild {
       `${this.state.haulers ?? 0} haulers. ${this.state.open ?? 0} recipients still need energy. ${this.state.waitingEnergy ?? 0} energy is waiting to be collected.`,
     ];
     if (this.stage < 2) lines.push("Stage 1: no haulers are ordered. Pioneers carry what they and the miners dig.");
+    if (this.state.keeper) lines.push(`${this.state.keeper} keeps house: it carries only between storage and the spawn, extensions and towers, so those are filled while the others are away at the sources or the controller.`);
     if (this.state.boxFlow) lines.push(`The standing upgraders use ${this.state.boxFlow} energy a tick more than this room's own sources give; that comes out of storage, and the hauler count allows for carrying it to their container.`);
     lines.push("Delivery order: towers under threat, spawn and extensions, towers, the upgraders' container, then the drop-off container or storage.");
     if (this.state.saving) lines.push("The upgraders' container gets no energy for now: storage is under the reserve kept back in quiet times, and is filled first.");
