@@ -96,4 +96,13 @@ export class SpawnReport {
     for (const [job, share] of Object.entries(planned)) if (!job.startsWith("remote:") && !SpawnReport.OPTIONAL.includes(job)) sum += share;
     return sum / Math.max(1, spawns);
   }
+
+  // The share of the spawns' time the remote crews standing now really
+  // take: miners, haulers and reservers as they are wished for.
+  static plannedRemotes(roomName: string, capacity: number, spawns: number): number {
+    const planned = SpawnLedger.planned(Object.values(ColonyStore.of(roomName).spawn), capacity);
+    let sum = 0;
+    for (const [job, share] of Object.entries(planned)) if (job.startsWith("remote:")) sum += share;
+    return sum / Math.max(1, spawns);
+  }
 }
