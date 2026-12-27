@@ -1705,6 +1705,15 @@ creeps asked aside and an estimate of the CPU spent on walking.
 at once, without new code; `walking("new")` undoes it.
 
 
+### Haulers for what the upgraders take out of storage
+
+The number of haulers of a room is counted from its own sources, plus
+what its standing upgraders use beyond those sources: that energy
+comes out of storage, where remote crews bring it, and has to be
+carried on to the upgraders' container. Without this a room rich from
+its remote sources piled energy up in storage while its spawn stood
+empty (seen live: 49,500 in storage, 63 in the spawn). See note 0163.
+
 ### A fight stays in its room, and a scout that stepped back waits
 
 Two more ways of going back and forth over a border, both seen live
