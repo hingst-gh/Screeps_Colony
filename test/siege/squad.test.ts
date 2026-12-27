@@ -32,6 +32,7 @@ describe("siege squad in the battle model", () => {
     expect(outcome.left[1]).toBe(8);
     expect(outcome.lost[1]).toBe(0);
     expect(outcome.ticks).toBeLessThan(150); // 300,000 at 3,750 a tick, plus the walk
+    expect(state.mended, "nobody mended the wall, and the squad measured that").toBe(0);
   });
 
   // Seen in self-play: one wrecker stood at the wall while its healers
@@ -56,6 +57,37 @@ describe("siege squad in the battle model", () => {
     expect(now.state.retreating).toBeUndefined();
     expect(now.state.done).toBe(true);
     expect(now.outcome.left[1]).toBe(8);
+  });
+
+  // Seen in self-play at level 6: the ranged fighter stood beside a
+  // rampart with a melee defender in it, lost 130 a tick more than the
+  // squad healed, and after twelve ticks the whole squad went home from
+  // a wall it was breaking without a scratch.
+  it("moves its ranged fighter out of reach of a defender that keeps striking it from a rampart", () => {
+    const arsenal = Arsenal.of(5600, 0);
+    const at = (id: string, x: number, y: number, body: typeof arsenal.wrecker): Unit => ({ ...SiegeSim.squad({ ...arsenal, wrecker: body } as typeof arsenal, { wreckers: 1, healers: 0, ranged: 0 }, { x: x + 1, y: y + 1 })[0], id });
+    const units = [
+      at("w0", 24, 24, arsenal.wrecker), at("w1", 24, 25, arsenal.wrecker), at("w2", 24, 26, arsenal.wrecker),
+      at("h0", 23, 23, arsenal.healer), at("h1", 23, 24, arsenal.healer), at("h2", 23, 25, arsenal.healer), at("h3", 23, 26, arsenal.healer),
+      at("gun", 24, 23, arsenal.ranged),
+    ];
+    const guard: Unit = { id: "guard", side: 0, x: 25, y: 22, hits: 2000, body: [...Array<"attack">(10).fill("attack"), ...Array<"move">(10).fill("move")] };
+    // Rock behind the healers: the free tiles beside them are 24,23,
+    // next to the guard's rampart, and 24,27.
+    const battle: Battle = { units: [...units, guard], towers: [], ramparts: wallLine(300_000), blocked: (x: number) => x <= 22 };
+    const state = SquadBrain.start();
+    const brain = SquadBrain.policy({ ways: [way(25)], retreat, minHealers: 2 }, state);
+    const gun = units.find((u) => u.id === "gun")!;
+    expect([gun.x, gun.y]).toEqual([24, 23]);
+    brain(battle, 1);
+    gun.hits -= 300;
+    expect(brain(battle, 1).units.gun.move, "hit once: it may be a defender passing").toBeUndefined();
+    gun.hits -= 300;
+    const to = brain(battle, 1).units.gun.move;
+    expect(to, "hit again by the same defender: it steps aside").toBeDefined();
+    expect(BattleSim.range(to!, guard)).toBeGreaterThan(1);
+    expect(BattleSim.range(to!, { x: 23, y: 26 }), "still beside a healer").toBe(1);
+    expect(state.retreating).toBeUndefined();
   });
 
   it("withdraws from fire it cannot heal, with every creep alive", () => {

@@ -44,6 +44,7 @@ export interface SquadState {
   sampleAt: number; // tick and strength of the wall at the last look
   sampleHits: number;
   stuck: number; // ticks the wall has not weakened while we stood at it
+  mended?: number; // hits a tick the defender was seen to put back into the wall we worked on
   log: string[]; // decisions, newest last
 }
 
@@ -139,6 +140,12 @@ export class SquadBrain {
           const rate = (state.sampleHits - now) / span;
           state.stuck = rate <= 0 ? state.stuck + span : 0;
           const power = plan.shoot ? wreckers.reduce((sum, w) => sum + BattleSim.parts(w, "ranged") * 10, 0) : wreckers.slice(0, 3).reduce((sum, w) => sum + BattleSim.parts(w, "work") * 50, 0);
+          // What the defender really mends: what our creeps at the wall
+          // take off it, less what it lost. Believed over the count of
+          // its WORK parts when the room is judged again.
+          const atWork = (plan.shoot ? wreckers : wreckers.slice(0, 3)).filter((w) => BattleSim.range(w, tileOf(way.wall)) <= reach);
+          const applied = atWork.reduce((sum, w) => sum + (plan.shoot ? BattleSim.parts(w, "ranged") * 10 : BattleSim.parts(w, "work") * 50), 0);
+          if (applied > 0) state.mended = Math.max(0, Math.round(applied - rate));
           const here = rate > 0 ? now / rate : Infinity;
           let pick = -1;
           let pickTicks = Infinity;
@@ -267,7 +274,17 @@ export class SquadBrain {
       const healTiles = way ? [...way.support].sort((a, b) => touching(b, way.stand) - touching(a, way.stand)).slice(0, Math.max(healers.length, 1)) : [];
       // A free tile that touches most of the given posts and is not in
       // front of the wreckers: for whoever has no post of its own.
-      const besidePosts = (posts: Tile[]): Tile | undefined => {
+      // A ranged fighter hit two ticks running with a defender beside it
+      // in a rampart takes a tile out of that defender's reach, while one
+      // is free: seen in self-play, it stood beside such a rampart for
+      // twelve ticks, lost more than the squad healed, and the whole
+      // squad left for it. (Not for a defender merely passing through a
+      // rampart on its way out: stepping aside for those breaks the
+      // squad's shape.)
+      // Only those in a rampart: one in the open follows, and stepping
+      // away from it only breaks the squad's shape.
+      const blades = foes.filter((f) => BattleSim.parts(f, "attack") > 0 && battle.ramparts[f.x * 50 + f.y]?.side === f.side);
+      const besidePosts = (posts: Tile[], safe = false): Tile | undefined => {
         if (!way) return undefined;
         const busy = new Set<number>([...way.stand, ...posts].map((t) => t.x * 50 + t.y));
         let place: Tile | undefined;
@@ -279,6 +296,7 @@ export class SquadBrain {
               const k = t.x * 50 + t.y;
               if (busy.has(k) || claimed.has(k) || battle.ramparts[k] || battle.blocked?.(t.x, t.y) || t.x < 1 || t.y < 1 || t.x > 48 || t.y > 48) continue;
               if (wallTile && BattleSim.range(t, wallTile) <= 1) continue;
+              if (safe && blades.some((f) => BattleSim.range(f, t) <= 1)) continue;
               const score = touching(t, posts) * 10 - (wallTile ? BattleSim.range(t, wallTile) : 0);
               if (score > bestScore) {
                 bestScore = score;
@@ -287,6 +305,7 @@ export class SquadBrain {
             }
           }
         }
+        if (!place && safe && blades.length > 0) return besidePosts(posts, false);
         if (place) claimed.add(place.x * 50 + place.y);
         return place;
       };
@@ -385,7 +404,7 @@ export class SquadBrain {
         // the defender fires at whoever stands apart.
         let place: Tile | undefined = leaving || !way ? plan.retreat : undefined;
         if (!place && wallTile) {
-          place = besidePosts(Object.values(healerSlot).filter((t): t is Tile => t !== undefined));
+          place = besidePosts(Object.values(healerSlot).filter((t): t is Tile => t !== undefined), state.struck === s.id && (state.run ?? 0) >= 2 && blades.some((f) => BattleSim.range(f, s) <= 1));
           if (!place) place = slot(s, way.support);
         }
         if (place && behind(s, place)) go(s, order, place);
