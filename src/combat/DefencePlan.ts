@@ -122,7 +122,7 @@ export class DefencePlan {
     }
     // A mix that neither wins nor kills anything only feeds them.
     if (!best!.wins && bestScore <= 0) {
-      return { melee: 0, ranged: 0, wins: false, ticks: best!.ticks, text: `in the battle model no mix of up to ${most} defenders kills any of the force, so none are made and the energy goes to the walls` };
+      return { melee: 0, ranged: 0, wins: false, ticks: best!.ticks, text: `in the battle model no mix of up to ${most} defenders kills any of the force, so none are made to kill; any ordered below are only to stand beside wall-breakers and in a breach` };
     }
     return best!;
   }

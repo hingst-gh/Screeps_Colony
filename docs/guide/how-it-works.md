@@ -2071,6 +2071,7 @@ is removed once a live check has seen it work.
 | Ramparts beside the controller | Level 3, after the tower and its rampart | One rampart site at a time on the free tiles beside the controller; upgraders still reach their container | 0044 |
 | Leftovers of an earlier owner | A room we own holds built walls or another player's buildings | "Removed a leftover" in the log only for a wall that shuts off a source, the controller, the mineral or an exit; all others still standing | 0044 |
 | Fall back to the core | Armed enemies deal twice what our fighters do and nothing can be killed | "Falling back to the core" in Defense; fighters within 2 tiles of the tower | 0039 |
+| Fight at the building once the line is passed | Armed enemies stand behind the rampart line | "armed enemies are behind the rampart line" in Defense; fighters beside the spawn, tower or storage the enemy is at, striking it | 0180 |
 | Defence reserve | Storage at level 4 | Builders stop drawing below half the reserve; extra upgraders only above it | 0039 |
 | Claiming at 3 to 4 rooms' distance | Level 3 and a free agreed room | A claimer and settlers leaving for an agreed room; nothing sent to a room off the list | 0038 |
 | Wanted rooms | The bot would use a room outside the agreed list | An entry in `Memory.wanted` with the reason | 0038 |
