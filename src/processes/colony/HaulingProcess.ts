@@ -1,6 +1,7 @@
 import { Mover } from "../../movement/Mover";
 import { BuildOrder } from "../../build/BuildOrder";
 import { ColonyStore } from "../../colony/ColonyStore";
+import { MiningPlan } from "../../mining/MiningPlan";
 import { SiegePlan } from "../../defense/SiegePlan";
 import { Tuning } from "../../config/Tuning";
 import { Demand, Matcher, Supply } from "../../hauling/Matcher";
@@ -455,9 +456,17 @@ export class HaulingProcess extends ColonyChild {
       }
       this.state.walks = walks;
     }
+    const miners = ColonyStore.byRole(this.roomName, "miner");
+    const linkFed = (sourceId: string): boolean =>
+      MiningPlan.linkFed(
+        view.sourceLink(sourceId) !== undefined,
+        view.hubLink !== undefined,
+        miners.filter((c) => c.memory.src === sourceId && !c.spawning).map((c) => c.body.filter((b) => b.type === CARRY).length),
+      );
+    this.state.linkWait = view.sources.filter((src) => view.sourceLink(src.id) !== undefined && !linkFed(src.id)).length;
     for (const source of view.sources) {
       // A source whose link takes what its miner digs needs no hauler.
-      if (view.sourceLink(source.id)) continue;
+      if (linkFed(source.id)) continue;
       carryNeeded += 10 * 2 * walks.d[source.id];
     }
     // RULE: what the standing upgraders use beyond what this room's own
@@ -479,7 +488,7 @@ export class HaulingProcess extends ColonyChild {
         walks.d.box = path.length >= straight ? (path.length + loaded) / 2 + Tuning.REMOTE_TURNAROUND_TICKS / 2 : straight * Tuning.HAUL_DETOUR;
       }
       const works = ColonyStore.byRole(this.roomName, "upgrader").reduce((sum, c) => sum + c.body.filter((b) => b.type === WORK).length, 0);
-      const own = view.sources.reduce((sum, src) => sum + (view.sourceLink(src.id) ? 0 : 10), 0);
+      const own = view.sources.reduce((sum, src) => sum + (linkFed(src.id) ? 0 : 10), 0);
       const fromStorage = Math.max(0, works - own);
       this.state.boxFlow = fromStorage;
       carryNeeded += fromStorage * 2 * walks.d.box;
@@ -499,6 +508,7 @@ export class HaulingProcess extends ColonyChild {
       `${this.state.haulers ?? 0} haulers. ${this.state.open ?? 0} recipients still need energy. ${this.state.waitingEnergy ?? 0} energy is waiting to be collected.`,
     ];
     if (this.stage < 2) lines.push("Stage 1: no haulers are ordered. Pioneers carry what they and the miners dig.");
+    if ((this.state.linkWait as number) > 0) lines.push(`${this.state.linkWait} sources have a link that is not in use yet (no link beside storage to receive, or no miner with CARRY there yet): haulers are still counted for them.`);
     if (this.state.keeper) lines.push(`${this.state.keeper} keeps house: it carries only between storage and the spawn, extensions and towers, so those are filled while the others are away at the sources or the controller.`);
     if (this.state.boxFlow) lines.push(`The standing upgraders use ${this.state.boxFlow} energy a tick more than this room's own sources give; that comes out of storage, and the hauler count allows for carrying it to their container.`);
     lines.push("Delivery order: towers under threat, spawn and extensions, towers, the upgraders' container, then the drop-off container or storage.");

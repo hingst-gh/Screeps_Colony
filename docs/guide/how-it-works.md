@@ -990,6 +990,10 @@ falls into the container, and haulers fetch that as before. The source's
 link sends to the controller's link while that has room, and otherwise
 to the link beside storage, which haulers empty into storage.
 
+No hauler is counted for a source whose link is in use. In use means
+the link beside storage stands and a miner with CARRY is at the source;
+until then the haulers stay (change 0182).
+
 Because other links now send to the controller as well, haulers load the
 link beside storage only with what the controller's link has room for.
 

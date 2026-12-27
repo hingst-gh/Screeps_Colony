@@ -32,6 +32,18 @@ export interface MiningPlanResult {
 export class MiningPlan {
   static readonly BREAK_EVEN_WORK = 5;
 
+  // Whether a source's energy leaves by its link, so that no hauler is
+  // counted for it. A link alone does not do it: the link beside storage
+  // has to stand to receive, and a miner at the source has to carry,
+  // since one without CARRY drops what it digs and never fills the
+  // link. Until both hold the haulers stay. (Seen live at W29S24: a
+  // hauler was cut the moment the source's link was finished, the old
+  // miner had no CARRY, and 4,000 energy piled up at the source while
+  // storage fell under its reserve.)
+  static linkFed(hasLink: boolean, hasReceiver: boolean, minerCarry: number[]): boolean {
+    return hasLink && hasReceiver && minerCarry.some((n) => n > 0);
+  }
+
   static targetWork(): number {
     return Math.ceil(MiningPlan.BREAK_EVEN_WORK * Tuning.MINING_OVERSHOOT);
   }

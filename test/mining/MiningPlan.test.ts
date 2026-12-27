@@ -41,4 +41,16 @@ describe("Lifecycle.lead", () => {
     // An empty hauler walks a tile a tick.
     expect(Lifecycle.lead(["carry", "carry", "move"], 20)).toBe(9 + 20 + 15);
   });
+
+  it("counts a source as fed by its link only with a receiving link and a miner that carries", () => {
+    // The link was just finished; the old miner has no CARRY.
+    expect(MiningPlan.linkFed(true, true, [0])).toBe(false);
+    // Nobody at the source for the moment.
+    expect(MiningPlan.linkFed(true, true, [])).toBe(false);
+    // No link beside storage yet: nothing can be sent.
+    expect(MiningPlan.linkFed(true, false, [2])).toBe(false);
+    expect(MiningPlan.linkFed(false, true, [2])).toBe(false);
+    // The new miner has arrived beside the old one.
+    expect(MiningPlan.linkFed(true, true, [0, 2])).toBe(true);
+  });
 });
