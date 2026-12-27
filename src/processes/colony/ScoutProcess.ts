@@ -5,6 +5,7 @@ import { Rules } from "../../conduct/Rules";
 import { Intel } from "../../world/Intel";
 import { ExpansionPlan } from "../../expansion/ExpansionPlan";
 import { SafeRoute } from "../../world/SafeRoute";
+import { Mover } from "../../movement/Mover";
 import { WorldPos } from "../../world/WorldPos";
 import { ExpansionProcess } from "../empire/ExpansionProcess";
 import { ObserverProcess } from "./ObserverProcess";
@@ -279,7 +280,7 @@ export class ScoutProcess extends ColonyChild {
     const dug = ((this.state.dug as Record<string, number> | undefined) ??= {});
     for (const s of this.colony.outposts?.sources ?? []) for (const r of [s.room, ...(s.via ?? [])]) if (r !== home) dug[r] = Game.time;
     for (const r of Object.keys(dug)) if (Game.time - dug[r] > Tuning.CHECK_DUG_MEMORY) delete dug[r];
-    const checks = ((this.state.checks as Record<string, { seen: Record<string, number>; round: number; had?: boolean; lost?: number; leg?: { room: string; at: number } }> | undefined) ??= {});
+    const checks = ((this.state.checks as Record<string, { seen: Record<string, number>; round: number; had?: boolean; lost?: number; leg?: { room: string; at: number }; back?: number }> | undefined) ??= {});
     const shut = ((this.state.shut as Record<string, { n: number; at: number }> | undefined) ??= {});
     const closed = Object.keys(dug).filter((r) => Intel.unsafe(r)).sort();
     const scouts = ColonyStore.byRole(home, "scout").filter((c) => c.memory.req?.startsWith("check:"));
@@ -352,10 +353,27 @@ export class ScoutProcess extends ColonyChild {
           lines.push(`${r} stays closed: the scout sees ${armed.length} armed ${armed.length === 1 ? "creep" : "creeps"} in ${here}.`);
           if (armed.some((h) => scout.pos.getRangeTo(h) <= Tuning.LOOKOUT_FLEE_RANGE)) {
             scout.memory.task = { t: "travel", id: "", room: home, by: this.label, why: `stepping back from armed creeps in ${here}` };
+            // RULE: having stepped back, it waits at home before it
+            // looks again. Seen live: an Invader stood four tiles from
+            // the border; the scout stepped in, saw it, stepped back,
+            // and was sent straight in again, every other tick for as
+            // long as the Invader lived. Invaders die at a known tick,
+            // so it waits for that; for a player's creeps, a set time.
+            const gone = armed.every((h) => Rules.isNpcEnemy(h.owner.username)) ? Math.max(...armed.map((h) => h.ticksToLive ?? 0)) + 1 : Infinity;
+            check.back = Game.time + Math.max(Tuning.CHECK_BACK_MIN_TICKS, Math.min(gone, Tuning.LOOKOUT_RETRY_TICKS));
           }
           continue;
         }
         check.seen[here] = Game.time;
+      }
+      if (check.back !== undefined) {
+        if (Game.time < check.back && !list.includes(here)) {
+          lines.push(`${r} stays closed: the scout stepped back from armed creeps there and looks again in ${check.back - Game.time} ticks.`);
+          // Off the border tile, or the game carries it over again.
+          if (!scout.memory.task && (scout.pos.x === 0 || scout.pos.x === 49 || scout.pos.y === 0 || scout.pos.y === 49)) Mover.go(scout, new RoomPosition(25, 25, here), 20);
+          continue;
+        }
+        if (Game.time >= check.back) delete check.back;
       }
       // A room it cannot get into does not hold the reopening up.
       if (check.leg && check.seen[check.leg.room] === undefined && Game.time - check.leg.at > Tuning.SCOUT_LEG_TICKS) check.seen[check.leg.room] = Game.time;

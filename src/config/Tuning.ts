@@ -686,6 +686,10 @@ export const Tuning = {
   LOOKOUT_ARM_MEMORY: 20000,
   LOOKOUT_RETRY_TICKS: 100,
   LOOKOUT_FLEE_RANGE: 5,
+  // A scout that stepped back from armed creeps looks again after at
+  // least this long (and at most LOOKOUT_RETRY_TICKS, or when the
+  // Invaders it saw have died of age).
+  CHECK_BACK_MIN_TICKS: 20,
   // The most one-MOVE creeps made to stand in breaches at one time.
   PLUGS_MAX: 6,
   // The battle model is played at most once in this many ticks for a

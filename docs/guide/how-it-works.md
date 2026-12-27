@@ -1705,6 +1705,24 @@ creeps asked aside and an estimate of the CPU spent on walking.
 at once, without new code; `walking("new")` undoes it.
 
 
+### A fight stays in its room, and a scout that stepped back waits
+
+Two more ways of going back and forth over a border, both seen live
+on 2026-12-27 between home and the room south of it, where an Invader
+stood four tiles inside:
+
+- **A guard's fighting walks are searched in its own room only.** The
+  guard had come in by one of two openings; the Invader stood behind
+  rock, nearer the other one. The game's search found the short way:
+  out over the border and in again by the other opening. From a border
+  tile that is no step at all, so the guard stood still and was carried
+  out, and its travel task sent it back in. Now the walk goes round
+  inside the room. The same holds for the Source Keeper hunters.
+- **A scout that stepped back from armed creeps waits at home** before
+  it looks again: until the Invaders it saw have died of age, at least
+  20 and at most 100 ticks. Before, it was sent in again on the next
+  tick. `explain("Scout")` says how long it still waits.
+
 ### Openings that lead nowhere
 
 A creep crossing a room that finds the part it walked into shut off
