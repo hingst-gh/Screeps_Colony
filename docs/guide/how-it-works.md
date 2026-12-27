@@ -360,7 +360,9 @@ source, once CPU has been measured), up to 8. The spawn's time is
 counted two ways and the smaller holds: usual crews into the time the
 room's own creeps leave, and the sources held plus what is left after
 the crews as they really are, reservers included (change 0177). A source
-already held is not given up by this count. Whether each source pays
+already held is not given up by this count, so one more is only taken
+once the spawn's time has carried it for 100 ticks without a break
+(change 0181). Whether each source pays
 is still decided source by source, and a crew that does not fit the
 spawn's time is not ordered. `explain("Outposts ROOM")` gives the count
 and what set it.

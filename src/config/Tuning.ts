@@ -433,6 +433,9 @@ export const Tuning = {
   // crew is a miner and this many haulers. And what one remote source
   // costs in CPU a tick, for the same count against the CPU limit.
   REMOTE_USUAL_HAULERS: 3,
+  // One more remote source than the income target asks for is taken
+  // only when the spawn's free time has carried it this long unbroken.
+  REMOTE_MORE_STEADY_TICKS: 100,
   // A hauler with a WORK part leaves its way for a road site at most
   // this many tiles off, and not with less life than this left.
   REMOTE_PAVE_RANGE: 5,

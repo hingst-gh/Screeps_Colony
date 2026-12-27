@@ -474,6 +474,20 @@ describe("which of our colonies works a remote source", () => {
 });
 
 describe("how many remote sources a colony looks for from stage 2", () => {
+  it("takes one more source only when the spawn's free time has carried it for a while without a break", () => {
+    // Two held, the target asks for two, and for one tick the count says three.
+    const first = OutpostPlan.wantedSteady(2, 2, 3.2, 9, undefined, 1000, 100);
+    expect(first).toEqual({ wanted: 2, since: 1000, waited: 0 });
+    // The next tick it says two again: the wait is dropped.
+    expect(OutpostPlan.wantedSteady(2, 2, 2.4, 9, first.since, 1001, 100)).toEqual({ wanted: 2 });
+    // Carried for the whole time: taken.
+    expect(OutpostPlan.wantedSteady(2, 2, 3.2, 9, 1000, 1099, 100).wanted).toBe(2);
+    expect(OutpostPlan.wantedSteady(2, 2, 3.2, 9, 1000, 1100, 100)).toEqual({ wanted: 3, since: 1000 });
+    // What the income target asks for and what is held never wait.
+    expect(OutpostPlan.wantedSteady(3, 1, 0, 9, undefined, 1000, 100)).toEqual({ wanted: 3 });
+    expect(OutpostPlan.wantedSteady(2, 4, 1, 9, undefined, 1000, 100)).toEqual({ wanted: 4 });
+  });
+
   it("takes what the spawn's free time carries, never less than the income target or what it works now", () => {
     expect(OutpostPlan.wantedBy(2, 2, 5.7, undefined)).toBe(5);
     expect(OutpostPlan.wantedBy(2, 0, 0.4, undefined)).toBe(2);

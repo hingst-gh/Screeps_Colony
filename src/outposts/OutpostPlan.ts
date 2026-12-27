@@ -57,6 +57,27 @@ export class OutpostPlan {
     return Math.max(0, Math.min(most, n));
   }
 
+  // The same count, held back from growing on a moment's reading: one
+  // more than the income target and the sources held ask for is only
+  // wanted once the spawn's free time has carried it since `since` for
+  // `steady` ticks. Returns the tick the wait began, to be kept, or
+  // nothing when no more is carried.
+  static wantedSteady(
+    base: number,
+    held: number,
+    timeSlots: number,
+    cpuSlots: number | undefined,
+    since: number | undefined,
+    now: number,
+    steady: number = Tuning.REMOTE_MORE_STEADY_TICKS,
+  ): { wanted: number; since?: number; waited?: number } {
+    const most = OutpostPlan.wantedBy(base, held, timeSlots, cpuSlots);
+    const floor = OutpostPlan.wantedBy(base, held, 0, cpuSlots);
+    if (most <= floor) return { wanted: floor };
+    const from = since ?? now;
+    return now - from >= steady ? { wanted: most, since: from } : { wanted: floor, since: from, waited: now - from };
+  }
+
   // Why a room may not be harvested, or nothing when it may.
   //   inUse: the colony already harvests there
   //   enemies: players at war with us or hostile now

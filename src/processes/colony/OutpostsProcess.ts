@@ -106,8 +106,20 @@ export class OutpostsProcess extends ColonyChild {
       // touched 3 for a moment; its spawn was then 90% busy (seen live).
       const left = free - SpawnReport.plannedRemotes(home, capacity, spawns);
       const slots = crew > 0 ? Math.min(free / crew, current.length + left / crew) : 0;
-      wanted = OutpostPlan.wantedBy(base, current.length, slots, cpu === undefined ? undefined : current.length + cpu / Tuning.REMOTE_SOURCE_CPU);
-      this.state.wantedWhy = `${wanted} remote sources wanted: the income target asks for ${base}, the spawn's free time carries about ${Math.max(0, Math.floor(slots))} crews${cpu === undefined ? "" : `, the free CPU ${Math.max(0, Math.floor(current.length + cpu / Tuning.REMOTE_SOURCE_CPU))} sources`}.`;
+      const cpuSlots = cpu === undefined ? undefined : current.length + cpu / Tuning.REMOTE_SOURCE_CPU;
+      // A source once taken is kept, so one more is only taken when the
+      // spawn's free time has carried it for a while without a break.
+      // The count jumps for a tick or two when the wishes it is made
+      // from are missing (after new code is loaded, or between a crew's
+      // death and its replacement being asked for), and one such tick
+      // was enough. (Seen live: W26S21 took a third source while its own
+      // count said two; its spawn was then 76% busy.)
+      const count = OutpostPlan.wantedSteady(base, current.length, slots, cpuSlots, this.state.moreSince as number | undefined, Game.time);
+      wanted = count.wanted;
+      if (count.since === undefined) delete this.state.moreSince;
+      else this.state.moreSince = count.since;
+      const waiting = count.waited === undefined ? "" : `; one more is taken once the spawn's free time has carried it for ${Tuning.REMOTE_MORE_STEADY_TICKS} ticks without a break (${count.waited} so far)`;
+      this.state.wantedWhy = `${wanted} remote sources wanted: the income target asks for ${base}, the spawn's free time carries about ${Math.max(0, Math.floor(slots))} crews${cpu === undefined ? "" : `, the free CPU ${Math.max(0, Math.floor(current.length + cpu / Tuning.REMOTE_SOURCE_CPU))} sources`}${waiting}.`;
       // Not past what the income target asks for while the sources
       // worked have not earned their keep on the books.
       const kept = this.colony.ledger ? SpawnLedger.totals(this.colony.ledger, Game.time) : undefined;
