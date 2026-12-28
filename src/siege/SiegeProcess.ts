@@ -708,15 +708,28 @@ export class SiegeProcess extends Process {
     // one relief.
     let d = SiegeProcess.decide(facts, energy, working, spawns);
     let tier: Tier = 0;
-    // Where to cross each border for the wall that would be broken first.
-    const first = EntryScore.choose(EntryScore.entries(facts.map, Arsenal.of(energy, 0))).best;
-    if (first) op.doors = Object.fromEntries(Object.entries(EntryScore.doors(facts.map, first.stand)).map(([side, t]) => [side, { x: t.x, y: t.y }]));
-    else delete op.doors;
-    // The wall the doors were chosen for is the one the squad breaks
-    // first: picked afresh after entering, with scores nearly equal, it
-    // was the other gap in both self-play rooms.
-    if (first) op.aim = { x: first.x, y: first.y };
-    else delete op.aim;
+    // Where to cross each border, and for which wall. Of the walls that
+    // cost about the same to break, each border gets the one nearest on
+    // foot to it: in self-play the squad came from the north, and the
+    // wall that scored a little better lay behind the whole base.
+    const ways = EntryScore.entries(facts.map, Arsenal.of(energy, 0));
+    delete op.doors;
+    delete op.aims;
+    delete op.aim;
+    if (ways[0]) {
+      const steps: { [side: string]: number } = {};
+      op.doors = {};
+      op.aims = {};
+      for (const e of ways.filter((w) => w.sizing.ok === ways[0].sizing.ok && w.cost <= ways[0].cost * Tuning.SIEGE_DOOR_COST_SLACK).slice(0, Tuning.SIEGE_DOOR_CHOICES)) {
+        for (const [side, t] of Object.entries(EntryScore.doors(facts.map, e.stand))) {
+          // The cheapest wall stays unless another saves a real walk.
+          if (steps[side] !== undefined && steps[side] <= t.steps + Tuning.SIEGE_DOOR_STEPS_SAVED) continue;
+          steps[side] = t.steps;
+          op.doors[Number(side)] = { x: t.x, y: t.y };
+          op.aims[Number(side)] = { x: e.x, y: e.y };
+        }
+      }
+    }
     if (met && hidden) d.why = `${d.why} (counting the defenders met there at tick ${met.at}: ${met.melee} a tick from the wall, ${met.shots} at range; none of that in sight now)`;
     const homeRoom = Game.rooms[home];
     if (!d.go && facts.safeMode === 0 && homeRoom && SiegeBoosts.service.ready(home)) {
@@ -1385,6 +1398,7 @@ export class SiegeProcess extends Process {
     // its wall is shortest. Later creeps come in where the squad did.
     const sideToStage = Object.entries(Game.map.describeExits(room) ?? {}).find(([, name]) => name === stage)?.[0];
     const door = inside.length === 0 && !op.entry && sideToStage ? op.doors?.[Number(sideToStage)] : undefined;
+    if (door) op.aim = op.aims?.[Number(sideToStage)];
     this.boostAll(op, home, waiting);
     for (const c of waiting) {
       if (!this.fit(op, c)) continue; // still at the labs

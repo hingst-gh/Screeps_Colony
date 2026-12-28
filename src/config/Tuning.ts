@@ -1333,6 +1333,13 @@ export const Tuning = {
   // ticks in which the towers spend less than the minimum.
   SIEGE_ATTRITION_HEAL_MARGIN: 1.1,
   SIEGE_ATTRITION_RATIO: 1.5,
+  // Walls that cost up to this many times the cheapest count as about
+  // the same when the border to cross is chosen, and how many are tried.
+  SIEGE_DOOR_COST_SLACK: 1.3,
+  SIEGE_DOOR_CHOICES: 6,
+  // Another wall than the cheapest is taken for a border only when the
+  // walk from that border is this many steps shorter.
+  SIEGE_DOOR_STEPS_SAVED: 10,
   SIEGE_ATTRITION_CREEPS: 2,
   SIEGE_ATTRITION_PROBE_PASSES: 8,
   SIEGE_ATTRITION_WINDOW: 500,
