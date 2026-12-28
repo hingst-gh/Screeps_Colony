@@ -1566,6 +1566,14 @@ towers cannot hold (or no tower). `explain("Defense W24S27")` shows it.
   healing for 100 ticks, one more ranged defender is ordered, and so
   on up to 4 for each spawn of the room. `explain("Defense ROOM")`
   says so.
+- **Mending the wall under fire.** With an armed enemy in the room,
+  builders mend the rampart it is breaking: the lowest of those within
+  3 tiles of an armed enemy, not the lowest in the room. Behind a
+  closed rampart line a worker steps away only from what shoots, and
+  only within its 3 tiles, so a builder stands 3 tiles behind the
+  rampart and 4 from an enemy against the wall. One WORK part mends
+  100 a tick for 1 energy; against a squad that out-heals everything
+  we have, this is what holds the room (change 0187).
 - **The fight is played ahead before defenders are made.** A small
   battle model (`src/combat/BattleSim.ts`) plays both sides tick by tick
   by the game's rules: all orders given on the same state, damage and
@@ -1574,7 +1582,8 @@ towers cannot hold (or no tower). `explain("Defense W24S27")` shows it.
   distance. Each side is played by a playbook (`src/combat/Playbooks.ts`):
   ours picks one target for towers and creeps together; the enemy's
   walks up in formation, breaks the weakest rampart and heals its most
-  hurt creep. `DefencePlan` tries 0, 1, 2 ... defenders in every mix of
+  hurt creep. Creeps that only shoot and heal come two deep, as a
+  squad stands, so each is healed by three others (change 0187). `DefencePlan` tries 0, 1, 2 ... defenders in every mix of
   close-combat and ranged and takes the smallest force that kills the
   attackers before a rampart falls, with towers counted at three
   quarters as a margin. If nothing wins it takes the mix that costs the

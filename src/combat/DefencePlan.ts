@@ -84,7 +84,11 @@ export class DefencePlan {
     const front = raiders.filter((r) => r.work + r.attack > 0);
     const back = raiders.filter((r) => r.work + r.attack === 0).sort((a, b) => b.heal - a.heal);
     front.forEach((r, i) => units.push(DefencePlan.raider(r, `r${i}`, spots[i % spots.length], row + 5 + 2 * Math.floor(i / spots.length))));
-    back.forEach((r, i) => units.push(DefencePlan.raider(r, `s${i}`, spots[i % spots.length], row + 6 + 2 * Math.floor(i / spots.length))));
+    // Those who only shoot and heal come two deep, as a squad stands:
+    // each is then healed by three others, not by its two neighbours in
+    // a row. (Sim Lab, level 8: a row had four ranged defenders killing
+    // a squad that twelve could not hurt.)
+    back.forEach((r, i) => units.push(DefencePlan.raider(r, `s${i}`, spots[Math.floor(i / 2) % spots.length], row + 6 + (i % 2) + 2 * Math.floor(i / (2 * spots.length)))));
     const towers = towerRanges.map((d) => ({ side: 0 as const, x: 25, y: Math.max(1, row - Math.max(1, d - 1)) }));
     return { units, towers, ramparts, towerShare: DefencePlan.TOWER_SHARE };
   }

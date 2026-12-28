@@ -361,10 +361,18 @@ export class DefenseProcess extends ColonyChild {
     let fleeing = 0;
     // Where nothing of ours can fight back, workers keep twice the distance.
     const reach = GuardPlan.helpless(view.towers.length, view.room.energyCapacityAvailable) ? 2 * Tuning.FLEE_RANGE : Tuning.FLEE_RANGE;
+    // Behind a closed rampart line only what shoots can reach a worker,
+    // and only from 3 tiles: there it steps away from that alone. So a
+    // builder can mend the rampart the enemy is breaking from 3 tiles
+    // behind it, 4 from an enemy standing against the wall.
+    const cover = fighters.length > 0 ? this.cover(view) : undefined;
+    const standing = new Set(view.structures.filter((st) => st.structureType === STRUCTURE_RAMPART && (st as StructureRampart).my).map((st) => st.pos.x * 50 + st.pos.y));
+    const closed = cover !== undefined && !fighters.some((h) => cover.has(h.pos.x * 50 + h.pos.y)) && (this.colony.wall?.t ?? []).every((key) => standing.has(key));
     if (fighters.length > 0) {
       for (const creep of ColonyStore.creeps(this.roomName)) {
         if (creep.spawning || creep.memory.role === "defender" || creep.room.name !== this.roomName) continue;
-        const near = fighters.find((h) => creep.pos.getRangeTo(h) <= reach);
+        const safe = closed && cover!.has(creep.pos.x * 50 + creep.pos.y);
+        const near = fighters.find((h) => creep.pos.getRangeTo(h) <= (safe ? (DefenseProcess.count(h, "ranged_attack") > 0 ? 3 : 0) : reach));
         if (!near) continue;
         fleeing++;
         if (creep.memory.task?.t === "flee" && creep.memory.task.id === near.id) continue;

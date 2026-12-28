@@ -345,6 +345,31 @@ describe("an enemy that heals through the model's answer", () => {
   });
 });
 
+describe("mending the wall under fire", () => {
+  it("has a builder mend the rampart the enemy is breaking, from behind the closed line, not the lowest rampart in the room", () => {
+    const { sim, kernel } = room();
+    for (let y = 0; y < 50; y++) sim.addStructure("rampart", 32, y, 0).hits = 200000;
+    // A young rampart over the spawn: the lowest in the room by far.
+    sim.addStructure("rampart", 25, 25, 0).hits = 10000;
+    run(sim, kernel, 2);
+    Memory.colonies!.W24S27.wall = { t: Array.from({ length: 50 }, (_, y) => 32 * 50 + y), at: Game.time, level: 4 };
+    const shooter = sim.addCreep("shooter", [...Array(5).fill("ranged_attack"), ...Array(20).fill("heal"), "move"], 33, 25, "Raider");
+    shooter.hitsMax = shooter.hits = 100000;
+    const builder = sim.addCreep("builder1", ["work", "work", "carry", "carry", "move", "move"], 29, 25);
+    builder.memory = { role: "builder", colony: "W24S27" };
+    builder.store.energy = 100;
+    run(sim, kernel, 12);
+    const target = sim.structures.find((s) => s.id === builder.memory.task?.id);
+    expect(builder.memory.task?.t).toBe("repair");
+    expect(target?.pos.x).toBe(32);
+    expect(Math.max(Math.abs(target!.pos.x - shooter.pos.x), Math.abs(target!.pos.y - shooter.pos.y))).toBeLessThanOrEqual(3);
+    // It stands its ground behind the wall, out of the shooter's reach.
+    expect(builder.pos.x).toBeLessThan(32);
+    expect(Math.max(Math.abs(builder.pos.x - shooter.pos.x), Math.abs(builder.pos.y - shooter.pos.y))).toBeGreaterThan(3);
+    expect(Math.max(Math.abs(builder.pos.x - target!.pos.x), Math.abs(builder.pos.y - target!.pos.y))).toBeLessThanOrEqual(3);
+  });
+});
+
 describe("the kill of the tick", () => {
   it("puts ranged defenders and the tower on the one enemy they can kill, not the one that heals most", () => {
     const { sim, kernel, tower } = room();
