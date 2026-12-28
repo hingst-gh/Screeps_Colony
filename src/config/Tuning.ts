@@ -1380,6 +1380,11 @@ export const Tuning = {
   // gather, and again after this many ticks (the labs hold a need for
   // 1,500 at most). Its creeps go to the labs once everything stands in
   // them, or after the second number of ticks whatever the labs say.
+  // Walking as one body: no creep of a squad steps toward where the
+  // squad is going unless a mate that is further from there stands
+  // beside it. The last steps to a creep's own tile are free.
+  SIEGE_LEASH: true,
+  SIEGE_LEASH_FREE: 2,
   SIEGE_LABS_RENEW: 1200,
   SIEGE_LABS_WAIT: 900,
   // Another wall than the cheapest is taken for a border only when the

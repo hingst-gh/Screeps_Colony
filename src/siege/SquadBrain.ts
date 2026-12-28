@@ -48,6 +48,7 @@ export interface SquadState {
   worked?: number; // wall damage our creeps were ordered to do since that look
   stuck: number; // ticks the wall has not weakened while we stood at it
   posts?: { wall: number; of: Record<string, number> }; // the front tile (x*50+y) each wrecker was given at the wall now worked on
+  leash?: { far: number; at: number; leaving: boolean; wall?: number }; // the squad's summed distance to where it is going, and since when that has not shrunk
   lag?: { n: number; at: number }; // the wreckers' furthest distance to their tiles, and since when it has not shrunk
   wary?: Record<string, boolean>; // ranged fighters that were struck from a rampart and keep out of such reach from then on
   mended?: number; // hits a tick the defender was seen to put back into the wall we worked on
@@ -274,13 +275,54 @@ export class SquadBrain {
         if (best) claimed.add(best.x * 50 + best.y);
         return best;
       };
-      const go = (u: Unit, order: Order, to: Tile | undefined): void => {
-        if (to && (to.x !== u.x || to.y !== u.y)) order.move = to;
+      // Nobody walks away from the creep behind it.
+      //
+      // WHY: every creep of a squad walks at the same pace, so whatever
+      // gap opens between two of them stays open for the whole walk. A
+      // squad that came through a gap one tile wide walked on as a
+      // string eight tiles long, and the defender's towers fire at
+      // whoever has least healing in reach: the creep at the tail. Two
+      // practice matches were lost that way, on the walk in and again
+      // on the way out, where the healers were out first.
+      //
+      // RULE: while the squad marches as a column, and on its way out,
+      // a creep takes a step toward where the squad is going only if a
+      // mate that is further from there stands beside it, or none is
+      // further. Then a file stays a file with no holes and a block
+      // stays a block, at full pace when nobody is held up. The last
+      // steps to a creep's own tile are free, and so is any step that
+      // does not lead nearer. When the squad as a whole has come no
+      // nearer for a few ticks the rule rests for a tick, so that odd
+      // ground cannot hold it for good.
+      const band = [...mine.filter((u) => made(u, "heal") || made(u, "work") || made(u, "ranged"))];
+      const leashed = (u: Unit, to: Tile): boolean => {
+        if (!Tuning.SIEGE_LEASH || plan.shoot || plan.drain || loose) return false;
+        // Only where a squad is a file: after a jam in a narrow passage,
+        // and on the way out. On open ground it arrives as a block by the
+        // rules below, and holding it there cost two fights in the battle
+        // model against melee creeps that come out at the healers.
+        if (!state.column && !leaving) return false;
+        const anchor = leaving ? plan.retreat : wallTile;
+        if (!anchor || BattleSim.range(u, to) <= Tuning.SIEGE_LEASH_FREE) return false;
+        const d = BattleSim.range(u, anchor);
+        const behind = band.filter((m) => m.id !== u.id && BattleSim.range(m, anchor) > d);
+        return behind.length > 0 && !behind.some((m) => BattleSim.range(m, u) <= 1);
+      };
+      // `apart`: a step back to the healers, which is no part of the walk.
+      const go = (u: Unit, order: Order, to: Tile | undefined, apart = false): void => {
+        if (to && (to.x !== u.x || to.y !== u.y) && (apart || !leashed(u, to))) order.move = to;
       };
 
       const leaving = state.retreating !== undefined;
       const wall = way && battle.ramparts[way.wall] ? way.wall : undefined;
       const wallTile = wall !== undefined ? tileOf(wall) : undefined;
+      // How far the squad as a whole still has to go, and since when
+      // that has not shrunk: what lets the leash rest.
+      const anchorNow = leaving ? plan.retreat : wallTile;
+      const far = anchorNow ? band.reduce((sum, m) => sum + BattleSim.range(m, anchorNow), 0) : 0;
+      if (!state.leash || far < state.leash.far || state.leash.leaving !== leaving || state.leash.wall !== wall) state.leash = { far, at: state.tick, leaving, wall };
+      const loose = state.tick - state.leash.at >= Tuning.SIEGE_JAM_TICKS;
+      if (loose) state.leash.at = state.tick;
 
       // The wreckers lead and take the fire: nobody else may be nearer
       // to its place than the furthest wrecker is to its own. Their
@@ -417,8 +459,8 @@ export class SquadBrain {
         // A hurt front creep steps back behind the healers, where they
         // reach it, not all the way to where the squad came in.
         if (leaving) go(w, order, plan.retreat);
-        else if (closeUp?.id === w.id) go(w, order, besidePosts(healers.filter((h) => BattleSim.range(h, w) > 1), true) ?? plan.retreat);
-        else if (state.resting[w.id]) go(w, order, besidePosts(Object.values(healerSlot).filter((t): t is Tile => t !== undefined), true) ?? plan.retreat);
+        else if (closeUp?.id === w.id) go(w, order, besidePosts(healers.filter((h) => BattleSim.range(h, w) > 1), true) ?? plan.retreat, true);
+        else if (state.resting[w.id]) go(w, order, besidePosts(Object.values(healerSlot).filter((t): t is Tile => t !== undefined), true) ?? plan.retreat, true);
         else if (way && !state.done) {
           const to = wreckerSlot[w.id] ?? slot(w, way.stand);
           // Arrive as one block: never further ahead than the healers.

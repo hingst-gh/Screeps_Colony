@@ -77,9 +77,29 @@ creepProto.attackController = function (this: SimCreep, c: { pos: SimPos; owner?
 
 // Whom the target's towers shoot: the nearest of our creeps, or, for a
 // defender who knows what ends a siege, healers first, weakest first.
-let aimAt = (process.env.AIM ?? "nearest") as "nearest" | "healers" | "weakest";
+// "exposed" is what our own defence does, and what beat the squad in the
+// practice matches: every tower at the creep that loses most, its
+// damage there less the healing the squad has in reach of that creep.
+let aimAt = (process.env.AIM ?? "nearest") as "nearest" | "healers" | "weakest" | "exposed";
+let field: SimCreep[] = [];
+const HEALS: Record<string, number> = { LO: 2, LHO2: 3, XLHO2: 4 };
+const mended = (c: SimCreep): number =>
+  field.reduce((sum, m) => {
+    const range = m.pos.getRangeTo(c);
+    if (range > 3) return sum;
+    return sum + (m.body as Part[]).filter((p) => p.type === "heal" && p.hits > 0).reduce((n, p) => n + (range <= 1 ? 12 : 4) * (HEALS[p.boost ?? ""] ?? 1), 0);
+  }, 0);
+const fire = (tower: SimStructure, c: SimCreep): number => {
+  const range = tower.pos.getRangeTo(c);
+  return range <= 5 ? 600 : range >= 20 ? 150 : Math.round(600 - (450 * (range - 5)) / 15);
+};
 const aim = (tower: SimStructure) => (a: SimCreep, b: SimCreep): number => {
   const near = tower.pos.getRangeTo(a) - tower.pos.getRangeTo(b);
+  if (aimAt === "exposed") {
+    const all = Sim.current!.structures.filter((t) => t.structureType === "tower" && t.pos.roomName === TARGET && t.store!.energy >= 10);
+    const loss = (c: SimCreep): number => all.reduce((n, t) => n + fire(t, c), 0) - mended(c);
+    return loss(b) - loss(a) || near;
+  }
   if (aimAt === "healers") return count(b, "heal") - count(a, "heal") || near;
   if (aimAt === "weakest") return a.hits - b.hits || near;
   return near;
@@ -131,6 +151,7 @@ function tick(kernel: Kernel, sim: Sim): void {
   const present = new Set(sim.creeps.filter((c) => c.my && c.pos.roomName === TARGET).map((c) => c.name));
   kernel.tick();
   for (const tower of sim.structures.filter((s) => !holdFire && s.structureType === "tower" && s.pos.roomName === TARGET && s.store!.energy >= 10)) {
+    field = sim.creeps.filter((c) => c.my && c.pos.roomName === TARGET);
     const ours = sim.creeps.filter((c) => c.my && c.pos.roomName === TARGET && present.has(c.name)).sort(aim(tower))[0];
     if (!ours) continue;
     tower.store!.energy -= 10;
@@ -1150,7 +1171,8 @@ describe("SiegeProcess: boosted", () => {
     const took = run(kernel, sim, 5000, () => {
       tier = Math.max(tier, op()?.tier ?? 0);
       const inside = siegeCreeps(sim).filter((c) => c.body.length > 1 && c.pos.roomName === TARGET);
-      unboostedIn += inside.filter((c) => !(c.body as unknown as Part[]).some((p) => p.boost)).length;
+      // The creep that blocks the safe mode is no part of the boosted squad.
+      unboostedIn += inside.filter((c) => !(c.body as unknown as Part[]).some((p) => p.boost || p.type === "claim")).length;
       if (op()?.state === "fight") lost += before.filter((n) => sim.creeps.every((c) => c.name !== n)).length;
       before = inside.map((c) => c.name);
       return Memory.siege === undefined;
@@ -1236,6 +1258,37 @@ describe("SiegeProcess: boosted", () => {
     sim.solid = true;
     return sim;
   }
+
+  it("walks on from the first wall of the practice room as one body: under towers that aim at the least healed creep nobody falls below 60%", () => {
+    const sim = practiceRoom();
+    refill = true;
+    aimAt = "exposed";
+    labs();
+    vi.spyOn(SiegeBoosts, "stock").mockReturnValue(new Proxy({}, { get: () => 100_000, ownKeys: () => [], getOwnPropertyDescriptor: () => undefined }) as Record<string, number>);
+    const kernel = boot(sim);
+    run(kernel, sim, 5);
+    Memory.siege = { targets: { [TARGET]: { goal: "threat", at: Game.time } } };
+    const firstWall = (): boolean => sim.structures.some((x) => x.pos.roomName === TARGET && x.structureType === "rampart" && x.pos.x === 3 && x.pos.y === 8);
+    let dead = 0;
+    let lowest = 1;
+    let before: string[] = [];
+    const took = run(kernel, sim, 6000, () => {
+      const inside = siegeCreeps(sim).filter((c) => c.body.length > 1 && c.pos.roomName === TARGET);
+      dead += before.filter((n) => sim.creeps.every((c) => c.name !== n)).length;
+      before = inside.map((c) => c.name);
+      // From the fall of the first wall on: the walk through the gap,
+      // one tile wide, and on to the towers.
+      if (!firstWall()) for (const c of inside) lowest = Math.min(lowest, c.hits / c.hitsMax);
+      return Memory.siege === undefined;
+    });
+    aimAt = "nearest";
+    refill = false;
+    expect(dead).toBe(0);
+    expect(took).toBeLessThan(6000);
+    // Walking as a string the tail fell to 53% (2,671 of 5,000).
+    expect(lowest).toBeGreaterThan(0.6);
+    expect(sim.structures.some((x) => x.pos.roomName === TARGET && (x.structureType === "tower" || x.structureType === "spawn"))).toBe(false);
+  });
 
   it("sets all three wreckers to work in the practice room, placed as in the match where one of three worked, and takes it without loss", () => {
     const sim = practiceRoom();
