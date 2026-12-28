@@ -63,7 +63,7 @@ export class SpawnProcess extends ColonyChild {
       if (Lifecycle.counts(creep, lead)) alive[key] = (alive[key] ?? 0) + 1;
     }
 
-    const waiting = this.state.waiting as { key: string; since: number } | undefined;
+    const waiting = this.state.waiting as { key: string; since: number; filled?: boolean } | undefined;
     const lines: string[] = [];
     let energy = view.room.energyAvailable;
 
@@ -82,7 +82,7 @@ export class SpawnProcess extends ColonyChild {
       }
       const top = requests.filter((r) => (alive[r.key] ?? 0) < r.want).sort((a, b) => b.priority - a.priority)[0];
       const waited = top && waiting?.key === top.key ? Game.time - waiting.since : 0;
-      const decision = SpawnChoice.pick(requests, alive, energy, view.room.energyCapacityAvailable, waited);
+      const decision = SpawnChoice.pick(requests, alive, energy, view.room.energyCapacityAvailable, waited, waiting?.key === top?.key && waited > 0 && !waiting?.filled);
 
       if (decision.action === "none") {
         lines.push(`${spawn.name} is idle: every wish is filled`);
@@ -103,7 +103,10 @@ export class SpawnProcess extends ColonyChild {
       if (result === OK) {
         alive[request.key] = (alive[request.key] ?? 0) + 1;
         energy -= decision.body.length > 0 ? this.costOf(decision.body) : 0;
-        delete this.state.waiting;
+        // A small creep made while the top wish waits: that wish goes on
+        // waiting, and gets no second one.
+        if (decision.fill && waiting?.key === decision.fill.key) waiting.filled = true;
+        else delete this.state.waiting;
         SpawnLedger.spawned(ledger, SpawnLedger.job(request.key, request.role), decision.body);
         this.decide(
           `Made ${name} (${decision.body.length} parts, ${decision.reason}) for ${request.by}: ${request.reason}`,
