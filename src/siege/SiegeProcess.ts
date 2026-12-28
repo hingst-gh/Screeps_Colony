@@ -747,7 +747,9 @@ export class SiegeProcess extends Process {
     // creep on an exit tile is under fire only every other tick.
     const next = this.stagingRoom(home, room);
     const side = Attrition.side(room, next);
-    const worn = !d.go && facts.safeMode === 0 && side ? Attrition.plan(facts, energy, this.travelTicks(home, room), side) : undefined;
+    const worse = op.noAttrit && Game.time < op.noAttrit.until ? op.noAttrit : undefined;
+    if (!d.go && worse) d.why = `${d.why}. Wearing down was tried and given up at tick ${worse.at}: ${worse.why}`;
+    const worn = !d.go && !worse && facts.safeMode === 0 && side ? Attrition.plan(facts, energy, this.travelTicks(home, room), side) : undefined;
     if (worn?.ok) {
       op.mode = "attrition";
       op.stage = next;
@@ -1086,6 +1088,14 @@ export class SiegeProcess extends Process {
         c.moveTo(new RoomPosition(tile.x, tile.y, room), { range: 0, maxRooms: 1 });
       } else this.send(c, a.next, `to the border of ${room}`);
     }
+    // A bouncer gone with life left was killed.
+    a.life ??= {};
+    for (const c of bouncers) a.life[c.name] = c.ticksToLive ?? 1500;
+    for (const name of Object.keys(a.life)) {
+      if (Game.creeps[name]) continue;
+      if (a.phase === "run" && a.life[name] > 100) a.died = (a.died ?? 0) + 1;
+      delete a.life[name];
+    }
     for (const name of Object.keys(a.last)) if (!Game.creeps[name]) delete a.last[name];
     if (onTile > 0) {
       a.arrived = true;
@@ -1125,7 +1135,7 @@ export class SiegeProcess extends Process {
       const body = Attrition.body(damage, firing, energy, walk);
       ColonyStore.withdraw(home, probeKey);
       if (!body || body.ratio < Tuning.SIEGE_ATTRITION_RATIO) return giveUp(`the towers fire, but no body of ${energy} energy makes them spend ${Tuning.SIEGE_ATTRITION_RATIO} for each 1 of ours`);
-      Object.assign(a, { phase: "run", damage, towers: firing, body: [body.tough, body.heal, body.move], mark: Game.time, markTheirs: a.theirs, onStation: 0 });
+      Object.assign(a, { phase: "run", damage, towers: firing, body: [body.tough, body.heal, body.move], mark: Game.time, markTheirs: a.theirs, onStation: 0, theirs0: a.theirs, died: 0 });
       this.set(room, op, "attrit", `${firing} tower${firing === 1 ? "" : "s"} fire${firing === 1 ? "s" : ""} at the border. Bouncing ${Attrition.text(body)} at ${tile.x},${tile.y}: about ${body.ratio.toFixed(1)} of their energy for each 1 of ours`);
       this.tell(room, op, `wearing down started. ${op.why}.`);
       return;
@@ -1145,6 +1155,17 @@ export class SiegeProcess extends Process {
         by: this.label,
         reason: `wearing down the towers of ${room}, named by the owner`,
       });
+    // The trade, judged on bouncers that died before their time: a
+    // bouncer is meant to outlive the fire and pay for itself over its
+    // whole life. In self-play they died eight times sooner than planned
+    // and the bounce ran on at 6 of our energy for each 1 of the
+    // defender's until the budget was nearly gone.
+    const each = a.body[0] * 10 + a.body[1] * 250 + a.body[2] * 50;
+    const paid = a.theirs - (a.theirs0 ?? 0);
+    if ((a.died ?? 0) >= 2 && paid < (a.died ?? 0) * each * Tuning.SIEGE_ATTRITION_RATIO) {
+      op.noAttrit = { at: Game.time, until: Game.time + Tuning.SIEGE_DRAIN_AGAIN_TICKS, why: `${a.died} bouncers were killed for about ${paid} of the defender's energy` };
+      return giveUp(`wearing down costs more than it takes: ${a.died} bouncers of ${each} energy were killed, and the towers spent about ${paid} on them`);
+    }
     if (Game.time - a.mark < Tuning.SIEGE_ATTRITION_WINDOW || !(target || bouncers.length === 0)) return;
     // Once a window: does the defender still pay, and can we go in now?
     const spent = a.theirs - a.markTheirs;

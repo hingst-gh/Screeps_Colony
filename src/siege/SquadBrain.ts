@@ -453,7 +453,17 @@ export class SquadBrain {
           place = besidePosts(Object.values(healerSlot).filter((t): t is Tile => t !== undefined), state.wary?.[s.id] === true);
           if (!place) place = slot(s, way.support);
         }
-        if (place && behind(s, place)) go(s, order, place);
+        // Never nearer to the wall than the leading wrecker while the
+        // squad walks as a column or closes up. Once the wreckers stall,
+        // nobody waits for them, and in self-play the ranged fighter
+        // then walked three tiles ahead, took both towers alone with
+        // the healers out of reach, and the squad left before a wrecker
+        // had touched the wall. On open ground it waits already.
+        const headGap = wallTile ? Math.min(Infinity, ...wreckers.filter((w) => wreckerSlot[w.id]).map((w) => BattleSim.range(w, wallTile))) : Infinity;
+        const leads = (state.column === true || ((state.closing ?? 0) > 0 && wreckersLag > 1)) && wallTile !== undefined && !leaving && Number.isFinite(headGap) && BattleSim.range(s, wallTile) < headGap;
+        if (leads) {
+          /* waits for the head of the column */
+        } else if (place && behind(s, place)) go(s, order, place);
         else if (place) {
           /* waits for the wreckers */
         }
@@ -466,7 +476,7 @@ export class SquadBrain {
         // fighter ran through the gap alone after a hauler beside that
         // wall and died (self-play).
         const near = open ? undefined : foes.filter((f) => battle.ramparts[f.x * 50 + f.y]?.side !== f.side && wallTile !== undefined && BattleSim.range(f, wallTile) <= 5 && (BattleSim.parts(f, "attack") + BattleSim.parts(f, "ranged") > 0 || mine.some((u) => BattleSim.range(u, f) <= Tuning.SIEGE_STEP_UP_RANGE))).sort((a, b) => BattleSim.range(s, a) - BattleSim.range(s, b))[0];
-        if (near && !leaving) order.move = near;
+        if (near && !leaving && !leads) order.move = near;
         if (open) order.ranged = open.id;
         else if (wall !== undefined && wallTile && BattleSim.range(s, wallTile) <= 3 && !leaving) {
           order.wreck = wall;

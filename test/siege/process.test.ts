@@ -279,11 +279,13 @@ describe("SiegeProcess: a siege from start to finish", () => {
     let workAt = 0;
     let pulledBack = false;
     let wonAt = 0;
+    let was = 0;
     const took = run(kernel, sim, 4000, () => {
       const inside = siegeCreeps(sim).filter((c) => c.body.length > 1 && c.pos.roomName === TARGET);
       if (!inAt && inside.length > 0) inAt = Game.time;
       const wall = sim.structures.find((x) => x.structureType === "rampart" && x.pos.roomName === TARGET);
-      if (inAt && !workAt && (!wall || wall.hits < 20_000)) workAt = Game.time;
+      if (inAt && !was) was = wall?.hits ?? 0;
+      if (inAt && !workAt && (!wall || wall.hits < was - 500)) workAt = Game.time;
       if (inAt && op()?.state === "march") pulledBack = true;
       if (inAt && !wonAt && !sim.structures.some((x) => x.pos.roomName === TARGET && (x.structureType === "tower" || x.structureType === "spawn"))) wonAt = Game.time;
       return Memory.siege === undefined || (inAt > 0 && Game.time - inAt > 400);
@@ -1318,6 +1320,34 @@ describe("SiegeProcess: war of attrition", () => {
     expect(sim.notifications.join("\n")).toMatch(/does not fire at a creep on its border/);
     expect(op()!.spent).toBeLessThan(100);
     expect(siegeCreeps(sim).some((c) => c.body.some((p) => p.type === "heal"))).toBe(false);
+  });
+
+  // Seen in self-play: the bouncers died eight times sooner than planned
+  // and the bounce ran on at 6 of our energy for 1 of the defender's.
+  it("stops when it costs more than it takes, and does not start again", () => {
+    refill = true;
+    const { sim, kernel } = setup();
+    run(kernel, sim, 1500, () => op()?.attr?.phase === "run");
+    expect(op()?.state, op()?.why).toBe("attrit");
+    // Something the plan did not count kills every bouncer on arrival.
+    const made = new Set<string>();
+    run(kernel, sim, 6000, () => {
+      for (const c of siegeCreeps(sim).filter((b) => b.body.some((p) => p.type === "heal"))) {
+        made.add(c.name);
+        if (c.pos.roomName === TARGET) hurt(c, 100_000);
+      }
+      return sim.notifications.join("\n").includes("wearing down ended");
+    });
+    expect(sim.notifications.join("\n"), op()?.why).toMatch(/wearing down costs more than it takes/);
+    expect(made.size).toBeLessThanOrEqual(4);
+    // The siege goes on by other means, but not by this one.
+    let again = false;
+    run(kernel, sim, 3000, () => {
+      if (op()?.state === "attrit") again = true;
+      return false;
+    });
+    expect(again, op()?.why).toBe(false);
+    expect(op()?.noAttrit?.until).toBeGreaterThan(Game.time);
   });
 
   it("stops when the defender stops paying", () => {
