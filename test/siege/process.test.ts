@@ -777,6 +777,42 @@ describe("SiegeProcess: a second wall far behind the first", () => {
     expect(gathering).toBe(0);
     expect(alive, "nobody was lost").toBe(names.size);
   });
+  // The practice match against our own level 5 room: the first wall
+  // fell, the next target lay far inside under two towers, the gap was
+  // one tile wide. In file that walk cannot be healed, as a block it can.
+  it("breaks the wall beside a gap it cannot pass in file, then goes through side by side", () => {
+    const sim = world({ extensions: 240, spawns: 3 });
+    for (let x = 16; x <= 44; x++) for (let y = 16; y <= 44; y++) if (x === 16 || x === 44 || y === 16 || y === 44) sim.addStructure("constructedWall", x, y, 0, TARGET).hits = 100_000;
+    sim.addStructure("tower", 31, 30, 1000, TARGET);
+    sim.addStructure("tower", 41, 30, 1000, TARGET);
+    refill = true;
+    (sim.remoteControllers.get(TARGET)! as unknown as { safeModeAvailable: number }).safeModeAvailable = 0;
+    const kernel = boot(sim);
+    run(kernel, sim, 5);
+    Memory.siege = { targets: { [TARGET]: { goal: "threat", at: Game.time } } };
+    const names = new Set<string>();
+    let alive = 0;
+    const said: string[] = [];
+    const walls = (): number => sim.structures.filter((x) => x.pos.roomName === TARGET && x.structureType === "constructedWall").length;
+    const before = walls();
+    let gaps: Array<{ x: number; y: number }> = [];
+    const took = run(kernel, sim, 6000, () => {
+      const mine = siegeCreeps(sim).filter((c) => c.body.length > 1);
+      for (const c of mine) names.add(c.name);
+      const o = op();
+      if (o?.state === "fight") alive = mine.length;
+      if (o?.gaps) gaps = o.gaps.tiles;
+      for (const line of Explain.explain(kernel, "Siege").split("\n")) if (/too narrow|tiles wide|no gathering|comes home|leave,/.test(line) && !said.includes(line.trim())) said.push(line.trim());
+      return Memory.siege === undefined;
+    });
+    expect(took, Explain.explain(kernel, "Siege")).toBeLessThan(6000);
+    expect(said.join("\n")).toMatch(/too narrow to pass together; next to break is the wall beside it/);
+    expect(said.join("\n")).toMatch(/is 2 tiles wide; the squad goes through side by side/);
+    expect(before - walls(), "two tiles of the wall, no more").toBe(2);
+    expect(sim.structures.some((x) => x.pos.roomName === TARGET && (x.structureType === "tower" || x.structureType === "spawn"))).toBe(false);
+    expect(Math.abs(gaps[0].x - gaps[1].x) + Math.abs(gaps[0].y - gaps[1].y), "the two broken tiles lie side by side").toBe(1);
+    expect(alive, "nobody was lost").toBe(names.size);
+  });
 });
 
 describe("SiegeProcess: going in again after pulling back", () => {

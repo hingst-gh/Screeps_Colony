@@ -1355,6 +1355,12 @@ export const Tuning = {
   // The walk is not made when the creep the towers pick would lose
   // more than this share of the weakest body's hits on the way.
   SIEGE_WALK_ON_HITS: 0.5,
+  // A squad that must pass a gap under fire it cannot take in file
+  // breaks the wall beside the gap first, until the gap is this wide.
+  SIEGE_GAP_WIDTH: 2,
+  // ...and gives that up once one fight has broken this many walls (the
+  // defender builds them back).
+  SIEGE_WIDEN_BREAKS: 6,
   // Gathering inside a gap is given up when a creep falls below this
   // share of its hits.
   SIEGE_MUSTER_ABORT: 0.5,

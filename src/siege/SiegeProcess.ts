@@ -690,6 +690,20 @@ export class SiegeProcess extends Process {
   // From what is seen of the room: go straight in, with or without
   // boosts; else drain the towers standing; else wear them down from
   // the border; else wait.
+  // Whether the gap this fight has broken is wide enough to pass side
+  // by side ("open"), or which wall to break to make it so: the
+  // cheapest of the gap's own tiles the defender has built back and the
+  // walls right beside it. Undefined when there is nothing to break
+  // there, or the fight has broken as many walls as it may.
+  static widen(op: { gaps?: { tiles: Array<{ x: number; y: number }> }; fallen?: number }, entries: Entry[], map: SiegeMap): Entry | "open" | undefined {
+    const gaps = op.gaps?.tiles ?? [];
+    const walled = (t: { x: number; y: number }): boolean => map.barriers.some((b) => b.x === t.x && b.y === t.y);
+    if (gaps.filter((t) => !walled(t)).length >= Tuning.SIEGE_GAP_WIDTH) return "open";
+    if ((op.fallen ?? 0) >= Tuning.SIEGE_WIDEN_BREAKS) return undefined;
+    const beside = entries.filter((e) => walled(e) && gaps.some((g) => Math.abs(g.x - e.x) + Math.abs(g.y - e.y) <= 1));
+    return beside.sort((a, b) => a.hits - b.hits)[0];
+  }
+
   // One tick of gathering inside the gap a fallen wall left. Every creep
   // gets a tile of its own on the far side of the gap, toward the next
   // wall, off the gap and not beside a wall (FormUp.ts, as at the
@@ -1646,8 +1660,10 @@ export class SiegeProcess extends Process {
       const offered = apart(vital.length > 0 ? vital : entries);
       // On entering, the wall the crossing was chosen for comes first.
       const aimed = !op.plan && op.aim ? offered.find((e) => e.x === op.aim!.x && e.y === op.aim!.y) ?? entries.find((e) => e.x === op.aim!.x && e.y === op.aim!.y) : undefined;
-      const { best, alternative } = EntryScore.choose(aimed ? [aimed, ...offered.filter((e) => e !== aimed)] : offered);
-      if (!best) return this.set(room, op, "leave", "nothing more can be reached");
+      const chosen = EntryScore.choose(aimed ? [aimed, ...offered.filter((e) => e !== aimed)] : offered);
+      if (!chosen.best) return this.set(room, op, "leave", "nothing more can be reached");
+      let best: Entry = chosen.best;
+      let alternative = chosen.alternative;
       // A wall has fallen and the next one lies further in. The way
       // there leads through the gap, one creep behind the other, and in
       // file only two healers stand beside the creep that is hit; the
@@ -1679,13 +1695,28 @@ export class SiegeProcess extends Process {
             // No room to gather, or no time: the walk is judged as the
             // file it will be.
             const file = SiegeProcess.walkOn(facts.map, active, best, each);
-            if (file) return home(file);
+            if (file) {
+              // In file it cannot be done, as a block it can. A block
+              // needs a gap more than one tile wide: the wall beside
+              // the gap is broken first (or the gap itself again, where
+              // the defender has built it back).
+              const wide = SiegeProcess.widen(op, EntryScore.entries(facts.map, arsenal, undefined, true), facts.map);
+              if (wide === undefined) return home(file);
+              if (wide === "open") {
+                this.decide(`${room}: the gap at ${op.gap.x},${op.gap.y} is ${Tuning.SIEGE_GAP_WIDTH} tiles wide; the squad goes through side by side and walks on to ${best.x},${best.y}`);
+              } else {
+                this.decide(`${room}: the gap at ${op.gap.x},${op.gap.y} is too narrow to pass together; next to break is the wall beside it at ${wide.x},${wide.y}`);
+                best = wide;
+                alternative = undefined;
+              }
+            }
           } else if (m !== "go") return home(m);
           else this.decide(`${room}: the squad has gathered inside the gap at ${op.gap.x},${op.gap.y} and walks on as a block`);
         }
         delete op.muster;
       }
       op.plan = SiegeProcess.plan(best, alternative, op.entry);
+      op.walled = !best.open;
       if (op.shoot) {
         // What to shoot down next, from ground out of the defenders' reach.
         const guns = Math.max(1, fighters.filter((c) => c.body.some((p) => p.type === RANGED_ATTACK)).length);
@@ -1709,7 +1740,13 @@ export class SiegeProcess extends Process {
     if (op.plan.ways.some((w) => !battle.ramparts[w.wall])) {
       if (!battle.ramparts[op.plan.ways[0].wall] && !extra.some((v) => v.x * 50 + v.y === op.plan!.ways[0].wall)) {
         op.fallen = (op.fallen ?? 0) + 1;
-        op.gap = { x: Math.floor(op.plan.ways[0].wall / 50), y: op.plan.ways[0].wall % 50 };
+        if (op.walled) {
+          // A wall, not a building: it leaves a gap to go through.
+          const gap = { x: Math.floor(op.plan.ways[0].wall / 50), y: op.plan.ways[0].wall % 50 };
+          op.gap = gap;
+          if (op.gaps?.since !== op.since) op.gaps = { since: op.since, tiles: [] };
+          if (!op.gaps.tiles.some((t) => t.x === gap.x && t.y === gap.y)) op.gaps.tiles.push(gap);
+        } else op.mustered = op.fallen;
       }
       delete op.plan;
       return;
