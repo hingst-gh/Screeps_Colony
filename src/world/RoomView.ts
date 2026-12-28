@@ -147,7 +147,15 @@ export class RoomView {
   }
   // A container no longer filled or mended: its job has been taken over.
   isRetired(id: string): boolean {
-    return id === this.retiredBox?.id || (this.controllerLink !== undefined && id === this.controllerContainer?.id);
+    return id === this.retiredBox?.id || (this.controllerLink !== undefined && this.secondFeed === undefined && id === this.controllerContainer?.id);
+  }
+  // The container by the controller once the controller's link works:
+  // a second place to feed standard upgraders from, by hauler, for
+  // those the links cannot keep working. Not at level 8, where one
+  // upgrader does all the game allows.
+  get secondFeed(): StructureContainer | undefined {
+    if (!this.controllerLink || (this.room.controller?.level ?? 0) >= 8) return undefined;
+    return this.controllerContainer;
   }
   get links(): StructureLink[] {
     return this.ofType<StructureLink>(STRUCTURE_LINK).filter((s) => s.my);
