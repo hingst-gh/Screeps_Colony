@@ -1584,7 +1584,10 @@ towers cannot hold (or no tower). `explain("Defense W24S27")` shows it.
   10 energy. So that this does not starve the spawns, a tower under
   threat is served first only while it is under its fighting reserve of
   500; above that the spawn and extensions come first, and a besieged
-  room with stock keeps two more haulers (change 0190).
+  room with stock keeps two more haulers (change 0190). Masons are
+  asked for only while an armed enemy stands within 3 tiles of a
+  rampart, and with an armed enemy in the room they mend nothing else
+  (change 0191).
 - **The fight is played ahead before defenders are made.** A small
   battle model (`src/combat/BattleSim.ts`) plays both sides tick by tick
   by the game's rules: all orders given on the same state, damage and

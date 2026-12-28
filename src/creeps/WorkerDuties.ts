@@ -274,6 +274,11 @@ export class WorkerDuties {
             const spot = WorkerDuties.mendSpot(creep, view, pressed.pos, armed);
             if (spot) return { t: "repair", id: pressed.id, x: spot.x, y: spot.y, why: "under siege: mending the rampart the enemy is breaking" };
           }
+          // A mason is for the rampart under fire only. With an armed
+          // enemy in the room and nothing it can mend, it waits: three
+          // of them raising other ramparts spent 50 energy a tick that
+          // the wall under fire needed later (fifth replay).
+          if (armed.length > 0 && creep.memory.req === "mason") return undefined;
           const hit = mine
             // With an enemy in the room, the one being taken down. In
             // a lull the line rises evenly: ramparts within one step
