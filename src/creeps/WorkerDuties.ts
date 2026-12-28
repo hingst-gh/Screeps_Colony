@@ -265,7 +265,12 @@ export class WorkerDuties {
           // replay: builders stood 3 tiles from a shooter, were shot,
           // stepped away, came back, and lost their WORK parts.)
           const under = mine.filter((s) => armed.some((h) => h.pos.getRangeTo(s) <= 3)).sort((a, b) => a.hits - b.hits || creep.pos.getRangeTo(a) - creep.pos.getRangeTo(b));
-          for (const pressed of under.slice(0, 3)) {
+          // The few safe tiles go to those with the most WORK: a
+          // builder with under half the WORK of the largest one here
+          // leaves them free.
+          const works = (c: Creep): number => c.body.filter((p) => p.type === WORK && p.hits > 0).length;
+          const most = Math.max(0, ...view.myCreeps.filter((c) => c.memory.role === "builder" && !c.spawning).map(works));
+          for (const pressed of works(creep) * 2 >= most ? under.slice(0, 3) : []) {
             const spot = WorkerDuties.mendSpot(creep, view, pressed.pos, armed);
             if (spot) return { t: "repair", id: pressed.id, x: spot.x, y: spot.y, why: "under siege: mending the rampart the enemy is breaking" };
           }

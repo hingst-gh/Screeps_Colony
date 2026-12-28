@@ -369,6 +369,37 @@ describe("mending the wall under fire", () => {
     expect(Math.max(Math.abs(builder.pos.x - shooter.pos.x), Math.abs(builder.pos.y - shooter.pos.y))).toBeGreaterThan(3);
     expect(Math.max(Math.abs(builder.pos.x - target!.pos.x), Math.abs(builder.pos.y - target!.pos.y))).toBeLessThanOrEqual(3);
   });
+  it("makes masons and has an idle tower mend the rampart under fire, while storage is well stocked", () => {
+    const { sim, kernel, tower } = room();
+    for (let i = 0; i < 30; i++) sim.addStructure("extension", 15 + (i % 6), 15 + Math.floor(i / 6), 50);
+    const storage = sim.addStructure("storage", 24, 23, 0);
+    storage.store!.energy = 100000;
+    for (let y = 0; y < 50; y++) sim.addStructure("rampart", 32, y, 0).hits = 200000;
+    run(sim, kernel, 2);
+    Memory.colonies!.W24S27.wall = { t: Array.from({ length: 50 }, (_, y) => 32 * 50 + y), at: Game.time, level: 4 };
+    // Two that heal each other through anything the tower does.
+    for (const [i, y] of [25, 26].entries()) {
+      const shooter = sim.addCreep(`shooter${i}`, [...Array(5).fill("ranged_attack"), ...Array(30).fill("heal"), "move"], 33, y, "Raider");
+      shooter.hitsMax = shooter.hits = 100000;
+    }
+    const near = (): number => sim.structures.filter((st) => st.structureType === "rampart" && st.pos.x === 32 && Math.abs(st.pos.y - 25) <= 3).reduce((sum, st) => sum + st.hits, 0);
+    const before = near();
+    run(sim, kernel, 4);
+    const wish = Memory.colonies!.W24S27.spawn.mason;
+    expect(wish?.want).toBe(Tuning.SIEGE_MASONS);
+    expect(wish?.kind).toBe("mason");
+    // The tower has nothing worth a shot, so it mends.
+    expect(tower.shots).toHaveLength(0);
+    expect(near()).toBeGreaterThan(before);
+    // With little in storage neither happens.
+    storage.store!.energy = 1000;
+    const low = near();
+    const asked = Memory.colonies!.W24S27.spawn.mason!.tick;
+    run(sim, kernel, 3);
+    expect(near()).toBe(low);
+    // (A wish that is no longer asked for keeps its last tick until it lapses.)
+    expect(Memory.colonies!.W24S27.spawn.mason?.tick ?? asked).toBeLessThanOrEqual(asked + 1);
+  });
 });
 
 describe("the kill of the tick", () => {
