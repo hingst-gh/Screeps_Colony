@@ -1349,6 +1349,9 @@ export const Tuning = {
   // The walk is not made when the creep the towers pick would lose
   // more than this share of the weakest body's hits on the way.
   SIEGE_WALK_ON_HITS: 0.5,
+  // Gathering inside a gap is given up when a creep falls below this
+  // share of its hits.
+  SIEGE_MUSTER_ABORT: 0.5,
   // Another wall than the cheapest is taken for a border only when the
   // walk from that border is this many steps shorter.
   SIEGE_DOOR_STEPS_SAVED: 10,
