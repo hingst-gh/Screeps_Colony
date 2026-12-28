@@ -43,6 +43,7 @@ export interface SquadState {
   resting: Record<string, boolean>; // front creeps that stepped back to be healed
   sampleAt: number; // tick and strength of the wall at the last look
   sampleHits: number;
+  worked?: number; // wall damage our creeps were ordered to do since that look
   stuck: number; // ticks the wall has not weakened while we stood at it
   lag?: { n: number; at: number }; // the wreckers' furthest distance to their tiles, and since when it has not shrunk
   wary?: Record<string, boolean>; // ranged fighters that were struck from a rampart and keep out of such reach from then on
@@ -137,6 +138,7 @@ export class SquadBrain {
         if (state.sampleAt === 0 && atWall) {
           state.sampleAt = state.tick;
           state.sampleHits = now;
+          state.worked = 0;
         } else if (state.sampleAt > 0 && state.tick - state.sampleAt >= Tuning.SIEGE_RESCORE_TICKS) {
           const span = state.tick - state.sampleAt;
           const rate = (state.sampleHits - now) / span;
@@ -145,9 +147,16 @@ export class SquadBrain {
           // What the defender really mends: what our creeps at the wall
           // take off it, less what it lost. Believed over the count of
           // its WORK parts when the room is judged again.
-          const atWork = (plan.shoot ? wreckers : wreckers.slice(0, 3)).filter((w) => BattleSim.range(w, tileOf(way.wall)) <= reach);
-          const applied = atWork.reduce((sum, w) => sum + (plan.shoot ? BattleSim.parts(w, "ranged") * 10 : BattleSim.parts(w, "work") * 50), 0);
-          if (applied > 0) state.mended = Math.max(0, Math.round(applied - rate));
+          // Counted from the orders given tick by tick, not from who stands
+          // at the wall at the end: creeps that arrived late, stepped back
+          // to their healers or were busy with a defender took nothing off
+          // it, and that must not read as the defender's mending. (Seen in
+          // self-play: 340 damage in 25 ticks was judged "repaired as fast
+          // as it is broken".) Believed only when they worked at least half
+          // the time.
+          const applied = (state.worked ?? 0) / span;
+          if (applied > 0 && applied >= power * 0.5) state.mended = Math.max(0, Math.round(applied - rate));
+          state.worked = 0;
           const here = rate > 0 ? now / rate : Infinity;
           let pick = -1;
           let pickTicks = Infinity;
@@ -360,7 +369,10 @@ export class SquadBrain {
         // A defender who steps into the open in reach is shot first.
         const open = plan.shoot ? foes.filter((f) => BattleSim.range(w, f) <= 3 && battle.ramparts[f.x * 50 + f.y]?.side !== f.side).sort((p, q) => p.hits - q.hits)[0] : undefined;
         if (open) order.ranged = open.id;
-        else if (wall !== undefined && wallTile && BattleSim.range(w, wallTile) <= reach && !leaving) order.wreck = wall;
+        else if (wall !== undefined && wallTile && BattleSim.range(w, wallTile) <= reach && !leaving) {
+          order.wreck = wall;
+          state.worked = (state.worked ?? 0) + (plan.shoot ? BattleSim.parts(w, "ranged") * 10 : BattleSim.parts(w, "work") * 50);
+        }
         orders.units[w.id] = order;
       }
 
@@ -438,7 +450,10 @@ export class SquadBrain {
         const near = open ? undefined : foes.filter((f) => battle.ramparts[f.x * 50 + f.y]?.side !== f.side && wallTile !== undefined && BattleSim.range(f, wallTile) <= 5 && (BattleSim.parts(f, "attack") + BattleSim.parts(f, "ranged") > 0 || mine.some((u) => BattleSim.range(u, f) <= Tuning.SIEGE_STEP_UP_RANGE))).sort((a, b) => BattleSim.range(s, a) - BattleSim.range(s, b))[0];
         if (near && !leaving) order.move = near;
         if (open) order.ranged = open.id;
-        else if (wall !== undefined && wallTile && BattleSim.range(s, wallTile) <= 3 && !leaving) order.wreck = wall;
+        else if (wall !== undefined && wallTile && BattleSim.range(s, wallTile) <= 3 && !leaving) {
+          order.wreck = wall;
+          state.worked = (state.worked ?? 0) + BattleSim.parts(s, "ranged") * 10;
+        }
         const beside = mine.filter((u) => BattleSim.range(s, u) <= 1 && need[u.id] > 0).sort((a, b) => need[b.id] - need[a.id])[0];
         if (beside && BattleSim.parts(s, "heal") > 0) {
           order.heal = beside.id;
