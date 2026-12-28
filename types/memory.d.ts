@@ -392,6 +392,7 @@ interface SiegeOpMemory {
   why: string; // the reason for it, for explain()
   home?: string; // the colony that makes the squad
   stage?: string; // the room where the squad meets before going in
+  doors?: { [side: number]: { x: number; y: number } }; // per border (1 top, 3 right, 5 bottom, 7 left): the tile just inside the exit nearest on foot to the wall to break
   squad?: { w: number; h: number; r: number }; // wreckers, healers, ranged fighters wanted
   shoot?: boolean; // the squad shoots the wall down from a distance instead of breaking it at the wall
   arrived?: { since: number; at: number }; // when the first creep of this entry was inside (`since` names the entry)

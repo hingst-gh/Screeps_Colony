@@ -302,6 +302,34 @@ describe("SiegeProcess: a siege from start to finish", () => {
     expect(took).toBeLessThan(4000);
   });
 
+  // Seen in self-play: the squad crossed the border where the path to
+  // the room's middle took it, sixteen tiles from its wall, and walked
+  // them under two towers. It crosses where the walk to the wall is
+  // shortest.
+  it("crosses the border at the exit nearest on foot to the wall it will break", () => {
+    const sim = world({ tower: true, extensions: 100, spawns: 2 });
+    // The defender's base lies in the south of its room, far from the
+    // middle of the border.
+    for (const x of sim.structures.filter((b) => b.pos.roomName === TARGET)) x.pos = new SimPos(x.pos.x, x.pos.y + 12, TARGET);
+    // The world with a real path search, as the game has.
+    sim.solid = true;
+    const kernel = boot(sim);
+    run(kernel, sim, 5);
+    Memory.siege = { targets: { [TARGET]: { goal: "threat", at: Game.time } } };
+    const first: SimPos[] = [];
+    run(kernel, sim, 4000, () => {
+      for (const c of siegeCreeps(sim)) if (c.body.length > 1 && c.pos.roomName === TARGET && first.length < 3 && !first.some((p) => p.x === c.pos.x && p.y === c.pos.y)) first.push(c.pos);
+      return first.length >= 3 || Memory.siege === undefined;
+    });
+    const door = op()?.doors?.[7];
+    expect(door, Explain.explain(kernel, "Siege")).toBeDefined();
+    expect(door!.x).toBe(1);
+    // The wall stands at y 42; the middle of the border is y 25.
+    expect(door!.y).toBeGreaterThanOrEqual(38);
+    expect(first.length).toBeGreaterThan(0);
+    for (const p of first) expect(Math.abs(p.y - door!.y), `came in at ${p.x},${p.y}`).toBeLessThanOrEqual(3);
+  });
+
   // Seen in self-play with a route that could not be walked: squad after
   // squad was made until the budget was gone, and nobody ever arrived.
   // Seen in self-play: the waiting squad stood between the spawn and the

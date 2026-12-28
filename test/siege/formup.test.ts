@@ -3,7 +3,7 @@ import { writeFileSync } from "node:fs";
 import { Orders } from "../../src/combat/BattleSim";
 import { FormUp, Form } from "../../src/siege/FormUp";
 import { SiegeAdapter } from "../../src/siege/SiegeAdapter";
-import { SiegeMap } from "../../src/siege/EntryScore";
+import { EntryScore, SiegeMap } from "../../src/siege/EntryScore";
 import { Grid, GridCreep, GridPos } from "../helpers/grid";
 
 // A squad files into a defended room through the edge of an opening and
@@ -166,5 +166,35 @@ describe("a siege squad advancing from its line to the wall", () => {
     expect(squad.arrivedAt).toBeGreaterThan(0);
     expect(squad.arrivedAt).toBeLessThanOrEqual(20);
     expect(squad.strayed, "nobody leaves the passage").toBeLessThanOrEqual(0);
+  });
+});
+
+// The same ground. In self-play the squad crossed the border around
+// x 6 to 10 and walked along y 1 to the wall at 21,6: the stretch from
+// x 14 to 21 is one tile wide (rock below, the border above), and two
+// towers fired into it. The border is open right above that wall.
+describe("EntryScore.doors: where to cross the border", () => {
+  it("names the tile just inside the exit nearest on foot to the wall, not the one nearest the room's middle", () => {
+    const { map } = world();
+    const doors = EntryScore.doors(map, [{ x: 22, y: 5 }]);
+    const top = doors[1];
+    expect(top).toBeDefined();
+    expect(top.y).toBe(1);
+    expect(top.steps).toBeLessThanOrEqual(4);
+    expect(top.x).toBeGreaterThanOrEqual(22);
+    // The passage one tile wide is not on the way from there.
+    expect(top.x).toBeLessThanOrEqual(26);
+    // A side with no exit has no door.
+    expect(doors[5]).toBeUndefined();
+    expect(doors[7]).toBeUndefined();
+  });
+
+  it("does not count a way through the defender's walls", () => {
+    const { map } = world();
+    // Inside the rampart line there is no walk to the border at all.
+    const ring = [];
+    for (let x = 19; x <= 25; x++) for (let y = 19; y <= 25; y++) if (x === 19 || x === 25 || y === 19 || y === 25) ring.push({ x, y, hits: 1000 });
+    const doors = EntryScore.doors({ ...map, barriers: ring }, [{ x: 22, y: 22 }]);
+    expect(Object.keys(doors)).toEqual([]);
   });
 });
