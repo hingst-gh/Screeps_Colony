@@ -1,3 +1,4 @@
+import { CpuAccount } from "../../kernel/CpuAccount";
 import { WallPlan } from "../../defense/WallPlan";
 import { Boosts } from "../../combat/Boosts";
 import { Habits } from "../../combat/Habits";
@@ -40,6 +41,7 @@ export class DefenseProcess extends ColonyChild {
     const view = this.view;
     if (!view) return;
     const room = view.room;
+    const lap = CpuAccount.laps("defense");
     const visitors = view.hostiles;
 
     // The event log is only worth reading when someone else is here.
@@ -105,13 +107,16 @@ export class DefenseProcess extends ColonyChild {
     this.state.war = enemies;
     this.state.force = SiegePlan.weight(force) > 0 ? `${force.n} creeps with ${force.attack} ATTACK, ${force.ranged} RANGED_ATTACK, ${force.work} WORK and ${force.heal} HEAL parts` : "";
 
+    lap("reading the room");
     this.alertOwner(room, watched);
     const support = this.runDefenders(view, allowed, level, Math.max(threat.dangerous, force.dangerous), enemies.length > 0, force);
     // Fresh defenders pass the labs for whatever boosts the room holds.
     // After their orders, so the walk to the lab replaces their move
     // and they still strike on the way.
     this.state.boosting = Math.max(threat.dangerous, force.dangerous) > 0 && this.colony.labs ? DefenceBoosts.run(view, this.colony, ColonyStore.byRole(this.roomName, "defender")) : 0;
+    lap("defenders");
     this.runTowers(view, attackers, visitors.length, shielded, support);
+    lap("towers");
     if (!shielded) this.runCivilians(view, allowed);
     else this.state.fleeing = 0;
     this.considerSafeMode(view, level, attackers);

@@ -467,6 +467,12 @@ export const Tuning = {
   // one's forecast return is this many times better. Its crew moves
   // over; a source whose road has been started is never given up so.
   REMOTE_SWITCH_GAIN: 1.3,
+  // Which remote sources would pay is worked out afresh every so many
+  // ticks, and at once when something it rests on changes (the number
+  // wanted, the spawn's size, the list worked, danger in a room worked).
+  // In between the last answer stands: it is the costliest sum a colony
+  // makes, and what it rests on changes over hundreds of ticks.
+  REMOTE_JUDGE_TICKS: 10,
   // Route searches to sources beyond the rooms next door, per tick.
   REMOTE_ROUTE_SEARCHES: 2,
   // Lines kept of why each source is or is not used.

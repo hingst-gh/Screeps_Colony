@@ -1,3 +1,4 @@
+import { CpuAccount } from "../../kernel/CpuAccount";
 import { Mover } from "../../movement/Mover";
 import { BuildOrder } from "../../build/BuildOrder";
 import { ColonyStore } from "../../colony/ColonyStore";
@@ -22,6 +23,7 @@ export class HaulingProcess extends ColonyChild {
   run(): void {
     const view = this.view;
     if (!view) return;
+    const lap = CpuAccount.laps("hauling");
     const room = this.roomName;
     const haulers = ColonyStore.byRole(room, "hauler");
 
@@ -108,6 +110,7 @@ export class HaulingProcess extends ColonyChild {
     }
 
     const underThreat = this.colony.threat >= 2;
+    lap("hauler count and wish");
     const demands: Demand[] = [];
     for (const target of [...view.spawns, ...view.extensions]) {
       demands.push({
@@ -240,6 +243,7 @@ export class HaulingProcess extends ColonyChild {
         what: "storage",
       });
     }
+    lap("listing demands");
     // Energy still wanted that no hauler is bringing or about to fetch.
     // Collecting more than this would only leave haulers standing around
     // with full loads, and take the piles pioneers and builders live on.
@@ -257,6 +261,7 @@ export class HaulingProcess extends ColonyChild {
     // (The housekeeper's load answers the spawn, extensions and towers
     // only, so it counts for no more than they still want.)
     const urgentNeed = demands.reduce((sum, d) => sum + (d.priority >= 7 ? Math.max(0, d.need) : 0), 0);
+    lap("open needs");
     for (const creep of haulers) {
       const t = creep.memory.task?.t;
       if (creep.name === this.state.keeper && t !== "transfer") {
@@ -336,6 +341,7 @@ export class HaulingProcess extends ColonyChild {
     }
     if (keeper) this.state.keeper = keeper.name;
     else delete this.state.keeper;
+    lap("first pass over haulers");
     for (const creep of haulers) {
       // A parked hauler is only waiting, so it can be given work at any time.
       if (creep.spawning || (creep.memory.task && creep.memory.task.t !== "park")) continue;
@@ -397,6 +403,7 @@ export class HaulingProcess extends ColonyChild {
       }
     }
 
+    lap("giving tasks");
     // More haulers alive than wanted: one that waits empty is taken
     // apart at the spawn, the one with the least life left first. Its
     // CPU and part of its cost come back.

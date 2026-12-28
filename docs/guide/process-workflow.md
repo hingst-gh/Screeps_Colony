@@ -100,6 +100,8 @@ flowchart LR
 
 ## How a remote source is chosen and worked
 
+The choosing below runs every 10 ticks (`REMOTE_JUDGE_TICKS`), or at once when the number of sources wanted, the spawn's size, the list of worked sources or danger in a worked room changes. In the ticks between, the last answer stands; wishes for crews and the creeps' orders are still made every tick.
+
 ```mermaid
 flowchart TD
   A[Outposts: own sources fewer<br/>than the income aimed for?] -- no --> Z[Nothing to do]
