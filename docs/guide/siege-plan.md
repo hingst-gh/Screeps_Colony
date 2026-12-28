@@ -696,7 +696,7 @@ tiles from a rampart. Only where no tower fires, and without boosts only
 against low walls. Still not built: filing through the gap under tower
 fire, and moving as a two by two block.
 
-### What the practice matches against our own rooms changed (changes 195 to 213)
+### What the practice matches against our own rooms changed (changes 195 to 215)
 
 Since December 27 the bot besieges its own level 5 and level 6 rooms in
 the Sim Lab, from a level 8 home. Each replay showed one fault, and each
@@ -758,9 +758,18 @@ change below answers one:
   unboosted squad a level 8 home can make has the healing to win
   against the level 5 room (1,950 a tick at the far wall); a boosted
   one has, from tier 1.
+- **215:** the first boosted practice siege showed three faults before
+  any fighting: labs too slow for a squad, one wrecker of three at
+  work, and a change of way in reckoned at full strength. Each wrecker
+  now keeps its front tile at a wall, a change of way in is judged at
+  the pace really reached, and the labs are told the whole squad's need
+  when gathering starts. The practice room now exists in our own test
+  world.
 
 Where this stands: against the level 5 room an unboosted siege is now
-refused before any creep is made.
+refused before any creep is made. A boosted one takes the room in our
+test world, which has no defenders or wall repair; the practice match
+has not confirmed it yet.
 Against the level 6 room the squad works at the wall but the wall
 outlasts it. To get further a squad must walk in formation (wreckers in
 front, healers beside and behind, the same order on the way out) and

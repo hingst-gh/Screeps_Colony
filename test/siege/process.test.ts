@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Conduct } from "../../src/conduct/Conduct";
 import { ColonyStore } from "../../src/colony/ColonyStore";
@@ -1160,6 +1161,124 @@ describe("SiegeProcess: boosted", () => {
     expect(lost).toBe(0);
     expect(log.boosted.length).toBeGreaterThanOrEqual(3);
     expect(log.unboosted.length).toBe(log.boosted.length);
+    expect(sim.structures.some((x) => x.pos.roomName === TARGET && (x.structureType === "tower" || x.structureType === "spawn"))).toBe(false);
+  });
+
+  it("tells the labs the whole squad's need when it starts to gather, sends no creep to them before they are set, and lets them go at the march", () => {
+    const sim = world({ tower: true, extensions: 40 });
+    sim.addSource(45, 44, TARGET);
+    sim.addSource(44, 6, TARGET);
+    const log = labs();
+    const told: Array<{ at: number; compounds: Record<string, number>; until: number }> = [];
+    const released: number[] = [];
+    const asked: number[] = [];
+    let setAt = 0;
+    const boost = SiegeBoosts.service.boost;
+    SiegeBoosts.service.prepare = (_room, compounds, until) => {
+      told.push({ at: Game.time, compounds: { ...compounds }, until });
+      return true;
+    };
+    // The labs need 400 ticks from the first word to have it all loaded.
+    SiegeBoosts.service.prepared = () => {
+      if (told.length > 0 && Game.time >= told[0].at + 400 && !setAt) setAt = Game.time;
+      return setAt > 0;
+    };
+    SiegeBoosts.service.release = () => void released.push(Game.time);
+    SiegeBoosts.service.boost = (creep, compounds) => {
+      asked.push(Game.time);
+      return boost(creep, compounds);
+    };
+    vi.spyOn(SiegeBoosts, "stock").mockReturnValue(new Proxy({}, { get: () => 100_000, ownKeys: () => [], getOwnPropertyDescriptor: () => undefined }) as Record<string, number>);
+    const kernel = boot(sim);
+    run(kernel, sim, 5);
+    Memory.siege = { targets: { [TARGET]: { goal: "threat", at: Game.time } } };
+    let gatherAt = 0;
+    let marchAt = 0;
+    run(kernel, sim, 3000, () => {
+      if (!gatherAt && op()?.state === "gather") gatherAt = Game.time;
+      if (!marchAt && op()?.state === "march") marchAt = Game.time;
+      return marchAt > 0;
+    });
+    expect(gatherAt).toBeGreaterThan(0);
+    expect(marchAt).toBeGreaterThan(0);
+    // Told at once, before the first creep is made.
+    expect(told[0].at - gatherAt).toBeLessThanOrEqual(1);
+    // The sum of what the creeps were then given one by one.
+    const sum: Record<string, number> = {};
+    for (const each of Object.values(log.asked)) for (const [c, n] of Object.entries(each)) sum[c] = (sum[c] ?? 0) + n;
+    expect(told[0].compounds).toEqual(sum);
+    expect(setAt).toBeGreaterThan(0);
+    expect(Math.min(...asked)).toBeGreaterThanOrEqual(setAt);
+    expect(released).toHaveLength(1);
+    expect(marchAt - released[0]).toBeLessThanOrEqual(1);
+    expect(op()?.prep).toBeUndefined();
+  });
+
+  // The level 5 room of the practice matches, as recorded there, turned
+  // so that its north border is the side our squad comes in by.
+  function practiceRoom(): Sim {
+    const sim = world({ extensions: 240, spawns: 3 });
+    sim.structures = sim.structures.filter((x) => x.pos.roomName !== TARGET);
+    const room = JSON.parse(readFileSync(new URL("./fixtures/practice-room-level5.json", import.meta.url), "utf8")) as { terrain: string[]; structures: Array<[string, number, number, number, number]>; sources: Array<[number, number]> };
+    room.terrain.forEach((row, y) => [...row].forEach((c, x) => c === "1" && sim.walls.add(`${TARGET}:${x},${y}`)));
+    for (const [x, y] of room.sources) sim.addSource(x, y, TARGET);
+    const controller = sim.remoteControllers.get(TARGET)!;
+    controller.level = 5;
+    (controller as unknown as { safeModeAvailable: number }).safeModeAvailable = 0;
+    for (const [type, x, y, hits, energy] of room.structures) {
+      if (type === "controller") {
+        controller.pos = new SimPos(x, y, TARGET);
+        continue;
+      }
+      const made = sim.addStructure(type, x, y, energy, TARGET);
+      made.hits = hits;
+    }
+    sim.solid = true;
+    return sim;
+  }
+
+  it("sets all three wreckers to work in the practice room, placed as in the match where one of three worked, and takes it without loss", () => {
+    const sim = practiceRoom();
+    refill = true;
+    labs();
+    vi.spyOn(SiegeBoosts, "stock").mockReturnValue(new Proxy({}, { get: () => 100_000, ownKeys: () => [], getOwnPropertyDescriptor: () => undefined }) as Record<string, number>);
+    const kernel = boot(sim);
+    run(kernel, sim, 5);
+    Memory.siege = { targets: { [TARGET]: { goal: "threat", at: Game.time } } };
+    const kind = (c: SimCreep): string => ((c.body as unknown as Part[]).some((q) => q.type === "work") ? "W" : (c.body as unknown as Part[]).some((q) => q.type === "ranged_attack") ? "R" : "H");
+    const firstWall = (): SimStructure | undefined => sim.structures.find((x) => x.pos.roomName === TARGET && x.structureType === "rampart" && x.pos.x === 3 && x.pos.y === 8);
+    let dead = 0;
+    let placed = 0;
+    let fell = 0;
+    let changed = false;
+    let before: string[] = [];
+    const took = run(kernel, sim, 6000, () => {
+      const inside = siegeCreeps(sim).filter((c) => c.body.length > 1 && c.pos.roomName === TARGET);
+      // Where the match had them a few ticks into the work: one wrecker
+      // at the wall, one a step along it, one in the strip by the border
+      // behind the ranged fighter, a healer behind that.
+      if (!placed && (firstWall()?.hits ?? 300_000) < 290_000) {
+        placed = Game.time;
+        const spots: Record<string, Array<[number, number]>> = { W: [[1, 5], [2, 9], [2, 10]], H: [[1, 4], [1, 9], [1, 8]], R: [[1, 6]] };
+        for (const c of inside) {
+          const at = spots[kind(c)].shift();
+          if (at) c.pos = new SimPos(at[0], at[1], TARGET);
+        }
+      }
+      if (placed && !fell && !firstWall()) fell = Game.time;
+      if (!fell && (op()?.brain?.log ?? []).some((t) => /changing the way in/.test(t))) changed = true;
+      dead += before.filter((n) => sim.creeps.every((c) => c.name !== n)).length;
+      before = inside.map((c) => c.name);
+      return Memory.siege === undefined;
+    });
+    refill = false;
+    expect(placed).toBeGreaterThan(0);
+    expect(changed).toBe(false);
+    // 300,000 hits against three boosted wreckers and a ranged fighter:
+    // about 40 ticks. One wrecker alone needs over 100.
+    expect(fell - placed).toBeLessThan(60);
+    expect(dead).toBe(0);
+    expect(took).toBeLessThan(6000);
     expect(sim.structures.some((x) => x.pos.roomName === TARGET && (x.structureType === "tower" || x.structureType === "spawn"))).toBe(false);
   });
 });

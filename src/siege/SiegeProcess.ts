@@ -170,6 +170,11 @@ export class SiegeProcess extends Process {
   private set(room: string, op: Op, state: Op["state"], why: string): void {
     if (op.state !== state || op.why !== why) this.decide(`${room}: ${state}, ${why}`);
     if (op.state !== state) op.since = Game.time;
+    // Leaving the gathering, for the march or for good, lets the labs go.
+    if (op.state === "gather" && state !== "gather" && op.prep) {
+      if (op.home) SiegeBoosts.service.release?.(op.home);
+      delete op.prep;
+    }
     op.state = state;
     op.why = why;
   }
@@ -274,6 +279,31 @@ export class SiegeProcess extends Process {
   // squad's creep once the labs are done with it.
   private fit(op: Op, creep: Creep): boolean {
     return !op.tier || creep.memory.boosted === true;
+  }
+
+  // Tells the labs what the whole boosted squad will need, as soon as it
+  // is decided, and says whether the creeps may go to them yet.
+  //
+  // WHY: asked creep by creep, the labs were loaded one compound at a
+  // time when the first creep stood waiting. In a practice match one of
+  // five compounds reached the creeps in 300 ticks, the labs gave the
+  // first creep up, and a squad that could have won never left home.
+  //
+  // RULE: the need is told when gathering starts and again before the
+  // labs' hold runs out. No creep goes to the labs before everything
+  // stands in them, or before SIEGE_LABS_WAIT ticks have passed: after
+  // that the old way is tried, so that labs which never report ready
+  // cannot hold a squad at home for good.
+  private labsSet(op: Op, home: string): boolean {
+    const service = SiegeBoosts.service;
+    if (!op.tier || !service.prepare || !service.prepared || !op.squad) return true;
+    const since = op.prep?.since ?? Game.time;
+    if (!op.prep || Game.time - op.prep.at >= Tuning.SIEGE_LABS_RENEW) {
+      const arsenal = Arsenal.of(Game.rooms[home]?.energyCapacityAvailable ?? 0, op.tier as Tier);
+      const held = service.prepare(home, SiegeBoosts.forSquad(arsenal, op.squad).compounds, Game.time + Tuning.SIEGE_LABS_RENEW + 100);
+      op.prep = { since, at: Game.time, held };
+    }
+    return !op.prep.held || service.prepared(home) || Game.time - since >= Tuning.SIEGE_LABS_WAIT;
   }
 
   // Sends each creep of a boosted squad that stands at home through the
@@ -546,7 +576,7 @@ export class SiegeProcess extends Process {
         else if (wait && !c.memory.task && Math.max(Math.abs(c.pos.x - wait.x), Math.abs(c.pos.y - wait.y)) > Tuning.PARKING_RANGE) c.memory.task = { t: "park", id: "", x: wait.x, y: wait.y, by: this.label, why: "gathering for a siege, clear of the spawns and storage" };
       }
       const need = this.travelTicks(home, room) + Tuning.SIEGE_MIN_LIFE;
-      const failed = this.boostAll(op, home, fighters);
+      const failed = this.labsSet(op, home) ? this.boostAll(op, home, fighters) : undefined;
       if (failed) {
         this.set(room, op, "leave", failed);
         this.tell(room, op, `given up for now. ${failed}.`);
@@ -878,6 +908,26 @@ export class SiegeProcess extends Process {
         d = boosted;
         tier = t;
         break;
+      }
+    }
+    // The wall a border was given is one the planner did not judge: it
+    // looked at the cheapest. A border's wall with no way on behind it
+    // is dropped, and the squad comes in for the wall that was judged.
+    if (d.go && d.squad && d.best && op.aims && op.doors) {
+      const arsenal = Arsenal.of(energy, tier);
+      for (const side of Object.keys(op.aims)) {
+        const aim = op.aims[Number(side)];
+        if (aim.x === d.best.x && aim.y === d.best.y) continue;
+        const entry = ways.find((w) => w.x === aim.x && w.y === aim.y);
+        if (entry && !SiegeProcess.wayOn(facts.map, arsenal, d.squad, entry)) continue;
+        const judged = EntryScore.doors(facts.map, d.best.stand)[Number(side)];
+        if (judged) {
+          op.doors[Number(side)] = { x: judged.x, y: judged.y };
+          op.aims[Number(side)] = { x: d.best.x, y: d.best.y };
+        } else {
+          delete op.doors[Number(side)];
+          delete op.aims[Number(side)];
+        }
       }
     }
     if (tier > 0) op.tier = tier;
