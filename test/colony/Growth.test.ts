@@ -426,6 +426,30 @@ describe("links at controller level 5", () => {
     expect(atBox.some((c) => far(c.pos, c.memory.at!) === 0)).toBe(true);
   }, 240000);
 
+  it("has the housekeeper load the upgraders' link when nothing urgent is open", () => {
+    const { sim, kernel } = scene(20, 32);
+    for (let i = 0; i < 30; i++) sim.addStructure("extension", 2 + (i % 10) * 2, 44 + Math.floor(i / 10) * 2, 50);
+    run(sim, kernel, 100);
+    const plan = Memory.colonies!.W24S27.clink!;
+    const core = Memory.colonies!.W24S27.core!;
+    sim.sites = sim.sites.filter((s) => s.structureType !== "link");
+    const hub = sim.addStructure("link", core.lx, core.ly, 0);
+    sim.addStructure("link", plan.x, plan.y, 0);
+    const storage = sim.structures.find((s) => s.structureType === "storage")!;
+    let loads = 0;
+    let kept = 0;
+    run(sim, kernel, 2000, () => {
+      if (sim.time % 50 === 0) storage.store!.energy = Math.max(storage.store!.energy, 120000);
+      for (const creep of sim.creeps.filter((c) => c.my && c.memory.role === "hauler")) {
+        const task = creep.memory.task;
+        if (task?.why?.startsWith("keeping house")) kept++;
+        if (task?.t === "transfer" && task.id === hub.id && task.why?.startsWith("keeping house")) loads++;
+      }
+    });
+    expect(kept).toBeGreaterThan(0);
+    expect(loads).toBeGreaterThan(0);
+  }, 240000);
+
   it("builds none when the controller is close: carrying is cheaper", () => {
     const { sim, kernel } = scene(34, 14);
     run(sim, kernel, 100);

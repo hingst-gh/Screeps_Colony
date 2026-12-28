@@ -1820,7 +1820,9 @@ With energy in storage and three or more haulers, one hauler keeps
 house: it carries only from storage to the spawn, extensions and
 towers, and waits loaded beside storage in between. The others can
 all be away at the sources or on the long round to the upgraders'
-container without the spawn running dry. See note 0164.
+container without the spawn running dry. With nothing urgent open it
+also loads the link beside storage that feeds the upgraders: it stands
+within two tiles of it anyway. See notes 0164 and 0216.
 
 ### A fight stays in its room, and a scout that stepped back waits
 
