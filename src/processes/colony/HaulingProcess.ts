@@ -85,7 +85,11 @@ export class HaulingProcess extends ColonyChild {
       trim = Math.min(trim, needed - 1);
       this.state.trim = trim;
       const extra = Game.time - ((this.state.behind as number | undefined) ?? -Infinity) <= Tuning.HAULER_BACKLOG_TICKS && needed < Tuning.HAULERS_MAX ? 1 : 0;
-      const want = needed - trim + (siege ? 1 : 0) + extra;
+      // Under siege with a stocked storage two more, not one: towers
+      // and masons mending the wall draw on storage every tick, on top
+      // of what the sources give.
+      const besieged = siege ? ((view.storage?.store[RESOURCE_ENERGY] ?? 0) > Tuning.WAR_STOCK_ENERGY ? 2 : 1) : 0;
+      const want = needed - trim + besieged + extra;
       this.state.want = want;
       ColonyStore.request(room, {
         key: "hauler",
@@ -99,7 +103,7 @@ export class HaulingProcess extends ColonyChild {
         reason:
           haulers.length === 0
             ? "no hauler alive"
-            : `${want} haulers can carry what the sources produce${trim ? ` (${trim} fewer than the walk asks for, since haulers stood waiting with nothing to move)` : ""}${siege ? ", one of them extra while an enemy force is near" : ""}${extra ? `, one of them extra because ${loose} energy lay uncollected while recipients waited` : ""}`,
+            : `${want} haulers can carry what the sources produce${trim ? ` (${trim} fewer than the walk asks for, since haulers stood waiting with nothing to move)` : ""}${besieged > 0 ? `, ${besieged} of them extra while an enemy force is near` : ""}${extra ? `, one of them extra because ${loose} energy lay uncollected while recipients waited` : ""}`,
       });
     }
 
@@ -121,9 +125,15 @@ export class HaulingProcess extends ColonyChild {
         id: tower.id,
         pos: tower.pos,
         need: tower.store.getFreeCapacity(RESOURCE_ENERGY) - view.incoming(tower.id),
-        // A tower in a fight outranks everything: it is what keeps the spawn alive.
-        priority: underThreat ? 10 : 7,
-        what: underThreat ? "tower, under threat" : "tower",
+        // A tower in a fight outranks everything while it is under its
+        // fighting reserve: it is what keeps the spawn alive. Above
+        // that it comes after the spawn and extensions. (Sim Lab, level
+        // 8: towers mending a wall under fire drew energy every tick,
+        // were served first every time, and the extensions stood at 300
+        // of 12,900 beside 400,000 in storage: no hauler or mason could
+        // be made any more.)
+        priority: underThreat && tower.store[RESOURCE_ENERGY] < Tuning.TOWER_REPAIR_RESERVE ? 10 : 7,
+        what: underThreat && tower.store[RESOURCE_ENERGY] < Tuning.TOWER_REPAIR_RESERVE ? "tower, under threat" : "tower",
       });
     }
     // Upgraders are fed through a link once the pair stands: haulers then
@@ -511,7 +521,7 @@ export class HaulingProcess extends ColonyChild {
     if ((this.state.linkWait as number) > 0) lines.push(`${this.state.linkWait} sources have a link that is not in use yet (no link beside storage to receive, or no miner with CARRY there yet): haulers are still counted for them.`);
     if (this.state.keeper) lines.push(`${this.state.keeper} keeps house: it carries only between storage and the spawn, extensions and towers, so those are filled while the others are away at the sources or the controller.`);
     if (this.state.boxFlow) lines.push(`The standing upgraders use ${this.state.boxFlow} energy a tick more than this room's own sources give; that comes out of storage, and the hauler count allows for carrying it to their container.`);
-    lines.push("Delivery order: towers under threat, spawn and extensions, towers, the upgraders' container, then the drop-off container or storage.");
+    lines.push("Delivery order: towers under their fighting reserve while under threat, spawn and extensions, towers, the upgraders' container, then the drop-off container or storage.");
     if (this.state.saving) lines.push("The upgraders' container gets no energy for now: storage is under the reserve kept back in quiet times, and is filled first.");
     if (this.state.kept) lines.push(`The upgraders get no energy for now: ${this.state.kept}.`);
     if ((this.state.held as number) > 0) {

@@ -402,6 +402,29 @@ describe("mending the wall under fire", () => {
   });
 });
 
+describe("energy inside a besieged base", () => {
+  it("fills the spawn before a tower above its fighting reserve, and a tower below it first", () => {
+    const first = (towerEnergy: number): string | undefined => {
+      const { sim, kernel, tower } = room();
+      for (let y = 0; y < 50; y++) sim.addStructure("rampart", 32, y, 0).hits = 200000;
+      for (const [i, y] of [25, 26].entries()) {
+        const shooter = sim.addCreep(`shooter${i}`, [...Array(5).fill("ranged_attack"), ...Array(30).fill("heal"), "move"], 33, y, "Raider");
+        shooter.hitsMax = shooter.hits = 100000;
+      }
+      run(sim, kernel, 2);
+      tower.store!.energy = towerEnergy;
+      for (const st of sim.structures) if (st.structureType === "spawn") st.store!.energy = 0;
+      const hauler = sim.addCreep("hauler1", ["carry", "carry", "move", "move"], 26, 18);
+      hauler.memory = { role: "hauler", colony: "W24S27" };
+      hauler.store.energy = 100;
+      run(sim, kernel, 1);
+      return sim.structures.find((st) => st.id === hauler.memory.task?.id)?.structureType;
+    };
+    expect(first(800)).toBe("spawn");
+    expect(first(300)).toBe("tower");
+  });
+});
+
 describe("the kill of the tick", () => {
   it("puts ranged defenders and the tower on the one enemy they can kill, not the one that heals most", () => {
     const { sim, kernel, tower } = room();
