@@ -42,7 +42,7 @@ const slowed = (s: RemoteSourceMemory): number => (paved(s) ? 0 : s.swamp ?? 0);
 export class OutpostsProcess extends ColonyChild {
   static readonly TYPE = "outposts";
   // The last judging of each colony's candidates, in the heap.
-  private static judged = new Map<string, { at: number; key: string; candidates: Candidate[]; verdicts: string[]; lair: Map<string, RemoteEstimate>; watch: string[] }>();
+  private static judged = new Map<string, { at: number; key: string; candidates: Candidate[]; verdicts: string[]; lair: Map<string, RemoteEstimate>; watch: string[]; plan?: { building?: string; tiles: RouteTile[] } }>();
   static forgetJudged(): void {
     OutpostsProcess.judged.clear();
   }
@@ -402,6 +402,18 @@ export class OutpostsProcess extends ColonyChild {
     }
     // A source whose road has been started is not given up for a better one.
     lap("judging candidates");
+    // RULE: while the judging stands, so does what was made of it: the
+    // sources chosen, their roads and the reserving are as written down
+    // at the last judging.
+    const routes = new Map<string, RouteTile[]>();
+    let sources: RemoteSourceMemory[] = current;
+    let reserve: { [room: string]: ReserveMemory } = before;
+    let building: RemoteSourceMemory | undefined;
+    const plan = judgedFresh && this.colony.outposts ? kept?.plan : undefined;
+    if (plan) {
+      building = sources.find((s) => s.id === plan.building);
+      if (building) routes.set(building.id, plan.tiles);
+    } else {
     const pinned = current.filter((s) => s.road?.kept).map((s) => s.id);
     let chosen = OutpostPlan.choose(candidates, wanted, current.map((s) => s.id), pinned);
     // A keeper room was judged with as many sources as are wanted. When
@@ -424,8 +436,7 @@ export class OutpostsProcess extends ColonyChild {
     // For each chosen source: its return as it is worked, and whether a
     // road would keep that return up (gate 1). Building cost is left out
     // of the return; it only gives the payback time (gate 2).
-    const routes = new Map<string, RouteTile[]>();
-    const sources: RemoteSourceMemory[] = chosen.map((c) => {
+    sources = chosen.map((c) => {
       const miner = minerFor(c.room, c.capacity);
       const without = RemotePlan.estimate(c.distance, c.capacity, miner, haulerBody, { ...plain, swamp: c.swamp });
       // RULE: in a room this colony reserves, the haulers are counted
@@ -482,7 +493,7 @@ export class OutpostsProcess extends ColonyChild {
     );
     // A road already started is finished before another is begun.
     const begun = sources.find((s) => s.road?.kept && s.road.left > 0);
-    const building = this.stage >= 2 ? begun ?? sources.find((s) => s.id === order[0]?.id) : undefined;
+    building = this.stage >= 2 ? begun ?? sources.find((s) => s.id === order[0]?.id) : undefined;
     if (building?.road) {
       building.road.build = true;
       building.road.kept = true;
@@ -504,7 +515,7 @@ export class OutpostsProcess extends ColonyChild {
     // Reserving: for each room with a worked source, the extra energy its
     // sources would give reserved, against the reserver, the bigger miner
     // and the extra haulers. Decided by the same return as the sources.
-    const reserve: { [room: string]: ReserveMemory } = {};
+    reserve = {};
     if (this.stage >= 2 && dropOff) {
       for (const room of new Set(sources.map((s) => s.room))) {
         const ctrl = Intel.of(room)?.ctrl;
@@ -535,6 +546,9 @@ export class OutpostsProcess extends ColonyChild {
     const nearBy: { [id: string]: number } = {};
     for (const c of candidates) if (c.pays) nearBy[c.id] = c.distance;
     this.colony.outposts = { wanted, sources, reserve, near: nearBy };
+    const stands = OutpostsProcess.judged.get(home);
+    if (stands) stands.plan = { building: building?.id, tiles: building ? routes.get(building.id) ?? [] : [] };
+    }
     lap("chosen sources, roads, reserving");
     // A crew bound for a source beyond next door walks through the
     // rooms its route was measured through, there and back.

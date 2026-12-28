@@ -1909,6 +1909,15 @@ faster than the number of rooms.
 
 ### Where the CPU goes
 
+Three sums are kept between ticks instead of being made every tick,
+because what they rest on changes slowly. Which remote sources would
+pay, which are chosen, their roads and the reserving are worked out
+every `REMOTE_JUDGE_TICKS` (10), and at once when the number wanted,
+the spawn's size, the list worked or danger in a worked room changes;
+creeps are still directed and wishes posted every tick. A body for a
+given kind and energy is built once and remembered. The rooms within
+reach for a new colony are kept for 50 ticks.
+
 `cpu()` in the console shows the account (`src/kernel/CpuAccount.ts`):
 the average CPU of a tick; what each colony costs (its processes and
 its creeps carrying out tasks); what each kind of creep costs, in all
@@ -1918,8 +1927,8 @@ kept free. The kernel and the creep runner report every piece as it
 runs, and the sums are averaged per tick, so a process that runs every
 tenth tick shows a tenth of its cost. It also lists what each kind of
 process costs over all colonies together (those above 0.05), and for a
-process that times its own steps, what each step costs: the outposts
-process does, because it is the costliest. The numbers live in the heap and
+process that times its own steps, what each step costs: the outposts,
+hauling and defense processes do. The numbers live in the heap and
 are relearned after new code is loaded; the estimate of further
 colonies appears after 100 ticks.
 

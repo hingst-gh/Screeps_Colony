@@ -45,6 +45,9 @@ export class ExpansionProcess extends Process {
   }
 
   private static kept = new Map<string, { at: number; key: string; reach: Map<string, number> }>();
+  static forgetReach(): void {
+    ExpansionProcess.kept.clear();
+  }
 
   // The rooms a colony can found a colony in, with their distance:
   // those within the usual range, and the rooms the owner named up to
@@ -76,10 +79,16 @@ export class ExpansionProcess extends Process {
       return owner !== undefined && !Game.rooms[room]?.controller?.my && Conduct.stanceOf(owner) !== "cooperative" && !SafeRoute.dead(Intel.of(room)!);
     };
     const open = (room: string): boolean => (look ? zone(room) === zone(home) && !shoots(room) : SafeRoute.passable(home, room));
-    if (named.length === 0) return ExpansionPlan.reach(home, ExpansionProcess.range(), ExpansionProcess.exits, open);
     const key = `${ExpansionProcess.range()}|${named.join(",")}|${BlockedWay.all().map((b) => b.room).join(",")}`;
     const kept = ExpansionProcess.kept.get(`${home}|${look}`);
     if (kept && kept.key === key && Game.time >= kept.at && Game.time - kept.at < Tuning.EXPAND_REACH_TICKS) return kept.reach;
+    // With no room named the reach is kept just the same: it was worked
+    // out afresh for every colony by every scout process every tick.
+    if (named.length === 0) {
+      const plain = ExpansionPlan.reach(home, ExpansionProcess.range(), ExpansionProcess.exits, open);
+      ExpansionProcess.kept.set(`${home}|${look}`, { at: Game.time, key, reach: plain });
+      return plain;
+    }
     const far = ExpansionPlan.reach(home, Tuning.EXPAND_RANGE_NAMED, ExpansionProcess.exits, open);
     const reach = new Map([...far].filter(([, distance]) => distance <= ExpansionProcess.range()));
     for (const room of named) {

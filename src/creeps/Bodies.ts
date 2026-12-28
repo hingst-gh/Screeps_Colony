@@ -48,7 +48,25 @@ export class Bodies {
   // `heal` puts that many HEAL parts at the very back, each with a
   // MOVE added to the others (300 energy the pair), paid out of
   // `energy`: a fighter that mends itself when nothing is in reach.
+  // Bodies already worked out, in the heap: the same body is asked for
+  // many times a tick (every wish, every forecast), and it depends only
+  // on what is asked. Each caller gets its own copy.
+  private static made = new Map<string, BodyPartConstant[]>();
+  static forget(): void {
+    Bodies.made.clear();
+  }
   static build(kind: BodyKind, energy: number, tough = 0, order?: "split", heal = 0): BodyPartConstant[] {
+    const key = `${kind}|${energy}|${tough}|${order ?? ""}|${heal}`;
+    let body = Bodies.made.get(key);
+    if (!body) {
+      body = Bodies.make(kind, energy, tough, order, heal);
+      if (Bodies.made.size > 2000) Bodies.made.clear();
+      Bodies.made.set(key, body);
+    }
+    return body.slice();
+  }
+
+  private static make(kind: BodyKind, energy: number, tough: number, order: "split" | undefined, heal: number): BodyPartConstant[] {
     if (heal > 0) {
       const inner = Bodies.build(kind, energy - heal * 300, tough, order);
       const fits = Math.min(heal, Math.floor((MAX_CREEP_SIZE - inner.length) / 2));

@@ -24,6 +24,8 @@ import { Routes } from "../../src/outposts/Routes";
 import { RoomView } from "../../src/world/RoomView";
 import { SafeRoute } from "../../src/world/SafeRoute";
 import { ScoutProcess } from "../../src/processes/colony/ScoutProcess";
+import { Bodies } from "../../src/creeps/Bodies";
+import { ExpansionProcess } from "../../src/processes/empire/ExpansionProcess";
 import { OutpostsProcess } from "../../src/processes/colony/OutpostsProcess";
 import { ObserverProcess } from "../../src/processes/colony/ObserverProcess";
 
@@ -854,6 +856,8 @@ export class Sim {
     SafeRoute.forget();
     ScoutProcess.forget();
     OutpostsProcess.forgetJudged();
+    Bodies.forget();
+    ExpansionProcess.forgetReach();
     ObserverProcess.forget();
     const sim = this;
     this.controller = new SimController(this, new SimPos(40, 10, roomName));
