@@ -574,11 +574,21 @@ rooms that have sources. It never fights other players.
   rest pull back to the staging room and a replacement waits with
   them. Meanwhile the enemy is weighed again: a group that has killed
   a guard of ours is counted 50% stronger for each guard lost (up to
-  three, for 1,500 ticks), so the next squad is larger. They go in
+  three, for 1,500 ticks), so the next squad is larger. The same is
+  counted, without waiting for the death, when a close fighter has not
+  got beside its target for 12 ticks and would die before our shooting
+  kills it: an Invader that only shoots keeps two to three tiles off
+  and wears such a guard down. They go in
   when the squad then wanted is complete. Creeps kept waiting in the
   staging room for 600 ticks come home and wait there. A squad made
   by two colonies follows the same rule: the creeps of both are
   counted, and each part stages in the last room of its own way.
+- **How an enemy is played in the battle model.** At full speed on
+  plain ground, with no more parts than its hit points stand for
+  (boosted parts are folded into fewer, stronger ones). An enemy that
+  shoots and cannot strike keeps away from every close fighter of
+  ours, slowed or not, so a squad with close fighters is also played
+  against an enemy that backs off, and must win that too.
 - **What is counted of an Invader.** Its parts at their boosted worth,
   all its hit points (a creep with WORK or spare MOVE parts keeps its
   weapons longer than its weapons alone suggest), and boosted TOUGH in

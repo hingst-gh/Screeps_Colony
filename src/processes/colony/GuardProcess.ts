@@ -426,7 +426,12 @@ export class GuardProcess extends ColonyChild {
       // labs first. If they cannot do it, it goes as it is, and squads
       // are chosen without boosts for a while.
       if (creep.pos.roomName === home && !creep.memory.boosted) {
-        const kind: SquadKind = creep.body.some((p) => p.type === HEAL) ? "medic" : !creep.body.some((p) => p.type === ATTACK) ? "archer" : creep.body.some((p) => p.type === RANGED_ATTACK) ? "guard" : "defender";
+        // RULE: a creep's kind is read from its weapons first; one HEAL
+        // part of its own does not make a fighter a healer. (It did:
+        // a fighter with a HEAL part was looked up as a healer, found
+        // no boost there and left without its boost.)
+        const has = (type: BodyPartConstant): boolean => creep.body.some((p) => p.type === type);
+        const kind: SquadKind = has(ATTACK) ? (has(RANGED_ATTACK) ? "guard" : "defender") : has(RANGED_ATTACK) ? "archer" : "medic";
         const form = job?.forms?.[kind];
         const need: { [compound: string]: number } = {};
         for (const [part, boost] of Object.entries(form?.boost ?? {})) {
@@ -619,8 +624,36 @@ export class GuardProcess extends ColonyChild {
     // travel task, and went back and forth every tick until the
     // Invader died of age.
     if (parts(creep, ATTACK) > 0) {
-      if (range <= 1) creep.attack(target);
-      else {
+      if (range <= 1) {
+        creep.attack(target);
+        delete creep.memory.chase;
+      } else {
+        // RULE: a close fighter that cannot get beside its target and
+        // would die before its side's shooting kills it has lost this
+        // fight. It is written down as a loss to that room: the group
+        // is counted stronger, a larger squad is chosen, and the rule
+        // that nobody fights alone pulls this one back to wait for it.
+        // (Seen live: an Invader that only shoots kept two to three
+        // tiles from a guard for 60 ticks. The guard lost 48 hit points
+        // a tick, dealt 14 to 20, and never turned back.)
+        const chase = creep.memory.chase;
+        if (enemy && (!chase || chase.id !== enemy.id)) creep.memory.chase = { id: enemy.id, t: Game.time, h: creep.hits };
+        else if (enemy && chase && Game.time - chase.t >= Tuning.GUARD_CHASE_TICKS) {
+          const ours = (creep.room.find(FIND_MY_CREEPS) as Creep[]).filter((c) => c.memory.role === "guard");
+          const shots = ours.reduce((sum, c) => sum + parts(c, RANGED_ATTACK), 0) * RANGED_ATTACK_POWER;
+          const mended = enemies.reduce((sum, e) => sum + e.heal, 0) * HEAL_POWER;
+          const losing = (chase.h - creep.hits) / (Game.time - chase.t);
+          const kill = shots > mended ? enemy.hits / (shots - mended) : Infinity;
+          const live = losing > 0 ? creep.hits / losing : Infinity;
+          if (kill > live) {
+            const lostTo = (this.state.lostTo ??= {}) as { [room: string]: { n: number; at: number } };
+            const entry = (lostTo[creep.pos.roomName] ??= { n: 0, at: Game.time });
+            entry.n++;
+            entry.at = Game.time;
+            this.decide(`${creep.name} cannot get beside its target in ${creep.pos.roomName} and is losing ${Math.round(losing)} hit points a tick to it: counted as a fight lost there, so a stronger squad is chosen`);
+          }
+          creep.memory.chase = { id: enemy.id, t: Game.time, h: creep.hits };
+        }
         // A fighter with HEAL parts of its own: out of reach a heal
         // costs it nothing (in reach the game lets it strike or heal,
         // not both), so it mends itself, or a hurt creep of ours
