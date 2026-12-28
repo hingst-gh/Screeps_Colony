@@ -1,10 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Conduct } from "../../src/conduct/Conduct";
 import { Tuning } from "../../src/config/Tuning";
 import { CreepRunner } from "../../src/creeps/CreepRunner";
 import { Explain } from "../../src/kernel/Explain";
 import { Kernel } from "../../src/kernel/Kernel";
 import { ProcessRegistry } from "../../src/kernel/ProcessRegistry";
+import { OutpostPlan } from "../../src/outposts/OutpostPlan";
 import { registerAll } from "../../src/processes/registerAll";
 import { Sim, SimCreep, SimPos } from "../helpers/sim";
 
@@ -81,6 +82,24 @@ describe("a colony whose room has one source", () => {
     expect(text).toContain("Working W23S27");
     expect(text).toContain("1 miner and");
   }, 60000);
+
+  it("judges the candidates afresh only every few ticks while nothing they rest on changes", () => {
+    const sim = oneSourceRoom();
+    const kernel = newKernel();
+    run(sim, kernel, 600);
+    expect(roles(sim).remoteMiner ?? 0).toBeGreaterThan(0);
+    const spy = vi.spyOn(OutpostPlan, "refusal");
+    const ticks = new Set<number>();
+    run(sim, kernel, 40, () => {
+      if (spy.mock.calls.length > 0) ticks.add(sim.time);
+      spy.mockClear();
+    });
+    spy.mockRestore();
+    // Every REMOTE_JUDGE_TICKS, and when the list worked or the count
+    // wanted changes: far from every tick.
+    expect(ticks.size).toBeGreaterThan(0);
+    expect(ticks.size).toBeLessThanOrEqual(40 / Tuning.REMOTE_JUDGE_TICKS + 4);
+  });
 
   it("grows faster than the same room without a neighbour", () => {
     const alone = new Sim("W24S27");
