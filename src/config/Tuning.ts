@@ -1370,6 +1370,12 @@ export const Tuning = {
   // Gathering inside a gap is given up when a creep falls below this
   // share of its hits.
   SIEGE_MUSTER_ABORT: 0.5,
+  // A boosted squad tells the labs its whole need when it starts to
+  // gather, and again after this many ticks (the labs hold a need for
+  // 1,500 at most). Its creeps go to the labs once everything stands in
+  // them, or after the second number of ticks whatever the labs say.
+  SIEGE_LABS_RENEW: 1200,
+  SIEGE_LABS_WAIT: 900,
   // Another wall than the cheapest is taken for a border only when the
   // walk from that border is this many steps shorter.
   SIEGE_DOOR_STEPS_SAVED: 10,

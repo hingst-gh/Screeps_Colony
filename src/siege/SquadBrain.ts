@@ -47,6 +47,7 @@ export interface SquadState {
   toil?: number; // orders to work at this wall given to wreckers so far, one per wrecker and tick
   worked?: number; // wall damage our creeps were ordered to do since that look
   stuck: number; // ticks the wall has not weakened while we stood at it
+  posts?: { wall: number; of: Record<string, number> }; // the front tile (x*50+y) each wrecker was given at the wall now worked on
   lag?: { n: number; at: number }; // the wreckers' furthest distance to their tiles, and since when it has not shrunk
   wary?: Record<string, boolean>; // ranged fighters that were struck from a rampart and keep out of such reach from then on
   mended?: number; // hits a tick the defender was seen to put back into the wall we worked on
@@ -160,19 +161,28 @@ export class SquadBrain {
           if (applied > 0 && applied >= power * 0.5) state.mended = Math.max(0, Math.round(applied - rate));
           state.worked = 0;
           const here = rate > 0 ? now / rate : Infinity;
+          // Both walls are judged at the pace really reached here: the
+          // defender mends the other wall too, and creeps that found no
+          // place here will find none there. Judged at full strength,
+          // the other wall always looked quicker: with one wrecker of
+          // three at work a squad gave up a wall it had a fifth through
+          // and walked round the base under fire (practice match). And
+          // a squad not yet at work has no pace to judge by.
+          const atWork = applied >= power * 0.5 && rate > 0;
+          const pace = atWork ? Math.min(power, rate) : power;
           let pick = -1;
           let pickTicks = Infinity;
           const from = tileOf(way.wall);
           plan.ways.forEach((other, i) => {
             const r = battle.ramparts[other.wall];
             if (i === state.way || !r || power <= 0) return;
-            const ticks = r.hits / power + BattleSim.range(tileOf(other.wall), from);
+            const ticks = r.hits / pace + BattleSim.range(tileOf(other.wall), from);
             if (ticks < pickTicks) {
               pick = i;
               pickTicks = ticks;
             }
           });
-          if (pick >= 0 && (pickTicks < here * Tuning.SIEGE_SWITCH_SHARE || state.stuck >= Tuning.SIEGE_STUCK_TICKS)) {
+          if (pick >= 0 && ((atWork && pickTicks < here * Tuning.SIEGE_SWITCH_SHARE) || state.stuck >= Tuning.SIEGE_STUCK_TICKS)) {
             SquadBrain.say(state, `changing the way in: ${Number.isFinite(here) ? Math.round(here) : "no end of"} ticks left here, about ${Math.round(pickTicks)} at the other`);
             state.way = pick;
             way = plan.ways[pick];
@@ -279,9 +289,37 @@ export class SquadBrain {
       let wreckersLag = 0;
       let wreckersLead = Infinity;
       if (way && !state.done && !leaving) {
+        const fit = (w: Unit): boolean => !state.resting[w.id] && w.hits >= w.body.length * 100 * Tuning.SIEGE_SWAP_BELOW;
+        // A wrecker keeps the front tile it was first given at this
+        // wall. Handed out afresh every tick, nearest first in the order
+        // the creeps happen to be listed, a wrecker one step away was
+        // given the tile its neighbour was working on and the neighbour
+        // the next one: each then waited for the other, and one wrecker
+        // of three worked (practice match). Remembered by the tile, not
+        // by where a creep stands: one that only passes over a front
+        // tile on its way must not take it.
+        if (state.posts?.wall !== way.wall) state.posts = { wall: way.wall, of: {} };
+        const posts = state.posts.of;
+        for (const id of Object.keys(posts)) if (!wreckers.some((w) => w.id === id)) delete posts[id];
         for (const w of wreckers) {
-          if (state.resting[w.id] || w.hits < w.body.length * 100 * Tuning.SIEGE_SWAP_BELOW) continue;
-          wreckerSlot[w.id] = slot(w, way.stand);
+          const k = posts[w.id];
+          if (k === undefined || !fit(w) || !way.stand.some((t) => t.x * 50 + t.y === k)) continue;
+          wreckerSlot[w.id] = { x: Math.floor(k / 50), y: k % 50 };
+          claimed.add(k);
+        }
+        // A tile kept for a wrecker that is resting is free meanwhile.
+        const held = new Set(Object.values(posts));
+        for (const w of wreckers) {
+          if (!fit(w)) continue;
+          if (!wreckerSlot[w.id]) {
+            const free = way.stand.filter((t) => !held.has(t.x * 50 + t.y));
+            wreckerSlot[w.id] = slot(w, free) ?? slot(w, way.stand);
+            const got = wreckerSlot[w.id];
+            if (got && !held.has(got.x * 50 + got.y)) {
+              posts[w.id] = got.x * 50 + got.y;
+              held.add(posts[w.id]);
+            }
+          }
           const to = wreckerSlot[w.id];
           if (to) wreckersLag = Math.max(wreckersLag, BattleSim.range(w, to));
           if (to) wreckersLead = Math.min(wreckersLead, BattleSim.range(w, to));

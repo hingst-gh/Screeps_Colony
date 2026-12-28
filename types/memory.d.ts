@@ -400,7 +400,8 @@ interface SiegeOpMemory {
   widening?: boolean; // the plan breaks the wall beside a gap; nobody goes through the gap meanwhile
   walled?: boolean; // the plan's first target is a wall or rampart, not a building standing open
   gaps?: { since: number; tiles: Array<{ x: number; y: number }> }; // every wall tile this fight has broken
-  mustered?: number; // the count of fallen walls after which the squad last gathered inside the gap
+    prep?: { since: number; at: number; held: boolean }; // a boosted squad's need was told to the labs: since when, last when, and whether they took it
+    mustered?: number; // the count of fallen walls after which the squad last gathered inside the gap
   muster?: { fallen: number; at: number; safe?: boolean; form: { since: number; tiles: Array<{ x: number; y: number }>; who: { [creep: string]: number } } }; // gathering inside the gap, while it lasts
   noWalk?: { at: number; until: number; why: string }; // a wall fell and the walk to the next could not be healed: no squad goes in before `until`
   aims?: { [side: number]: { x: number; y: number } }; // per border: the wall its door was chosen for
