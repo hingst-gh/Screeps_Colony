@@ -107,6 +107,20 @@ describe("the keeper's moves for the labs", () => {
     expect(next[0]).toMatchObject({ from: "storage", to: "lab:l2", resource: "XZH2O", amount: 750 });
     expect(next[1]).toMatchObject({ from: "storage", to: "lab:l2", resource: "energy", amount: 2000 });
   });
+  it("gives every compound a first load and its energy before topping any lab up", () => {
+    const labs = stamp(6);
+    const roles = LabPlan.roles(labs);
+    const boosts = LabPlan.assign(labs, roles, [{ compound: "GO", amount: 1700 }, { compound: "LO", amount: 2500 }, { compound: "ZO", amount: 3000 }]);
+    // One lab already holds part of its compound; the others are empty.
+    const part = labs.find((l) => boosts[l.id]?.compound === "ZO")!;
+    part.mineral = "ZO";
+    part.amount = 1000;
+    part.energy = 2000;
+    const jobs = LabPlan.jobs({ ...base, labs, roles, boosts, storage: { GO: 9000, LO: 9000, ZO: 9000, energy: 50000 } });
+    const order = jobs.filter((j) => j.to.startsWith("lab:")).map((j) => j.resource);
+    expect(order.slice(0, 2).sort()).toEqual(["GO", "LO"]);
+    expect(order.slice(2)).toEqual(["energy", "energy", "ZO"]);
+  });
   it("gives the feeders up for boosting only when there are more compounds than output labs", () => {
     const labs = stamp(3);
     const roles = LabPlan.roles(labs);
