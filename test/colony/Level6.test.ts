@@ -21,6 +21,28 @@ function run(sim: Sim, kernel: Kernel, ticks: number): void {
 }
 
 describe("controller level 6", () => {
+  it("keeps the tile of a link that already stands beside storage", () => {
+    const sim = new Sim("W24S27");
+    sim.addStructure("spawn", 20, 32, 300);
+    sim.addSource(12, 38);
+    sim.addSource(28, 38);
+    const kernel = newKernel();
+    run(sim, kernel, 3000);
+    const hub = Memory.colonies!.W24S27.hub!;
+    sim.controller.level = 6;
+    sim.addStructure("storage", hub.sx, hub.sy, 60000);
+    // The tile touching storage that is furthest from the drop-off tile:
+    // not the one the plan would pick by itself.
+    const spots: Array<[number, number]> = [];
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) if (dx !== 0 || dy !== 0) spots.push([hub.sx + dx, hub.sy + dy]);
+    const empty = spots.filter(([x, y]) => (x !== hub.x || y !== hub.y) && ![...sim.structures, ...sim.sites].some((st) => st.pos.x === x && st.pos.y === y));
+    const [lx, ly] = empty.sort((a, b) => Math.max(Math.abs(b[0] - hub.x), Math.abs(b[1] - hub.y)) - Math.max(Math.abs(a[0] - hub.x), Math.abs(a[1] - hub.y)))[0];
+    sim.addStructure("link", lx, ly, 0);
+    run(sim, kernel, 100);
+    const core = Memory.colonies!.W24S27.core!;
+    expect([core.lx, core.ly]).toEqual([lx, ly]);
+    expect(sim.sites.filter((st) => st.structureType === "link" && Math.max(Math.abs(st.pos.x - hub.sx), Math.abs(st.pos.y - hub.sy)) <= 1)).toEqual([]);
+  });
   it("places the terminal beside storage and an extractor on the mineral, orders a miner for it, and at level 7 places the factory", () => {
     const sim = new Sim("W24S27");
     sim.addStructure("spawn", 20, 32, 300);
