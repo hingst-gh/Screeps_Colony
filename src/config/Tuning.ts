@@ -1390,6 +1390,14 @@ export const Tuning = {
   SIEGE_FIGHTER_EARLY: 2,
   SIEGE_FIGHTER_EARLY_REACH: 2,
   SIEGE_FIGHTER_EARLY_TICKS: 12,
+  // A boosted squad goes through a one-tile gap in a set order: wrecker,
+  // healer, the rest so that a healer is next to each creep that cannot
+  // heal, a healer last. A creep whose turn it is not waits, while one
+  // whose turn it is stands within reach of the gap, this many ticks at
+  // most in all. Off: the ranged fighter is let through early instead.
+  SIEGE_GAP_ORDER: true,
+  SIEGE_GAP_ORDER_REACH: 3,
+  SIEGE_GAP_ORDER_TICKS: 20,
   SIEGE_LABS_RENEW: 1200,
   SIEGE_LABS_WAIT: 900,
   // Another wall than the cheapest is taken for a border only when the
