@@ -696,6 +696,36 @@ tiles from a rampart. Only where no tower fires, and without boosts only
 against low walls. Still not built: filing through the gap under tower
 fire, and moving as a two by two block.
 
+### What the practice matches against our own rooms changed (changes 195 to 205)
+
+Since December 27 the bot besieges its own level 5 and level 6 rooms in
+the Sim Lab, from a level 8 home. Each replay showed one fault, and each
+change below answers one:
+
+- **195:** the squad measures the defender's wall repair only from work
+  it really did at the wall, not from work it had ordered and not done.
+- **196:** in a passage one tile wide the squad walks as a column
+  instead of each kind of creep waiting for the other's rear.
+- **198:** in a column the ranged fighter stays behind the leading
+  wrecker. Border bouncing (section 15.1) ends when its creeps are
+  killed for less tower energy than they cost.
+- **199 to 201:** the squad crosses the border at the exit nearest on
+  foot to the wall it will break, breaks that wall first, and the wall
+  is chosen with the border in mind that the squad comes over. This is
+  the "which way in" of section 4, which until then looked only at the
+  wall and not at the walk to it.
+- **205:** after a wall has fallen, the walk to the next wall is judged
+  before it is made. Where one creep would lose more than half its hits
+  on the way, the squad goes home whole. And a struck creep with less
+  than 60% of its hits is given no time to "close up": those ticks count
+  toward leaving.
+
+Where this stands: against the level 5 room the first wall now falls
+without loss. Against the level 6 room the squad works at the wall but
+the wall outlasts it. Not built: a squad that forms up again inside the
+breach and advances as a block, and a check at the moment of marching
+that the oldest creep still has the ticks the wall needs.
+
 ## 12. The same list, read as the defender
 
 Every row above is also a test of our own rooms. What it says we should

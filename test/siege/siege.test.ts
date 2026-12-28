@@ -5,6 +5,7 @@ import { Arsenal } from "../../src/siege/Arsenal";
 import { EntryScore, SiegeMap } from "../../src/siege/EntryScore";
 import { ForceSizing } from "../../src/siege/ForceSizing";
 import { SiegeTargets } from "../../src/siege/SiegeTargets";
+import { SiegeProcess } from "../../src/siege/SiegeProcess";
 
 describe("siege arsenal", () => {
   it("builds the unboosted bodies of the plan", () => {
@@ -320,5 +321,31 @@ describe("siege report", () => {
   });
   it("says so when the room cannot be seen", () => {
     expect(SiegeReport.forRoom("W9N9")).toMatch(/cannot be seen/);
+  });
+});
+
+// Seen in self-play: the rampart at 8,3 fell, the next wall stood at
+// 15,20, and the squad walked there through the one-tile gap with two
+// towers at short range doing 900 to 1,140 a tick. Eight of nine died.
+describe("siege: walking on after a wall has fallen", () => {
+  const map = (towers: Array<{ x: number; y: number }>): SiegeMap => ({ walkable: () => true, barriers: [], solid: [], towers, vital: [], spawns: 1 });
+  const creep = (x: number, y: number, ...parts: string[]): { pos: { x: number; y: number }; body: Array<{ type: string }> } => ({ pos: { x, y }, body: parts.map((type) => ({ type })) });
+  const full = (part: string): string[] => [...Array<string>(25).fill(part), ...Array<string>(25).fill("move")];
+  const squad = [creep(7, 2, ...full("work")), creep(8, 2, ...full("work")), creep(9, 2, ...full("work")), creep(10, 2, ...full("ranged_attack")), ...[6, 7, 8, 9, 10].map((x) => creep(x, 1, ...full("heal")))];
+  const entry = (x: number, y: number): Parameters<typeof SiegeProcess.walkOn>[2] => ({ x, y, front: { x, y: y - 1 } }) as Parameters<typeof SiegeProcess.walkOn>[2];
+
+  it("goes home when the walk in file is under more fire than two healers beside and three at range mend", () => {
+    // Two towers near the way: 600 each at five tiles or less.
+    const why = SiegeProcess.walkOn(map([{ x: 14, y: 12 }, { x: 16, y: 14 }]), squad, entry(15, 20), 300);
+    expect(why).toMatch(/15,20 is 17 tiles further in/);
+    expect(why).toMatch(/in file the 5 healers mend 900/);
+    expect(why).toMatch(/of its 5000 hits/);
+  });
+  it("walks on where the towers are far, or empty and gone from the map", () => {
+    expect(SiegeProcess.walkOn(map([{ x: 45, y: 45 }]), squad, entry(15, 20), 300)).toBeUndefined();
+    expect(SiegeProcess.walkOn(map([]), squad, entry(15, 20), 300)).toBeUndefined();
+  });
+  it("does not judge a wall a few tiles away: that is the same stand, not a walk", () => {
+    expect(SiegeProcess.walkOn(map([{ x: 9, y: 6 }, { x: 10, y: 7 }]), squad, entry(9, 5), 300)).toBeUndefined();
   });
 });
