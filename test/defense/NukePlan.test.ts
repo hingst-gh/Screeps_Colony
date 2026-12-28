@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CreepRunner } from "../../src/creeps/CreepRunner";
+import { Tuning } from "../../src/config/Tuning";
 import { NukePlan } from "../../src/defense/NukePlan";
 import { Explain } from "../../src/kernel/Explain";
 import { Kernel } from "../../src/kernel/Kernel";
@@ -35,6 +36,11 @@ describe("what a nuke does and what to raise against it", () => {
     expect(needs.map((n) => n.type)).toEqual(["tower"]);
     expect(lost).toEqual([{ x: 25, y: 25, type: "spawn" }]);
   });
+  it("raises as much of the margin as the level's limit leaves room for", () => {
+    const { needs, lost } = NukePlan.needs([{ x: 25, y: 25 }], [{ x: 26, y: 26, type: "tower" }], [], 1000000, 5500000);
+    expect(needs[0].need).toBe(5500000);
+    expect(lost).toEqual([]);
+  });
 });
 
 describe("a nuke on its way to a colony", () => {
@@ -61,7 +67,7 @@ describe("a nuke on its way to a colony", () => {
     sim.nukes.push({ id: "nuke1", pos: new SimPos(26, 26, "W24S27"), launchRoomName: "W20S20", timeToLand: 40000 });
     run(1500);
     const nuke = Memory.colonies!.W24S27.nuke!;
-    expect(nuke.need[25 * 50 + 25]).toBe(5000000 + 200000);
+    expect(nuke.need[25 * 50 + 25]).toBe(5000000 + Tuning.NUKE_RAMPART_MARGIN);
     expect(sim.notifications.slice(before).filter((n) => n.includes("nuke")).length).toBe(1);
     const rampart = sim.structures.find((s) => s.structureType === "rampart" && s.pos.x === 25 && s.pos.y === 25);
     expect(rampart).toBeDefined();

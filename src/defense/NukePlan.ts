@@ -34,7 +34,8 @@ export class NukePlan {
   }
 
   // The ramparts to raise, in the order to raise them.
-  //   margin: extra on top of the damage, for decay until the landing
+  //   margin: extra on top of the damage: for decay until the landing,
+  //     and so the rampart still stands for something after it
   //   most: the most hits a rampart can have at this controller level;
   //     a need above it cannot be met and is left out
   static needs(
@@ -50,8 +51,11 @@ export class NukePlan {
       for (const s of structures.filter((x) => x.type === type)) {
         const damage = NukePlan.damageAt(s.x, s.y, nukes);
         if (damage === 0) continue;
-        const need = damage + margin;
-        if (need > most) {
+        // The margin is what is left of the rampart after the blast, when
+        // an enemy that follows the nuke in finds it. Where the level's
+        // limit leaves no room for all of it, as much as fits.
+        const need = Math.min(damage + margin, most);
+        if (damage >= most) {
           lost.push({ x: s.x, y: s.y, type });
           continue;
         }

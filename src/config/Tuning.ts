@@ -829,8 +829,12 @@ export const Tuning = {
   TOWER_SPOT_RANGE: 5,
   // Nukes: how often a quiet room looks for one on its way, and how much
   // a rampart is raised above the blast (it decays 300 every 100 ticks).
+  // The margin is all that covers the building once the nuke has landed,
+  // and a squad can follow it in within ticks: 200,000 was gone after 40
+  // ticks of a tier 3 squad's fire. A million costs 8,000 energy more for
+  // each building.
   NUKE_CHECK_TICKS: 50,
-  NUKE_RAMPART_MARGIN: 200000,
+  NUKE_RAMPART_MARGIN: 1000000,
   // Creeps start walking out of the room this long before a landing (a
   // heavy creep with one MOVE part takes 15 ticks a tile) and wait this
   // long after the expected tick before going back in. The spawn starts
