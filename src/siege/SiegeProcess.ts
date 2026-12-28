@@ -5,7 +5,7 @@ import { Tuning } from "../config/Tuning";
 import { Process } from "../kernel/Process";
 import { Parking } from "../layout/Parking";
 import { Intel } from "../world/Intel";
-import { Arsenal, Tier } from "./Arsenal";
+import { Arsenal, SiegeBody, Tier } from "./Arsenal";
 import { Attrition } from "./Attrition";
 import { Drain } from "./Drain";
 import { Entry, EntryScore, SiegeMap } from "./EntryScore";
@@ -128,6 +128,11 @@ export class SiegeProcess extends Process {
     const battle = { units: [...ours, ...(facts.defenders ?? []).map((u) => ({ ...u }))], towers: facts.map.towers.map((t) => ({ side: 0 as const, x: t.x, y: t.y })), ramparts: Object.fromEntries(facts.map.barriers.map((b) => [b.x * 50 + b.y, { side: 0 as const, hits: Math.min(b.hits, 50_000) }])) };
     const played = SiegeSim.play(battle, plan, SiegeSim.defender(), 200);
     if (played.outcome.left[1] < ours.length || played.state.retreating) return { go: false, why: `played ahead, the squad ${played.state.retreating ? `withdrew (${played.state.retreating})` : "lost creeps"}` };
+    // And the way on from there. A squad that breaks this wall and then
+    // cannot walk to the next thing to break has spent its energy on one
+    // wall (seen in practice matches: 54,000 a try).
+    const on = SiegeProcess.wayOn(facts.map, arsenal, squad, best);
+    if (on) return { go: false, why: `the wall at ${best.x},${best.y} can be broken, but not what lies behind it: ${on}` };
     const cost = squad.w * Arsenal.cost(arsenal.wrecker) + squad.h * Arsenal.cost(arsenal.healer) + squad.r * Arsenal.cost(arsenal.ranged);
     return { go: true, why: `wall at ${best.x},${best.y}: ${squad.w} wreckers, ${squad.h} healers, ${squad.r} ranged; about ${s.ticks} ticks`, squad, cost, best, alternative };
   }
@@ -765,13 +770,34 @@ export class SiegeProcess extends Process {
     return "wait";
   }
 
+  // Looked at before a squad is made: with the first wall gone, can the
+  // squad walk from it to the next thing to break? The same judgement
+  // the squad makes on the spot after the wall has fallen (walkOn, in
+  // single file), with the bodies and boosts it would be made of.
+  static wayOn(map: SiegeMap, arsenal: Arsenal, squad: { w: number; h: number; r: number }, first: Entry): string | undefined {
+    if (first.open) return undefined;
+    const after: SiegeMap = { ...map, barriers: map.barriers.filter((b) => b.x !== first.x || b.y !== first.y) };
+    const entries = EntryScore.entries(after, arsenal);
+    const vital = entries.filter((e) => after.vital.some((v) => (v.type === STRUCTURE_TOWER || v.type === STRUCTURE_SPAWN) && v.x === e.x && v.y === e.y));
+    const next = EntryScore.choose(vital.length > 0 ? vital : entries).best;
+    if (!next) return undefined;
+    const body = (b: SiegeBody): Array<{ type: string }> => Arsenal.parts_(b).map((type) => ({ type }));
+    const at = (i: number): { x: number; y: number } => first.stand[i % Math.max(1, first.stand.length)] ?? first.front;
+    const ours = [
+      ...Array.from({ length: squad.w }, (_, i) => ({ pos: at(i), body: body(arsenal.wrecker) })),
+      ...Array.from({ length: squad.h }, (_, i) => ({ pos: at(i), body: body(arsenal.healer) })),
+    ];
+    const soak = (raw: number): number => Math.max(Arsenal.taken(raw, arsenal.wrecker, arsenal.tier), Arsenal.taken(raw, arsenal.healer, arsenal.tier));
+    return SiegeProcess.walkOn(after, ours, next, Arsenal.healing(arsenal.healer, arsenal.tier), Tuning.SIEGE_WIDEN_GAPS, soak);
+  }
+
   // Why the squad should not walk on to `next` after a wall has fallen,
   // or undefined if it can. The fire along the way is taken at its
   // worst tile on the straight line there; in file the squad heals with
   // two healers beside the struck creep and the others at range.
   // (A short walk under a little more fire than that is made: squads
   // in the test worlds cross seven tiles to a tower without loss.)
-  static walkOn(map: SiegeMap, squad: Array<{ pos: { x: number; y: number }; body: Array<{ type: string }> }>, next: Entry, healEach: number, gathered = false): string | undefined {
+  static walkOn(map: SiegeMap, squad: Array<{ pos: { x: number; y: number }; body: Array<{ type: string }> }>, next: Entry, healEach: number, gathered = false, soak: (raw: number) => number = (raw) => raw): string | undefined {
     if (squad.length === 0) return undefined;
     const from = squad.reduce((best, c) => (Math.max(Math.abs(c.pos.x - next.front.x), Math.abs(c.pos.y - next.front.y)) < Math.max(Math.abs(best.pos.x - next.front.x), Math.abs(best.pos.y - next.front.y)) ? c : best)).pos;
     const steps = Math.max(Math.abs(from.x - next.front.x), Math.abs(from.y - next.front.y));
@@ -786,7 +812,10 @@ export class SiegeProcess extends Process {
     // What the creep the towers pick loses on the way, at the worst
     // rate all the way: more than half of the squad's weakest body, and
     // the walk is not made.
-    const lost = Math.max(0, worst - inFile) * steps;
+    // Defenders seen shooting reach the walk as well; boosted TOUGH
+    // parts cut what is taken (`soak`).
+    worst += map.shots ?? 0;
+    const lost = Math.max(0, soak(worst) - inFile) * steps;
     const hits = Math.min(...squad.map((c) => c.body.length * 100));
     if (lost <= hits * Tuning.SIEGE_WALK_ON_HITS) return undefined;
     return `the next wall at ${next.x},${next.y} is ${steps} tiles further in, ${gathered ? "even gathered inside the gap and walking as a block," : "through the gap in single file"} under up to ${Math.round(worst)} damage a tick; ${gathered ? "as a block" : "in file"} the ${healers} healers mend ${Math.round(inFile)}, so one creep would lose about ${Math.round(lost)} of its ${hits} hits on the way`;
@@ -1689,7 +1718,8 @@ export class SiegeProcess extends Process {
       // range and lost eight of nine. So the walk is judged first, and
       // where it cannot be healed the squad goes home whole.
       if ((op.fallen ?? 0) > 0 && !op.shoot) {
-        const each = arsenal.healer.heal * 12;
+        const each = Arsenal.healing(arsenal.healer, arsenal.tier);
+        const soak = (raw: number): number => Math.max(Arsenal.taken(raw, arsenal.wrecker, arsenal.tier), Arsenal.taken(raw, arsenal.healer, arsenal.tier));
         const home = (walk: string): void => {
           op.noWalk = { at: Game.time, until: Game.time + Tuning.SIEGE_MET_TICKS, why: walk };
           delete op.muster;
@@ -1697,7 +1727,7 @@ export class SiegeProcess extends Process {
           this.set(room, op, "leave", walk);
         };
         // Not even as a block: home at once, nobody goes through the gap.
-        const block = SiegeProcess.walkOn(facts.map, active, best, each, true);
+        const block = SiegeProcess.walkOn(facts.map, active, best, each, true, soak);
         if (block) return home(block);
         // A walk, not the same stand: the whole squad gathers just inside
         // the gap first and walks on from there together (the owner's
@@ -1711,7 +1741,7 @@ export class SiegeProcess extends Process {
           if (m === "file") {
             // No room to gather, or no time: the walk is judged as the
             // file it will be.
-            const file = SiegeProcess.walkOn(facts.map, active, best, each);
+            const file = SiegeProcess.walkOn(facts.map, active, best, each, false, soak);
             if (file) {
               // In file it cannot be done, as a block it can. A block
               // needs a gap more than one tile wide: the wall beside

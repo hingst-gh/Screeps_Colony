@@ -696,7 +696,7 @@ tiles from a rampart. Only where no tower fires, and without boosts only
 against low walls. Still not built: filing through the gap under tower
 fire, and moving as a two by two block.
 
-### What the practice matches against our own rooms changed (changes 195 to 212)
+### What the practice matches against our own rooms changed (changes 195 to 213)
 
 Since December 27 the bot besieges its own level 5 and level 6 rooms in
 the Sim Lab, from a level 8 home. Each replay showed one fault, and each
@@ -753,8 +753,14 @@ change below answers one:
   is switched off (one setting); the squad goes home whole after the
   first wall again.
 
-Where this stands: against the level 5 room the first wall falls
-without loss and the squad comes home whole. It does not win there.
+- **213:** the planner looks past the first wall before it makes a
+  squad, and the walk judgement counts boosts. Worked out on paper: no
+  unboosted squad a level 8 home can make has the healing to win
+  against the level 5 room (1,950 a tick at the far wall); a boosted
+  one has, from tier 1.
+
+Where this stands: against the level 5 room an unboosted siege is now
+refused before any creep is made.
 Against the level 6 room the squad works at the wall but the wall
 outlasts it. To get further a squad must walk in formation (wreckers in
 front, healers beside and behind, the same order on the way out) and

@@ -377,6 +377,18 @@ describe("siege: walking on after a wall has fallen", () => {
     expect(orders.units.wrecker.move).toEqual({ x: 9, y: 2 });
     expect(orders.units.beside.move).toEqual({ x: 11, y: 1 });
   });
+  it("counts boosts: the walk bare bodies cannot make under two towers, tier 1 bodies can", () => {
+    const towers = [{ x: 14, y: 12 }, { x: 16, y: 14 }]; // 1,200 a tick on the way
+    const judge = (tier: 0 | 1): string | undefined => {
+      const arsenal = Arsenal.of(12_900, tier);
+      const soak = (raw: number): number => Math.max(Arsenal.taken(raw, arsenal.wrecker, tier), Arsenal.taken(raw, arsenal.healer, tier));
+      return SiegeProcess.walkOn(map(towers), squad, entry(15, 20), Arsenal.healing(arsenal.healer, tier), false, soak);
+    };
+    expect(judge(0)).toMatch(/single file under up to 1200 damage a tick/);
+    expect(judge(1)).toBeUndefined();
+    // Defenders seen shooting are counted on the walk.
+    expect(SiegeProcess.walkOn({ ...map([{ x: 14, y: 12 }]), shots: 600 }, squad, entry(15, 20), 300)).toMatch(/under up to 1200 damage a tick/);
+  });
   it("walks on where the towers are far, or empty and gone from the map", () => {
     expect(SiegeProcess.walkOn(map([{ x: 45, y: 45 }]), squad, entry(15, 20), 300)).toBeUndefined();
     expect(SiegeProcess.walkOn(map([]), squad, entry(15, 20), 300)).toBeUndefined();
