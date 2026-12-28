@@ -44,6 +44,7 @@ export interface SquadState {
   sampleAt: number; // tick and strength of the wall at the last look
   sampleHits: number;
   column?: boolean; // the squad jammed in a narrow passage and marches as a column until its wreckers are at the wall
+  toil?: number; // orders to work at this wall given to wreckers so far, one per wrecker and tick
   worked?: number; // wall damage our creeps were ordered to do since that look
   stuck: number; // ticks the wall has not weakened while we stood at it
   lag?: { n: number; at: number }; // the wreckers' furthest distance to their tiles, and since when it has not shrunk
@@ -234,7 +235,11 @@ export class SquadBrain {
           // ranged fighter beside a rampart fighter fell from 2,580 hits
           // to nothing in five ticks of "closing up", and two more creeps
           // went the same way before the squad left.
-          const sound = judged.hits >= judged.body.length * 100 * Tuning.SIEGE_CLOSE_HEALTH;
+          // (Only once the squad has settled at the wall. On arrival a
+          // creep that gets there a few steps ahead of its healers dips
+          // low and is mended again; calling that off cost two squads
+          // their whole fight in the next replay.)
+          const sound = (state.toil ?? 0) < Tuning.SIEGE_SETTLED_WORK || judged.hits >= judged.body.length * 100 * Tuning.SIEGE_CLOSE_HEALTH;
           if (short && !chased && sound && could >= taken && (state.closing ?? 0) < Tuning.SIEGE_CLOSE_TICKS) {
             state.closing = (state.closing ?? 0) + 1;
             closeUp = judged;
@@ -395,6 +400,7 @@ export class SquadBrain {
         else if (wall !== undefined && wallTile && BattleSim.range(w, wallTile) <= reach && !leaving) {
           order.wreck = wall;
           state.worked = (state.worked ?? 0) + (plan.shoot ? BattleSim.parts(w, "ranged") * 10 : BattleSim.parts(w, "work") * 50);
+          state.toil = (state.toil ?? 0) + 1;
         }
         orders.units[w.id] = order;
       }

@@ -108,9 +108,9 @@ describe("siege squad in the battle model", () => {
       return { battle: { units, towers: towers([33, 25]), ramparts: wallLine(300_000) }, lead };
     };
     const plan: SquadPlan = { ways: [way(25)], retreat, minHealers: 2 };
-    const run = (hurt: boolean): string => {
+    const run = (hurt: boolean, settled = true): string => {
       const { battle, lead } = start(hurt);
-      const state = SquadBrain.start();
+      const state = { ...SquadBrain.start(), toil: settled ? 100 : 0 };
       const brain = SquadBrain.policy(plan, state);
       // The tower hits the lead three ticks running; nobody is beside it.
       for (let i = 0; i < 3; i++) {
@@ -122,6 +122,9 @@ describe("siege squad in the battle model", () => {
     };
     expect(run(false)).toMatch(/^stays .*closing up/);
     expect(run(true)).toMatch(/^healing has been below/);
+    // On arrival, before any work at the wall, a low dip is not a lost
+    // fight: the healers are a few steps behind.
+    expect(run(true, false)).toMatch(/^stays .*closing up/);
   });
 
   // Seen in self-play at level 6: the ranged fighter stood beside a
