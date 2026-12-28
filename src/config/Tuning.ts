@@ -660,6 +660,11 @@ export const Tuning = {
   // Builders wanted while an enemy force is here or next door: they mend
   // the rampart under attack.
   SIEGE_BUILDERS: 6,
+  // With an armed enemy in the room and this much energy a spawn, this
+  // many masons (large builders) are made on top, while storage holds
+  // more than WAR_STOCK_ENERGY. Three of 16 WORK mend 4,800 a tick.
+  SIEGE_MASONS: 3,
+  SIEGE_MASON_CAPACITY: 1600,
   // Under siege, with storage below this floor, workers do not draw
   // from it and only this many builders are wanted: what is left is
   // for the tower and the defenders.

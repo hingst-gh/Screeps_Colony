@@ -1576,7 +1576,12 @@ towers cannot hold (or no tower). `explain("Defense W24S27")` shows it.
   100 a tick for 1 energy; against a squad that out-heals everything
   we have, this is what holds the room (change 0187). Towers with
   nothing worth a shot heal our hurt creeps during a fight too, from
-  energy above 500.
+  energy above 500. With more than 15,000 in storage two more things
+  happen while an armed enemy is breaking a rampart (change 0189): 3
+  masons are made, builders of up to 16 WORK (a builder has 5), and
+  they get the safe tiles ahead of smaller builders; and towers with
+  nothing to shoot and nobody to heal mend that rampart, 200 to 800 for
+  10 energy.
 - **The fight is played ahead before defenders are made.** A small
   battle model (`src/combat/BattleSim.ts`) plays both sides tick by tick
   by the game's rules: all orders given on the same state, damage and

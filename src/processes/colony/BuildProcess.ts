@@ -123,6 +123,28 @@ export class BuildProcess extends ColonyChild {
       });
     }
 
+    // RULE: a wall under fire is held by mending it faster than it is
+    // broken, where that is cheaper than the attack. Masons are made
+    // while an armed enemy is in the room, the spawn is large enough for
+    // a body worth the name and storage holds more than the war stock.
+    // (Sim Lab, level 8: a boosted squad nothing of ours could hurt took
+    // 2,950 a tick off one rampart; six builders of 5 WORK, two of them
+    // in reach, gave back 150.)
+    const armedHere = view.hostiles.some((h) => h.body.some((p) => p.type === ATTACK || p.type === RANGED_ATTACK || p.type === WORK));
+    if (siege && armedHere && !((view.room.controller?.safeMode ?? 0) > 0) && view.room.energyCapacityAvailable >= Tuning.SIEGE_MASON_CAPACITY && (view.storage?.store[RESOURCE_ENERGY] ?? 0) > Tuning.WAR_STOCK_ENERGY) {
+      ColonyStore.request(room, {
+        key: "mason",
+        role: "builder",
+        kind: "mason",
+        want: Tuning.SIEGE_MASONS,
+        priority: Tuning.SPAWN_PRIORITY_BUILDER + 1,
+        fullOnly: true,
+        by: this.label,
+        reason: "an armed enemy is breaking a rampart: large builders to mend it faster than it falls",
+      });
+      this.state.masons = true;
+    } else delete this.state.masons;
+
     // Builders may dig their own energy only while nobody mines for them.
     const allowHarvest = ColonyStore.byRole(room, "miner").length === 0;
     // While energy is kept for defence, a builder with nothing to build
@@ -793,6 +815,7 @@ export class BuildProcess extends ColonyChild {
     );
     const hub = this.colony.hub;
     if (hub) lines.push(`Storage is planned at ${hub.sx},${hub.sy}. Until it can be built (controller level 4), a container beside it at ${hub.x},${hub.y} is the colony's drop-off point.`);
+    if (this.state.masons) lines.push(`An armed enemy is breaking a rampart: ${Tuning.SIEGE_MASONS} masons (builders of up to 16 WORK) are wanted to mend it faster than it falls, while storage holds more than ${Tuning.WAR_STOCK_ENERGY}.`);
     lines.push("Places: source containers, the drop-off container and a controller container (stage 2), extensions, towers, ramparts over the spawn and towers (stage 2), then roads from the drop-off point to the sources, the controller and toward remote sources. Storage is built on its planned tile once the controller level allows one (level 4).");
     if (this.state.roads) lines.push(this.state.roads as string);
     if ((this.state.ringOpen as number) > 0) lines.push(`${this.state.ringOpen} tiles beside the controller still wait for a rampart, so that no enemy can stand there to block safe mode.`);

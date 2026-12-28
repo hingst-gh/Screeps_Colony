@@ -190,6 +190,11 @@ describe("defender bodies", () => {
     expect(Bodies.build("archer", 2300).filter((p) => p === "ranged_attack")).toHaveLength(11);
     expect(Bodies.build("archer", 12900).filter((p) => p === "ranged_attack")).toHaveLength(25);
   });
+  it("builds a mason of up to 16 WORK, CARRY and MOVE for a wall under fire", () => {
+    expect(Bodies.build("mason", 12900)).toHaveLength(48);
+    expect(Bodies.build("mason", 12900).filter((p) => p === "work")).toHaveLength(16);
+    expect(Bodies.cost(Bodies.build("mason", 1800))).toBe(1800);
+  });
   it("pairs each ATTACK with a MOVE, sized to the energy", () => {
     expect(Bodies.build("defender", 129)).toEqual([]);
     // MOVE in front, weapons behind: see test/combat/PartOrder.test.ts.

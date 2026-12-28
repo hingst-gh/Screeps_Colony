@@ -2,7 +2,7 @@ import { Arsenal } from "../siege/Arsenal";
 import { Tuning } from "../config/Tuning";
 import { KeeperPlan } from "../keepers/KeeperPlan";
 
-export type BodyKind = "worker" | "miner" | "linkMiner" | "hauler" | "smallHauler" | "roadHauler" | "upgrader" | "defender" | "archer" | "remoteMiner" | "reservedMiner" | "reserver" | "claimer" | "guard" | "medic" | "scout" | "mineralMiner" | "keeper" | "depositMiner" | KeeperBodyKind | BankBodyKind | SiegeBodyKind;
+export type BodyKind = "worker" | "mason" | "miner" | "linkMiner" | "hauler" | "smallHauler" | "roadHauler" | "upgrader" | "defender" | "archer" | "remoteMiner" | "reservedMiner" | "reserver" | "claimer" | "guard" | "medic" | "scout" | "mineralMiner" | "keeper" | "depositMiner" | KeeperBodyKind | BankBodyKind | SiegeBodyKind;
 
 const COST: Record<string, number> = { work: 100, carry: 50, move: 50, attack: 80, ranged_attack: 150, heal: 250, tough: 10, claim: 600 };
 
@@ -26,7 +26,7 @@ export class Bodies {
     if (kind.startsWith("siegeHealer")) return 300;
     if (kind.startsWith("siegeRanged")) return 200;
     if (kind === "guard") return 130;
-    if (kind === "archer") return 200;
+    if (kind === "archer" || kind === "mason") return 200;
     if (kind === "medic") return 300;
     if (kind === "mineralMiner") return 350;
     if (kind === "linkMiner") return 800;
@@ -65,6 +65,7 @@ export class Bodies {
     }
     if (energy < Bodies.minimumCost(kind)) return [];
     if (kind === "worker") return Bodies.worker(energy);
+    if (kind === "mason") return Bodies.mason(energy);
     // The second hauler of a room whose links carry what the sources
     // dig: it only keeps the spawn, extensions and towers full.
     if (kind === "smallHauler") return Bodies.repeat(["carry", "carry", "move"], Math.min(Tuning.HAULER_SMALL_SETS, Math.floor(energy / 150)));
@@ -154,6 +155,14 @@ export class Bodies {
       body.push("move");
     }
     return body;
+  }
+
+  // Mends a rampart under fire: a labourer of up to 16 sets (3,200
+  // energy), three times a builder's. The enemy takes the wall down by
+  // thousands a tick and only a few tiles are out of its reach, so the
+  // WORK has to stand on few creeps. Made only during a siege.
+  private static mason(energy: number): BodyPartConstant[] {
+    return Bodies.repeat(["work", "carry", "move"], Math.min(16, Math.floor(energy / 200)));
   }
 
   // Stands by the controller and upgrades from a container beside it, so

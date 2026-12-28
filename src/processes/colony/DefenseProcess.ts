@@ -321,6 +321,17 @@ export class DefenseProcess extends ColonyChild {
               (s.structureType === STRUCTURE_RAMPART && s.my && !WallPlan.retired(this.colony, s.pos) && s.hits < Math.min(rampartGoal, Tuning.RAMPART_URGENT_HITS)),
           )
         : [];
+    // RULE: towers with nothing worth a shot and nobody to heal mend
+    // the rampart an armed enemy is breaking, while storage holds more
+    // than the war stock. A tower mends 200 to 800 for 10 energy, half a
+    // builder's rate, but it reaches every rampart from where it stands.
+    if (visitors > 0 && (view.storage?.store[RESOURCE_ENERGY] ?? 0) > Tuning.WAR_STOCK_ENERGY) {
+      const armed = attackers.filter((a) => a.attack + a.ranged + a.work > 0);
+      const pressed = view.structures
+        .filter((s) => s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my && !WallPlan.retired(this.colony, s.pos) && s.hits < s.hitsMax && armed.some((a) => Math.max(Math.abs(a.pos.x - s.pos.x), Math.abs(a.pos.y - s.pos.y)) <= 3))
+        .sort((a, b) => a.hits - b.hits)[0];
+      if (pressed) repairs.push(pressed);
+    }
     const orders = TowerPlan.choose(
       towers.map((t) => ({ id: t.id, pos: t.pos, energy: t.store[RESOURCE_ENERGY] })),
       [...attackers, ...this.enemyOperators(view.room).map((p) => ({ id: p.id as string, pos: p.pos, hits: p.hits, power: true }))],
