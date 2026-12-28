@@ -690,13 +690,46 @@ export class SiegeProcess extends Process {
   // From what is seen of the room: go straight in, with or without
   // boosts; else drain the towers standing; else wear them down from
   // the border; else wait.
+  // One tick of gathering inside the gap a fallen wall left. Every creep
+  // gets a tile of its own on the far side of the gap, toward the next
+  // wall, off the gap and not beside a wall (FormUp.ts, as at the
+  // border). Healers heal; a wrecker beside the gap takes down a rampart
+  // the defender builds back into it. Returns "go" when all stand on
+  // their tiles, "wait" while they do not, "file" where there is no room
+  // inside or the wait grows too long (the walk is then judged as a
+  // file), or the reason to go home: a creep below half its hits.
+  private muster(room: string, op: Op, active: Creep[], map: SiegeMap, next: Entry, target: Room): string {
+    const gap = op.gap!;
+    const far = (t: { x: number; y: number }): number => Math.max(Math.abs(t.x - next.front.x), Math.abs(t.y - next.front.y));
+    if (op.muster?.fallen !== op.fallen) {
+      const inside = FormUp.tiles(map, gap, active.length * 6).filter((t) => far(t) < far(gap));
+      op.muster = { fallen: op.fallen ?? 0, at: Game.time, form: { since: op.since, tiles: inside.slice(0, active.length), who: {} } };
+      if (inside.length >= active.length) this.decide(`${room}: a wall is down; the squad gathers inside the gap at ${gap.x},${gap.y} before it walks on to ${next.x},${next.y}`);
+    }
+    const m = op.muster!;
+    if (m.form.tiles.length < active.length) return "file";
+    const rebuilt = target.find(FIND_STRUCTURES).find((b) => b.structureType === STRUCTURE_RAMPART && b.pos.x === gap.x && b.pos.y === gap.y && !(b as OwnedStructure).my);
+    if (rebuilt) for (const c of active) if (c.body.some((p) => p.type === WORK && p.hits > 0) && c.pos.getRangeTo(rebuilt) <= 1) c.dismantle(rebuilt);
+    const placed = FormUp.step(m.form, active, gap, room, map);
+    for (const c of active) {
+      if (!c.body.some((p) => p.type === HEAL)) continue;
+      const hurt = active.filter((o) => o.hits < o.hitsMax && c.pos.getRangeTo(o) <= 3).sort((a, b) => a.hits / a.hitsMax - b.hits / b.hitsMax)[0];
+      if (hurt) c.pos.getRangeTo(hurt) <= 1 ? c.heal(hurt) : c.rangedHeal(hurt);
+    }
+    const low = active.find((c) => c.hits < c.hitsMax * Tuning.SIEGE_MUSTER_ABORT);
+    if (low) return `while it gathered inside the gap a creep fell to ${low.hits} of ${low.hitsMax} hits`;
+    if (placed) return "go";
+    if (Game.time - m.at >= Tuning.SIEGE_FORM_UP_TICKS) return "file";
+    return "wait";
+  }
+
   // Why the squad should not walk on to `next` after a wall has fallen,
   // or undefined if it can. The fire along the way is taken at its
   // worst tile on the straight line there; in file the squad heals with
   // two healers beside the struck creep and the others at range.
   // (A short walk under a little more fire than that is made: squads
   // in the test worlds cross seven tiles to a tower without loss.)
-  static walkOn(map: SiegeMap, squad: Array<{ pos: { x: number; y: number }; body: Array<{ type: string }> }>, next: Entry, healEach: number): string | undefined {
+  static walkOn(map: SiegeMap, squad: Array<{ pos: { x: number; y: number }; body: Array<{ type: string }> }>, next: Entry, healEach: number, gathered = false): string | undefined {
     if (squad.length === 0) return undefined;
     const from = squad.reduce((best, c) => (Math.max(Math.abs(c.pos.x - next.front.x), Math.abs(c.pos.y - next.front.y)) < Math.max(Math.abs(best.pos.x - next.front.x), Math.abs(best.pos.y - next.front.y)) ? c : best)).pos;
     const steps = Math.max(Math.abs(from.x - next.front.x), Math.abs(from.y - next.front.y));
@@ -704,14 +737,17 @@ export class SiegeProcess extends Process {
     let worst = 0;
     for (let i = 0; i <= steps; i++) worst = Math.max(worst, EntryScore.damageAt(map, { x: Math.round(from.x + ((next.front.x - from.x) * i) / steps), y: Math.round(from.y + ((next.front.y - from.y) * i) / steps) }));
     const healers = squad.filter((c) => c.body.some((p) => p.type === "heal") && !c.body.some((p) => p.type === "work" || p.type === "ranged_attack")).length;
-    const inFile = Math.min(2, healers) * healEach + (Math.max(0, healers - 2) * healEach) / 3;
+    // Gathered inside the gap and walking as a block, three healers
+    // stand beside the creep that is hit.
+    const beside = gathered ? 3 : 2;
+    const inFile = Math.min(beside, healers) * healEach + (Math.max(0, healers - beside) * healEach) / 3;
     // What the creep the towers pick loses on the way, at the worst
     // rate all the way: more than half of the squad's weakest body, and
     // the walk is not made.
     const lost = Math.max(0, worst - inFile) * steps;
     const hits = Math.min(...squad.map((c) => c.body.length * 100));
     if (lost <= hits * Tuning.SIEGE_WALK_ON_HITS) return undefined;
-    return `the next wall at ${next.x},${next.y} is ${steps} tiles further in, through the gap in single file under up to ${Math.round(worst)} damage a tick; in file the ${healers} healers mend ${Math.round(inFile)}, so one creep would lose about ${Math.round(lost)} of its ${hits} hits on the way`;
+    return `the next wall at ${next.x},${next.y} is ${steps} tiles further in, ${gathered ? "even gathered inside the gap and walking as a block," : "through the gap in single file"} under up to ${Math.round(worst)} damage a tick; ${gathered ? "as a block" : "in file"} the ${healers} healers mend ${Math.round(inFile)}, so one creep would lose about ${Math.round(lost)} of its ${hits} hits on the way`;
   }
 
   private choose(room: string, op: Op, home: string, seen: SiegeFacts): void {
@@ -1608,12 +1644,34 @@ export class SiegeProcess extends Process {
       // range and lost eight of nine. So the walk is judged first, and
       // where it cannot be healed the squad goes home whole.
       if ((op.fallen ?? 0) > 0 && !op.shoot) {
-        const walk = SiegeProcess.walkOn(facts.map, active, best, arsenal.healer.heal * 12);
-        if (walk) {
+        const each = arsenal.healer.heal * 12;
+        const home = (walk: string): void => {
           op.noWalk = { at: Game.time, until: Game.time + Tuning.SIEGE_MET_TICKS, why: walk };
+          delete op.muster;
           this.tell(room, op, `a wall is down, but the squad comes home: ${walk}.`);
-          return this.set(room, op, "leave", walk);
+          this.set(room, op, "leave", walk);
+        };
+        // Not even as a block: home at once, nobody goes through the gap.
+        const block = SiegeProcess.walkOn(facts.map, active, best, each, true);
+        if (block) return home(block);
+        // A walk, not the same stand: the whole squad gathers just inside
+        // the gap first and walks on from there together (the owner's
+        // rule: no squad goes in one at a time). Creeps come through a
+        // gap one by one, and the first through would walk on alone.
+        const steps = Math.min(...active.map((c) => Math.max(Math.abs(c.pos.x - best.front.x), Math.abs(c.pos.y - best.front.y))));
+        if (op.gap && op.mustered !== op.fallen && steps > Tuning.SIEGE_WALK_ON_FREE) {
+          const m = this.muster(room, op, active, facts.map, best, target);
+          if (m === "wait") return;
+          op.mustered = op.fallen;
+          if (m === "file") {
+            // No room to gather, or no time: the walk is judged as the
+            // file it will be.
+            const file = SiegeProcess.walkOn(facts.map, active, best, each);
+            if (file) return home(file);
+          } else if (m !== "go") return home(m);
+          else this.decide(`${room}: the squad has gathered inside the gap at ${op.gap.x},${op.gap.y} and walks on as a block`);
         }
+        delete op.muster;
       }
       op.plan = SiegeProcess.plan(best, alternative, op.entry);
       if (op.shoot) {
@@ -1637,7 +1695,10 @@ export class SiegeProcess extends Process {
     // what lies behind the hole may now be reached, so the ways in are
     // scored afresh instead of walking on to the second wall of an old plan.
     if (op.plan.ways.some((w) => !battle.ramparts[w.wall])) {
-      if (!battle.ramparts[op.plan.ways[0].wall] && !extra.some((v) => v.x * 50 + v.y === op.plan!.ways[0].wall)) op.fallen = (op.fallen ?? 0) + 1;
+      if (!battle.ramparts[op.plan.ways[0].wall] && !extra.some((v) => v.x * 50 + v.y === op.plan!.ways[0].wall)) {
+        op.fallen = (op.fallen ?? 0) + 1;
+        op.gap = { x: Math.floor(op.plan.ways[0].wall / 50), y: op.plan.ways[0].wall % 50 };
+      }
       delete op.plan;
       return;
     }

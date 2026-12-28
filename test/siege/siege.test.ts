@@ -341,6 +341,15 @@ describe("siege: walking on after a wall has fallen", () => {
     expect(why).toMatch(/in file the 5 healers mend 900/);
     expect(why).toMatch(/of its 5000 hits/);
   });
+  it("judges a gathered squad as a block: three healers beside the creep that is hit, so the same walk can be made", () => {
+    // One tower at short range and one further off: 1,110 a tick.
+    const two = [{ x: 14, y: 12 }, { x: 22, y: 20 }];
+    expect(SiegeProcess.walkOn(map(two), squad, entry(15, 20), 300)).toMatch(/in file the 5 healers mend 900/);
+    expect(SiegeProcess.walkOn(map(two), squad, entry(15, 20), 300, true)).toBeUndefined();
+    // Three at short range, 1,800 a tick: not even as a block.
+    const three = [{ x: 14, y: 12 }, { x: 16, y: 14 }, { x: 15, y: 16 }];
+    expect(SiegeProcess.walkOn(map(three), squad, entry(15, 20), 300, true)).toMatch(/even gathered inside the gap and walking as a block, under up to 1800 damage a tick; as a block the 5 healers mend 1100/);
+  });
   it("walks on where the towers are far, or empty and gone from the map", () => {
     expect(SiegeProcess.walkOn(map([{ x: 45, y: 45 }]), squad, entry(15, 20), 300)).toBeUndefined();
     expect(SiegeProcess.walkOn(map([]), squad, entry(15, 20), 300)).toBeUndefined();
