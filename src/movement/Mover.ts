@@ -130,6 +130,20 @@ export class Mover {
   static go(creep: Creep, target: RoomPosition | { pos: RoomPosition }, range = 1, opts: { priority?: number; maxRooms?: number } = {}): number {
     const to = "pos" in target ? target.pos : target;
     if (creep.spawning) return ERR_BUSY;
+    // RULE: "within range" has to mean a tile inside the target's room
+    // and off its exit tiles. A path search measures across the border,
+    // so a creep one tile short of the room next door was already
+    // "within 3" of a road site just inside it: the path came back
+    // empty, the creep never crossed, and the game lets it build only
+    // in its own room. (Seen live: remote haulers stood loaded on
+    // W27S22 30,48 until they died, 888 and 1,311 ticks.) So from
+    // another room, or from an exit tile, the range is cut to what
+    // keeps the last tile inside: the target's distance from its
+    // room's edge, less one.
+    if (range > 0 && (creep.pos.roomName !== to.roomName || Mover.onEdge(creep.pos))) {
+      const edge = Math.min(to.x, to.y, 49 - to.x, 49 - to.y);
+      if (edge > 0) range = Math.max(0, Math.min(range, edge - 1));
+    }
     if (creep.pos.roomName === to.roomName && creep.pos.getRangeTo(to) <= range) return OK;
     if (creep.fatigue > 0) {
       // A tired creep still arrived somewhere: tick that tile off now.

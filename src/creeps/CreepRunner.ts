@@ -546,7 +546,13 @@ export class CreepRunner {
       Mover.go(creep, target.pos, range);
       return "busy";
     }
-    if (result === OK) return afterSuccess;
+    if (result === OK) {
+      // Working from an exit tile: the game carries the creep back over
+      // the border next tick. It steps in while it works.
+      const { x, y } = creep.pos;
+      if (range > 1 && (x === 0 || y === 0 || x === 49 || y === 49)) Mover.go(creep, target.pos, range);
+      return afterSuccess;
+    }
     // Tired, or the source is empty for a moment: try again next tick.
     if (result === ERR_TIRED || result === ERR_BUSY || result === ERR_NOT_ENOUGH_RESOURCES) return "busy";
     return "done";
