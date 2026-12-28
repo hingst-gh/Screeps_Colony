@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CreepRunner } from "../../src/creeps/CreepRunner";
 import { Tuning } from "../../src/config/Tuning";
 import { NukePlan } from "../../src/defense/NukePlan";
+import { NukeShelter } from "../../src/defense/NukeShelter";
 import { Explain } from "../../src/kernel/Explain";
 import { Kernel } from "../../src/kernel/Kernel";
 import { ProcessRegistry } from "../../src/kernel/ProcessRegistry";
@@ -40,6 +41,20 @@ describe("what a nuke does and what to raise against it", () => {
     const { needs, lost } = NukePlan.needs([{ x: 25, y: 25 }], [{ x: 26, y: 26, type: "tower" }], [], 1000000, 5500000);
     expect(needs[0].need).toBe(5500000);
     expect(lost).toEqual([]);
+  });
+});
+
+describe("leaving the room before a nuke lands", () => {
+  const body = (work: number, carry: number, move: number): Array<{ type: string }> => [...Array(work).fill({ type: "work" }), ...Array(carry).fill({ type: "carry" }), ...Array(move).fill({ type: "move" })];
+  it("starts a slow creep earlier: a room's width at its pace on plain ground", () => {
+    new Sim("W24S27"); // the game's constants
+    expect(NukeShelter.lead(body(5, 5, 5))).toBe(Tuning.NUKE_LEAVE_TICKS);
+    expect(NukeShelter.lead(body(15, 1, 1))).toBe(750);
+    const colony = { nuke: { land: 1000, need: {}, left: 0 } } as unknown as ColonyMemory;
+    expect(NukeShelter.due(colony, 400)).toBe(false);
+    expect(NukeShelter.due(colony, 400, 750)).toBe(true);
+    expect(NukeShelter.due(colony, 200, 750)).toBe(false);
+    expect(NukeShelter.due(colony, 1006, 750)).toBe(false);
   });
 });
 

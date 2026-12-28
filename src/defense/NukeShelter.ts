@@ -8,11 +8,22 @@ import { Intel } from "../world/Intel";
 // They take up their work again by themselves once the nuke has landed.
 export class NukeShelter {
   // Is the room's first landing close enough that creeps should be out?
-  static due(colony: ColonyMemory | undefined, now: number): boolean {
+  static due(colony: ColonyMemory | undefined, now: number, lead: number = Tuning.NUKE_LEAVE_TICKS): boolean {
     const nuke = colony?.nuke;
     if (!nuke) return false;
     const left = nuke.land - now;
-    return left <= Tuning.NUKE_LEAVE_TICKS && left >= -Tuning.NUKE_RETURN_TICKS;
+    return left <= Math.max(lead, Tuning.NUKE_LEAVE_TICKS) && left >= -Tuning.NUKE_RETURN_TICKS;
+  }
+
+  // How long before the landing this creep has to start: the ticks it
+  // takes for one tile of plain, times a room's width. A creep with one
+  // MOVE part for 15 WORK takes 15 ticks a tile and 750 for a room; it
+  // left 300 before and was still 19 tiles from the exit (Sim Lab).
+  static lead(body: Array<{ type: string }>): number {
+    const moves = body.filter((p) => p.type === MOVE).length;
+    if (moves === 0) return Tuning.NUKE_LEAVE_TICKS;
+    const weight = body.filter((p) => p.type !== MOVE && p.type !== CARRY).length;
+    return Math.max(Tuning.NUKE_LEAVE_TICKS, Math.ceil(weight / moves) * 50);
   }
 
   // The room next door to wait in: one nobody else owns, if there is one.
@@ -29,7 +40,7 @@ export class NukeShelter {
   // given its orders here and its task must wait.
   static handle(creep: Creep): boolean {
     const home = creep.memory.colony;
-    if (!home || !NukeShelter.due(Memory.colonies?.[home], Game.time)) return false;
+    if (!home || !Memory.colonies?.[home]?.nuke || !NukeShelter.due(Memory.colonies[home], Game.time, NukeShelter.lead(creep.body))) return false;
     if (creep.pos.roomName === home) {
       const to = NukeShelter.room(home);
       if (!to) return false;
