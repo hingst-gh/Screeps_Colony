@@ -1316,6 +1316,50 @@ describe("SiegeProcess: boosted", () => {
     expect(sim.structures.some((x) => x.pos.roomName === TARGET && (x.structureType === "tower" || x.structureType === "spawn"))).toBe(false);
   });
 
+  // The way out. In eleven deaths of four practice runs five were the
+  // last creep to leave: the healers reached the way out first and went
+  // home, and whoever was last walked out alone under the towers.
+  it("pulls back from deep inside the practice room without losing the last creep to leave", () => {
+    const sim = practiceRoom();
+    refill = true;
+    aimAt = "exposed";
+    labs();
+    vi.spyOn(SiegeBoosts, "stock").mockReturnValue(new Proxy({}, { get: () => 100_000, ownKeys: () => [], getOwnPropertyDescriptor: () => undefined }) as Record<string, number>);
+    const kernel = boot(sim);
+    run(kernel, sim, 5);
+    Memory.siege = { targets: { [TARGET]: { goal: "threat", at: Game.time } } };
+    let called = 0;
+    let dead = 0;
+    let lowest = 1;
+    let before: string[] = [];
+    let out = 0;
+    run(kernel, sim, 6000, () => {
+      const mine = siegeCreeps(sim).filter((c) => c.body.length > 1 && !c.body.some((p) => ((p as { type?: string }).type ?? p) === "claim"));
+      const inside = mine.filter((c) => c.pos.roomName === TARGET);
+      const o = op();
+      // Called back once every creep is deep inside, at the first tower.
+      if (!called && o?.brain && inside.length >= 7 && inside.every((c) => c.pos.x >= 12)) {
+        o.brain.retreating = "called back for the test";
+        called = Game.time;
+      }
+      if (called) {
+        dead += before.filter((n) => sim.creeps.every((c) => c.name !== n)).length;
+        for (const c of inside) lowest = Math.min(lowest, c.hits / c.hitsMax);
+        if (inside.length === 0 && !out) out = Game.time;
+      }
+      before = mine.map((c) => c.name);
+      return Memory.siege === undefined || (called > 0 && (out > 0 || Game.time - called > 120));
+    });
+    aimAt = "nearest";
+    refill = false;
+    expect(called, "the squad got deep inside").toBeGreaterThan(0);
+    expect(out, "and everybody came out").toBeGreaterThan(0);
+    expect(dead, "nobody died on the way out").toBe(0);
+    // 36% before the healers went last; the weakest is now a wrecker that
+    // gets ahead of them.
+    expect(lowest).toBeGreaterThan(0.5);
+  });
+
   // Where practice matches had the squad a few ticks into the work, each
   // time with one wrecker of three at the wall for a hundred ticks or
   // more. Match tiles turned as the room is.

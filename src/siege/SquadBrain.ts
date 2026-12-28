@@ -316,6 +316,12 @@ export class SquadBrain {
         // tiles behind the nearest healer, and the towers took it in
         // both practice runs (690 to 1,080 a tick against 392). So once
         // the first creeps are through, the rest wait for it.
+        // Leaving, the healers go last: none steps toward the way out
+        // while a creep that cannot heal is further from it and not right
+        // behind (one right behind follows, or could not pass). Whoever is
+        // last walks nearest the towers, and a healer mends itself in
+        // full where a wrecker five tiles behind the healers got a third.
+        if (leaving && Tuning.SIEGE_COVER_WAY_OUT && made(u, "heal") && !made(u, "work") && !made(u, "ranged") && band.some((m) => (made(m, "work") || made(m, "ranged")) && BattleSim.range(m, anchor) > d && BattleSim.range(m, u) > 1)) return true;
         if (Tuning.SIEGE_FIGHTER_EARLY > 0 && plan.gap && plan.file && !leaving && wallTile) {
           const gap = plan.gap;
           // Through: on the gap tile, or past it as seen from the gap

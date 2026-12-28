@@ -1403,6 +1403,20 @@ export class SiegeProcess extends Process {
     // A creep that has reached the way out walks home and is not called
     // back: it carries its travel task from then on.
     const held = all.filter((c) => c.body.length > 1 && c.pos.roomName === room && c.memory.task?.t !== "travel" && Math.max(Math.abs(c.pos.x - (at?.x ?? c.pos.x)), Math.abs(c.pos.y - (at?.y ?? c.pos.y))) > 2);
+    // Healers stay at the way out until every creep that cannot heal has
+    // reached it. They used to walk home as they arrived, and the last
+    // creep came out alone: five of eleven deaths in four practice runs.
+    // A creep right behind a healer that has arrived has arrived too:
+    // behind a one-tile gap by the border the healers fill every tile
+    // within reach of the way out, and the creep they wait for could
+    // never get there.
+    if (Tuning.SIEGE_COVER_WAY_OUT) {
+      const arrived = all.filter((c) => c.pos.roomName === room && SiegeProcess.plainHealer(c) && !held.includes(c));
+      for (const c of [...held]) if (!SiegeProcess.plainHealer(c) && arrived.some((h) => h.pos.isNearTo(c.pos))) held.splice(held.indexOf(c), 1);
+    }
+    if (Tuning.SIEGE_COVER_WAY_OUT && held.some((c) => !SiegeProcess.plainHealer(c))) {
+      for (const c of all) if (c.body.length > 1 && c.pos.roomName === room && c.memory.task?.t !== "travel" && SiegeProcess.plainHealer(c) && !held.includes(c)) held.push(c);
+    }
     if (!target || !at || !op.brain || held.length < 2) return all;
     const plan: SquadPlan = { ways: [], retreat: at };
     op.brain.retreating ??= op.why;
@@ -1411,6 +1425,10 @@ export class SiegeProcess extends Process {
     const orders = SquadBrain.policy(plan, op.brain)(SiegeAdapter.battle(target, held, hostiles, facts.map), 1);
     SiegeAdapter.applyAll(held, orders, op.shoot ? EntryScore.safeGround(facts.map) : undefined);
     return all.filter((c) => !held.includes(c));
+  }
+
+  private static plainHealer(c: Creep): boolean {
+    return c.body.some((p) => p.type === HEAL) && !c.body.some((p) => p.type === WORK || p.type === RANGED_ATTACK || p.type === ATTACK);
   }
 
   // The room before the target on the way there.
