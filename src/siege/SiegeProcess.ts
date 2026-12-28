@@ -428,10 +428,10 @@ export class SiegeProcess extends Process {
     }
   }
 
-  private send(creep: Creep, room: string, why: string): void {
+  private send(creep: Creep, room: string, why: string, door?: { x: number; y: number }): void {
     if (creep.pos.roomName === room && creep.pos.x > 0 && creep.pos.x < 49 && creep.pos.y > 0 && creep.pos.y < 49) return;
     if (creep.memory.task?.t === "travel" && creep.memory.task.room === room) return;
-    creep.memory.task = { t: "travel", id: "", room, by: this.label, why };
+    creep.memory.task = { t: "travel", id: "", room, by: this.label, why, ...(door ? { x: door.x, y: door.y } : {}) };
   }
 
   private runOp(room: string, op: Op): void {
@@ -708,6 +708,10 @@ export class SiegeProcess extends Process {
     // one relief.
     let d = SiegeProcess.decide(facts, energy, working, spawns);
     let tier: Tier = 0;
+    // Where to cross each border for the wall that would be broken first.
+    const first = EntryScore.choose(EntryScore.entries(facts.map, Arsenal.of(energy, 0))).best;
+    if (first) op.doors = Object.fromEntries(Object.entries(EntryScore.doors(facts.map, first.stand)).map(([side, t]) => [side, { x: t.x, y: t.y }]));
+    else delete op.doors;
     if (met && hidden) d.why = `${d.why} (counting the defenders met there at tick ${met.at}: ${met.melee} a tick from the wall, ${met.shots} at range; none of that in sight now)`;
     const homeRoom = Game.rooms[home];
     if (!d.go && facts.safeMode === 0 && homeRoom && SiegeBoosts.service.ready(home)) {
@@ -1372,11 +1376,15 @@ export class SiegeProcess extends Process {
     // With no squad inside to join, only a whole squad goes in.
     const size = (op.squad?.w ?? 0) + (op.squad?.h ?? 0) + (op.squad?.r ?? 0);
     const whole = inside.length === 0 && waiting.filter((c) => c.pos.roomName === stage).length >= size;
+    // With nobody inside, the squad crosses the border where the walk to
+    // its wall is shortest. Later creeps come in where the squad did.
+    const sideToStage = Object.entries(Game.map.describeExits(room) ?? {}).find(([, name]) => name === stage)?.[0];
+    const door = inside.length === 0 && !op.entry && sideToStage ? op.doors?.[Number(sideToStage)] : undefined;
     this.boostAll(op, home, waiting);
     for (const c of waiting) {
       if (!this.fit(op, c)) continue; // still at the labs
       if (c.pos.roomName !== stage && c.memory.task?.room !== room) this.send(c, stage, `joining the squad for ${room}`);
-      else if (c.pos.roomName === stage && (pair || whole || Game.time - op.since < 5 || this.safeAlone(c, target, inside))) this.send(c, room, `going into ${room} to join the squad`);
+      else if (c.pos.roomName === stage && (pair || whole || Game.time - op.since < 5 || this.safeAlone(c, target, inside))) this.send(c, room, `going into ${room} to join the squad`, door);
     }
     // Nobody of the squad is inside any more: those next door wait for a
     // whole squad, for a limited time, then the siege is given up for now.
