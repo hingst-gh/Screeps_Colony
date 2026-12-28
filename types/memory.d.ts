@@ -393,6 +393,7 @@ interface SiegeOpMemory {
   home?: string; // the colony that makes the squad
   stage?: string; // the room where the squad meets before going in
   doors?: { [side: number]: { x: number; y: number } }; // per border (1 top, 3 right, 5 bottom, 7 left): the tile just inside the exit nearest on foot to the wall to break
+  aim?: { x: number; y: number }; // the wall the doors were chosen for: broken first on entering
   squad?: { w: number; h: number; r: number }; // wreckers, healers, ranged fighters wanted
   shoot?: boolean; // the squad shoots the wall down from a distance instead of breaking it at the wall
   arrived?: { since: number; at: number }; // when the first creep of this entry was inside (`since` names the entry)
