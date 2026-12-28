@@ -55,6 +55,8 @@ describe("a room with stocked storage and several haulers", () => {
     }
     expect(kept).toBeGreaterThan(2000);
     // Without the housekeeper: 281 of 3,000 ticks under 300 energy.
-    expect(low).toBeLessThan(200);
+    // With small creeps made while the spawn waits (change 0197) the
+    // room spends a little more: 176 alone, 203 in a whole run (was 158).
+    expect(low).toBeLessThan(240);
   }, 300000);
 });
