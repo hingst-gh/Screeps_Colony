@@ -25,6 +25,55 @@ export class LabBoosts {
     return RoomView.of(room).structures.some((s) => s.structureType === STRUCTURE_LAB && (s as StructureLab).my);
   }
 
+  // Load the labs ahead for creeps that will ask later: a squad's whole
+  // need, told when the squad is decided on, hundreds of ticks before its
+  // first creep is made. The keeper then has every compound and the
+  // labs' energy in place when the creeps come, instead of starting on
+  // the first compound when the first creep asks. (Seen in a practice
+  // siege: seven creeps, five compounds, one reached the labs in 300
+  // ticks, and the squad was given up.)
+  //   compounds: the total of each for all the creeps
+  //   until: the tick after which the labs are let go again
+  // Answers false when the room cannot boost or does not hold it all;
+  // nothing is held then. Calling again replaces the earlier need.
+  static prepare(roomName: string, compounds: { [compound: string]: number }, until: number): boolean {
+    const colony = Memory.colonies?.[roomName];
+    const room = Game.rooms[roomName];
+    if (!colony || !room || !LabBoosts.ready(roomName)) return false;
+    const desk = LabDesk.look(RoomView.of(room), colony);
+    if (!desk) return false;
+    const need: { [compound: string]: number } = {};
+    for (const [compound, amount] of Object.entries(compounds)) if (amount > 0) need[compound] = amount;
+    if (Object.keys(need).some((c) => (desk.stock[c] ?? 0) < need[c])) return false;
+    if (Object.keys(need).length === 0) {
+      delete colony.prep;
+      return true;
+    }
+    colony.prep = { need, until: Math.min(until, Game.time + Tuning.LAB_PREPARE_HOLD_TICKS) };
+    return true;
+  }
+
+  // Let the labs go again: the squad was called off.
+  static release(roomName: string): void {
+    const colony = Memory.colonies?.[roomName];
+    if (colony) delete colony.prep;
+  }
+
+  // Whether everything asked for with `prepare` stands in the labs, with
+  // the energy to apply a lab's worth of it.
+  static prepared(roomName: string): boolean {
+    const colony = Memory.colonies?.[roomName];
+    const room = Game.rooms[roomName];
+    if (!colony?.prep || !room) return false;
+    const desk = LabDesk.look(RoomView.of(room), colony);
+    if (!desk) return false;
+    return Object.entries(colony.prep.need).every(([compound, amount]) => {
+      const state = desk.states.find((l) => desk.boosts[l.id]?.compound === compound);
+      const held = Math.min(amount, LAB_MINERAL_CAPACITY);
+      return state !== undefined && state.mineral === compound && state.amount >= held && state.energy >= Math.ceil(held / LAB_BOOST_MINERAL) * LAB_BOOST_ENERGY;
+    });
+  }
+
   static boost(creep: Creep, compounds: { [compound: string]: number }, underAttack = false): BoostAnswer {
     const roomName = creep.room.name;
     const colony = Memory.colonies?.[roomName];
@@ -55,7 +104,16 @@ export class LabBoosts {
       const energy = Math.ceil(entry.need[compound] / LAB_BOOST_MINERAL) * LAB_BOOST_ENERGY;
       if (state.mineral !== compound || state.amount < entry.need[compound] || state.energy < energy) continue;
       if (creep.pos.isNearTo(lab)) {
-        if (lab.boostCreep(creep) === OK) done.push(compound);
+        if (lab.boostCreep(creep) === OK) {
+          done.push(compound);
+          // What was loaded ahead for the squad is used up by this much.
+          const prep = colony.prep;
+          if (prep?.need[compound] !== undefined) {
+            prep.need[compound] -= entry.need[compound];
+            if (prep.need[compound] <= 0) delete prep.need[compound];
+            if (Object.keys(prep.need).length === 0) delete colony.prep;
+          }
+        }
       } else {
         Mover.go(creep, lab, 1);
       }
@@ -91,6 +149,7 @@ export class LabBoosts {
 
   // Requests of creeps that are gone, or that have waited too long.
   static tidy(colony: ColonyMemory): void {
+    if (colony.prep && Game.time > colony.prep.until) delete colony.prep;
     const all = colony.boosts;
     if (!all) return;
     for (const [name, entry] of Object.entries(all)) {
