@@ -392,6 +392,9 @@ interface SiegeOpMemory {
   why: string; // the reason for it, for explain()
   home?: string; // the colony that makes the squad
   stage?: string; // the room where the squad meets before going in
+  doors?: { [side: number]: { x: number; y: number } }; // per border (1 top, 3 right, 5 bottom, 7 left): the tile just inside the exit nearest on foot to the wall to break
+  aims?: { [side: number]: { x: number; y: number } }; // per border: the wall its door was chosen for
+  aim?: { x: number; y: number }; // the wall of the door the squad took: broken first on entering
   squad?: { w: number; h: number; r: number }; // wreckers, healers, ranged fighters wanted
   shoot?: boolean; // the squad shoots the wall down from a distance instead of breaking it at the wall
   arrived?: { since: number; at: number }; // when the first creep of this entry was inside (`since` names the entry)
@@ -406,7 +409,7 @@ interface SiegeOpMemory {
   unmet?: number; // squads in a row that never reached the room where they meet
   told?: string; // the last thing the owner was told, so it is said once
   tier?: number; // boost tier the squad is made for: 0 or absent for none
-  attr?: { phase: "probe" | "run"; x: number; y: number; next: string; damage: number; towers: number; body: [number, number, number]; probe: number; passes: number; theirs: number; last: { [creep: string]: number }; mark: number; markTheirs: number; onStation: number; arrived?: boolean }; // war of attrition: the exit tile bounced on, the room next door, the body in use, and what the towers have spent on it
+  attr?: { phase: "probe" | "run"; x: number; y: number; next: string; damage: number; towers: number; body: [number, number, number]; probe: number; passes: number; theirs0?: number; died?: number; life?: { [creep: string]: number }; theirs: number; last: { [creep: string]: number }; mark: number; markTheirs: number; onStation: number; arrived?: boolean }; // war of attrition: the exit tile bounced on, the room next door, the body in use, and what the towers have spent on it
   alone?: number; // tick since which no creep of the squad is in the target room while some wait next door
   raid?: { owner: string; rooms: string[]; short?: number; at?: string; quiet: { [room: string]: number }; avoid: { [room: string]: number }; theirs: number; last: { [creep: string]: { id: string; cost: number; room: string } }; hits: { [creep: string]: number }; counted: string[]; found: number; until?: number }; // outposts: the rooms looked at, where the raiders are, and what the owner has lost
   note?: string; // why the room itself cannot be taken, kept while its outposts are raided instead
@@ -424,6 +427,7 @@ interface SiegeOpMemory {
   entry?: { x: number; y: number }; // where the squad came into the room: its way out
   fed?: { last: number; at: number; then: number }; // "drain": energy in the towers last tick, and at an earlier tick to compare with
   noDrain?: { at: number; until: number; why: string }; // a drain was tried there and did nothing: not again before `until`
+  noAttrit?: { at: number; until: number; why: string }; // wearing down from the border was tried and cost more than it took: not again before `until`
   met?: { at: number; force: number; armed: number; melee: number; shots: number; sortie: number; units: import("../src/combat/BattleSim").Unit[] }; // the strongest defenders met in a fight there
   quiet?: number; // "drain": ticks running without a hit on us; "hold": ticks with nothing of the owner's to stop
   plan?: import("../src/siege/SquadBrain").SquadPlan;

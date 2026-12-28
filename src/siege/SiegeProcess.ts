@@ -428,10 +428,10 @@ export class SiegeProcess extends Process {
     }
   }
 
-  private send(creep: Creep, room: string, why: string): void {
+  private send(creep: Creep, room: string, why: string, door?: { x: number; y: number }): void {
     if (creep.pos.roomName === room && creep.pos.x > 0 && creep.pos.x < 49 && creep.pos.y > 0 && creep.pos.y < 49) return;
     if (creep.memory.task?.t === "travel" && creep.memory.task.room === room) return;
-    creep.memory.task = { t: "travel", id: "", room, by: this.label, why };
+    creep.memory.task = { t: "travel", id: "", room, by: this.label, why, ...(door ? { x: door.x, y: door.y } : {}) };
   }
 
   private runOp(room: string, op: Op): void {
@@ -708,6 +708,28 @@ export class SiegeProcess extends Process {
     // one relief.
     let d = SiegeProcess.decide(facts, energy, working, spawns);
     let tier: Tier = 0;
+    // Where to cross each border, and for which wall. Of the walls that
+    // cost about the same to break, each border gets the one nearest on
+    // foot to it: in self-play the squad came from the north, and the
+    // wall that scored a little better lay behind the whole base.
+    const ways = EntryScore.entries(facts.map, Arsenal.of(energy, 0));
+    delete op.doors;
+    delete op.aims;
+    delete op.aim;
+    if (ways[0]) {
+      const steps: { [side: string]: number } = {};
+      op.doors = {};
+      op.aims = {};
+      for (const e of ways.filter((w) => w.sizing.ok === ways[0].sizing.ok && w.cost <= ways[0].cost * Tuning.SIEGE_DOOR_COST_SLACK).slice(0, Tuning.SIEGE_DOOR_CHOICES)) {
+        for (const [side, t] of Object.entries(EntryScore.doors(facts.map, e.stand))) {
+          // The cheapest wall stays unless another saves a real walk.
+          if (steps[side] !== undefined && steps[side] <= t.steps + Tuning.SIEGE_DOOR_STEPS_SAVED) continue;
+          steps[side] = t.steps;
+          op.doors[Number(side)] = { x: t.x, y: t.y };
+          op.aims[Number(side)] = { x: e.x, y: e.y };
+        }
+      }
+    }
     if (met && hidden) d.why = `${d.why} (counting the defenders met there at tick ${met.at}: ${met.melee} a tick from the wall, ${met.shots} at range; none of that in sight now)`;
     const homeRoom = Game.rooms[home];
     if (!d.go && facts.safeMode === 0 && homeRoom && SiegeBoosts.service.ready(home)) {
@@ -747,7 +769,9 @@ export class SiegeProcess extends Process {
     // creep on an exit tile is under fire only every other tick.
     const next = this.stagingRoom(home, room);
     const side = Attrition.side(room, next);
-    const worn = !d.go && facts.safeMode === 0 && side ? Attrition.plan(facts, energy, this.travelTicks(home, room), side) : undefined;
+    const worse = op.noAttrit && Game.time < op.noAttrit.until ? op.noAttrit : undefined;
+    if (!d.go && worse) d.why = `${d.why}. Wearing down was tried and given up at tick ${worse.at}: ${worse.why}`;
+    const worn = !d.go && !worse && facts.safeMode === 0 && side ? Attrition.plan(facts, energy, this.travelTicks(home, room), side) : undefined;
     if (worn?.ok) {
       op.mode = "attrition";
       op.stage = next;
@@ -1086,6 +1110,14 @@ export class SiegeProcess extends Process {
         c.moveTo(new RoomPosition(tile.x, tile.y, room), { range: 0, maxRooms: 1 });
       } else this.send(c, a.next, `to the border of ${room}`);
     }
+    // A bouncer gone with life left was killed.
+    a.life ??= {};
+    for (const c of bouncers) a.life[c.name] = c.ticksToLive ?? 1500;
+    for (const name of Object.keys(a.life)) {
+      if (Game.creeps[name]) continue;
+      if (a.phase === "run" && a.life[name] > 100) a.died = (a.died ?? 0) + 1;
+      delete a.life[name];
+    }
     for (const name of Object.keys(a.last)) if (!Game.creeps[name]) delete a.last[name];
     if (onTile > 0) {
       a.arrived = true;
@@ -1125,7 +1157,7 @@ export class SiegeProcess extends Process {
       const body = Attrition.body(damage, firing, energy, walk);
       ColonyStore.withdraw(home, probeKey);
       if (!body || body.ratio < Tuning.SIEGE_ATTRITION_RATIO) return giveUp(`the towers fire, but no body of ${energy} energy makes them spend ${Tuning.SIEGE_ATTRITION_RATIO} for each 1 of ours`);
-      Object.assign(a, { phase: "run", damage, towers: firing, body: [body.tough, body.heal, body.move], mark: Game.time, markTheirs: a.theirs, onStation: 0 });
+      Object.assign(a, { phase: "run", damage, towers: firing, body: [body.tough, body.heal, body.move], mark: Game.time, markTheirs: a.theirs, onStation: 0, theirs0: a.theirs, died: 0 });
       this.set(room, op, "attrit", `${firing} tower${firing === 1 ? "" : "s"} fire${firing === 1 ? "s" : ""} at the border. Bouncing ${Attrition.text(body)} at ${tile.x},${tile.y}: about ${body.ratio.toFixed(1)} of their energy for each 1 of ours`);
       this.tell(room, op, `wearing down started. ${op.why}.`);
       return;
@@ -1145,6 +1177,17 @@ export class SiegeProcess extends Process {
         by: this.label,
         reason: `wearing down the towers of ${room}, named by the owner`,
       });
+    // The trade, judged on bouncers that died before their time: a
+    // bouncer is meant to outlive the fire and pay for itself over its
+    // whole life. In self-play they died eight times sooner than planned
+    // and the bounce ran on at 6 of our energy for each 1 of the
+    // defender's until the budget was nearly gone.
+    const each = a.body[0] * 10 + a.body[1] * 250 + a.body[2] * 50;
+    const paid = a.theirs - (a.theirs0 ?? 0);
+    if ((a.died ?? 0) >= 2 && paid < (a.died ?? 0) * each * Tuning.SIEGE_ATTRITION_RATIO) {
+      op.noAttrit = { at: Game.time, until: Game.time + Tuning.SIEGE_DRAIN_AGAIN_TICKS, why: `${a.died} bouncers were killed for about ${paid} of the defender's energy` };
+      return giveUp(`wearing down costs more than it takes: ${a.died} bouncers of ${each} energy were killed, and the towers spent about ${paid} on them`);
+    }
     if (Game.time - a.mark < Tuning.SIEGE_ATTRITION_WINDOW || !(target || bouncers.length === 0)) return;
     // Once a window: does the defender still pay, and can we go in now?
     const spent = a.theirs - a.markTheirs;
@@ -1351,11 +1394,16 @@ export class SiegeProcess extends Process {
     // With no squad inside to join, only a whole squad goes in.
     const size = (op.squad?.w ?? 0) + (op.squad?.h ?? 0) + (op.squad?.r ?? 0);
     const whole = inside.length === 0 && waiting.filter((c) => c.pos.roomName === stage).length >= size;
+    // With nobody inside, the squad crosses the border where the walk to
+    // its wall is shortest. Later creeps come in where the squad did.
+    const sideToStage = Object.entries(Game.map.describeExits(room) ?? {}).find(([, name]) => name === stage)?.[0];
+    const door = inside.length === 0 && !op.entry && sideToStage ? op.doors?.[Number(sideToStage)] : undefined;
+    if (door) op.aim = op.aims?.[Number(sideToStage)];
     this.boostAll(op, home, waiting);
     for (const c of waiting) {
       if (!this.fit(op, c)) continue; // still at the labs
       if (c.pos.roomName !== stage && c.memory.task?.room !== room) this.send(c, stage, `joining the squad for ${room}`);
-      else if (c.pos.roomName === stage && (pair || whole || Game.time - op.since < 5 || this.safeAlone(c, target, inside))) this.send(c, room, `going into ${room} to join the squad`);
+      else if (c.pos.roomName === stage && (pair || whole || Game.time - op.since < 5 || this.safeAlone(c, target, inside))) this.send(c, room, `going into ${room} to join the squad`, door);
     }
     // Nobody of the squad is inside any more: those next door wait for a
     // whole squad, for a limited time, then the siege is given up for now.
@@ -1521,7 +1569,10 @@ export class SiegeProcess extends Process {
         const free = list.filter((e) => !guests.some((g) => Math.max(Math.abs(g.pos.x - e.x), Math.abs(g.pos.y - e.y)) <= 2));
         return free.length > 0 ? free : list;
       };
-      const { best, alternative } = EntryScore.choose(apart(vital.length > 0 ? vital : entries));
+      const offered = apart(vital.length > 0 ? vital : entries);
+      // On entering, the wall the crossing was chosen for comes first.
+      const aimed = !op.plan && op.aim ? offered.find((e) => e.x === op.aim!.x && e.y === op.aim!.y) ?? entries.find((e) => e.x === op.aim!.x && e.y === op.aim!.y) : undefined;
+      const { best, alternative } = EntryScore.choose(aimed ? [aimed, ...offered.filter((e) => e !== aimed)] : offered);
       if (!best) return this.set(room, op, "leave", "nothing more can be reached");
       op.plan = SiegeProcess.plan(best, alternative, op.entry);
       if (op.shoot) {

@@ -279,11 +279,13 @@ describe("SiegeProcess: a siege from start to finish", () => {
     let workAt = 0;
     let pulledBack = false;
     let wonAt = 0;
+    let was = 0;
     const took = run(kernel, sim, 4000, () => {
       const inside = siegeCreeps(sim).filter((c) => c.body.length > 1 && c.pos.roomName === TARGET);
       if (!inAt && inside.length > 0) inAt = Game.time;
       const wall = sim.structures.find((x) => x.structureType === "rampart" && x.pos.roomName === TARGET);
-      if (inAt && !workAt && (!wall || wall.hits < 20_000)) workAt = Game.time;
+      if (inAt && !was) was = wall?.hits ?? 0;
+      if (inAt && !workAt && (!wall || wall.hits < was - 500)) workAt = Game.time;
       if (inAt && op()?.state === "march") pulledBack = true;
       if (inAt && !wonAt && !sim.structures.some((x) => x.pos.roomName === TARGET && (x.structureType === "tower" || x.structureType === "spawn"))) wonAt = Game.time;
       return Memory.siege === undefined || (inAt > 0 && Game.time - inAt > 400);
@@ -298,6 +300,39 @@ describe("SiegeProcess: a siege from start to finish", () => {
     expect(wonAt, Explain.explain(kernel, "Siege")).toBeGreaterThan(0);
     expect(wonAt - inAt).toBeLessThan(100);
     expect(took).toBeLessThan(4000);
+  });
+
+  // Seen in self-play: the squad crossed the border where the path to
+  // the room's middle took it, sixteen tiles from its wall, and walked
+  // them under two towers. It crosses where the walk to the wall is
+  // shortest.
+  it("crosses the border at the exit nearest on foot to the wall it will break", () => {
+    const sim = world({ tower: true, extensions: 100, spawns: 2 });
+    // The defender's base lies in the south of its room, far from the
+    // middle of the border.
+    for (const x of sim.structures.filter((b) => b.pos.roomName === TARGET)) x.pos = new SimPos(x.pos.x, x.pos.y + 12, TARGET);
+    // The world with a real path search, as the game has.
+    sim.solid = true;
+    const kernel = boot(sim);
+    run(kernel, sim, 5);
+    Memory.siege = { targets: { [TARGET]: { goal: "threat", at: Game.time } } };
+    const first: SimPos[] = [];
+    run(kernel, sim, 4000, () => {
+      for (const c of siegeCreeps(sim)) if (c.body.length > 1 && c.pos.roomName === TARGET && first.length < 3 && !first.some((p) => p.x === c.pos.x && p.y === c.pos.y)) first.push(c.pos);
+      return first.length >= 3 || Memory.siege === undefined;
+    });
+    const door = op()?.doors?.[7];
+    expect(door, Explain.explain(kernel, "Siege")).toBeDefined();
+    expect(door!.x).toBe(1);
+    // The wall stands at y 42; the middle of the border is y 25.
+    expect(door!.y).toBeGreaterThanOrEqual(38);
+    expect(first.length).toBeGreaterThan(0);
+    for (const p of first) expect(Math.abs(p.y - door!.y), `came in at ${p.x},${p.y}`).toBeLessThanOrEqual(3);
+    // And the wall it then breaks first is the one that door was chosen for.
+    run(kernel, sim, 100, () => op()?.plan?.ways?.[0] !== undefined || Memory.siege === undefined);
+    const aim = op()?.aim;
+    expect(aim).toBeDefined();
+    expect(op()?.plan?.ways?.[0]?.wall, op()?.why).toBe(aim!.x * 50 + aim!.y);
   });
 
   // Seen in self-play with a route that could not be walked: squad after
@@ -1318,6 +1353,34 @@ describe("SiegeProcess: war of attrition", () => {
     expect(sim.notifications.join("\n")).toMatch(/does not fire at a creep on its border/);
     expect(op()!.spent).toBeLessThan(100);
     expect(siegeCreeps(sim).some((c) => c.body.some((p) => p.type === "heal"))).toBe(false);
+  });
+
+  // Seen in self-play: the bouncers died eight times sooner than planned
+  // and the bounce ran on at 6 of our energy for 1 of the defender's.
+  it("stops when it costs more than it takes, and does not start again", () => {
+    refill = true;
+    const { sim, kernel } = setup();
+    run(kernel, sim, 1500, () => op()?.attr?.phase === "run");
+    expect(op()?.state, op()?.why).toBe("attrit");
+    // Something the plan did not count kills every bouncer on arrival.
+    const made = new Set<string>();
+    run(kernel, sim, 6000, () => {
+      for (const c of siegeCreeps(sim).filter((b) => b.body.some((p) => p.type === "heal"))) {
+        made.add(c.name);
+        if (c.pos.roomName === TARGET) hurt(c, 100_000);
+      }
+      return sim.notifications.join("\n").includes("wearing down ended");
+    });
+    expect(sim.notifications.join("\n"), op()?.why).toMatch(/wearing down costs more than it takes/);
+    expect(made.size).toBeLessThanOrEqual(4);
+    // The siege goes on by other means, but not by this one.
+    let again = false;
+    run(kernel, sim, 3000, () => {
+      if (op()?.state === "attrit") again = true;
+      return false;
+    });
+    expect(again, op()?.why).toBe(false);
+    expect(op()?.noAttrit?.until).toBeGreaterThan(Game.time);
   });
 
   it("stops when the defender stops paying", () => {

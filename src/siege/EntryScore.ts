@@ -365,6 +365,61 @@ export class EntryScore {
     return undefined;
   }
 
+  // Where to cross each border so that the walk inside the room is the
+  // shortest: for every side (the game's 1 top, 3 right, 5 bottom, 7
+  // left) the tile just inside the exit nearest on foot to `to`.
+  //
+  // WHY: left to the path search toward the room's middle, a squad in
+  // self-play crossed the border sixteen tiles from its wall and walked
+  // them along a passage one tile wide under two towers. Five tiles
+  // from that wall the border was open.
+  static doors(map: SiegeMap, to: Tile[]): { [side: number]: Tile & { steps: number } } {
+    const shut = new Set<number>([...map.barriers, ...map.solid].map((t) => t.x * 50 + t.y));
+    const steps = new Int16Array(2500).fill(-1);
+    let edge = to.filter((t) => map.walkable(t.x, t.y) && !shut.has(t.x * 50 + t.y));
+    for (const t of edge) steps[t.x * 50 + t.y] = 0;
+    const doors: { [side: number]: Tile & { steps: number } } = {};
+    const sideOf = (t: Tile): Array<[number, Tile]> => {
+      const out: Array<[number, Tile]> = [];
+      if (t.y === 1) out.push([1, { x: t.x, y: 0 }]);
+      if (t.x === 48) out.push([3, { x: 49, y: t.y }]);
+      if (t.y === 48) out.push([5, { x: t.x, y: 49 }]);
+      if (t.x === 1) out.push([7, { x: 0, y: t.y }]);
+      return out;
+    };
+    const off = (t: Tile): number => Math.min(...to.map((g) => Math.abs(g.x - t.x) + Math.abs(g.y - t.y)));
+    const room = (t: Tile): number => {
+      let free = 0;
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) if ((dx || dy) && t.x + dx >= 1 && t.x + dx <= 48 && t.y + dy >= 1 && t.y + dy <= 48 && map.walkable(t.x + dx, t.y + dy) && !shut.has((t.x + dx) * 50 + t.y + dy)) free++;
+      return free;
+    };
+    while (edge.length > 0) {
+      const next: Tile[] = [];
+      for (const t of edge) {
+        const n = steps[t.x * 50 + t.y];
+        // Of the nearest (on open ground many are, since a diagonal
+        // step counts as one), the straightest, then the one with the
+        // most open ground around it.
+        for (const [side, exit] of sideOf(t)) {
+          if (!map.walkable(exit.x, exit.y)) continue;
+          const had = doors[side];
+          if (!had || (had.steps === n && (off(t) < off(had) || (off(t) === off(had) && room(t) > room(had))))) doors[side] = { x: t.x, y: t.y, steps: n };
+        }
+        for (let dx = -1; dx <= 1; dx++) {
+          for (let dy = -1; dy <= 1; dy++) {
+            const x = t.x + dx;
+            const y = t.y + dy;
+            if (x < 1 || x > 48 || y < 1 || y > 48 || steps[x * 50 + y] >= 0 || shut.has(x * 50 + y) || !map.walkable(x, y)) continue;
+            steps[x * 50 + y] = n + 1;
+            next.push({ x, y });
+          }
+        }
+      }
+      edge = next;
+    }
+    return doors;
+  }
+
   static choose(entries: Entry[]): { best?: Entry; alternative?: Entry } {
     const best = entries[0];
     if (!best) return {};

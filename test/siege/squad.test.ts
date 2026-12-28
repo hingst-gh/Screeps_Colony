@@ -51,6 +51,28 @@ describe("siege squad in the battle model", () => {
     expect(state.mended ?? 0, "nobody mended the wall").toBeLessThan(100);
   });
 
+  // Seen in self-play: on the way in as a column the ranged fighter
+  // passed the leading wrecker, took both towers alone three tiles
+  // ahead, and the squad left before a wrecker had touched the wall.
+  // (When the wreckers stall, nobody waits for them any longer.)
+  it("keeps its ranged fighter behind the leading wrecker while it walks as a column", () => {
+    const start = (): { battle: Battle; shooter: Unit } => {
+      const units = SiegeSim.squad(Arsenal.of(5600, 0), { wreckers: 3, healers: 4, ranged: 1 }, { x: 8, y: 25 });
+      const shooter = units.find((u) => BattleSim.parts(u, "ranged") > 0 && BattleSim.parts(u, "work") === 0)!;
+      shooter.x = 16;
+      shooter.y = 25;
+      return { battle: { units, towers: towers([35, 25]), ramparts: wallLine(300_000) }, shooter };
+    };
+    const plan: SquadPlan = { ways: [way(25)], retreat, minHealers: 2 };
+    // The wreckers have not come nearer for a while (they wait for a
+    // healer, or stand in each other's way), so nobody waits for them.
+    const col = start();
+    const state = { ...SquadBrain.start(), tick: 20, lag: { n: 1, at: 0 } };
+    const held = SquadBrain.policy(plan, state)(col.battle, 1).units[col.shooter.id]?.move;
+    expect(state.column).toBe(true);
+    expect(held, "it waits for the head of the column").toBeUndefined();
+  });
+
   // Seen in self-play: one wrecker stood at the wall while its healers
   // were still three and four tiles back, and the squad went home whole
   // after three ticks, though it had the healing for that fire.
