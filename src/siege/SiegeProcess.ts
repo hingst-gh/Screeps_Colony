@@ -115,6 +115,14 @@ export class SiegeProcess extends Process {
     if (s.waves > Tuning.SIEGE_BUDGET_SQUADS) return { go: false, why: `the wall would take ${s.waves} waves, more than the ${Tuning.SIEGE_BUDGET_SQUADS} a siege may cost` };
     // One spare healer goes with the squad.
     const squad = { w: s.wreckers, h: s.healers + 1, r: Math.min(Math.max(s.ranged, Tuning.SIEGE_MAX_RANGED), s.ranged + moreRanged) };
+    // And more for the walk on from that wall, where a boosted squad
+    // goes on under working towers. The healers are counted for
+    // standing at a wall, three creeps side by side. Walking on, the
+    // squad is a file six tiles long: in fourteen practice runs the
+    // struck creep had one healer beside it at best, defenders the scout
+    // never saw came out to meet it, and with three healers it took one
+    // room in fourteen tries.
+    if (tier > 0 && SiegeProcess.walksOn(facts.map, arsenal, best)) squad.h = Math.min(Tuning.SIEGE_MAX_HEALERS, squad.h + Tuning.SIEGE_WALK_SPARE_HEALERS);
     // The squad leaves together, so the first creep made waits for the
     // last. With too few spawns it would be old before the walk begins.
     const parts = squad.w * Arsenal.parts_(arsenal.wrecker).length + squad.h * Arsenal.parts_(arsenal.healer).length + squad.r * Arsenal.parts_(arsenal.ranged).length;
@@ -780,7 +788,15 @@ export class SiegeProcess extends Process {
     if (m.safe === undefined) {
       const healers = active.filter((c) => c.body.some((p) => p.type === HEAL)).length;
       const worst = Math.max(...m.form.tiles.map((t) => EntryScore.damageAt(map, t)));
-      m.safe = worst <= (healers * healEach) / 3;
+      // And only a tile within two of the gap is in reach of healers
+      // still outside; further in, fire above what the one healer that
+      // follows next can mend is too much. With five healers the sum above covered the
+      // towers, the gathering tiles lay four past the gap, and the
+      // first wrecker stood there with nobody in reach (four practice
+      // runs: 870 to 990 a tick against 0 to 200, one wrecker dead).
+      const reach = Tuning.SIEGE_MUSTER_REACH;
+      const bare = m.form.tiles.some((t) => Math.max(Math.abs(t.x - gap.x), Math.abs(t.y - gap.y)) > reach && EntryScore.damageAt(map, t) > healEach);
+      m.safe = worst <= (healers * healEach) / 3 && !bare;
       if (!m.safe) this.decide(`${room}: no gathering inside the gap at ${gap.x},${gap.y}: the towers do ${Math.round(worst)} a tick there and the ${healers} healers mend ${Math.round((healers * healEach) / 3)} from outside`);
     }
     if (!m.safe) return "file";
@@ -804,6 +820,17 @@ export class SiegeProcess extends Process {
   // squad walk from it to the next thing to break? The same judgement
   // the squad makes on the spot after the wall has fallen (walkOn, in
   // single file), with the bodies and boosts it would be made of.
+  // Whether breaking `first` is followed by a walk to the next thing to
+  // break, further than a squad covers without leaving its places.
+  static walksOn(map: SiegeMap, arsenal: Arsenal, first: Entry): boolean {
+    if (first.open) return false;
+    const after: SiegeMap = { ...map, barriers: map.barriers.filter((b) => b.x !== first.x || b.y !== first.y) };
+    const entries = EntryScore.entries(after, arsenal);
+    const vital = entries.filter((e) => after.vital.some((v) => (v.type === STRUCTURE_TOWER || v.type === STRUCTURE_SPAWN) && v.x === e.x && v.y === e.y));
+    const next = EntryScore.choose(vital.length > 0 ? vital : entries).best;
+    return next !== undefined && Math.max(Math.abs(next.front.x - first.front.x), Math.abs(next.front.y - first.front.y)) > Tuning.SIEGE_WALK_ON_FREE;
+  }
+
   static wayOn(map: SiegeMap, arsenal: Arsenal, squad: { w: number; h: number; r: number }, first: Entry): string | undefined {
     if (first.open) return undefined;
     const after: SiegeMap = { ...map, barriers: map.barriers.filter((b) => b.x !== first.x || b.y !== first.y) };
@@ -1412,13 +1439,26 @@ export class SiegeProcess extends Process {
     // never get there.
     if (Tuning.SIEGE_COVER_WAY_OUT) {
       const arrived = all.filter((c) => c.pos.roomName === room && SiegeProcess.plainHealer(c) && !held.includes(c));
+      // So has one behind a healer that stands behind such a healer, and
+      // so on: with five healers the queue at the gap is longer than one.
+      for (let grown = true; grown; ) {
+        grown = false;
+        for (const h of held) {
+          if (!SiegeProcess.plainHealer(h) || arrived.includes(h) || !arrived.some((a) => a.pos.isNearTo(h.pos))) continue;
+          arrived.push(h);
+          grown = true;
+        }
+      }
       for (const c of [...held]) if (!SiegeProcess.plainHealer(c) && arrived.some((h) => h.pos.isNearTo(c.pos))) held.splice(held.indexOf(c), 1);
     }
     if (Tuning.SIEGE_COVER_WAY_OUT && held.some((c) => !SiegeProcess.plainHealer(c))) {
       for (const c of all) if (c.body.length > 1 && c.pos.roomName === room && c.memory.task?.t !== "travel" && SiegeProcess.plainHealer(c) && !held.includes(c)) held.push(c);
     }
     if (!target || !at || !op.brain || held.length < 2) return all;
-    const plan: SquadPlan = { ways: [], retreat: at };
+    // The strict order out is for boosted squads: unboosted ones leave
+    // under light fire or not at all, and two battle-model tests of
+    // theirs lose a creep with it.
+    const plan: SquadPlan = { ways: [], retreat: at, tight: !!op.tier };
     op.brain.retreating ??= op.why;
     const facts = SiegeScan.scan(target);
     const hostiles = target.find(FIND_HOSTILE_CREEPS).filter((c) => !SiegeTargets.friend(c.owner.username));
@@ -1836,6 +1876,7 @@ export class SiegeProcess extends Process {
       // Past a fallen wall the squad comes through a gap and walks on
       // under the towers: nobody walks away from the creep behind it.
       if ((op.fallen ?? 0) > 0) op.plan.file = true;
+      if (op.tier) op.plan.tight = true;
       // Only where the squad goes through in file. Where it gathered
       // inside the gap every creep had its tile, and where the gap is
       // being widened nobody goes through yet.

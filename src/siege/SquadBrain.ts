@@ -25,6 +25,7 @@ export interface SquadPlan {
   drain?: Tile[]; // with no way in: where healers stand to draw the towers' fire
   minHealers?: number; // with fewer healers alive the squad withdraws
   gap?: Tile; // the open tile of the fallen wall the way leads through
+  tight?: boolean; // a boosted squad leaving: healers strictly last, nobody runs ahead of them
   file?: boolean; // the way leads through the gap of a fallen wall: nobody walks away from the creep behind it
   shoot?: boolean; // no wreckers: the ranged fighters are the front and shoot the wall from the `stand` tiles, two or three tiles off
 }
@@ -318,10 +319,20 @@ export class SquadBrain {
         // the first creeps are through, the rest wait for it.
         // Leaving, the healers go last: none steps toward the way out
         // while a creep that cannot heal is further from it and not right
-        // behind (one right behind follows, or could not pass). Whoever is
+        // behind. In a boosted squad (`tight`) not while one is as far or
+        // further at all: let go with such a creep right behind, five
+        // healers filled the gap in front of the last wrecker. Whoever is
         // last walks nearest the towers, and a healer mends itself in
         // full where a wrecker five tiles behind the healers got a third.
-        if (leaving && Tuning.SIEGE_COVER_WAY_OUT && made(u, "heal") && !made(u, "work") && !made(u, "ranged") && band.some((m) => (made(m, "work") || made(m, "ranged")) && BattleSim.range(m, anchor) > d && BattleSim.range(m, u) > 1)) return true;
+        if (leaving && Tuning.SIEGE_COVER_WAY_OUT && made(u, "heal") && !made(u, "work") && !made(u, "ranged") && band.some((m) => (made(m, "work") || made(m, "ranged")) && (plan.tight ? BattleSim.range(m, anchor) >= d : BattleSim.range(m, anchor) > d && BattleSim.range(m, u) > 1))) return true;
+        // Nor does a creep that cannot heal run ahead of them: out in
+        // front of every healer it waits until one is within reach.
+        // With the healers last, the first wrecker out walked two to
+        // four tiles ahead and died in four practice runs of four.
+        if (leaving && plan.tight && Tuning.SIEGE_WAY_OUT_REACH > 0 && (made(u, "work") || made(u, "ranged"))) {
+          const plain = healers.filter((h) => !made(h, "work") && !made(h, "ranged"));
+          if (plain.length > 0 && plain.every((h) => BattleSim.range(h, anchor) > d) && !plain.some((h) => BattleSim.range(h, u) <= Tuning.SIEGE_WAY_OUT_REACH)) return true;
+        }
         if (Tuning.SIEGE_FIGHTER_EARLY > 0 && plan.gap && plan.file && !leaving && wallTile) {
           const gap = plan.gap;
           // Through: on the gap tile, or past it as seen from the gap

@@ -696,7 +696,7 @@ tiles from a rampart. Only where no tower fires, and without boosts only
 against low walls. Still not built: filing through the gap under tower
 fire, and moving as a two by two block.
 
-### What the practice matches against our own rooms changed (changes 195 to 222)
+### What the practice matches against our own rooms changed (changes 195 to 224)
 
 Since December 27 the bot besieges its own level 5 and level 6 rooms in
 the Sim Lab, from a level 8 home. Each replay showed one fault, and each
@@ -787,6 +787,11 @@ change below answers one:
   The way out is the main loss now.
 - **222:** five of eleven deaths were the last creep to leave. Healers
   now leave last and stay at the way out until the others are there.
+- **224:** reordering the file only moved the loss to the creep
+  furthest from the healers. A boosted squad that walks on now takes
+  five healers, does not gather out of their reach, and leaves in a
+  strict order. Two wins in four runs; what is still lost is single
+  creeps that leave the group.
 
 Where this stands: against the level 5 room an unboosted siege is
 refused before any creep is made. A boosted one breaks the first wall
