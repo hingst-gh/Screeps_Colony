@@ -696,7 +696,7 @@ tiles from a rampart. Only where no tower fires, and without boosts only
 against low walls. Still not built: filing through the gap under tower
 fire, and moving as a two by two block.
 
-### What the practice matches against our own rooms changed (changes 195 to 207)
+### What the practice matches against our own rooms changed (changes 195 to 208)
 
 Since December 27 the bot besieges its own level 5 and level 6 rooms in
 the Sim Lab, from a level 8 home. Each replay showed one fault, and each
@@ -731,12 +731,18 @@ change below answers one:
   its hits while gathering. Where there is no room to gather, or it
   takes over 40 ticks, the walk is judged as a file as before.
 
+- **208:** the practice match showed 207 losing a wrecker: a one-tile
+  gap lets one creep through a tick, and the first walked to the
+  gathering ground alone under 750 to 990 a tick. Now nobody goes in to
+  gather where the towers do more there than the healers mend at range
+  from outside; the walk is then judged as a file, as before 207.
+
 Where this stands: against the level 5 room the first wall falls
 without loss. Against the level 6 room the squad works at the wall but
-the wall outlasts it. Not seen in a practice match yet: the gathering
-of change 207, and whether the squad stays a block on the walk that
-follows. Not built: a check at the moment of marching that the oldest
-creep still has the ticks the wall needs.
+the wall outlasts it. Seen once and corrected: the gathering of change
+207. Not built: breaking a gap two or three tiles wide, so that a squad
+can pass a wall together under fire, and a check at the moment of
+marching that the oldest creep still has the ticks the wall needs.
 
 ## 12. The same list, read as the defender
 
