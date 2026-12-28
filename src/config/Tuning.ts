@@ -1398,6 +1398,9 @@ export const Tuning = {
   SIEGE_GAP_ORDER: true,
   SIEGE_GAP_ORDER_REACH: 3,
   SIEGE_GAP_ORDER_TICKS: 20,
+  // On the way out healers go last, and stay at the way out until every
+  // creep that cannot heal has reached it.
+  SIEGE_COVER_WAY_OUT: true,
   SIEGE_LABS_RENEW: 1200,
   SIEGE_LABS_WAIT: 900,
   // Another wall than the cheapest is taken for a border only when the
