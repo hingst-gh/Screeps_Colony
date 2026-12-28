@@ -227,8 +227,25 @@ export class SquadPlan {
   }
 
   static play(enemies: Raider[], mix: SquadMix, forms: SquadForms, habit: Habit): { wins: boolean; ticks: number; lost: number; hurt: number } {
-    const out = BattleSim.run(SquadPlan.battle(enemies, mix, forms), [Playbooks.enemy("chase", 0), Playbooks.enemy(habit, 0)], Tuning.SQUAD_FIGHT_TICKS);
-    return { wins: out.winner === 0, ticks: out.ticks, lost: out.lost[0], hurt: out.hurt?.[0] ?? 0 };
+    const once = (h: Habit): { wins: boolean; ticks: number; lost: number; hurt: number } => {
+      const out = BattleSim.run(SquadPlan.battle(enemies, mix, forms), [Playbooks.enemy("chase", 0), Playbooks.enemy(h, 0)], Tuning.SQUAD_FIGHT_TICKS);
+      return { wins: out.winner === 0, ticks: out.ticks, lost: out.lost[0], hurt: out.hurt?.[0] ?? 0 };
+    };
+    const first = once(habit);
+    // RULE: a creep that only shoots can back off from a close fighter
+    // whose MOVE parts are going, and keep shooting. So against a group
+    // with such a creep a win only counts when it is also won against
+    // an enemy that does that. (Seen live: a guard of 8 ATTACK killed
+    // the close fighter of two boosted Invaders, was down to 5 of 11
+    // MOVE, and the other one shot it dead from three tiles away with
+    // its ATTACK parts unused. The model had it winning.)
+    // Only squads that lean on close fighters: one of ranged guards and
+    // healers has nothing a shooter can step away from.
+    if (!first.wins || habit === "dodge" || mix.defender === 0 || !enemies.some((r) => r.ranged > 0 && r.attack === 0)) return first;
+    const second = once("dodge");
+    // A shooter that only gets away costs nothing; one that kills does.
+    if (!second.wins && second.lost > first.lost) return second;
+    return { wins: true, ticks: Math.max(first.ticks, second.ticks), lost: Math.max(first.lost, second.lost), hurt: Math.max(first.hurt, second.hurt) };
   }
 
   // Every mix up to `most` creeps that this room can make, each kind

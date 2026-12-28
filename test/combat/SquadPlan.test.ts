@@ -32,7 +32,9 @@ describe("the cheapest squad that wins", () => {
     for (const capacity of [800, 1300, 2300]) {
       const c = SquadPlan.choose(healers, capacity);
       expect(c.wins).toBe(true);
-      expect(c.cost).toBeLessThanOrEqual(2360);
+      // 2,360 before close fighters alone stopped counting against the
+      // group's shooter (it can back off from one whose MOVE is going).
+      expect(c.cost).toBeLessThanOrEqual(2850);
       // 25 HEAL beside one target mend 300 a tick.
       expect(SquadPlan.damage(c.mix, c.forms)).toBeGreaterThan(300 * 1.3);
       // What it settled on wins against the group as seen.
@@ -107,8 +109,8 @@ describe("boosted squads", () => {
   const army: Raider[] = Array.from({ length: 3 }, () => ({ attack: 0, ranged: 20, work: 0, heal: 10, hits: 5000 }));
 
   it("wins a fight no plain squad of the room can, with what the labs can spare", () => {
-    expect(SquadPlan.choose(army, 1300).wins).toBe(false);
-    const c = SquadPlan.choose(army, 1300, 6, "chase", undefined, 1, spare(3000));
+    expect(SquadPlan.choose(army, 1800).wins).toBe(false);
+    const c = SquadPlan.choose(army, 1800, 6, "chase", undefined, 1, spare(3000));
     expect(c.wins).toBe(true);
     expect(c.text).toContain("boosted with");
     const need = SquadPlan.compoundsOf(c.mix, c.forms);
@@ -228,5 +230,24 @@ describe("fighters with HEAL parts of their own", () => {
     const far = Playbooks.enemy("chase", 0)({ units: [hurt, { ...foe, y: 20 }], towers: [], ramparts: {} }, 0).units.a;
     expect(far.heal).toBe("a");
     expect(far.attack).toBeUndefined();
+  });
+
+  it("does not count on a close fighter alone against a creep that only shoots and can back off", () => {
+    // Two boosted Invaders as seen in W29S25: one that strikes, one with
+    // three RANGED_ATTACK and no ATTACK.
+    const pair = [
+      { attack: 2, ranged: 2, work: 1, heal: 0, hits: 1000 },
+      { attack: 0, ranged: 6, work: 0, heal: 0, hits: 1000 },
+    ];
+    const c = SquadPlan.choose(pair, 1800);
+    expect(c.wins).toBe(true);
+    // Whatever it picks also wins against the shooter keeping its distance.
+    expect(SquadPlan.play(pair, c.mix, c.forms, "dodge").wins).toBe(true);
+    // The lone close fighter that was sent (8 sets, 2 TOUGH, 1 HEAL) does not,
+    // though it wins while the shooter walks up to it.
+    const sent = SquadPlan.full(1800);
+    const fighter = { ...sent, defender: { ...sent.defender, sets: 8, tough: 2, heal: 1 } };
+    const lone = { ...SquadPlan.none(), defender: 1 };
+    expect(SquadPlan.given(pair, lone, fighter).wins).toBe(false);
   });
 });

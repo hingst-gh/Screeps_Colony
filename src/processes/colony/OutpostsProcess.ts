@@ -104,8 +104,15 @@ export class OutpostsProcess extends ColonyChild {
       // source takes four haulers and a reserver, not three haulers).
       // The first alone took a third source at W26S23 when the count
       // touched 3 for a moment; its spawn was then 90% busy (seen live).
-      const left = free - SpawnReport.plannedRemotes(home, capacity, spawns);
-      const slots = crew > 0 ? Math.min(free / crew, current.length + left / crew) : 0;
+      // A crew is counted at what this colony's crews really take,
+      // where it has any: near sources need two haulers and no
+      // reserver, far ones four and one, and the usual size fits
+      // neither. (Seen live: W26S23, two crews at 12% of its spawn's
+      // time each, 57% planned in all, and a source 69 tiles off left
+      // undug because a third crew was counted at 18%.) Never under
+      // half the usual size, should the wishes be missing for a tick.
+      const remotes = SpawnReport.plannedRemotes(home, capacity, spawns);
+      const slots = OutpostPlan.crewSlots(free, remotes, current.length, crew);
       const cpuSlots = cpu === undefined ? undefined : current.length + cpu / Tuning.REMOTE_SOURCE_CPU;
       // A source once taken is kept, so one more is only taken when the
       // spawn's free time has carried it for a while without a break.
@@ -335,7 +342,7 @@ export class OutpostsProcess extends ColonyChild {
           roomEstimates.push(estimate);
           if (keepers) lairEstimates.set(source.id, estimate);
           verdicts.push(
-            `${room} source at ${source.x},${source.y}: about ${distance} tiles from the drop-off point${via.length > 0 ? `, through ${via.join(" and ")}` : ""}${swamp > 0 ? `, ${swamp} of them swamp with no road` : ""}${theirs > 0 ? `. ${source.p} digs there too with ${theirs} WORK parts, so our part is ${capacity} of its ${source.capacity} energy, a tenth of what we dig set aside as a gift to them` : ""}. A miner and ${estimate.haulers} haulers cost ${estimate.crew}, upkeep of its container ${Math.round(estimate.upkeep)}, and they should bring home about ${Math.round(estimate.income)} in the miner's life, ${estimate.ratio.toFixed(1)} times that cost, a net ${perSpawnTick.toFixed(1)} energy per tick of spawn time` +
+            `${room} source at ${source.x},${source.y}: about ${distance} tiles from the drop-off point${via.length > 0 ? `, through ${via.join(" and ")}` : ""}${swamp > 0 ? `, ${swamp} of them swamp with no road` : ""}${theirs > 0 ? `. ${source.p} digs there too with ${theirs} WORK parts, so our part is ${capacity} of its ${source.capacity} energy, a tenth of what we dig set aside as a gift to them` : ""}. A miner and ${estimate.haulers} haulers cost ${Math.round(estimate.crew)}, upkeep of its container ${Math.round(estimate.upkeep)}, and they should bring home about ${Math.round(estimate.income)} in the miner's life, ${estimate.ratio.toFixed(1)} times that cost, a net ${perSpawnTick.toFixed(1)} energy per tick of spawn time` +
               (estimate.pays ? "" : `, under the ${Tuning.REMOTE_MIN_RETURN} needed`),
           );
         }
