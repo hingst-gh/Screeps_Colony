@@ -698,16 +698,28 @@ export class SiegeProcess extends Process {
   // their tiles, "wait" while they do not, "file" where there is no room
   // inside or the wait grows too long (the walk is then judged as a
   // file), or the reason to go home: a creep below half its hits.
-  private muster(room: string, op: Op, active: Creep[], map: SiegeMap, next: Entry, target: Room): string {
+  private muster(room: string, op: Op, active: Creep[], map: SiegeMap, next: Entry, target: Room, healEach: number): string {
     const gap = op.gap!;
     const far = (t: { x: number; y: number }): number => Math.max(Math.abs(t.x - next.front.x), Math.abs(t.y - next.front.y));
     if (op.muster?.fallen !== op.fallen) {
       const inside = FormUp.tiles(map, gap, active.length * 6).filter((t) => far(t) < far(gap));
       op.muster = { fallen: op.fallen ?? 0, at: Game.time, form: { since: op.since, tiles: inside.slice(0, active.length), who: {} } };
-      if (inside.length >= active.length) this.decide(`${room}: a wall is down; the squad gathers inside the gap at ${gap.x},${gap.y} before it walks on to ${next.x},${next.y}`);
     }
     const m = op.muster!;
     if (m.form.tiles.length < active.length) return "file";
+    // Creeps come through the gap one a tick, so the first ones inside
+    // are healed from outside, at range, for as long as that takes.
+    // Where the towers do more than that on the gathering ground, nobody
+    // goes in to gather (seen in a practice match: 750 to 990 a tick
+    // against 500, and the first wrecker through died).
+    if (m.safe === undefined) {
+      const healers = active.filter((c) => c.body.some((p) => p.type === HEAL)).length;
+      const worst = Math.max(...m.form.tiles.map((t) => EntryScore.damageAt(map, t)));
+      m.safe = worst <= (healers * healEach) / 3;
+      if (!m.safe) this.decide(`${room}: no gathering inside the gap at ${gap.x},${gap.y}: the towers do ${Math.round(worst)} a tick there and the ${healers} healers mend ${Math.round((healers * healEach) / 3)} from outside`);
+    }
+    if (!m.safe) return "file";
+    if (m.at === Game.time) this.decide(`${room}: a wall is down; the squad gathers inside the gap at ${gap.x},${gap.y} before it walks on to ${next.x},${next.y}`);
     const rebuilt = target.find(FIND_STRUCTURES).find((b) => b.structureType === STRUCTURE_RAMPART && b.pos.x === gap.x && b.pos.y === gap.y && !(b as OwnedStructure).my);
     if (rebuilt) for (const c of active) if (c.body.some((p) => p.type === WORK && p.hits > 0) && c.pos.getRangeTo(rebuilt) <= 1) c.dismantle(rebuilt);
     const placed = FormUp.step(m.form, active, gap, room, map);
@@ -1660,7 +1672,7 @@ export class SiegeProcess extends Process {
         // gap one by one, and the first through would walk on alone.
         const steps = Math.min(...active.map((c) => Math.max(Math.abs(c.pos.x - best.front.x), Math.abs(c.pos.y - best.front.y))));
         if (op.gap && op.mustered !== op.fallen && steps > Tuning.SIEGE_WALK_ON_FREE) {
-          const m = this.muster(room, op, active, facts.map, best, target);
+          const m = this.muster(room, op, active, facts.map, best, target, each);
           if (m === "wait") return;
           op.mustered = op.fallen;
           if (m === "file") {

@@ -747,6 +747,36 @@ describe("SiegeProcess: a second wall far behind the first", () => {
     expect(sim.notifications.join("\n")).not.toMatch(/comes home/);
     expect(alive, "nobody was lost").toBe(names.size);
   });
+  // Seen in a practice match: the gathering ground lay under 750 to 990
+  // a tick, the squad filed through the one-tile gap to it, and the
+  // first wrecker through died four tiles in with its healers outside.
+  it("does not go in to gather where the towers do more inside the gap than healers mend from outside", () => {
+    const sim = world({ extensions: 100, spawns: 2 });
+    for (let x = 24; x <= 44; x++) for (let y = 20; y <= 40; y++) if (x === 24 || x === 44 || y === 20 || y === 40) sim.addStructure("constructedWall", x, y, 0, TARGET).hits = 300_000;
+    sim.addStructure("tower", 34, 30, 1000, TARGET);
+    refill = true;
+    (sim.remoteControllers.get(TARGET)! as unknown as { safeModeAvailable: number }).safeModeAvailable = 0;
+    const kernel = boot(sim);
+    run(kernel, sim, 5);
+    Memory.siege = { targets: { [TARGET]: { goal: "threat", at: Game.time } } };
+    const names = new Set<string>();
+    let alive = 0;
+    let gathering = 0;
+    let said = "";
+    const took = run(kernel, sim, 6000, () => {
+      const mine = siegeCreeps(sim).filter((c) => c.body.length > 1);
+      for (const c of mine) names.add(c.name);
+      if (op()?.state === "fight") alive = mine.length;
+      if (op()?.muster?.safe) gathering++;
+      const text = Explain.explain(kernel, "Siege");
+      if (/no gathering inside the gap/.test(text)) said = text;
+      return Memory.siege === undefined;
+    });
+    expect(took, Explain.explain(kernel, "Siege")).toBeLessThan(6000);
+    expect(said, "it said why it did not gather").toMatch(/no gathering inside the gap at \d+,\d+: the towers do \d+ a tick there and the \d+ healers mend \d+ from outside/);
+    expect(gathering).toBe(0);
+    expect(alive, "nobody was lost").toBe(names.size);
+  });
 });
 
 describe("SiegeProcess: going in again after pulling back", () => {
