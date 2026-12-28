@@ -24,6 +24,7 @@ export interface SquadPlan {
   retreat: Tile; // where the squad goes when it withdraws
   drain?: Tile[]; // with no way in: where healers stand to draw the towers' fire
   minHealers?: number; // with fewer healers alive the squad withdraws
+  file?: boolean; // the way leads through the gap of a fallen wall: nobody walks away from the creep behind it
   shoot?: boolean; // no wreckers: the ranged fighters are the front and shoot the wall from the `stand` tiles, two or three tiles off
 }
 
@@ -298,10 +299,11 @@ export class SquadBrain {
       const leashed = (u: Unit, to: Tile): boolean => {
         if (!Tuning.SIEGE_LEASH || plan.shoot || plan.drain || loose) return false;
         // Only where a squad is a file: after a jam in a narrow passage,
-        // and on the way out. On open ground it arrives as a block by the
-        // rules below, and holding it there cost two fights in the battle
-        // model against melee creeps that come out at the healers.
-        if (!state.column && !leaving) return false;
+        // through the gap of a fallen wall, and on the way out. On open
+        // ground it arrives as a block by the rules below, and holding
+        // it there cost two fights in the battle model against melee
+        // creeps that come out at the healers.
+        if (!state.column && !leaving && !plan.file) return false;
         const anchor = leaving ? plan.retreat : wallTile;
         if (!anchor || BattleSim.range(u, to) <= Tuning.SIEGE_LEASH_FREE) return false;
         const d = BattleSim.range(u, anchor);
@@ -467,7 +469,20 @@ export class SquadBrain {
           // And never a step ahead of every healer: the towers fire at
           // whoever leads, and healing from a distance is a third. It
           // waits for a healer that is close behind to come up.
-          const beside = healers.some((h) => BattleSim.range(w, h) <= 1);
+          // A healer already standing beside the tile it goes to counts
+          // too. Without that, two creeps in a strip one tile wide kept
+          // changing places: the one in front waited for the healer
+          // behind them both, the one behind stepped up past it, and
+          // the next tick it was the other way round. Two wreckers and a
+          // healer stood so for 216 ticks while one wrecker worked
+          // (practice match), with two healers waiting at the wall.
+          // So does, in a column, a wrecker beside it that has a healer
+          // beside it: in a file of two wreckers with the healers behind,
+          // the first has no healer next to it and never will while it
+          // waits. (Not on open ground: there it turned a fight in the
+          // battle model.)
+          const linked = state.column === true && wreckers.some((o) => o.id !== w.id && BattleSim.range(o, w) <= 1 && healers.some((h) => BattleSim.range(h, o) <= 1));
+          const beside = linked || healers.some((h) => BattleSim.range(w, h) <= 1) || (to !== undefined && healers.some((h) => BattleSim.range(h, to) <= 1));
           // Only a healer that is behind it is waited for: one that is
           // ahead waits for the wrecker itself, and both would stand still.
           const coming = to !== undefined && healers.some((h) => BattleSim.range(w, h) <= 3 && BattleSim.range(h, to) > BattleSim.range(w, to));

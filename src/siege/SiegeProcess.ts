@@ -1814,6 +1814,9 @@ export class SiegeProcess extends Process {
         delete op.muster;
       }
       op.plan = SiegeProcess.plan(best, alternative, op.entry);
+      // Past a fallen wall the squad comes through a gap and walks on
+      // under the towers: nobody walks away from the creep behind it.
+      if ((op.fallen ?? 0) > 0) op.plan.file = true;
       op.walled = !best.open;
       op.widening = widening;
       if (op.shoot) {

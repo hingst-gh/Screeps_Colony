@@ -1285,12 +1285,27 @@ describe("SiegeProcess: boosted", () => {
     refill = false;
     expect(dead).toBe(0);
     expect(took).toBeLessThan(6000);
-    // Walking as a string the tail fell to 53% (2,671 of 5,000).
-    expect(lowest).toBeGreaterThan(0.6);
+    // Walking as a string the tail fell to 53% (2,671 of 5,000); held
+    // together only after a jam, to 68%.
+    expect(lowest).toBeGreaterThan(0.75);
     expect(sim.structures.some((x) => x.pos.roomName === TARGET && (x.structureType === "tower" || x.structureType === "spawn"))).toBe(false);
   });
 
-  it("sets all three wreckers to work in the practice room, placed as in the match where one of three worked, and takes it without loss", () => {
+  // Where practice matches had the squad a few ticks into the work, each
+  // time with one wrecker of three at the wall for a hundred ticks or
+  // more. Match tiles turned as the room is.
+  const SPOTS: Record<string, Record<string, Array<[number, number]>>> = {
+    // One wrecker at the wall, one a step along it, one in the strip by
+    // the border behind the ranged fighter, a healer behind that.
+    "one a step along the wall, one in the strip behind the fighter": { W: [[1, 5], [2, 9], [2, 10]], H: [[1, 4], [1, 9], [1, 8]], R: [[1, 6]] },
+    // Two wreckers in the strip changing places every tick, the healer
+    // behind them: 216 ticks for the wall.
+    "two in the strip with a healer behind them": { W: [[1, 6], [2, 9], [1, 5]], H: [[1, 8], [1, 9], [1, 4]], R: [[1, 10]] },
+    // A second entry further along the border: a file in the strip,
+    // wreckers first, every healer behind. Nobody worked for 320 ticks.
+    "a file in the strip, wreckers first and every healer behind": { W: [[1, 14], [1, 15], [1, 16]], H: [[1, 17], [1, 18], [1, 19]], R: [[1, 20]] },
+  };
+  it.each(Object.keys(SPOTS))("sets all three wreckers to work in the practice room, placed as in a match where one of three worked (%s), and takes it without loss", (which) => {
     const sim = practiceRoom();
     refill = true;
     labs();
@@ -1307,12 +1322,9 @@ describe("SiegeProcess: boosted", () => {
     let before: string[] = [];
     const took = run(kernel, sim, 6000, () => {
       const inside = siegeCreeps(sim).filter((c) => c.body.length > 1 && c.pos.roomName === TARGET);
-      // Where the match had them a few ticks into the work: one wrecker
-      // at the wall, one a step along it, one in the strip by the border
-      // behind the ranged fighter, a healer behind that.
       if (!placed && (firstWall()?.hits ?? 300_000) < 290_000) {
         placed = Game.time;
-        const spots: Record<string, Array<[number, number]>> = { W: [[1, 5], [2, 9], [2, 10]], H: [[1, 4], [1, 9], [1, 8]], R: [[1, 6]] };
+        const spots: Record<string, Array<[number, number]>> = JSON.parse(JSON.stringify(SPOTS[which])) as Record<string, Array<[number, number]>>;
         for (const c of inside) {
           const at = spots[kind(c)].shift();
           if (at) c.pos = new SimPos(at[0], at[1], TARGET);
@@ -1328,8 +1340,9 @@ describe("SiegeProcess: boosted", () => {
     expect(placed).toBeGreaterThan(0);
     expect(changed).toBe(false);
     // 300,000 hits against three boosted wreckers and a ranged fighter:
-    // about 40 ticks. One wrecker alone needs over 100.
-    expect(fell - placed).toBeLessThan(60);
+    // about 40 ticks, and up to 20 to walk there. One wrecker alone
+    // needs over 100.
+    expect(fell - placed).toBeLessThan(70);
     expect(dead).toBe(0);
     expect(took).toBeLessThan(6000);
     expect(sim.structures.some((x) => x.pos.roomName === TARGET && (x.structureType === "tower" || x.structureType === "spawn"))).toBe(false);
