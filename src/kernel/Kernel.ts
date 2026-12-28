@@ -145,6 +145,7 @@ export class Kernel implements KernelApi {
     this.profiler.record(record.pid, cost);
     // Booked to the colony the process belongs to, for cpu().
     CpuAccount.add("room", typeof record.state.room === "string" ? record.state.room : "empire", cost);
+    CpuAccount.add("type", record.type, cost);
     return ok;
   }
 

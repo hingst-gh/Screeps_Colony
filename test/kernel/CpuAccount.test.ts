@@ -43,4 +43,23 @@ describe("CpuAccount", () => {
     }
     expect(CpuAccount.describe(1)).toContain("hauler: 0.80 for 4, 0.200 each");
   });
+
+  it("shows what each kind of process costs, and the timed steps inside one", () => {
+    let used = 0;
+    const game = (globalThis as unknown as { Game: { cpu: { getUsed?: () => number } } }).Game;
+    game.cpu.getUsed = () => used;
+    const lap = CpuAccount.laps("outposts");
+    used = 1.5;
+    lap("judging candidates");
+    used = 1.75;
+    lap("directing creeps");
+    CpuAccount.add("type", "outposts", 1.75);
+    CpuAccount.add("type", "towers", 0.01);
+    CpuAccount.endTick(2);
+    const text = CpuAccount.describe(1);
+    expect(text).toContain("outposts: 1.75");
+    expect(text).not.toContain("towers");
+    expect(text).toContain("outposts: judging candidates: 1.50");
+    expect(text).toContain("outposts: directing creeps: 0.25");
+  });
 });

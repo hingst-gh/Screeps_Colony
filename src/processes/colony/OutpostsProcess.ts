@@ -50,6 +50,7 @@ export class OutpostsProcess extends ColonyChild {
   run(): void {
     const view = this.view;
     if (!view) return;
+    const lap = CpuAccount.laps("outposts");
     const home = this.roomName;
     const spawn = view.spawns[0];
     let wanted = spawn ? OutpostPlan.wanted(this.stage, view.sources.length) : 0;
@@ -202,6 +203,7 @@ export class OutpostsProcess extends ColonyChild {
     const cameIn = books ? books.home + Object.values(books.jobs).reduce((sum, j) => sum + j.got, 0) : 0;
     const scarce = OutpostPlan.scarce(timeUse, cameIn > 0 ? spent / cameIn : undefined);
     this.state.scarce = scarce;
+    lap("bodies and counts");
     if (wanted > 0 && spawn && dropOff) {
       const me = spawn.owner.username;
       const enemies = [...new Set([...Conduct.atWar(), ...Object.keys(Memory.players ?? {}).filter((p) => Conduct.isHostile(p))])];
@@ -376,6 +378,7 @@ export class OutpostsProcess extends ColonyChild {
       verdicts.push(`...and ${more} more sources or rooms further off.`);
     }
     // A source whose road has been started is not given up for a better one.
+    lap("judging candidates");
     const pinned = current.filter((s) => s.road?.kept).map((s) => s.id);
     let chosen = OutpostPlan.choose(candidates, wanted, current.map((s) => s.id), pinned);
     // A keeper room was judged with as many sources as are wanted. When
@@ -509,6 +512,7 @@ export class OutpostsProcess extends ColonyChild {
     const nearBy: { [id: string]: number } = {};
     for (const c of candidates) if (c.pays) nearBy[c.id] = c.distance;
     this.colony.outposts = { wanted, sources, reserve, near: nearBy };
+    lap("chosen sources, roads, reserving");
     // A crew bound for a source beyond next door walks through the
     // rooms its route was measured through, there and back.
     for (const source of sources) {
@@ -643,6 +647,7 @@ export class OutpostsProcess extends ColonyChild {
     for (const source of sources) this.placeContainer(source);
     if (building) this.placeRoad(building, routes.get(building.id) ?? []);
 
+    lap("wishes and sites");
     const miners = ColonyStore.byRole(home, "remoteMiner");
     const haulers = ColonyStore.byRole(home, "remoteHauler");
     // The books: whatever a remote hauler carried last tick and no longer
@@ -712,8 +717,11 @@ export class OutpostsProcess extends ColonyChild {
         this.decide(`${spare.name} is surplus: the source at ${x.x},${x.y} in ${x.room} has ${young.length} miners with a long life left`);
       }
     }
+    lap("crew counts and lending");
     for (const creep of haulers) this.pave(creep);
+    lap("paving");
     for (const creep of [...miners, ...haulers]) this.direct(creep, view, sources, boxed);
+    lap("directing creeps");
 
     this.state.wanted = wanted;
     this.state.own = view.sources.length;
