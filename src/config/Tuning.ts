@@ -610,6 +610,9 @@ export const Tuning = {
   // A guard looks this often whether its target can be walked to
   // inside the room.
   GUARD_REACH_TICKS: 20,
+  // A close fighter that has not got beside its target for this long
+  // looks at whether it is losing the exchange (GuardProcess.fight).
+  GUARD_CHASE_TICKS: 12,
   // How often the bot notes down what it sees in rooms it does not own.
   INTEL_INTERVAL: 10,
 

@@ -17,7 +17,11 @@ describe("an Invader with more to it than its weapons", () => {
     expect(unit.hits).toBe(1000);
     expect(unit.body.slice(0, 2)).toEqual(["tough", "tough"]);
     expect(unit.tough).toBe(0.7);
-    expect(unit.body.slice(-4)).toEqual(["attack", "attack", "ranged", "ranged"]);
+    // Ten parts for 1,000 hit points: the boosted weapons are folded
+    // into one part each, and MOVE fills the rest.
+    expect(unit.body.slice(-2)).toEqual(["attack", "ranged"]);
+    expect(unit.body.length).toBe(10);
+    expect(unit.body.filter((p) => p === "move").length).toBe(6);
     // Without the padding it had 800 hits, or 600 with no TOUGH noted.
     expect(DefencePlan.raider({ ...boosted, tough: undefined, soak: undefined }, "e", 1, 1, true).hits).toBe(1000);
   });
@@ -162,5 +166,34 @@ describe("guards in the simulator", () => {
     expect(together).toBe(true);
     // The first one in waits inside the door; nobody fights alone.
     expect(aloneAfter).toBe(0);
+  }, 240000);
+
+  // Seen live in W25S21: a guard chased an Invader that only shoots for
+  // 60 ticks, lost 48 hit points a tick and never turned back.
+  it("count a fight as lost when a close fighter cannot get beside its target and is being worn down", () => {
+    const run = new EmpireRun("W21S27");
+    run.colony("W21S27", 4);
+    run.outland("W22S27");
+    run.run(1500);
+    const sim = run.sim;
+    sim.addCreep("raider", ["attack", "move"], 24, 26, "Invader", "W22S27");
+    let guard = undefined as (typeof sim.creeps)[number] | undefined;
+    for (let t = 0; t < 600 && !guard; t++) {
+      run.run(1);
+      guard = sim.creeps.find((c) => c.my && c.memory.role === "guard" && c.pos.roomName === "W22S27" && c.pos.x > 2 && c.pos.x < 47 && c.body.some((p) => p.type === "attack"));
+    }
+    expect(guard, "no close fighter reached the room").toBeDefined();
+    const raider = sim.creeps.find((c) => c.name === "raider")!;
+    let said = "";
+    for (let t = 0; t < 3 * Tuning.GUARD_CHASE_TICKS && !said.includes("cannot get beside its target"); t++) {
+      // The Invader keeps four tiles off, and the guard is hit each tick.
+      raider.pos.x = guard!.pos.x < 25 ? guard!.pos.x + 4 : guard!.pos.x - 4;
+      raider.pos.y = guard!.pos.y;
+      guard!.hits = Math.max(100, guard!.hits - 30);
+      run.run(1);
+      said = Explain.explain(run.kernel, "Guard W21S27");
+    }
+    expect(said).toContain("cannot get beside its target in W22S27");
+    expect(said).toContain("counted as a fight lost there");
   }, 240000);
 });

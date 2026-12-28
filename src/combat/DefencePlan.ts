@@ -47,20 +47,28 @@ export class DefencePlan {
     // holds: such a creep is modelled with fewer parts that each count
     // several times.
     const total = r.work + r.attack + r.ranged + r.heal;
-    const power = Math.max(1, Math.ceil(total / 25));
-    const n = (count: number): number => (count > 0 ? Math.max(1, Math.round(count / power)) : 0);
     // Boosted TOUGH parts go in front, where they take the damage first.
     const shield: Part[] = (r.tough ?? 0) > 0 && (r.soak ?? 1) < 1 ? Array(Math.min(15, Math.ceil(r.tough! / 100))).fill("tough") : [];
+    // RULE: the modelled body holds no more parts than the creep's hit
+    // points stand for, with a MOVE for every other part. Boosted parts
+    // that do not fit are folded into fewer, stronger ones. (Seen live:
+    // 3 boosted RANGED_ATTACK came in as 6, the body got 16 parts for
+    // 1,000 hit points, so the model started it with six parts dead,
+    // four of them MOVE, and had a guard walk it down.)
+    const budget = r.hits !== undefined ? Math.min(50, Math.max(2, Math.ceil(r.hits / 100))) : undefined;
+    const room = budget !== undefined ? Math.max(1, Math.floor(budget / 2) - shield.length) : 25;
+    const power = Math.max(1, Math.ceil(total / 25), Math.ceil(total / room));
+    const n = (count: number): number => (count > 0 ? Math.max(1, Math.round(count / power)) : 0);
     const front: Part[] = [...shield, ...Array(n(r.work)).fill("work"), ...Array(n(r.attack)).fill("attack"), ...Array(n(r.ranged)).fill("ranged")];
-    const moves: Part[] = Array(Math.max(1, Math.min(front.length - shield.length + n(r.heal), 50 - front.length - n(r.heal)))).fill("move");
     const heals: Part[] = Array(n(r.heal)).fill("heal");
-    // A creep seen with more hit points than these parts hold has other
-    // parts too (WORK, CARRY, more MOVE). In the weapons-last body they
-    // go in front, as on an Invader, so its weapons last as long as the
-    // real creep's do.
-    const known = front.length + moves.length + heals.length;
-    const pad: Part[] = weaponsLast && r.hits !== undefined ? Array(Math.max(0, Math.min(50, Math.ceil(r.hits / 100)) - known)).fill("other") : [];
-    const body: Part[] = (weaponsLast ? [...shield, ...pad, ...moves, ...front.slice(shield.length), ...heals] : [...front, ...moves, ...heals]).slice(-50);
+    // RULE: an enemy is modelled at full speed on plain ground: a MOVE
+    // for every other part, its shield included, and where its hit
+    // points are known, MOVE for all of the body that is not a weapon.
+    // (Seen live: an Invader of 2 TOUGH, 3 boosted RANGED_ATTACK and 5
+    // MOVE kept two to three tiles from a guard and shot it dead.)
+    const carried = front.length + heals.length;
+    const moves: Part[] = Array(Math.max(1, budget !== undefined ? Math.max(Math.min(carried, 50 - carried), budget - carried) : Math.min(carried, 50 - carried))).fill("move");
+    const body: Part[] = (weaponsLast ? [...shield, ...moves, ...front.slice(shield.length), ...heals] : [...front, ...moves, ...heals]).slice(-50);
     return { id, side: 1, x, y, body, hits: Math.min(r.hits ?? Infinity, body.length * 100), power: power > 1 ? power : undefined, tough: shield.length > 0 ? r.soak : undefined };
   }
 
