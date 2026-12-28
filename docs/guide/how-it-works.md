@@ -359,7 +359,9 @@ miner and three haulers) and the account has free CPU to run (0.8 CPU a
 source, once CPU has been measured), up to 8. The spawn's time is
 counted two ways and the smaller holds: usual crews into the time the
 room's own creeps leave, and the sources held plus what is left after
-the crews as they really are, reservers included (change 0177). A source
+the crews as they really are, reservers included (change 0177).
+A crew is counted at what the colony's own crews take on average
+(change 0185). A source
 already held is not given up by this count, so one more is only taken
 once the spawn's time has carried it for 100 ticks without a break
 (change 0181). Whether each source pays
@@ -508,7 +510,9 @@ rooms that have sources. It never fights other players.
 - **Bodies cut to the fight.** The winning squad's bodies are then cut
   down: for each kind the fewest sets that still win, and for close
   fighters and guards one more set swapped for TOUGH where that still
-  wins. A cut-down body has to win against a harder version of the
+  wins. A squad with close fighters must also win, or at least lose
+  nobody, against a shooter that backs off from a fighter whose MOVE
+  parts are going (change 0185). A cut-down body has to win against a harder version of the
   group, with half again the hit points and a quarter more fighting
   parts, so the squad keeps a margin. Other mixes with no more creeps
   are cut down the same way where they could come out cheaper, and the

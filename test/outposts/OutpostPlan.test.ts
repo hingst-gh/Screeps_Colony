@@ -498,6 +498,18 @@ describe("which of our colonies works a remote source", () => {
 });
 
 describe("how many remote sources a colony looks for from stage 2", () => {
+  it("counts a crew at what the colony's crews really take of the spawn's time", () => {
+    // W26S23 as seen: 37% free of its own creeps, two crews at 12% each, a usual crew 17.6%.
+    expect(Math.floor(OutpostPlan.crewSlots(0.37, 0.24, 2, 0.176))).toBe(3);
+    // Large crews (four haulers and a reserver, 22% each): no third.
+    expect(Math.floor(OutpostPlan.crewSlots(0.5, 0.44, 2, 0.176))).toBe(2);
+    // None held yet: the usual size.
+    expect(Math.floor(OutpostPlan.crewSlots(0.37, 0, 0, 0.176))).toBe(2);
+    // The crews' wishes missing for a tick: not counted at nothing.
+    expect(OutpostPlan.crewSlots(0.37, 0, 2, 0.176)).toBeLessThan(5);
+    expect(OutpostPlan.crewSlots(0, 0.24, 2, 0)).toBeLessThanOrEqual(2);
+  });
+
   it("takes one more source only when the spawn's free time has carried it for a while without a break", () => {
     // Two held, the target asks for two, and for one tick the count says three.
     const first = OutpostPlan.wantedSteady(2, 2, 3.2, 9, undefined, 1000, 100);

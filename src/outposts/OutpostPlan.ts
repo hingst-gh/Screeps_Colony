@@ -57,6 +57,18 @@ export class OutpostPlan {
     return Math.max(0, Math.min(most, n));
   }
 
+  // How many remote crews the spawn's time carries.
+  //   free: share of the spawn's time not taken by the room's own creeps
+  //   remotes: share the crews of the sources held take now
+  //   usual: share of a crew of the usual size
+  // A crew is counted at the average of those the colony has, never
+  // under half the usual size; with none held, at the usual size.
+  static crewSlots(free: number, remotes: number, held: number, usual: number): number {
+    const each = held > 0 ? Math.max(remotes / held, usual / 2) : usual;
+    if (each <= 0) return 0;
+    return Math.min(free / each, held + (free - remotes) / each);
+  }
+
   // The same count, held back from growing on a moment's reading: one
   // more than the income target and the sources held ask for is only
   // wanted once the spawn's free time has carried it since `since` for
