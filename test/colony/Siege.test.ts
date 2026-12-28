@@ -6,6 +6,7 @@ import { CreepRunner } from "../../src/creeps/CreepRunner";
 import { Explain } from "../../src/kernel/Explain";
 import { Kernel } from "../../src/kernel/Kernel";
 import { ProcessRegistry } from "../../src/kernel/ProcessRegistry";
+import { DefenseProcess } from "../../src/processes/colony/DefenseProcess";
 import { registerAll } from "../../src/processes/registerAll";
 import { Sim } from "../helpers/sim";
 
@@ -298,6 +299,8 @@ describe("block and outlast", () => {
 
 describe("an enemy that heals through the model's answer", () => {
   it("orders one more ranged defender after a while with nothing worth firing on, up to the limit for its spawns", () => {
+    // The played fight is kept per room name between tests: start clean.
+    (DefenseProcess as unknown as { choices: Record<string, unknown> }).choices = {};
     const { sim, kernel } = room();
     sim.structures = sim.structures.filter((s) => s.structureType !== "tower");
     sim.addStructure("spawn", 23, 25, 300);
