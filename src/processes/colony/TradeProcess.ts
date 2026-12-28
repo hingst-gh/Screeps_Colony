@@ -195,7 +195,15 @@ export class TradeProcess extends ColonyChild {
         role: "keeper",
         kind: "keeper",
         want: 1,
-        priority: Tuning.SPAWN_PRIORITY_KEEPER,
+        // RULE: with boosts waiting the keeper is not left at the back of
+        // the queue. (Seen in a practice siege: a busy level 8 home made
+        // its keeper 570 ticks after the labs were asked for.)
+        priority:
+          this.colony.threat >= 2 && this.colony.boosts !== undefined
+            ? Tuning.SPAWN_PRIORITY_KEEPER_DEFENCE
+            : this.colony.boosts !== undefined || this.colony.prep !== undefined
+              ? Tuning.SPAWN_PRIORITY_KEEPER_BOOST
+              : Tuning.SPAWN_PRIORITY_KEEPER,
         lead: 0,
         by: this.label,
         reason: `${jobs.length} moves waiting between storage, terminal, labs and factory; first: ${jobs[0].why}`,

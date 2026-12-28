@@ -180,21 +180,29 @@ export class LabPlan {
     const at = (lab: LabState): string => `lab:${lab.id}`;
 
     // 1. Labs set aside for boosting: the compound, and energy to apply it.
+    // RULE: every compound gets a first load and its energy before any
+    // lab is topped up. A squad needs all its compounds; with the labs
+    // filled one after the other, the last compound never came while the
+    // first was topped up again for every creep that took some. (Seen
+    // in a practice siege: five compounds, GO never reached a lab.)
+    const ranked: Array<{ rank: number; job: LabJob }> = [];
     for (const lab of state.labs) {
       const boost = state.boosts[lab.id];
       if (!boost) continue;
       if (lab.mineral && lab.mineral !== boost.compound && lab.amount > 0) {
-        jobs.push({ from: at(lab), to: home, resource: lab.mineral, amount: lab.amount, why: `making room for ${boost.compound}, to boost a creep` });
+        ranked.push({ rank: 0, job: { from: at(lab), to: home, resource: lab.mineral, amount: lab.amount, why: `making room for ${boost.compound}, to boost a creep` } });
         continue;
       }
       const from = source(boost.compound);
       if (lab.amount < boost.amount && from) {
-        jobs.push({ from: from.place, to: at(lab), resource: boost.compound, amount: Math.min(boost.amount - lab.amount, from.amount), why: "to boost a creep" });
+        ranked.push({ rank: lab.amount === 0 ? 1 : 3, job: { from: from.place, to: at(lab), resource: boost.compound, amount: Math.min(boost.amount - lab.amount, from.amount), why: "to boost a creep" } });
       }
       const energy = Math.ceil(boost.amount / 30) * 20;
       const fuel = source("energy");
-      if (lab.energy < energy && fuel) jobs.push({ from: fuel.place, to: at(lab), resource: "energy", amount: Math.min(2000 - lab.energy, fuel.amount), why: "a lab spends energy on every part it boosts" });
+      if (lab.energy < energy && fuel) ranked.push({ rank: 2, job: { from: fuel.place, to: at(lab), resource: "energy", amount: Math.min(2000 - lab.energy, fuel.amount), why: "a lab spends energy on every part it boosts" } });
     }
+    ranked.sort((a, b) => a.rank - b.rank);
+    for (const r of ranked) jobs.push(r.job);
 
     // 2. Feeders: the two reagents of what is being made.
     const feeders = state.roles.feeders ?? [];

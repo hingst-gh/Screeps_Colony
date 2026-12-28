@@ -1099,7 +1099,9 @@ cannot be met within 300 ticks is given up, so a boost never holds the
 labs back for longer. A squad can tell the labs its whole need ahead
 (`LabBoosts.prepare`): every compound is then loaded, with the labs'
 energy, before the first creep comes, and held for at most 1,500 ticks
-(change note 0214). Under attack the room's own defenders are boosted
+(change note 0214). While boosts wait the keeper is ordered at spawn
+priority 47 instead of 35 (94 for defenders under attack), and every
+compound gets a first load before any lab is topped up (note 0217). Under attack the room's own defenders are boosted
 with what it holds (change note 0054). Minerals are never bought; other rooms of ours
 send what this room does not dig (next section). Details and limits:
 change note 0051.

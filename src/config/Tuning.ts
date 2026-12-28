@@ -90,6 +90,12 @@ export const Tuning = {
   // Below everything the room needs to run.
   SPAWN_PRIORITY_MINERAL: 25,
   SPAWN_PRIORITY_KEEPER: 35,
+  // While creeps wait for a boost, or labs are being loaded ahead for a
+  // squad: ahead of new remote crews and upgraders, behind everything a
+  // room lives on. Under attack with defenders waiting at the labs, just
+  // behind the defenders themselves.
+  SPAWN_PRIORITY_KEEPER_BOOST: 47,
+  SPAWN_PRIORITY_KEEPER_DEFENCE: 94,
   SPAWN_PRIORITY_DEPOSIT: 24,
   // Deposits: from this controller level, in highway rooms this many
   // rooms away at most, while storage holds this much energy.
