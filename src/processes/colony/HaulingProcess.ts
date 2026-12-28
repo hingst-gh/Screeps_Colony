@@ -350,10 +350,22 @@ export class HaulingProcess extends ColonyChild {
       if (keeper && creep.name === keeper.name && view.storage) {
         const urgent = demands.filter((d) => d.priority >= 7);
         const to = carried > 0 ? Matcher.pickDemand(creep.pos, urgent) : undefined;
+        // RULE: with nothing urgent open, the housekeeper loads the link
+        // beside storage for the upgraders. It stands there anyway, and
+        // the other haulers are away at the sources. (Seen live: two
+        // 16-WORK upgraders stood empty half their lives beside an empty
+        // link, with 59,000 in storage and the housekeeper waiting two
+        // tiles from the link.)
+        const feed = view.hubLink && view.hubLink.pos.getRangeTo(view.storage) <= 2 ? demands.find((d) => d.id === view.hubLink!.id && d.priority > 0 && d.need > 0) : undefined;
         if (to) {
           creep.memory.task = { t: "transfer", id: to.id, by: this.label, why: `keeping house: delivering to ${to.what}` };
           to.need -= carried;
           view.promise(to.id, carried);
+        } else if (feed && carried > 0 && !urgent.some((d) => d.need > 0)) {
+          const load = Math.min(carried, feed.need);
+          creep.memory.task = { t: "transfer", id: feed.id, n: load, by: this.label, why: "keeping house: nothing urgent is open, so loading the link that feeds the upgraders" };
+          feed.need -= load;
+          view.promise(feed.id, load);
         } else if (free > 0 && (carried === 0 || urgent.some((d) => d.need > 0)) && view.storage.store[RESOURCE_ENERGY] - view.reserved(view.storage.id) >= free) {
           creep.memory.task = { t: "withdraw", id: view.storage.id, by: this.label, why: "keeping house: loading at storage for the spawn, extensions and towers" };
           view.claim(view.storage.id, free);
@@ -542,7 +554,7 @@ export class HaulingProcess extends ColonyChild {
     ];
     if (this.stage < 2) lines.push("Stage 1: no haulers are ordered. Pioneers carry what they and the miners dig.");
     if ((this.state.linkWait as number) > 0) lines.push(`${this.state.linkWait} sources have a link that is not in use yet (no link beside storage to receive, or no miner with CARRY there yet): haulers are still counted for them.`);
-    if (this.state.keeper) lines.push(`${this.state.keeper} keeps house: it carries only between storage and the spawn, extensions and towers, so those are filled while the others are away at the sources or the controller.`);
+    if (this.state.keeper) lines.push(`${this.state.keeper} keeps house: it carries only between storage and the spawn, extensions and towers, so those are filled while the others are away at the sources or the controller. With nothing urgent open it loads the link beside storage for the upgraders.`);
     if (this.state.boxFlow) lines.push(`The standing upgraders use ${this.state.boxFlow} energy a tick more than this room's own sources give; that comes out of storage, and the hauler count allows for carrying it to their container.`);
     lines.push("Delivery order: towers under their fighting reserve while under threat, spawn and extensions, towers, the upgraders' container, then the drop-off container or storage.");
     if (this.state.saving) lines.push("The upgraders' container gets no energy for now: storage is under the reserve kept back in quiet times, and is filled first.");
