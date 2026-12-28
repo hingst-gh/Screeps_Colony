@@ -1342,6 +1342,9 @@ export const Tuning = {
   // Time to close up is given only to a struck creep with at least
   // this share of its hits left; below it the ticks count toward leaving.
   SIEGE_CLOSE_HEALTH: 0.6,
+  // The squad counts as settled at a wall after this many orders to
+  // work at it (one per wrecker and tick): about ten ticks for three.
+  SIEGE_SETTLED_WORK: 30,
   SIEGE_WALK_ON_FREE: 5,
   // The walk is not made when the creep the towers pick would lose
   // more than this share of the weakest body's hits on the way.
