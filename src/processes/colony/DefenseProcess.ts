@@ -401,7 +401,9 @@ export class DefenseProcess extends ColonyChild {
     // Under safe mode nothing can be hurt, and a defender made early
     // only grows old. They are ordered just in time to be made one after
     // another and walk to their posts before it runs out.
-    const makeAll = Tuning.DEFENDERS_MAX * Bodies.build("defender", view.room.energyCapacityAvailable).length * CREEP_SPAWN_TIME;
+    // (Counted at no more than 20 parts each, the size until change
+    // 0186: larger rooms have more spawns to make the larger bodies.)
+    const makeAll = Tuning.DEFENDERS_MAX * Math.min(20, Bodies.build("defender", view.room.energyCapacityAvailable).length) * CREEP_SPAWN_TIME;
     const resting = (controller.safeMode ?? 0) > makeAll + Tuning.WAR_PREPARE_MARGIN;
     // A wall at its war goal outlasts wreckers for longer than defenders
     // take to make, so then they are ordered when a force is sighted and
@@ -440,6 +442,35 @@ export class DefenseProcess extends ColonyChild {
         reason = `${reason}; at least ${floor} close-combat defenders to stand beside wall-breakers and in a breach`;
       }
     }
+    // RULE: the model's answer is checked against the fight. While the
+    // defenders it asked for all stand and nothing has been worth
+    // firing on together for a while, the enemy heals through what we
+    // have: one more ranged defender for every such while, up to what
+    // the room's spawns make in the same time as one spawn makes the
+    // usual limit. (Sim Lab, level 8: a boosted ranged squad stood in a
+    // tight block, where each is healed by three others; the model has
+    // them in a row, healed by two.)
+    const limit = Tuning.DEFENDERS_MAX * Math.max(1, view.spawns.length);
+    const ready = defenders.filter((c) => c.memory.req !== "plug" && !c.spawning);
+    const standing = ready.length;
+    // Only while they are at it: an enemy resting out of reach proves
+    // nothing about our numbers.
+    const contact = allowed.some((h) => ready.some((c) => c.pos.getRangeTo(h) <= 4));
+    if (!resting && level >= 3 && dangerous > 0 && melee + ranged > 0 && contact && !this.state.mark && standing >= Math.min(limit, melee + ranged + ((this.state.more as number | undefined) ?? 0))) {
+      const since = (this.state.stall as number | undefined) ?? Game.time;
+      this.state.stall = since;
+      if (Game.time - since >= Tuning.DEFENDERS_MORE_AFTER_TICKS && melee + ranged + ((this.state.more as number | undefined) ?? 0) < limit) {
+        this.state.more = ((this.state.more as number | undefined) ?? 0) + 1;
+        this.state.stall = Game.time;
+        this.decide(`One more ranged defender: ${standing} stand and nothing has been hurt by more than its healing for ${Tuning.DEFENDERS_MORE_AFTER_TICKS} ticks`);
+      }
+    } else delete this.state.stall;
+    if (dangerous === 0 || level < 3) delete this.state.more;
+    const more = Math.min((this.state.more as number | undefined) ?? 0, Math.max(0, limit - melee - ranged));
+    if (more > 0 && melee + ranged > 0) {
+      ranged += more;
+      reason = `${reason}; ${more} more ranged because the enemy healed through the first`;
+    }
     // At war a few stand ready, where the room has already needed safe
     // mode or been overrun: the towers alone did not hold then.
     if (level >= 3 && war) this.state.overrun = Game.time;
@@ -470,7 +501,9 @@ export class DefenseProcess extends ColonyChild {
       return defenders.filter((c) => c.memory.req !== "plug" && (c.memory.req === "archer") === (kind === "archer") && c.body.length < 0.6 * full).length;
     };
     if (melee > 0) melee = Math.min(Tuning.DEFENDERS_MAX, melee + small("defender"));
-    if (ranged > 0) ranged = Math.min(Tuning.DEFENDERS_MAX, ranged + small("archer"));
+    if (ranged > 0) ranged = Math.min(Math.max(Tuning.DEFENDERS_MAX, ranged), ranged + small("archer"));
+    if (more > 0) this.state.moreNow = more;
+    else delete this.state.moreNow;
     // With energy in storage the spawn waits for the full body; without
     // it a small defender now beats a full one too late.
     // And with no enemy in the room there is time: a defender of one
@@ -1034,6 +1067,7 @@ export class DefenseProcess extends ColonyChild {
     ];
     if (this.state.inside) lines.push(`${this.state.inside as number} armed enemies are behind the rampart line: the fighters have left the line and fight beside the building the enemy is at.`);
     if (((this.state.fallback as number | undefined) ?? 0) > Game.time) lines.push(`Fallen back to the core: the enemy in the room outmatches our fighters by ${Tuning.FALLBACK_RATIO} to 1 or more and nothing could be killed at the line. Fighters stay by the tower and spawn until that has not been so for ${Tuning.FALLBACK_HOLD} ticks.`);
+    if (this.state.moreNow) lines.push(`${this.state.moreNow} ranged defenders more than the battle model asked for: with its number standing, nothing was hurt by more than its healing for ${Tuning.DEFENDERS_MORE_AFTER_TICKS} ticks at a time. Up to ${Tuning.DEFENDERS_MAX} defenders for each spawn.`);
     if (this.state.mark) lines.push(`Everyone in reach is firing on ${this.state.mark} to kill: together they do more than its healing.`);
     if (this.state.force && this.state.model) lines.push(`Fight played ahead: ${this.state.model}.`);
     if (this.state.force) lines.push(`Enemy force counted (seen here or next door in the last ${Tuning.SIEGE_MEMORY_TICKS} ticks): ${this.state.force}.`);

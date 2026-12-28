@@ -1557,6 +1557,15 @@ towers cannot hold (or no tower). `explain("Defense W24S27")` shows it.
   loose energy is collected, and below 2,000 in storage builders leave
   the stock to the tower. During the fight haulers and builders leave
   energy near the enemy or the wall lying.
+- **Defenders as large as the room can make, and more when the enemy
+  heals through them.** A close-combat or ranged defender takes the
+  whole body the spawn's energy allows: up to 25 ATTACK or 25
+  RANGED_ATTACK with as many MOVE (10 of each until change 0186). The
+  battle model below asks for up to 4. While that number stands, the
+  enemy is within reach and nothing has been hurt by more than its
+  healing for 100 ticks, one more ranged defender is ordered, and so
+  on up to 4 for each spawn of the room. `explain("Defense ROOM")`
+  says so.
 - **The fight is played ahead before defenders are made.** A small
   battle model (`src/combat/BattleSim.ts`) plays both sides tick by tick
   by the game's rules: all orders given on the same state, damage and

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Conduct } from "../../src/conduct/Conduct";
 import { Tuning } from "../../src/config/Tuning";
+import { Bodies } from "../../src/creeps/Bodies";
 import { CreepRunner } from "../../src/creeps/CreepRunner";
 import { Explain } from "../../src/kernel/Explain";
 import { Kernel } from "../../src/kernel/Kernel";
@@ -292,6 +293,52 @@ describe("block and outlast", () => {
     hunter.hitsMax = hunter.hits = 100000;
     run(sim, kernel, 2);
     expect(Memory.colonies!.W24S27.spawn.plug).toBeUndefined();
+  });
+});
+
+describe("an enemy that heals through the model's answer", () => {
+  it("orders one more ranged defender after a while with nothing worth firing on, up to the limit for its spawns", () => {
+    const { sim, kernel } = room();
+    sim.structures = sim.structures.filter((s) => s.structureType !== "tower");
+    sim.addStructure("spawn", 23, 25, 300);
+    for (const y of [23, 24, 25, 26, 27]) sim.addStructure("rampart", 32, y, 0).hits = 5000000;
+    // Four in a block heal each other four times over; the model has
+    // them in a row, where each is healed three times.
+    [[34, 24], [34, 25], [35, 24], [35, 25]].forEach(([x, y], i) => {
+      const h = sim.addCreep(`h${i}`, ["ranged_attack", "heal", "heal", "move"], x, y, "Raider");
+      h.hitsMax = h.hits = 100000;
+    });
+    // Nothing is made meanwhile: the count is the test's own.
+    const drain = (): void => {
+      for (const st of sim.structures) if (st.structureType === "spawn" && st.store) st.store.energy = 0;
+    };
+    drain();
+    run(sim, kernel, 3);
+    const asked = Memory.colonies!.W24S27.spawn.archer!.want;
+    expect(asked).toBeGreaterThan(0);
+    expect(asked).toBeLessThan(8);
+    for (let i = 0; i < asked; i++) {
+      const a = sim.addCreep(`a${i}`, Bodies.build("archer", Game.rooms.W24S27.energyCapacityAvailable), 32, 23 + i);
+      a.memory = { role: "defender", colony: "W24S27", req: "archer" };
+    }
+    for (let i = 0; i < 50; i++) {
+      drain();
+      run(sim, kernel, 1);
+    }
+    expect(Memory.colonies!.W24S27.spawn.archer!.want).toBe(asked);
+    for (let i = 0; i < Tuning.DEFENDERS_MORE_AFTER_TICKS; i++) {
+      drain();
+      run(sim, kernel, 1);
+    }
+    expect(Memory.colonies!.W24S27.spawn.archer!.want).toBe(asked + 1);
+    expect(Explain.explain(kernel, "Defense W24S27")).toContain("ranged defenders more than the battle model asked for");
+    // Not for an enemy that has gone out of reach.
+    for (const c of sim.creeps.filter((c) => c.name.startsWith("h"))) c.pos.x += 8;
+    for (let i = 0; i < 3 * Tuning.DEFENDERS_MORE_AFTER_TICKS; i++) {
+      drain();
+      run(sim, kernel, 1);
+    }
+    expect(Memory.colonies!.W24S27.spawn.archer!.want).toBeLessThanOrEqual(asked + 1);
   });
 });
 
