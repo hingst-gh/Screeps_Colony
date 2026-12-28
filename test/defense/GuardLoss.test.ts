@@ -18,10 +18,10 @@ describe("an Invader with more to it than its weapons", () => {
     expect(unit.body.slice(0, 2)).toEqual(["tough", "tough"]);
     expect(unit.tough).toBe(0.7);
     // Ten parts for 1,000 hit points: the boosted weapons are folded
-    // into one part each, and MOVE fills the rest.
+    // into one part each, with a MOVE for every other part.
     expect(unit.body.slice(-2)).toEqual(["attack", "ranged"]);
     expect(unit.body.length).toBe(10);
-    expect(unit.body.filter((p) => p === "move").length).toBe(6);
+    expect(unit.body.filter((p) => p === "move").length).toBe(4);
     // Without the padding it had 800 hits, or 600 with no TOUGH noted.
     expect(DefencePlan.raider({ ...boosted, tough: undefined, soak: undefined }, "e", 1, 1, true).hits).toBe(1000);
   });
