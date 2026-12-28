@@ -328,6 +328,11 @@ describe("SiegeProcess: a siege from start to finish", () => {
     expect(door!.y).toBeGreaterThanOrEqual(38);
     expect(first.length).toBeGreaterThan(0);
     for (const p of first) expect(Math.abs(p.y - door!.y), `came in at ${p.x},${p.y}`).toBeLessThanOrEqual(3);
+    // And the wall it then breaks first is the one that door was chosen for.
+    run(kernel, sim, 100, () => op()?.plan?.ways?.[0] !== undefined || Memory.siege === undefined);
+    const aim = op()?.aim;
+    expect(aim).toBeDefined();
+    expect(op()?.plan?.ways?.[0]?.wall, op()?.why).toBe(aim!.x * 50 + aim!.y);
   });
 
   // Seen in self-play with a route that could not be walked: squad after

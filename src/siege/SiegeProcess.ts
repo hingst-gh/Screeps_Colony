@@ -712,6 +712,11 @@ export class SiegeProcess extends Process {
     const first = EntryScore.choose(EntryScore.entries(facts.map, Arsenal.of(energy, 0))).best;
     if (first) op.doors = Object.fromEntries(Object.entries(EntryScore.doors(facts.map, first.stand)).map(([side, t]) => [side, { x: t.x, y: t.y }]));
     else delete op.doors;
+    // The wall the doors were chosen for is the one the squad breaks
+    // first: picked afresh after entering, with scores nearly equal, it
+    // was the other gap in both self-play rooms.
+    if (first) op.aim = { x: first.x, y: first.y };
+    else delete op.aim;
     if (met && hidden) d.why = `${d.why} (counting the defenders met there at tick ${met.at}: ${met.melee} a tick from the wall, ${met.shots} at range; none of that in sight now)`;
     const homeRoom = Game.rooms[home];
     if (!d.go && facts.safeMode === 0 && homeRoom && SiegeBoosts.service.ready(home)) {
@@ -1550,7 +1555,10 @@ export class SiegeProcess extends Process {
         const free = list.filter((e) => !guests.some((g) => Math.max(Math.abs(g.pos.x - e.x), Math.abs(g.pos.y - e.y)) <= 2));
         return free.length > 0 ? free : list;
       };
-      const { best, alternative } = EntryScore.choose(apart(vital.length > 0 ? vital : entries));
+      const offered = apart(vital.length > 0 ? vital : entries);
+      // On entering, the wall the crossing was chosen for comes first.
+      const aimed = !op.plan && op.aim ? offered.find((e) => e.x === op.aim!.x && e.y === op.aim!.y) ?? entries.find((e) => e.x === op.aim!.x && e.y === op.aim!.y) : undefined;
+      const { best, alternative } = EntryScore.choose(aimed ? [aimed, ...offered.filter((e) => e !== aimed)] : offered);
       if (!best) return this.set(room, op, "leave", "nothing more can be reached");
       op.plan = SiegeProcess.plan(best, alternative, op.entry);
       if (op.shoot) {
