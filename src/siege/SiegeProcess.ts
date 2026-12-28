@@ -1717,7 +1717,7 @@ export class SiegeProcess extends Process {
               // needs a gap more than one tile wide: the wall beside
               // the gap is broken first (or the gap itself again, where
               // the defender has built it back).
-              const wide = SiegeProcess.widen(op, EntryScore.entries(facts.map, arsenal, undefined, true), facts.map);
+              const wide = Tuning.SIEGE_WIDEN_GAPS ? SiegeProcess.widen(op, EntryScore.entries(facts.map, arsenal, undefined, true), facts.map) : undefined;
               if (wide === undefined) return home(file);
               if (wide === "open") {
                 this.decide(`${room}: the gap at ${op.gap.x},${op.gap.y} is ${Tuning.SIEGE_GAP_WIDTH} tiles wide; the squad goes through side by side and walks on to ${best.x},${best.y}`);

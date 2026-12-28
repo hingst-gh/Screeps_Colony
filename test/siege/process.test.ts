@@ -698,6 +698,7 @@ describe("SiegeProcess: a room behind two rings of wall", () => {
 describe("SiegeProcess: a second wall far behind the first", () => {
   afterEach(() => {
     refill = false;
+    (Tuning as { SIEGE_WIDEN_GAPS: boolean }).SIEGE_WIDEN_GAPS = false;
   });
   it("gathers the whole squad inside the gap before it walks on, and loses nobody", () => {
     const sim = world({ extensions: 100, spawns: 2 });
@@ -780,7 +781,33 @@ describe("SiegeProcess: a second wall far behind the first", () => {
   // The practice match against our own level 5 room: the first wall
   // fell, the next target lay far inside under two towers, the gap was
   // one tile wide. In file that walk cannot be healed, as a block it can.
+  it("with widening off (the default) goes home whole after the first tile instead", () => {
+    const sim = world({ extensions: 240, spawns: 3 });
+    for (let x = 16; x <= 44; x++) for (let y = 16; y <= 44; y++) if (x === 16 || x === 44 || y === 16 || y === 44) sim.addStructure("constructedWall", x, y, 0, TARGET).hits = 100_000;
+    sim.addStructure("tower", 31, 30, 1000, TARGET);
+    sim.addStructure("tower", 41, 30, 1000, TARGET);
+    refill = true;
+    (sim.remoteControllers.get(TARGET)! as unknown as { safeModeAvailable: number }).safeModeAvailable = 0;
+    const kernel = boot(sim);
+    run(kernel, sim, 5);
+    Memory.siege = { targets: { [TARGET]: { goal: "threat", at: Game.time } } };
+    const walls = (): number => sim.structures.filter((x) => x.pos.roomName === TARGET && x.structureType === "constructedWall").length;
+    const before = walls();
+    const names = new Set<string>();
+    let alive = 0;
+    run(kernel, sim, 1500, () => {
+      const mine = siegeCreeps(sim).filter((c) => c.body.length > 1);
+      for (const c of mine) names.add(c.name);
+      if (op()?.state === "fight") alive = mine.length;
+      return op()?.noWalk !== undefined && op()?.state === "wait";
+    });
+    expect(op()?.noWalk?.why).toMatch(/single file/);
+    expect(before - walls(), "one tile, and no more").toBe(1);
+    expect(sim.notifications.join("\n")).toMatch(/a wall is down, but the squad comes home/);
+    expect(alive, "nobody was lost").toBe(names.size);
+  });
   it("breaks the wall beside a gap it cannot pass in file, then goes through side by side", () => {
+    (Tuning as { SIEGE_WIDEN_GAPS: boolean }).SIEGE_WIDEN_GAPS = true; // off by default, see Tuning.ts
     const sim = world({ extensions: 240, spawns: 3 });
     for (let x = 16; x <= 44; x++) for (let y = 16; y <= 44; y++) if (x === 16 || x === 44 || y === 16 || y === 44) sim.addStructure("constructedWall", x, y, 0, TARGET).hits = 100_000;
     sim.addStructure("tower", 31, 30, 1000, TARGET);
