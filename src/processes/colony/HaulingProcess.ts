@@ -34,7 +34,14 @@ export class HaulingProcess extends ColonyChild {
       const siege = this.colony.siege !== undefined && this.colony.siege > Game.time;
       const needed = this.haulersNeeded(view);
       // A room that needs the second hauler only as a spare gets a small one.
-      const small = Tuning.HAULER_SMALL_SETS > 0 && needed === 1 && view.room.energyCapacityAvailable >= Tuning.HAULER_LARGE_FROM_CAPACITY && !siege;
+      // RULE: a room with storage never stands on one hauler. The count
+      // covers the sources and the upgraders, not the refilling of the
+      // spawn, extensions and towers, and one creep cannot be at both
+      // ends of the room. (Seen live: a level 5 room counted one hauler;
+      // for 325 ticks the source container stood full at 2,000, the
+      // upgraders' container at 0 and upgrading fell from 21 points a
+      // tick to between 1 and 10, until the backlog rule added one.)
+      const small = Tuning.HAULER_SMALL_SETS > 0 && needed === 1 && (view.room.energyCapacityAvailable >= Tuning.HAULER_LARGE_FROM_CAPACITY || view.storage !== undefined) && !siege;
       this.state.small = small ? 1 : 0;
       if (small) {
         ColonyStore.request(room, {
@@ -54,7 +61,10 @@ export class HaulingProcess extends ColonyChild {
       const loose = view.dropped.reduce((sum, r) => sum + r.amount, 0);
       // (Not when haulers have mostly been waiting: one busy tick among
       // idle ones is no backlog. Seen live: six idle haulers, a seventh ordered.)
-      const behind = loose >= Tuning.HAULER_BACKLOG && ((this.state.open as number) ?? 0) > 0 && ((this.state.parked as number) ?? 0) === 0 && ((this.state.idle as number | undefined) ?? 0) < 0.5;
+      // A source container full to the brim is the same sign, sooner:
+      // what the miner digs from then on falls beside it.
+      const brimful = view.sourceContainers.some((box) => box.store.getFreeCapacity(RESOURCE_ENERGY) === 0);
+      const behind = (loose >= Tuning.HAULER_BACKLOG || brimful) && ((this.state.open as number) ?? 0) > 0 && ((this.state.parked as number) ?? 0) === 0 && ((this.state.idle as number | undefined) ?? 0) < 0.5;
       if (behind) this.state.behind = Game.time;
       // It can be too high as well: the count assumes every source is
       // dug in full and all of it has to be carried, but workers load
@@ -105,7 +115,7 @@ export class HaulingProcess extends ColonyChild {
         reason:
           haulers.length === 0
             ? "no hauler alive"
-            : `${want} haulers can carry what the sources produce${trim ? ` (${trim} fewer than the walk asks for, since haulers stood waiting with nothing to move)` : ""}${besieged > 0 ? `, ${besieged} of them extra while an enemy force is near` : ""}${extra ? `, one of them extra because ${loose} energy lay uncollected while recipients waited` : ""}`,
+            : `${want} haulers can carry what the sources produce${trim ? ` (${trim} fewer than the walk asks for, since haulers stood waiting with nothing to move)` : ""}${besieged > 0 ? `, ${besieged} of them extra while an enemy force is near` : ""}${extra ? `, one of them extra because ${brimful && loose < Tuning.HAULER_BACKLOG ? "a source container stood full" : `${loose} energy lay uncollected`} while recipients waited` : ""}`,
       });
     }
 
