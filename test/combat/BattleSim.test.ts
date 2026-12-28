@@ -63,6 +63,16 @@ describe("choosing defenders by playing the fight", () => {
     expect(c.melee + c.ranged).toBeGreaterThan(0);
     expect(c.wins).toBe(true);
   });
+  it("kills a boosted ranged squad with a level 8 room's defenders, which a level 5 room's cannot touch", () => {
+    // Sim Lab, level 8: eight creeps of 15 RANGED_ATTACK, 15 HEAL and 10 TOUGH, all tier 3.
+    const quad = Array(8).fill({ attack: 0, ranged: 60, work: 0, heal: 60, hits: 5000, tough: 1000, soak: 0.3 });
+    const towers = [8, 8, 9, 10, 10, 12];
+    const small = DefencePlan.choose(quad, 4, 1800, towers, 10_000_000);
+    expect(small.wins).toBe(false);
+    const full = DefencePlan.choose(quad, 4, 12900, towers, 10_000_000);
+    expect(full.wins).toBe(true);
+    expect(full.ranged).toBeGreaterThan(0);
+  });
   it("says so when no mix can win", () => {
     const raid = Array(6).fill({ work: 20, attack: 0, ranged: 0, heal: 0 }).concat(Array(4).fill({ work: 0, attack: 0, ranged: 0, heal: 25 }));
     const c = DefencePlan.choose(raid, 2, 550, [18], 20000);

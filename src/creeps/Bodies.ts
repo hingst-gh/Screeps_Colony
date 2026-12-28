@@ -264,18 +264,21 @@ export class Bodies {
   }
 
   // Close-combat guard: one MOVE per ATTACK so it keeps full speed, up to
-  // 10 of each (1,300 energy).
+  // 25 of each (3,250 energy), the whole body.
   private static defender(energy: number): BodyPartConstant[] {
-    const sets = Math.min(10, Math.floor(energy / 130));
+    const sets = Math.min(25, Math.floor(energy / 130));
     return Bodies.repeat(["move", "attack"], sets);
   }
 
   // Ranged defender. One MOVE per RANGED_ATTACK (200 energy a set), up
-  // to 10 sets, so it keeps full speed off the roads: against close
-  // fighters range is the play, and it must be able to step back from
-  // them and still shoot.
+  // to 25 sets (5,000 energy), so it keeps full speed off the roads:
+  // against close fighters range is the play, and it must be able to
+  // step back from them and still shoot. (Both stopped at 10 sets until
+  // change 0186: a level 8 room then answered a boosted squad with
+  // defenders a level 5 room makes, and none could out-damage its
+  // healing.)
   private static archer(energy: number): BodyPartConstant[] {
-    const sets = Math.min(10, Math.floor(energy / 200));
+    const sets = Math.min(25, Math.floor(energy / 200));
     return [...Bodies.repeat(["move"], sets), ...Bodies.repeat(["ranged_attack"], sets)];
   }
 

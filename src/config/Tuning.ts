@@ -781,6 +781,10 @@ export const Tuning = {
   FLEE_SAFE_RANGE: 8,
   // Defenders are made when towers cannot hold the room alone.
   DEFENDERS_MAX: 4,
+  // With the defenders the battle model asked for all standing and no
+  // enemy hurt by more than its healing for this long, one more ranged
+  // defender is ordered, up to DEFENDERS_MAX for each spawn.
+  DEFENDERS_MORE_AFTER_TICKS: 100,
   // Defenders nobody wants any more are taken apart at the spawn after
   // this many quiet ticks.
   DEFENDERS_STAND_DOWN_TICKS: 300,
