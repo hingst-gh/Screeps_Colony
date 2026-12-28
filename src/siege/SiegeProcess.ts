@@ -788,7 +788,15 @@ export class SiegeProcess extends Process {
     if (m.safe === undefined) {
       const healers = active.filter((c) => c.body.some((p) => p.type === HEAL)).length;
       const worst = Math.max(...m.form.tiles.map((t) => EntryScore.damageAt(map, t)));
-      m.safe = worst <= (healers * healEach) / 3;
+      // And only a tile within two of the gap is in reach of healers
+      // still outside; further in, fire above what the one healer that
+      // follows next can mend is too much. With five healers the sum above covered the
+      // towers, the gathering tiles lay four past the gap, and the
+      // first wrecker stood there with nobody in reach (four practice
+      // runs: 870 to 990 a tick against 0 to 200, one wrecker dead).
+      const reach = Tuning.SIEGE_MUSTER_REACH;
+      const bare = m.form.tiles.some((t) => Math.max(Math.abs(t.x - gap.x), Math.abs(t.y - gap.y)) > reach && EntryScore.damageAt(map, t) > healEach);
+      m.safe = worst <= (healers * healEach) / 3 && !bare;
       if (!m.safe) this.decide(`${room}: no gathering inside the gap at ${gap.x},${gap.y}: the towers do ${Math.round(worst)} a tick there and the ${healers} healers mend ${Math.round((healers * healEach) / 3)} from outside`);
     }
     if (!m.safe) return "file";
@@ -1431,13 +1439,26 @@ export class SiegeProcess extends Process {
     // never get there.
     if (Tuning.SIEGE_COVER_WAY_OUT) {
       const arrived = all.filter((c) => c.pos.roomName === room && SiegeProcess.plainHealer(c) && !held.includes(c));
+      // So has one behind a healer that stands behind such a healer, and
+      // so on: with five healers the queue at the gap is longer than one.
+      for (let grown = true; grown; ) {
+        grown = false;
+        for (const h of held) {
+          if (!SiegeProcess.plainHealer(h) || arrived.includes(h) || !arrived.some((a) => a.pos.isNearTo(h.pos))) continue;
+          arrived.push(h);
+          grown = true;
+        }
+      }
       for (const c of [...held]) if (!SiegeProcess.plainHealer(c) && arrived.some((h) => h.pos.isNearTo(c.pos))) held.splice(held.indexOf(c), 1);
     }
     if (Tuning.SIEGE_COVER_WAY_OUT && held.some((c) => !SiegeProcess.plainHealer(c))) {
       for (const c of all) if (c.body.length > 1 && c.pos.roomName === room && c.memory.task?.t !== "travel" && SiegeProcess.plainHealer(c) && !held.includes(c)) held.push(c);
     }
     if (!target || !at || !op.brain || held.length < 2) return all;
-    const plan: SquadPlan = { ways: [], retreat: at };
+    // The strict order out is for boosted squads: unboosted ones leave
+    // under light fire or not at all, and two battle-model tests of
+    // theirs lose a creep with it.
+    const plan: SquadPlan = { ways: [], retreat: at, tight: !!op.tier };
     op.brain.retreating ??= op.why;
     const facts = SiegeScan.scan(target);
     const hostiles = target.find(FIND_HOSTILE_CREEPS).filter((c) => !SiegeTargets.friend(c.owner.username));
@@ -1855,6 +1876,7 @@ export class SiegeProcess extends Process {
       // Past a fallen wall the squad comes through a gap and walks on
       // under the towers: nobody walks away from the creep behind it.
       if ((op.fallen ?? 0) > 0) op.plan.file = true;
+      if (op.tier) op.plan.tight = true;
       // Only where the squad goes through in file. Where it gathered
       // inside the gap every creep had its tile, and where the gap is
       // being widened nobody goes through yet.

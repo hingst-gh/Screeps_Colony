@@ -1403,7 +1403,14 @@ export const Tuning = {
   SIEGE_COVER_WAY_OUT: true,
   // Healers a boosted squad takes along on top of those counted for the
   // wall, where it has to walk on from the first wall to the next.
+  // Leaving, a creep that cannot heal and is ahead of every healer waits
+  // until one is within this many tiles. 0 switches it off.
+  SIEGE_WAY_OUT_REACH: 1,
   SIEGE_WALK_SPARE_HEALERS: 2,
+  // Gathering inside a gap: a tile under tower fire further than this
+  // from the gap is out of reach of the healers still outside, and the
+  // squad does not gather there.
+  SIEGE_MUSTER_REACH: 2,
   SIEGE_LABS_RENEW: 1200,
   SIEGE_LABS_WAIT: 900,
   // Another wall than the cheapest is taken for a border only when the

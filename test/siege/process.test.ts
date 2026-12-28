@@ -1338,7 +1338,7 @@ describe("SiegeProcess: boosted", () => {
       const inside = mine.filter((c) => c.pos.roomName === TARGET);
       const o = op();
       // Called back once every creep is deep inside, at the first tower.
-      if (!called && o?.brain && inside.length >= 7 && inside.every((c) => c.pos.x >= 12)) {
+      if (!called && o?.brain && inside.length >= 7 && inside.length === mine.length && inside.every((c) => c.pos.x >= 12)) {
         o.brain.retreating = "called back for the test";
         called = Game.time;
       }
@@ -1348,16 +1348,16 @@ describe("SiegeProcess: boosted", () => {
         if (inside.length === 0 && !out) out = Game.time;
       }
       before = mine.map((c) => c.name);
-      return Memory.siege === undefined || (called > 0 && (out > 0 || Game.time - called > 120));
+      return Memory.siege === undefined || (called > 0 && (out > 0 || Game.time - called > 150));
     });
     aimAt = "nearest";
     refill = false;
     expect(called, "the squad got deep inside").toBeGreaterThan(0);
     expect(out, "and everybody came out").toBeGreaterThan(0);
     expect(dead, "nobody died on the way out").toBe(0);
-    // 36% before the healers went last; the weakest is now a wrecker that
-    // gets ahead of them.
-    expect(lowest).toBeGreaterThan(0.5);
+    // 36% before the healers went last, 56% while a wrecker could still
+    // get ahead of them, 71% now.
+    expect(lowest).toBeGreaterThan(0.6);
   });
 
   // Where practice matches had the squad a few ticks into the work, each
