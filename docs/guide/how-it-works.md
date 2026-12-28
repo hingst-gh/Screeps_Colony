@@ -1581,7 +1581,10 @@ towers cannot hold (or no tower). `explain("Defense W24S27")` shows it.
   masons are made, builders of up to 16 WORK (a builder has 5), and
   they get the safe tiles ahead of smaller builders; and towers with
   nothing to shoot and nobody to heal mend that rampart, 200 to 800 for
-  10 energy.
+  10 energy. So that this does not starve the spawns, a tower under
+  threat is served first only while it is under its fighting reserve of
+  500; above that the spawn and extensions come first, and a besieged
+  room with stock keeps two more haulers (change 0190).
 - **The fight is played ahead before defenders are made.** A small
   battle model (`src/combat/BattleSim.ts`) plays both sides tick by tick
   by the game's rules: all orders given on the same state, damage and
