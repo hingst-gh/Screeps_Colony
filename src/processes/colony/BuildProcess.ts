@@ -379,8 +379,21 @@ export class BuildProcess extends ColonyChild {
     if (view.storage && hub && (CONTROLLER_STRUCTURES[STRUCTURE_LINK][level] ?? 0) >= 2) {
       const controller = room.controller!;
       if (!this.colony.core) {
+        // A link or terminal that already touches storage keeps its
+        // tile: a base we did not lay out ourselves (taken over, or
+        // rebuilt by hand) has them. Without this the plan was only made
+        // once a nuke had removed the link, and put it on an extension's
+        // tile (Sim Lab, level 8).
+        const beside = (type: string): Structure | undefined => view.structures.find((x) => x.structureType === type && (x as OwnedStructure).my === true && x.pos.isNearTo(view.storage!));
+        const oldLink = beside(STRUCTURE_LINK);
+        const oldTerminal = beside(STRUCTURE_TERMINAL);
         const spots = Placement.coreSpots(view.storage.pos, hub, isFree);
-        if (spots.length > 0) {
+        if (oldLink) {
+          const tx = oldTerminal?.pos.x ?? spots[0]?.x;
+          const ty = oldTerminal?.pos.y ?? spots[0]?.y;
+          this.colony.core = { lx: oldLink.pos.x, ly: oldLink.pos.y, tx, ty };
+          this.decide(`The link standing at ${oldLink.pos.x},${oldLink.pos.y} beside storage keeps that tile in the plan`);
+        } else if (spots.length > 0) {
           this.colony.core = { lx: spots[0].x, ly: spots[0].y, tx: spots[1]?.x, ty: spots[1]?.y };
           this.decide(`Set aside ${spots[0].x},${spots[0].y} beside storage for its link${spots[1] ? ` and ${spots[1].x},${spots[1].y} for the terminal` : ""}`);
         }
