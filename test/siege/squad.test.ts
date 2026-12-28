@@ -97,6 +97,36 @@ describe("siege squad in the battle model", () => {
     expect(now.outcome.left[1]).toBe(8);
   });
 
+  // Seen in self-play: a creep already half dead was given the same
+  // eight ticks to close up, and died in five.
+  it("gives no time to close up to a creep that has little health left: those ticks count toward leaving", () => {
+    const start = (hurt: boolean): { battle: Battle; lead: Unit } => {
+      const units = SiegeSim.squad(Arsenal.of(5600, 0), { wreckers: 3, healers: 4, ranged: 1 }, { x: 19, y: 25 });
+      const lead = units.find((u) => BattleSim.parts(u, "work") > 0)!;
+      Object.assign(lead, { x: 24, y: 25 });
+      if (hurt) lead.hits = lead.body.length * 100 * 0.5;
+      return { battle: { units, towers: towers([33, 25]), ramparts: wallLine(300_000) }, lead };
+    };
+    const plan: SquadPlan = { ways: [way(25)], retreat, minHealers: 2 };
+    const run = (hurt: boolean, settled = true): string => {
+      const { battle, lead } = start(hurt);
+      const state = { ...SquadBrain.start(), toil: settled ? 100 : 0 };
+      const brain = SquadBrain.policy(plan, state);
+      // The tower hits the lead three ticks running; nobody is beside it.
+      for (let i = 0; i < 3; i++) {
+        brain(battle, 1);
+        lead.hits -= 400;
+      }
+      brain(battle, 1);
+      return `${state.retreating ?? "stays"} | ${state.log.join(" | ")}`;
+    };
+    expect(run(false)).toMatch(/^stays .*closing up/);
+    expect(run(true)).toMatch(/^healing has been below/);
+    // On arrival, before any work at the wall, a low dip is not a lost
+    // fight: the healers are a few steps behind.
+    expect(run(true, false)).toMatch(/^stays .*closing up/);
+  });
+
   // Seen in self-play at level 6: the ranged fighter stood beside a
   // rampart with a melee defender in it, lost 130 a tick more than the
   // squad healed, and after twelve ticks the whole squad went home from

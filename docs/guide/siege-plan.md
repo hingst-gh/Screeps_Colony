@@ -696,6 +696,54 @@ tiles from a rampart. Only where no tower fires, and without boosts only
 against low walls. Still not built: filing through the gap under tower
 fire, and moving as a two by two block.
 
+### What the practice matches against our own rooms changed (changes 195 to 208)
+
+Since December 27 the bot besieges its own level 5 and level 6 rooms in
+the Sim Lab, from a level 8 home. Each replay showed one fault, and each
+change below answers one:
+
+- **195:** the squad measures the defender's wall repair only from work
+  it really did at the wall, not from work it had ordered and not done.
+- **196:** in a passage one tile wide the squad walks as a column
+  instead of each kind of creep waiting for the other's rear.
+- **198:** in a column the ranged fighter stays behind the leading
+  wrecker. Border bouncing (section 15.1) ends when its creeps are
+  killed for less tower energy than they cost.
+- **199 to 201:** the squad crosses the border at the exit nearest on
+  foot to the wall it will break, breaks that wall first, and the wall
+  is chosen with the border in mind that the squad comes over. This is
+  the "which way in" of section 4, which until then looked only at the
+  wall and not at the walk to it.
+- **205:** after a wall has fallen, the walk to the next wall is judged
+  before it is made. Where one creep would lose more than half its hits
+  on the way, the squad goes home whole. And a struck creep with less
+  than 60% of its hits is given no time to "close up": those ticks count
+  toward leaving.
+- **206:** that 60% rule applies only once the squad has settled at the
+  wall; on arrival a struck creep may close up as before.
+- **207:** after a wall has fallen and the next one is a walk away, the
+  whole squad first gathers just inside the gap, each creep on a tile
+  of its own on the far side, as it does at the border. Only then is
+  the next wall chosen, and the walk is judged for a block (three
+  healers beside the creep that is hit) instead of a file (two). Where
+  even a block cannot be healed the squad goes home whole without
+  going through the gap, and it goes home when a creep falls below half
+  its hits while gathering. Where there is no room to gather, or it
+  takes over 40 ticks, the walk is judged as a file as before.
+
+- **208:** the practice match showed 207 losing a wrecker: a one-tile
+  gap lets one creep through a tick, and the first walked to the
+  gathering ground alone under 750 to 990 a tick. Now nobody goes in to
+  gather where the towers do more there than the healers mend at range
+  from outside; the walk is then judged as a file, as before 207.
+
+Where this stands: against the level 5 room the first wall falls
+without loss. Against the level 6 room the squad works at the wall but
+the wall outlasts it. Seen once and corrected: the gathering of change
+207. Not built: breaking a gap two or three tiles wide, so that a squad
+can pass a wall together under fire, and a check at the moment of
+marching that the oldest creep still has the ticks the wall needs.
+
 ## 12. The same list, read as the defender
 
 Every row above is also a test of our own rooms. What it says we should

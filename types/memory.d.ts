@@ -394,6 +394,11 @@ interface SiegeOpMemory {
   home?: string; // the colony that makes the squad
   stage?: string; // the room where the squad meets before going in
   doors?: { [side: number]: { x: number; y: number } }; // per border (1 top, 3 right, 5 bottom, 7 left): the tile just inside the exit nearest on foot to the wall to break
+  fallen?: number; // walls this siege has broken
+  gap?: { x: number; y: number }; // where the last wall fell
+  mustered?: number; // the count of fallen walls after which the squad last gathered inside the gap
+  muster?: { fallen: number; at: number; safe?: boolean; form: { since: number; tiles: Array<{ x: number; y: number }>; who: { [creep: string]: number } } }; // gathering inside the gap, while it lasts
+  noWalk?: { at: number; until: number; why: string }; // a wall fell and the walk to the next could not be healed: no squad goes in before `until`
   aims?: { [side: number]: { x: number; y: number } }; // per border: the wall its door was chosen for
   aim?: { x: number; y: number }; // the wall of the door the squad took: broken first on entering
   squad?: { w: number; h: number; r: number }; // wreckers, healers, ranged fighters wanted

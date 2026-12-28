@@ -691,6 +691,94 @@ describe("SiegeProcess: a room behind two rings of wall", () => {
   });
 });
 
+// Seen in self-play: the first wall fell, the next stood 19 tiles
+// further in, and the squad either walked there in single file and
+// died, or (since the walk is judged) went home. The owner's rule is
+// that no squad goes in one at a time: it gathers inside the gap first.
+describe("SiegeProcess: a second wall far behind the first", () => {
+  afterEach(() => {
+    refill = false;
+  });
+  it("gathers the whole squad inside the gap before it walks on, and loses nobody", () => {
+    const sim = world({ extensions: 100, spawns: 2 });
+    const ring = (x0: number, y0: number, x1: number, y1: number, type: string): void => {
+      for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) if (x === x0 || x === x1 || y === y0 || y === y1) sim.addStructure(type, x, y, 0, TARGET).hits = 300_000;
+    };
+    ring(28, 27, 37, 33, "rampart");
+    ring(10, 12, 46, 44, "constructedWall");
+    sim.addStructure("tower", 34, 30, 1000, TARGET);
+    refill = true; // the tower is kept fed
+    // No safe mode in hand, so no lone creep with CLAIM walks to the
+    // controller: this test is about the squad.
+    (sim.remoteControllers.get(TARGET)! as unknown as { safeModeAvailable: number }).safeModeAvailable = 0;
+    const kernel = boot(sim);
+    run(kernel, sim, 5);
+    Memory.siege = { targets: { [TARGET]: { goal: "threat", at: Game.time } } };
+    const names = new Set<string>();
+    let alive = 0;
+    let gathered: { gap: { x: number; y: number }; spread: number; inside: number; size: number } | undefined;
+    let mustering = false;
+    const took = run(kernel, sim, 6000, () => {
+      const mine = siegeCreeps(sim).filter((c) => c.body.length > 1);
+      for (const c of mine) names.add(c.name);
+      const o = op();
+      if (o?.state === "fight") alive = mine.length;
+      // The tick the gathering ends: where does everybody stand?
+      if (mustering && o && !o.muster && o.mustered !== undefined && !gathered && o.gap) {
+        const there = mine.filter((c) => c.pos.roomName === TARGET && !c.body.some((p) => ((p as { type?: string }).type ?? p) === "claim"));
+        const gap = o.gap;
+        const tower = { x: 34, y: 30 };
+        const far = (t: { x: number; y: number }): number => Math.max(Math.abs(t.x - tower.x), Math.abs(t.y - tower.y));
+        gathered = {
+          gap,
+          spread: Math.max(...there.flatMap((a) => there.map((b) => Math.max(Math.abs(a.pos.x - b.pos.x), Math.abs(a.pos.y - b.pos.y))))),
+          inside: there.filter((c) => far(c.pos) < far(gap)).length,
+          size: there.length,
+        };
+      }
+      mustering = o?.muster !== undefined;
+      return Memory.siege === undefined;
+    });
+    expect(gathered, "the squad gathered inside the gap").toBeDefined();
+    expect(gathered!.inside, "everybody stood on the far side of the gap").toBe(gathered!.size);
+    expect(gathered!.spread, "and close together").toBeLessThanOrEqual(5);
+    expect(took, Explain.explain(kernel, "Siege")).toBeLessThan(6000);
+    expect(sim.structures.some((x) => x.pos.roomName === TARGET && (x.structureType === "tower" || x.structureType === "spawn"))).toBe(false);
+    expect(sim.notifications.join("\n")).not.toMatch(/comes home/);
+    expect(alive, "nobody was lost").toBe(names.size);
+  });
+  // Seen in a practice match: the gathering ground lay under 750 to 990
+  // a tick, the squad filed through the one-tile gap to it, and the
+  // first wrecker through died four tiles in with its healers outside.
+  it("does not go in to gather where the towers do more inside the gap than healers mend from outside", () => {
+    const sim = world({ extensions: 100, spawns: 2 });
+    for (let x = 24; x <= 44; x++) for (let y = 20; y <= 40; y++) if (x === 24 || x === 44 || y === 20 || y === 40) sim.addStructure("constructedWall", x, y, 0, TARGET).hits = 300_000;
+    sim.addStructure("tower", 34, 30, 1000, TARGET);
+    refill = true;
+    (sim.remoteControllers.get(TARGET)! as unknown as { safeModeAvailable: number }).safeModeAvailable = 0;
+    const kernel = boot(sim);
+    run(kernel, sim, 5);
+    Memory.siege = { targets: { [TARGET]: { goal: "threat", at: Game.time } } };
+    const names = new Set<string>();
+    let alive = 0;
+    let gathering = 0;
+    let said = "";
+    const took = run(kernel, sim, 6000, () => {
+      const mine = siegeCreeps(sim).filter((c) => c.body.length > 1);
+      for (const c of mine) names.add(c.name);
+      if (op()?.state === "fight") alive = mine.length;
+      if (op()?.muster?.safe) gathering++;
+      const text = Explain.explain(kernel, "Siege");
+      if (/no gathering inside the gap/.test(text)) said = text;
+      return Memory.siege === undefined;
+    });
+    expect(took, Explain.explain(kernel, "Siege")).toBeLessThan(6000);
+    expect(said, "it said why it did not gather").toMatch(/no gathering inside the gap at \d+,\d+: the towers do \d+ a tick there and the \d+ healers mend \d+ from outside/);
+    expect(gathering).toBe(0);
+    expect(alive, "nobody was lost").toBe(names.size);
+  });
+});
+
 describe("SiegeProcess: going in again after pulling back", () => {
   afterEach(() => {
     refill = false;

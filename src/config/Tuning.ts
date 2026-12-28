@@ -1343,6 +1343,21 @@ export const Tuning = {
   // the same when the border to cross is chosen, and how many are tried.
   SIEGE_DOOR_COST_SLACK: 1.3,
   SIEGE_DOOR_CHOICES: 6,
+  // After a wall has fallen, a next wall up to this many tiles away is
+  // gone for without judging the walk.
+  // Time to close up is given only to a struck creep with at least
+  // this share of its hits left; below it the ticks count toward leaving.
+  SIEGE_CLOSE_HEALTH: 0.6,
+  // The squad counts as settled at a wall after this many orders to
+  // work at it (one per wrecker and tick): about ten ticks for three.
+  SIEGE_SETTLED_WORK: 30,
+  SIEGE_WALK_ON_FREE: 5,
+  // The walk is not made when the creep the towers pick would lose
+  // more than this share of the weakest body's hits on the way.
+  SIEGE_WALK_ON_HITS: 0.5,
+  // Gathering inside a gap is given up when a creep falls below this
+  // share of its hits.
+  SIEGE_MUSTER_ABORT: 0.5,
   // Another wall than the cheapest is taken for a border only when the
   // walk from that border is this many steps shorter.
   SIEGE_DOOR_STEPS_SAVED: 10,
