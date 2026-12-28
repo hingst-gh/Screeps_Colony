@@ -52,6 +52,27 @@ describe("SpawnChoice.pick", () => {
     if (d.action === "spawn") expect(d.request.key).toBe("hauler");
   });
 
+  it("makes one small creep from further down while the top wish waits for energy, but not ahead of an energy crew", () => {
+    const scout = { ...req("scout", "scout", 1, 57), role: "scout" as const };
+    const probe = { ...req("siege:W1N1:probe", "scout", 1, -10), role: "siege" as const };
+    const upgrader = { ...req("upgrader", "upgrader", 1, 40), role: "upgrader" as const };
+    const hauler = { ...req("hauler", "hauler", 1, 70), role: "hauler" as const };
+    // An upgrader waits for a full body: the probe at the bottom is made.
+    const d = SpawnChoice.pick([upgrader, probe], {}, 300, 1300, 5, true);
+    expect(d.action).toBe("spawn");
+    if (d.action === "spawn") {
+      expect(d.request.key).toBe("siege:W1N1:probe");
+      expect(d.fill?.key).toBe("upgrader");
+    }
+    // Not when not allowed (one was made in this wait already).
+    expect(SpawnChoice.pick([upgrader, probe], {}, 300, 1300, 5, false).action).toBe("wait");
+    // Never while an energy crew's wish waits.
+    expect(SpawnChoice.pick([hauler, probe, scout], {}, 300, 1300, 5, true).action).toBe("wait");
+    // Not a large creep: another upgrader-sized wish stays behind.
+    const builder = { ...req("builder", "worker", 1, 30), role: "builder" as const };
+    expect(SpawnChoice.pick([upgrader, builder], {}, 800, 1300, 5, true).action).toBe("wait");
+  });
+
   it("waits for a full-size body when the wish is not urgent", () => {
     const d = SpawnChoice.pick([req("hauler", "hauler", 1, 70)], {}, 300, 550, 0);
     expect(d.action).toBe("wait");

@@ -131,6 +131,10 @@ most important unfilled wish:
 
 Wishes at 90 or above spawn at once with whatever energy there is. Others
 wait until the room can afford the full-size body, for at most 150 ticks.
+While a spawn waits like that, it may make one small creep from further
+down the list (300 energy and 30 ticks at most), once for each wait, and
+never while the wish that waits belongs to a crew that brings energy in
+(change 0197).
 A creep close to dying of age no longer counts, so its replacement is
 ordered early. How early is worked out per creep: the time to build it,
 plus the walk to its work at its own speed, plus 15 ticks

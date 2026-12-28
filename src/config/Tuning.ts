@@ -68,6 +68,11 @@ export const Tuning = {
   // A wish that is only worth making at full size lets the next wish
   // go first after waiting this long without the energy arriving.
   FULL_SIZE_PATIENCE: 30,
+  // While a spawn waits for energy for its top wish, one creep from
+  // further down may be made if it costs no more than this and is done
+  // in this many ticks. Not when the wish that waits is an energy crew's.
+  SPAWN_FILL_ENERGY: 300,
+  SPAWN_FILL_TICKS: 30,
   // A replacement is ordered early enough to be built and walk to work
   // before the old creep dies (see creeps/Lifecycle.ts). This is the spare
   // time added on top, and the walk assumed for creeps that roam the room.
