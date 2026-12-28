@@ -230,7 +230,12 @@ export class SquadBrain {
           // Not against fighters that came out and stand beside it: they
           // follow, and every tick given away there costs health.
           const chased = battle.units.some((f) => f.side !== side && BattleSim.range(f, judged) <= 1 && battle.ramparts[f.x * 50 + f.y]?.side !== f.side);
-          if (short && !chased && could >= taken && (state.closing ?? 0) < Tuning.SIEGE_CLOSE_TICKS) {
+          // And only for a creep with health to spare: in self-play a
+          // ranged fighter beside a rampart fighter fell from 2,580 hits
+          // to nothing in five ticks of "closing up", and two more creeps
+          // went the same way before the squad left.
+          const sound = judged.hits >= judged.body.length * 100 * Tuning.SIEGE_CLOSE_HEALTH;
+          if (short && !chased && sound && could >= taken && (state.closing ?? 0) < Tuning.SIEGE_CLOSE_TICKS) {
             state.closing = (state.closing ?? 0) + 1;
             closeUp = judged;
             if (state.closing === 1) SquadBrain.say(state, `healing in reach is ${Math.round(healing)} under ${Math.round(taken)} damage a tick, with ${Math.round(could)} close by: closing up`);
