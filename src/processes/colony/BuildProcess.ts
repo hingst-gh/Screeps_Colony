@@ -815,6 +815,7 @@ export class BuildProcess extends ColonyChild {
     );
     const hub = this.colony.hub;
     if (hub) lines.push(`Storage is planned at ${hub.sx},${hub.sy}. Until it can be built (controller level 4), a container beside it at ${hub.x},${hub.y} is the colony's drop-off point.`);
+    if (this.state.masons) lines.push(`An armed enemy is breaking a rampart: ${Tuning.SIEGE_MASONS} masons (builders of up to 16 WORK) are wanted to mend it faster than it falls, while storage holds more than ${Tuning.WAR_STOCK_ENERGY}.`);
     lines.push("Places: source containers, the drop-off container and a controller container (stage 2), extensions, towers, ramparts over the spawn and towers (stage 2), then roads from the drop-off point to the sources, the controller and toward remote sources. Storage is built on its planned tile once the controller level allows one (level 4).");
     if (this.state.roads) lines.push(this.state.roads as string);
     if ((this.state.ringOpen as number) > 0) lines.push(`${this.state.ringOpen} tiles beside the controller still wait for a rampart, so that no enemy can stand there to block safe mode.`);
