@@ -1791,6 +1791,7 @@ export class SiegeProcess extends Process {
           if (m === "file") {
             // No room to gather, or no time: the walk is judged as the
             // file it will be.
+            op.filed = op.fallen;
             const file = SiegeProcess.walkOn(facts.map, active, best, each, false, soak);
             if (file) {
               // In file it cannot be done, as a block it can. A block
@@ -1817,6 +1818,14 @@ export class SiegeProcess extends Process {
       // Past a fallen wall the squad comes through a gap and walks on
       // under the towers: nobody walks away from the creep behind it.
       if ((op.fallen ?? 0) > 0) op.plan.file = true;
+      // Only where the squad goes through in file. Where it gathered
+      // inside the gap every creep had its tile, and where the gap is
+      // being widened nobody goes through yet.
+      // And only for a boosted squad: an unboosted one is let through
+      // in file only under light fire, where the few ticks of waiting
+      // at the gap cost more than the order gains (a test world's
+      // squad of nine needed a second squad with it).
+      if ((op.fallen ?? 0) > 0 && op.gap && op.filed === op.fallen && !widening && op.tier) op.plan.gap = { x: op.gap.x, y: op.gap.y };
       op.walled = !best.open;
       op.widening = widening;
       if (op.shoot) {

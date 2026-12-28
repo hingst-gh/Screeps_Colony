@@ -1259,7 +1259,11 @@ describe("SiegeProcess: boosted", () => {
     return sim;
   }
 
-  it("walks on from the first wall of the practice room as one body: under towers that aim at the least healed creep nobody falls below 60%", () => {
+  // "placed as in the match": where the creeps stood in a practice match
+  // six ticks after the wall fell, the ranged fighter on the far side of
+  // the gap. It went through last, two tiles behind the nearest healer,
+  // and fell to 57% here as it did there before it died.
+  it.each(["as they come", "placed as in the match"])("walks on from the first wall of the practice room as one body, %s: under towers that aim at the least healed creep nobody falls below 65%, the ranged fighter not below 80%", (how) => {
     const sim = practiceRoom();
     refill = true;
     aimAt = "exposed";
@@ -1272,13 +1276,27 @@ describe("SiegeProcess: boosted", () => {
     let dead = 0;
     let lowest = 1;
     let before: string[] = [];
+    let placed = false;
+    let fighter = 1;
     const took = run(kernel, sim, 6000, () => {
       const inside = siegeCreeps(sim).filter((c) => c.body.length > 1 && c.pos.roomName === TARGET);
       dead += before.filter((n) => sim.creeps.every((c) => c.name !== n)).length;
       before = inside.map((c) => c.name);
       // From the fall of the first wall on: the walk through the gap,
       // one tile wide, and on to the towers.
+      if (how === "placed as in the match" && !firstWall() && !placed) {
+        placed = true;
+        // Match tick 1,443 of the practice run on b6929d1, turned as the room is.
+        const at: Record<string, Array<[number, number]>> = { W: [[2, 7], [4, 9], [2, 9]], H: [[2, 8], [3, 8], [1, 7]], R: [[2, 10]] };
+        for (const c of inside) {
+          const parts = c.body as unknown as Part[];
+          const k = parts.some((q) => q.type === "work") ? "W" : parts.some((q) => q.type === "ranged_attack") ? "R" : "H";
+          const t = at[k].shift();
+          if (t) c.pos = new SimPos(t[0], t[1], TARGET);
+        }
+      }
       if (!firstWall()) for (const c of inside) lowest = Math.min(lowest, c.hits / c.hitsMax);
+      if (!firstWall() && placed !== (how === "as they come")) for (const c of inside) if ((c.body as unknown as Part[]).some((q) => q.type === "ranged_attack")) fighter = Math.min(fighter, c.hits / c.hitsMax);
       return Memory.siege === undefined;
     });
     aimAt = "nearest";
@@ -1287,7 +1305,8 @@ describe("SiegeProcess: boosted", () => {
     expect(took).toBeLessThan(6000);
     // Walking as a string the tail fell to 53% (2,671 of 5,000); held
     // together only after a jam, to 68%.
-    expect(lowest).toBeGreaterThan(0.75);
+    expect(lowest).toBeGreaterThan(how === "as they come" ? 0.75 : 0.65);
+    expect(fighter, "the ranged fighter").toBeGreaterThan(0.8);
     expect(sim.structures.some((x) => x.pos.roomName === TARGET && (x.structureType === "tower" || x.structureType === "spawn"))).toBe(false);
   });
 

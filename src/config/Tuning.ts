@@ -1385,6 +1385,11 @@ export const Tuning = {
   // beside it. The last steps to a creep's own tile are free.
   SIEGE_LEASH: true,
   SIEGE_LEASH_FREE: 2,
+  // Through the gap of a fallen wall: once this many creeps are through,
+  // the rest wait for the ranged fighter to go first. 0 switches it off.
+  SIEGE_FIGHTER_EARLY: 2,
+  SIEGE_FIGHTER_EARLY_REACH: 2,
+  SIEGE_FIGHTER_EARLY_TICKS: 12,
   SIEGE_LABS_RENEW: 1200,
   SIEGE_LABS_WAIT: 900,
   // Another wall than the cheapest is taken for a border only when the

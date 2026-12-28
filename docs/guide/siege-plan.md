@@ -696,7 +696,7 @@ tiles from a rampart. Only where no tower fires, and without boosts only
 against low walls. Still not built: filing through the gap under tower
 fire, and moving as a two by two block.
 
-### What the practice matches against our own rooms changed (changes 195 to 219)
+### What the practice matches against our own rooms changed (changes 195 to 220)
 
 Since December 27 the bot besieges its own level 5 and level 6 rooms in
 the Sim Lab, from a level 8 home. Each replay showed one fault, and each
@@ -777,6 +777,10 @@ change below answers one:
   each waited for a healer. A wrecker now goes where healers already
   wait. And the rule of 218 holds from the first step through the gap
   of a fallen wall, where the file strung out as before.
+- **220:** the first practice match a boosted squad won (six of seven
+  home; a second run lost three). In both the ranged fighter went
+  through the gap last, two tiles behind the nearest healer, and died.
+  A boosted squad in file now lets it through early.
 
 Where this stands: against the level 5 room an unboosted siege is
 refused before any creep is made. A boosted one breaks the first wall

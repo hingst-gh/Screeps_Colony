@@ -24,6 +24,7 @@ export interface SquadPlan {
   retreat: Tile; // where the squad goes when it withdraws
   drain?: Tile[]; // with no way in: where healers stand to draw the towers' fire
   minHealers?: number; // with fewer healers alive the squad withdraws
+  gap?: Tile; // the open tile of the fallen wall the way leads through
   file?: boolean; // the way leads through the gap of a fallen wall: nobody walks away from the creep behind it
   shoot?: boolean; // no wreckers: the ranged fighters are the front and shoot the wall from the `stand` tiles, two or three tiles off
 }
@@ -49,6 +50,7 @@ export interface SquadState {
   worked?: number; // wall damage our creeps were ordered to do since that look
   stuck: number; // ticks the wall has not weakened while we stood at it
   posts?: { wall: number; of: Record<string, number> }; // the front tile (x*50+y) each wrecker was given at the wall now worked on
+  early?: { gap: number; ticks: number }; // ticks the squad has waited at a gap for its ranged fighter to go through
   leash?: { far: number; at: number; leaving: boolean; wall?: number }; // the squad's summed distance to where it is going, and since when that has not shrunk
   lag?: { n: number; at: number }; // the wreckers' furthest distance to their tiles, and since when it has not shrunk
   wary?: Record<string, boolean>; // ranged fighters that were struck from a rampart and keep out of such reach from then on
@@ -296,6 +298,7 @@ export class SquadBrain {
       // nearer for a few ticks the rule rests for a tick, so that odd
       // ground cannot hold it for good.
       const band = [...mine.filter((u) => made(u, "heal") || made(u, "work") || made(u, "ranged"))];
+      let earlyCounted = false;
       const leashed = (u: Unit, to: Tile): boolean => {
         if (!Tuning.SIEGE_LEASH || plan.shoot || plan.drain || loose) return false;
         // Only where a squad is a file: after a jam in a narrow passage,
@@ -307,6 +310,34 @@ export class SquadBrain {
         const anchor = leaving ? plan.retreat : wallTile;
         if (!anchor || BattleSim.range(u, to) <= Tuning.SIEGE_LEASH_FREE) return false;
         const d = BattleSim.range(u, anchor);
+        // Through the one open tile of a fallen wall the ranged fighter
+        // goes early. It has the least healing of its own, and left to
+        // where the creeps happened to stand it went through last, two
+        // tiles behind the nearest healer, and the towers took it in
+        // both practice runs (690 to 1,080 a tick against 392). So once
+        // the first creeps are through, the rest wait for it.
+        if (Tuning.SIEGE_FIGHTER_EARLY > 0 && plan.gap && plan.file && !leaving && wallTile) {
+          const gap = plan.gap;
+          // Through: on the gap tile, or past it as seen from the gap
+          // toward the next wall.
+          const through = (m: { x: number; y: number }): boolean => (m.x === gap.x && m.y === gap.y) || (m.x - gap.x) * (wallTile.x - gap.x) + (m.y - gap.y) * (wallTile.y - gap.y) > 0;
+          // Only a fighter that stands at the gap is waited for.
+          const fighters = band.filter((m) => made(m, "ranged") && !made(m, "work") && !through(m) && BattleSim.range(m, gap) <= Tuning.SIEGE_FIGHTER_EARLY_REACH);
+          if (fighters.length > 0) {
+            if (fighters.some((f) => f.id === u.id)) return false;
+            if (!through(u) && band.filter(through).length >= Tuning.SIEGE_FIGHTER_EARLY) {
+              // A few ticks only: a fighter that does not take the gap
+              // is not waited for under fire.
+              const key = gap.x * 50 + gap.y;
+              if (state.early?.gap !== key) state.early = { gap: key, ticks: 0 };
+              if (!earlyCounted) {
+                earlyCounted = true;
+                state.early.ticks += 1;
+              }
+              if (state.early.ticks <= Tuning.SIEGE_FIGHTER_EARLY_TICKS) return true;
+            }
+          }
+        }
         const behind = band.filter((m) => m.id !== u.id && BattleSim.range(m, anchor) > d);
         return behind.length > 0 && !behind.some((m) => BattleSim.range(m, u) <= 1);
       };
