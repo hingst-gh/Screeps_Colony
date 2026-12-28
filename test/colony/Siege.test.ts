@@ -391,6 +391,15 @@ describe("mending the wall under fire", () => {
     // The tower has nothing worth a shot, so it mends.
     expect(tower.shots).toHaveLength(0);
     expect(near()).toBeGreaterThan(before);
+    // A mason with nothing under fire in its reach raises no other rampart.
+    const mason = sim.addCreep("mason1", Array(4).fill(["work", "carry", "move"]).flat(), 20, 30);
+    mason.memory = { role: "builder", colony: "W24S27", req: "mason" };
+    mason.store.energy = 200;
+    for (const c of sim.creeps.filter((c) => c.name.startsWith("shooter"))) c.pos.x = 45;
+    run(sim, kernel, 3);
+    expect(sim.structures.find((st) => st.id === mason.memory.task?.id)?.structureType).not.toBe("rampart");
+    for (const c of sim.creeps.filter((c) => c.name.startsWith("shooter"))) c.pos.x = 33;
+    run(sim, kernel, 1);
     // With little in storage neither happens.
     storage.store!.energy = 1000;
     const low = near();

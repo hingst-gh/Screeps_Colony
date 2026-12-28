@@ -130,7 +130,8 @@ export class BuildProcess extends ColonyChild {
     // (Sim Lab, level 8: a boosted squad nothing of ours could hurt took
     // 2,950 a tick off one rampart; six builders of 5 WORK, two of them
     // in reach, gave back 150.)
-    const armedHere = view.hostiles.some((h) => h.body.some((p) => p.type === ATTACK || p.type === RANGED_ATTACK || p.type === WORK));
+    const armedNow = view.hostiles.filter((h) => h.body.some((p) => p.type === ATTACK || p.type === RANGED_ATTACK || p.type === WORK));
+    const armedHere = armedNow.length > 0 && view.structures.some((s) => s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my && armedNow.some((h) => h.pos.getRangeTo(s) <= 3));
     if (siege && armedHere && !((view.room.controller?.safeMode ?? 0) > 0) && view.room.energyCapacityAvailable >= Tuning.SIEGE_MASON_CAPACITY && (view.storage?.store[RESOURCE_ENERGY] ?? 0) > Tuning.WAR_STOCK_ENERGY) {
       ColonyStore.request(room, {
         key: "mason",
