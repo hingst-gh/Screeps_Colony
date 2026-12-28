@@ -1,6 +1,6 @@
 import { Tuning } from "../config/Tuning";
 
-type Kind = "room" | "role" | "part";
+type Kind = "room" | "role" | "part" | "type" | "step";
 
 // Where the CPU goes: per colony, per kind of creep, and for the few
 // parts of a tick that belong to no one (reading Memory, walking).
@@ -30,6 +30,18 @@ export class CpuAccount {
   static add(kind: Kind, key: string, cost: number): void {
     const id = `${kind}:${key}`;
     CpuAccount.now.set(id, (CpuAccount.now.get(id) ?? 0) + cost);
+  }
+
+  // Times the steps of one process: call the returned function at the
+  // end of each step with its name. Booked as "step", shown by cpu().
+  // For finding which part of a costly process to make cheaper.
+  static laps(process: string): (step: string) => void {
+    let last = Game.cpu.getUsed();
+    return (step: string): void => {
+      const now = Game.cpu.getUsed();
+      CpuAccount.add("step", `${process}: ${step}`, now - last);
+      last = now;
+    };
   }
 
   static head(role: string): void {
@@ -106,6 +118,16 @@ export class CpuAccount {
         const n = CpuAccount.lastHeads.get(role) ?? 0;
         lines.push(`  ${role}: ${cost.toFixed(2)}${n > 0 ? ` for ${n}, ${(cost / n).toFixed(3)} each` : ""}`);
       }
+    }
+    const types = CpuAccount.list("type").filter(([, cost]) => cost >= 0.05);
+    if (types.length > 0) {
+      lines.push("By kind of process, all colonies together:");
+      for (const [type, cost] of types) lines.push(`  ${type}: ${cost.toFixed(2)}`);
+    }
+    const steps = CpuAccount.list("step").filter(([, cost]) => cost >= 0.02);
+    if (steps.length > 0) {
+      lines.push("Steps timed inside the costly ones, all colonies together:");
+      for (const [step, cost] of steps) lines.push(`  ${step}: ${cost.toFixed(2)}`);
     }
     for (const [part, cost] of CpuAccount.list("part")) lines.push(`${part[0].toUpperCase()}${part.slice(1)}: ${cost.toFixed(2)}.`);
     const more = CpuAccount.roomFor(colonies);

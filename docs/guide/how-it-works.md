@@ -1916,7 +1916,10 @@ and per creep; what reading Memory and walking cost; and how many more
 colonies like the present ones fit under the limit with a fifth of it
 kept free. The kernel and the creep runner report every piece as it
 runs, and the sums are averaged per tick, so a process that runs every
-tenth tick shows a tenth of its cost. The numbers live in the heap and
+tenth tick shows a tenth of its cost. It also lists what each kind of
+process costs over all colonies together (those above 0.05), and for a
+process that times its own steps, what each step costs: the outposts
+process does, because it is the costliest. The numbers live in the heap and
 are relearned after new code is loaded; the estimate of further
 colonies appears after 100 ticks.
 
