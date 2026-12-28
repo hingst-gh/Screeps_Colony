@@ -781,7 +781,9 @@ describe("SiegeProcess: a second wall far behind the first", () => {
   // The practice match against our own level 5 room: the first wall
   // fell, the next target lay far inside under two towers, the gap was
   // one tile wide. In file that walk cannot be healed, as a block it can.
-  it("with widening off (the default) goes home whole after the first tile instead", () => {
+  // The practice matches spent 54,000 energy a try on a first wall with
+  // nothing reachable behind it. The planner now looks past that wall.
+  it("makes no squad for a wall it can break when the walk to what lies behind cannot be healed", () => {
     const sim = world({ extensions: 240, spawns: 3 });
     for (let x = 16; x <= 44; x++) for (let y = 16; y <= 44; y++) if (x === 16 || x === 44 || y === 16 || y === 44) sim.addStructure("constructedWall", x, y, 0, TARGET).hits = 100_000;
     sim.addStructure("tower", 31, 30, 1000, TARGET);
@@ -791,20 +793,15 @@ describe("SiegeProcess: a second wall far behind the first", () => {
     const kernel = boot(sim);
     run(kernel, sim, 5);
     Memory.siege = { targets: { [TARGET]: { goal: "threat", at: Game.time } } };
-    const walls = (): number => sim.structures.filter((x) => x.pos.roomName === TARGET && x.structureType === "constructedWall").length;
-    const before = walls();
-    const names = new Set<string>();
-    let alive = 0;
+    let big = 0;
+    let why = "";
     run(kernel, sim, 1500, () => {
-      const mine = siegeCreeps(sim).filter((c) => c.body.length > 1);
-      for (const c of mine) names.add(c.name);
-      if (op()?.state === "fight") alive = mine.length;
-      return op()?.noWalk !== undefined && op()?.state === "wait";
+      big = Math.max(big, siegeCreeps(sim).filter((c) => c.body.some((p) => ((p as { type?: string }).type ?? p) === "work")).length);
+      if (/not what lies behind it/.test(op()?.why ?? "")) why = op()!.why!;
+      return false;
     });
-    expect(op()?.noWalk?.why).toMatch(/single file/);
-    expect(before - walls(), "one tile, and no more").toBe(1);
-    expect(sim.notifications.join("\n")).toMatch(/a wall is down, but the squad comes home/);
-    expect(alive, "nobody was lost").toBe(names.size);
+    expect(why).toMatch(/the wall at \d+,\d+ can be broken, but not what lies behind it: the next wall at \d+,\d+ is \d+ tiles further in, through the gap in single file/);
+    expect(big, "no wrecker was made").toBe(0);
   });
   it("breaks the wall beside a gap it cannot pass in file, then goes through side by side", () => {
     (Tuning as { SIEGE_WIDEN_GAPS: boolean }).SIEGE_WIDEN_GAPS = true; // off by default, see Tuning.ts
