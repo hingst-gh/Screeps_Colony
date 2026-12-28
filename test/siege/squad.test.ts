@@ -35,6 +35,22 @@ describe("siege squad in the battle model", () => {
     expect(state.mended, "nobody mended the wall, and the squad measured that").toBe(0);
   });
 
+  // Seen in self-play: the squad did 340 damage in 25 ticks and judged
+  // the wall "repaired as fast as it is broken". Work that was never
+  // done is not the defender's mending.
+  it("does not take its own late arrival for the defender's mending", () => {
+    const arsenal = Arsenal.of(5600, 0);
+    const units = SiegeSim.squad(arsenal, { wreckers: 3, healers: 2, ranged: 0 }, { x: 4, y: 25 });
+    // One wrecker is at the wall already; the rest have a long walk.
+    const first = units.find((u) => BattleSim.parts(u, "work") > 0)!;
+    first.x = 24;
+    first.y = 25;
+    const battle: Battle = { units, towers: [], ramparts: wallLine(3_000_000) };
+    const plan: SquadPlan = { ways: [way(25)], retreat, minHealers: 1 };
+    const { state } = SiegeSim.play(battle, plan, SiegeSim.defender(), Tuning.SIEGE_RESCORE_TICKS + 4);
+    expect(state.mended ?? 0, "nobody mended the wall").toBeLessThan(100);
+  });
+
   // Seen in self-play: one wrecker stood at the wall while its healers
   // were still three and four tiles back, and the squad went home whole
   // after three ticks, though it had the healing for that fire.
