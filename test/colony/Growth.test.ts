@@ -391,6 +391,41 @@ describe("links at controller level 5", () => {
     expect(unloaded).toBeGreaterThanOrEqual(0);
   }, 240000);
 
+  it("past what the links can feed, standard upgraders stand at the container and haulers fill it", () => {
+    const { sim, kernel } = scene(20, 32);
+    // Room for a full-size upgrader, which the links can feed one of.
+    for (let i = 0; i < 30; i++) sim.addStructure("extension", 2 + (i % 10) * 2, 44 + Math.floor(i / 10) * 2, 50);
+    run(sim, kernel, 100);
+    const plan = Memory.colonies!.W24S27.clink!;
+    const core = Memory.colonies!.W24S27.core!;
+    sim.sites = sim.sites.filter((s) => s.structureType !== "link");
+    sim.addStructure("link", core.lx, core.ly, 0);
+    const ctrlLink = sim.addStructure("link", plan.x, plan.y, 0);
+    // The container by the controller: stood up without waiting, like the links.
+    const planned = sim.sites.find((s) => s.structureType === "container" && s.pos.getRangeTo(sim.controller) <= 3);
+    if (planned) sim.sites = sim.sites.filter((s) => s !== planned);
+    const box = sim.structures.find((s) => s.structureType === "container" && s.pos.getRangeTo(sim.controller) <= 3) ?? sim.addStructure("container", planned!.pos.x, planned!.pos.y, 0);
+    const storage = sim.structures.find((s) => s.structureType === "storage")!;
+    let boxFilled = 0;
+    run(sim, kernel, 2500, () => {
+      if (sim.time % 50 === 0) storage.store!.energy = Math.max(storage.store!.energy, 120000);
+      for (const creep of sim.creeps.filter((c) => c.my)) {
+        const task = creep.memory.task;
+        if (task?.t === "transfer" && task.id === box.id) boxFilled++;
+      }
+    });
+    const far = (p: { x: number; y: number }, q: { x: number; y: number }): number => Math.max(Math.abs(p.x - q.x), Math.abs(p.y - q.y));
+    const ups = sim.creeps.filter((c) => c.my && c.memory.role === "upgrader");
+    const atBox = ups.filter((c) => c.memory.at && far(c.memory.at, box.pos) <= 1 && c.memory.feed === box.id);
+    expect(ctrlLink.id).not.toBe(box.id);
+    const text = Explain.explain(kernel, "Upgrade W24S27");
+    expect(text).toContain("more stand at the container by the controller");
+    expect(atBox.length).toBeGreaterThan(0);
+    expect(boxFilled).toBeGreaterThan(0);
+    // They work there: standing on their tile, upgrading.
+    expect(atBox.some((c) => far(c.pos, c.memory.at!) === 0)).toBe(true);
+  }, 240000);
+
   it("builds none when the controller is close: carrying is cheaper", () => {
     const { sim, kernel } = scene(34, 14);
     run(sim, kernel, 100);

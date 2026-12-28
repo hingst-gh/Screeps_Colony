@@ -53,12 +53,31 @@ export class UpgradeProcess extends ColonyChild {
     const spawn = view.spawns[0];
     const controller = view.room.controller!;
     let spots: { x: number; y: number }[] = [];
+    // Fed through links, the standard upgraders at the link are no more
+    // than the links can keep working.
+    const fedBy = view.controllerLink && view.hubLink ? UpgradePlan.linkFed(view.hubLink.pos.getRangeTo(view.controllerLink), works, Tuning.LINK_LOAD_TICKS) : undefined;
+    // RULE: what the links cannot carry, haulers carry. Past the links'
+    // limit a standard upgrader stands at the container by the
+    // controller and haulers fill that. (Seen live at W26S23: a budget
+    // of 36 WORK, the links 41 tiles apart feed one upgrader of 16, and
+    // the rest went to five small upgraders that walk for their own
+    // energy and added 5 points a tick between them.)
+    const second = fedBy !== undefined ? view.secondFeed : undefined;
+    let secondSpots: { x: number; y: number }[] = [];
     if (box) {
       const terrain = view.room.getTerrain();
       const from = spawn?.pos ?? box.pos;
       spots = UpgradePlan.spots(box.pos, controller.pos, (x, y) => x > 0 && x < 49 && y > 0 && y < 49 && terrain.get(x, y) !== TERRAIN_MASK_WALL)
         .sort((a, b) => Matcher.range(b, from) - Matcher.range(a, from) || a.x - b.x || a.y - b.y);
       spots = spots.slice(0, Math.max(1, spots.length - Tuning.UPGRADE_SPOTS_KEPT_FREE));
+      if (second && fedBy !== undefined) {
+        spots = spots.slice(0, fedBy);
+        const free = (x: number, y: number): boolean =>
+          x > 0 && x < 49 && y > 0 && y < 49 && terrain.get(x, y) !== TERRAIN_MASK_WALL && !(x === box.pos.x && y === box.pos.y) && !spots.some((s) => s.x === x && s.y === y);
+        secondSpots = UpgradePlan.spots(second.pos, controller.pos, free).sort((a, b) => Matcher.range(b, from) - Matcher.range(a, from) || a.x - b.x || a.y - b.y);
+        secondSpots = secondSpots.slice(0, Math.max(1, secondSpots.length - Tuning.UPGRADE_SPOTS_KEPT_FREE));
+        spots = [...spots, ...secondSpots];
+      }
     }
     // With storage the colony keeps a reserve in it; only what is above
     // that is spent on extra upgrading.
@@ -92,17 +111,15 @@ export class UpgradeProcess extends ColonyChild {
     this.state.reserve = reserve;
     this.state.reserveFull = full;
     this.state.capped = capped;
-    // Fed through links, the standard upgraders are no more than the
-    // links can keep working.
-    const fedBy = view.controllerLink && view.hubLink ? UpgradePlan.linkFed(view.hubLink.pos.getRangeTo(view.controllerLink), works, Tuning.LINK_LOAD_TICKS) : undefined;
     this.state.linkFed = fedBy ?? 0;
+    this.state.boxFed = secondSpots.length;
     // The reserve is a level in storage, so with storage standing only
     // what storage holds is weighed against it. Energy waiting in the
     // source containers and in the upgraders' own container is on its
     // way, not saved. (Seen live: storage at 0, 3,000 in containers,
     // and two more large upgraders ordered "over the reserve".)
     const weighed = view.storage ? view.storage.store[RESOURCE_ENERGY] : spare;
-    const crew = UpgradePlan.crew(weighed, capacity, works, box ? Math.min(spots.length, fedBy ?? spots.length) : 1, reserve, capped, typeof CONTROLLER_MAX_UPGRADE_PER_TICK === "number" ? CONTROLLER_MAX_UPGRADE_PER_TICK : 15, view.storage ? Tuning.STORAGE_SPEND_TICKS : Tuning.EXCESS_SPEND_TICKS, !!view.storage);
+    const crew = UpgradePlan.crew(weighed, capacity, works, box ? Math.min(spots.length, (fedBy ?? spots.length) + secondSpots.length) : 1, reserve, capped, typeof CONTROLLER_MAX_UPGRADE_PER_TICK === "number" ? CONTROLLER_MAX_UPGRADE_PER_TICK : 15, view.storage ? Tuning.STORAGE_SPEND_TICKS : Tuning.EXCESS_SPEND_TICKS, !!view.storage);
     // While building holds upgrading back, the upgraders' container gets
     // no energy, so no upgrader is ordered either: one would stand idle.
     // Those alive stay and use what is left.
@@ -205,7 +222,14 @@ export class UpgradeProcess extends ColonyChild {
       // Once its container stands, the standard upgrader takes energy
       // only from it, or from what lies right beside it. It does not go
       // looking elsewhere.
-      const only = box ? { x: box.pos.x, y: box.pos.y, range: 1 } : undefined;
+      // One that stands at the container past the links' limit takes
+      // from the container.
+      const at = creep.memory.at;
+      const mine = second && at && secondSpots.some((s) => s.x === at.x && s.y === at.y) ? second : box;
+      // Haulers fill the container for those marked so (HaulingProcess).
+      if (mine === second && second) creep.memory.feed = second.id;
+      else delete creep.memory.feed;
+      const only = mine ? { x: mine.pos.x, y: mine.pos.y, range: 1 } : undefined;
       WorkerDuties.assign(creep, view, ["upgrade"], { by: this.label, allowHarvest: allowHarvest && !box, only });
       const task = creep.memory.task;
       if (task?.t === "upgrade" && creep.memory.at && task.x === undefined) {
@@ -217,7 +241,9 @@ export class UpgradeProcess extends ColonyChild {
       // 15 WORK upgrader with one CARRY every fourth tick.
       if (task?.t === "upgrade") {
         const works = creep.body.filter((p) => p.type === WORK).length;
-        const feed = view.controllerLink ?? box;
+        // From its own store first; one that also touches the link takes
+        // from that while the container is empty.
+        const feed = mine && (mine.store[RESOURCE_ENERGY] > 0 || !view.controllerLink || !creep.pos.isNearTo(view.controllerLink)) ? mine : (view.controllerLink ?? box);
         if (feed && creep.store[RESOURCE_ENERGY] < 2 * works && feed.store[RESOURCE_ENERGY] > 0 && creep.pos.isNearTo(feed)) {
           if (creep.withdraw(feed, RESOURCE_ENERGY) === OK) this.state.topUps = ((this.state.topUps as number | undefined) ?? 0) + 1;
         }
@@ -309,7 +335,11 @@ export class UpgradeProcess extends ColonyChild {
       lines.push(`No upgraders are ordered for now: ${this.state.held} spawn, tower, extension or storage sites are waiting, and builders get the energy first. Upgraders already alive use what is left.`);
     }
     if (this.colony.labs && this.colony.labs.x >= 0) lines.push(`New standard upgraders are boosted when the room holds 30 of a compound per WORK part: GH (1.5 times the progress), GH2O (1.8), and at level 8 XGH2O (2). Boosted so far: ${this.state.boosted ?? 0}; at the labs now: ${this.state.boosting ?? 0}. A boosted one walks back to the labs at the end of its life and gets half the compound back (so far: ${this.state.returned ?? 0}).`);
-    if ((this.state.linkFed as number) > 0) lines.push(`Fed through links: they can keep ${this.state.linkFed} standard upgraders working, so no more than that are made. A standard upgrader takes energy and upgrades in the same tick.`);
+    if ((this.state.linkFed as number) > 0) lines.push(
+        (this.state.boxFed as number) > 0
+          ? `Fed through links: they can keep ${this.state.linkFed} standard upgraders working. Up to ${this.state.boxFed} more stand at the container by the controller, which haulers fill. A standard upgrader takes energy and upgrades in the same tick.`
+          : `Fed through links: they can keep ${this.state.linkFed} standard upgraders working, so no more than that are made. A standard upgrader takes energy and upgrades in the same tick.`,
+      );
     if (this.state.capped) lines.push("Level 8: the game lets a room put at most 15 energy a tick into its controller, so one standard upgrader is kept and no excess upgraders. That still counts toward the account's level, and it waits while the room holds less than its reserve. Unused energy goes to walls, the nuker, the power spawn, other rooms and the market.");
     lines.push(
       this.stage < 2

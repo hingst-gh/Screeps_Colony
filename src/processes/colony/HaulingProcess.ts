@@ -203,6 +203,19 @@ export class HaulingProcess extends ColonyChild {
             : "the upgraders' container",
       });
     }
+    // Past what the links can feed, standard upgraders stand at the
+    // container by the controller (UpgradeProcess), and haulers fill it.
+    const second = view.secondFeed;
+    const atSecond = second ? ColonyStore.byRole(this.roomName, "upgrader").filter((c) => c.memory.feed === second.id) : [];
+    if (second && atSecond.length > 0 && !kept && !rebuilding && !saving) {
+      demands.push({
+        id: second.id,
+        pos: second.pos,
+        need: second.store.getFreeCapacity(RESOURCE_ENERGY) - view.incoming(second.id),
+        priority: held ? 0 : 3,
+        what: "the upgraders' container, for those the links cannot feed",
+      });
+    }
     // The drop-off container takes what nobody else needs, so that source
     // containers are emptied toward the spawn.
     // The drop-off point is storage once it stands, and the container
@@ -487,7 +500,8 @@ export class HaulingProcess extends ColonyChild {
     // from 8,800 to 49,500, the spawn stood at 63 energy with 22
     // recipients waiting, and new upgraders came hundreds of ticks
     // late.) Excess upgraders fetch their own and are not counted.
-    const box = view.controllerLink ? undefined : view.controllerContainer;
+    const fedAtBox = view.secondFeed ? ColonyStore.byRole(this.roomName, "upgrader").filter((c) => c.memory.feed === view.secondFeed!.id) : undefined;
+    const box = view.controllerLink ? (fedAtBox && fedAtBox.length > 0 ? view.secondFeed : undefined) : view.controllerContainer;
     if (view.storage && box) {
       if (walks.d.box === undefined) {
         const path = view.storage.pos.findPathTo(box.pos, { ignoreCreeps: true, range: 1 });
@@ -497,8 +511,10 @@ export class HaulingProcess extends ColonyChild {
         const loaded = path.reduce((sum, step) => sum + (roads.has(step.x * 50 + step.y) ? 1 : terrain.get(step.x, step.y) === TERRAIN_MASK_SWAMP ? 10 : 2), 0);
         walks.d.box = path.length >= straight ? (path.length + loaded) / 2 + Tuning.REMOTE_TURNAROUND_TICKS / 2 : straight * Tuning.HAUL_DETOUR;
       }
-      const works = ColonyStore.byRole(this.roomName, "upgrader").reduce((sum, c) => sum + c.body.filter((b) => b.type === WORK).length, 0);
-      const own = view.sources.reduce((sum, src) => sum + (linkFed(src.id) ? 0 : 10), 0);
+      const works = (fedAtBox ?? ColonyStore.byRole(this.roomName, "upgrader")).reduce((sum, c) => sum + c.body.filter((b) => b.type === WORK).length, 0);
+      // Through links the first upgraders are fed already; what stands
+      // at the container is carried from storage in full.
+      const own = fedAtBox ? 0 : view.sources.reduce((sum, src) => sum + (linkFed(src.id) ? 0 : 10), 0);
       const fromStorage = Math.max(0, works - own);
       this.state.boxFlow = fromStorage;
       carryNeeded += fromStorage * 2 * walks.d.box;

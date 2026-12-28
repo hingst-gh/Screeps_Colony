@@ -53,6 +53,7 @@ interface CreepMemory {
   gone?: string; // set when the bot itself removes the creep, e.g. "made way"
   rest?: number; // remote miners: tick before which it does not put another load into building its container
   at?: { x: number; y: number }; // standard upgraders: the tile it stands on
+  feed?: string; // a standard upgrader past the links' limit: id of the container by the controller it is fed from
   idle?: number; // remote crew: the tick since which it has had no source to work
   retired?: boolean; // remote haulers: too old for another round trip, so staying home
   fled?: boolean; // remote crew: it left its source for armed enemies and has not gone back yet

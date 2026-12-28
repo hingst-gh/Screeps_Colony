@@ -1025,6 +1025,14 @@ working (two of 15 WORK at 21 tiles). A standard upgrader takes
 energy and upgrades in the same tick, so its WORK parts do not stand
 still every fourth tick to fetch (change 0084).
 
+**Past what the links can carry** (change 0203). A room with energy to
+spare gets more standard upgraders than the links can feed. They stand
+at the container by the controller, which is kept and mended for this
+until level 8, and haulers fill it from storage. Before, that budget
+went to small upgraders that walk for their own energy: at W26S23, with
+the links 41 tiles apart, five of them added 5 points a tick between
+them. `explain("Upgrade ROOM")` gives both numbers.
+
 `explain("Links W24S27")` shows the plan, or what has been sent.
 
 ## Level 6: terminal and the mineral
