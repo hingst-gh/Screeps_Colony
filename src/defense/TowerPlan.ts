@@ -32,6 +32,9 @@ export interface TowerOptions {
   // The enemy the defenders have picked to kill together: the towers
   // join in on it when their shot counts, ahead of any other target.
   prefer?: string;
+  // Heal only from energy above this: with an enemy present, what is
+  // below is kept for shots that count.
+  healAbove?: number;
 }
 export interface TowerOrder {
   tower: string;
@@ -126,7 +129,7 @@ export class TowerPlan {
         continue;
       }
       const friend = closest(wounded, [tower.pos]);
-      if (friend) {
+      if (friend && tower.energy > (options.healAbove ?? 0)) {
         orders.push({ tower: tower.id, action: "heal", target: friend.id });
         continue;
       }

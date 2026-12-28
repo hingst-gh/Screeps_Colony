@@ -363,7 +363,8 @@ describe("mending the wall under fire", () => {
     expect(builder.memory.task?.t).toBe("repair");
     expect(target?.pos.x).toBe(32);
     expect(Math.max(Math.abs(target!.pos.x - shooter.pos.x), Math.abs(target!.pos.y - shooter.pos.y))).toBeLessThanOrEqual(3);
-    // It stands its ground behind the wall, out of the shooter's reach.
+    // It stands on a tile of its own behind the wall, out of the shooter's reach.
+    expect([builder.pos.x, builder.pos.y]).toEqual([builder.memory.task!.x, builder.memory.task!.y]);
     expect(builder.pos.x).toBeLessThan(32);
     expect(Math.max(Math.abs(builder.pos.x - shooter.pos.x), Math.abs(builder.pos.y - shooter.pos.y))).toBeGreaterThan(3);
     expect(Math.max(Math.abs(builder.pos.x - target!.pos.x), Math.abs(builder.pos.y - target!.pos.y))).toBeLessThanOrEqual(3);

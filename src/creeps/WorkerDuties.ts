@@ -119,6 +119,47 @@ export class WorkerDuties {
     return undefined;
   }
 
+  // The tiles behind each room's rampart line, kept until the line changes.
+  private static insides: Record<string, { at: number; n: number; tiles: Set<number> }> = {};
+  private static behindLine(view: RoomView): Set<number> | undefined {
+    const wall = Memory.colonies?.[view.room.name]?.wall;
+    const spawn = view.spawns[0];
+    if (!wall || wall.t.length === 0 || !spawn) return undefined;
+    const kept = WorkerDuties.insides[view.room.name];
+    if (kept && kept.at === wall.at && kept.n === wall.t.length) return kept.tiles;
+    const terrain = view.room.getTerrain();
+    const line = new Set(wall.t);
+    const tiles = SiegePlan.inside(spawn.pos, line, (x, y) => terrain.get(x, y) !== TERRAIN_MASK_WALL);
+    for (const key of line) tiles.delete(key);
+    WorkerDuties.insides[view.room.name] = { at: wall.at, n: wall.t.length, tiles };
+    return tiles;
+  }
+
+  // Where to stand to mend a rampart an enemy is breaking: behind the
+  // line, within 3 tiles of the rampart, more than 3 from every armed
+  // enemy, on no building and no other creep. The nearest such tile.
+  static mendSpot(creep: Creep, view: RoomView, rampart: RoomPosition, armed: Creep[]): { x: number; y: number } | undefined {
+    const behind = WorkerDuties.behindLine(view);
+    if (!behind) return undefined;
+    const terrain = view.room.getTerrain();
+    let best: { x: number; y: number } | undefined;
+    let bestRange = Infinity;
+    for (let x = Math.max(1, rampart.x - 3); x <= Math.min(48, rampart.x + 3); x++) {
+      for (let y = Math.max(1, rampart.y - 3); y <= Math.min(48, rampart.y + 3); y++) {
+        if (!behind.has(x * 50 + y) || terrain.get(x, y) === TERRAIN_MASK_WALL) continue;
+        if (armed.some((h) => Math.max(Math.abs(h.pos.x - x), Math.abs(h.pos.y - y)) <= 3)) continue;
+        const range = Math.max(Math.abs(creep.pos.x - x), Math.abs(creep.pos.y - y));
+        if (range >= bestRange) continue;
+        if (view.structures.some((st) => st.pos.x === x && st.pos.y === y && st.structureType !== STRUCTURE_ROAD && st.structureType !== STRUCTURE_RAMPART && st.structureType !== STRUCTURE_CONTAINER)) continue;
+        if (range > 0 && view.myCreeps.some((c) => c.pos.x === x && c.pos.y === y)) continue;
+        if (range > 0 && view.myCreeps.some((c) => c.name !== creep.name && c.memory.task?.t === "repair" && c.memory.task.x === x && c.memory.task.y === y)) continue;
+        best = { x, y };
+        bestRange = range;
+      }
+    }
+    return best;
+  }
+
   private static deliver(creep: Creep, view: RoomView, duties: Duty[]): TaskMemory | undefined {
     for (const duty of duties) {
       const task = WorkerDuties.duty(duty, creep, view);
@@ -218,8 +259,16 @@ export class WorkerDuties {
           // and fell; their 30 WORK mend 3,000 a tick.)
           const armed = view.hostiles.filter((h) => h.body.some((p) => p.type === ATTACK || p.type === RANGED_ATTACK || p.type === WORK));
           const mine = view.structures.filter((s) => s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my && !WallPlan.retired(Memory.colonies?.[view.room.name], s.pos) && s.hits < s.hitsMax);
-          const pressed = mine.filter((s) => armed.some((h) => h.pos.getRangeTo(s) <= 3)).sort((a, b) => a.hits - b.hits || creep.pos.getRangeTo(a) - creep.pos.getRangeTo(b))[0];
-          if (pressed) return { t: "repair", id: pressed.id, why: "under siege: mending the rampart the enemy is breaking" };
+          // It is mended from a tile behind the line that no armed
+          // enemy reaches: more than 3 tiles from each of them. Where
+          // there is no such tile, it cannot be mended by hand. (Second
+          // replay: builders stood 3 tiles from a shooter, were shot,
+          // stepped away, came back, and lost their WORK parts.)
+          const under = mine.filter((s) => armed.some((h) => h.pos.getRangeTo(s) <= 3)).sort((a, b) => a.hits - b.hits || creep.pos.getRangeTo(a) - creep.pos.getRangeTo(b));
+          for (const pressed of under.slice(0, 3)) {
+            const spot = WorkerDuties.mendSpot(creep, view, pressed.pos, armed);
+            if (spot) return { t: "repair", id: pressed.id, x: spot.x, y: spot.y, why: "under siege: mending the rampart the enemy is breaking" };
+          }
           const hit = mine
             // With an enemy in the room, the one being taken down. In
             // a lull the line rises evenly: ramparts within one step

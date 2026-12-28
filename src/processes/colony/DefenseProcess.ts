@@ -305,7 +305,11 @@ export class DefenseProcess extends ColonyChild {
   private runTowers(view: RoomView, attackers: Attacker[], visitors: number, shielded: boolean, support: Record<string, number>): void {
     const towers = view.towers;
     if (towers.length === 0) return;
-    const wounded = attackers.length === 0 ? view.myCreeps.filter((c) => c.hits < c.hitsMax) : [];
+    // Towers that have nothing worth shooting heal, enemy or not: a
+    // builder or defender that was shot loses parts and stays useless
+    // for the rest of a siege otherwise. (Sim Lab, level 8: six builders
+    // without a WORK part left, while the towers stood silent.)
+    const wounded = view.myCreeps.filter((c) => c.hits < c.hitsMax);
     const rampartGoal = Tuning.RAMPART_HITS[view.room.controller?.level ?? 0] ?? 0;
     const repairs =
       visitors === 0
@@ -322,7 +326,7 @@ export class DefenseProcess extends ColonyChild {
       [...attackers, ...this.enemyOperators(view.room).map((p) => ({ id: p.id as string, pos: p.pos, hits: p.hits, power: true }))],
       wounded,
       repairs,
-      { shielded, support, prefer: this.markId },
+      { shielded, support, prefer: this.markId, healAbove: attackers.length > 0 ? Tuning.TOWER_REPAIR_RESERVE : 0 },
     );
     for (const order of orders) {
       const tower = Game.getObjectById(order.tower as Id<StructureTower>);

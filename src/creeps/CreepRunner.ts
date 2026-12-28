@@ -445,6 +445,12 @@ export class CreepRunner {
       case "repair": {
         const structure = target as Structure;
         if (energy === 0 || structure.hits >= structure.hitsMax) return "done";
+        // Mending a rampart under fire: from its own tile, out of the
+        // enemy's reach, and from nowhere else.
+        if (task.x !== undefined && task.y !== undefined && (creep.pos.x !== task.x || creep.pos.y !== task.y)) {
+          Mover.go(creep, new RoomPosition(task.x, task.y, structure.pos.roomName), 0);
+          return "busy";
+        }
         return CreepRunner.act(creep, creep.repair(structure), structure, 3, "busy");
       }
       case "upgrade": {
