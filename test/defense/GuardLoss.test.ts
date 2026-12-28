@@ -185,9 +185,19 @@ describe("guards in the simulator", () => {
     expect(guard, "no close fighter reached the room").toBeDefined();
     const raider = sim.creeps.find((c) => c.name === "raider")!;
     let said = "";
+    // The walk up to it is no chase: far off, or with the gap closing
+    // each tick, nothing is counted however long it takes.
+    for (let t = 0; t < 2 * Tuning.GUARD_CHASE_TICKS; t++) {
+      raider.pos.x = guard!.pos.x < 25 ? guard!.pos.x + 8 : guard!.pos.x - 8;
+      raider.pos.y = guard!.pos.y;
+      guard!.hits = Math.max(100, guard!.hits - 30);
+      run.run(1);
+    }
+    expect(Explain.explain(run.kernel, "Guard W21S27")).not.toContain("cannot get beside its target");
+    guard!.hits = guard!.hitsMax;
     for (let t = 0; t < 3 * Tuning.GUARD_CHASE_TICKS && !said.includes("cannot get beside its target"); t++) {
-      // The Invader keeps four tiles off, and the guard is hit each tick.
-      raider.pos.x = guard!.pos.x < 25 ? guard!.pos.x + 4 : guard!.pos.x - 4;
+      // The Invader keeps three tiles off, and the guard is hit each tick.
+      raider.pos.x = guard!.pos.x < 25 ? guard!.pos.x + 3 : guard!.pos.x - 3;
       raider.pos.y = guard!.pos.y;
       guard!.hits = Math.max(100, guard!.hits - 30);
       run.run(1);

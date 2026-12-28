@@ -57,7 +57,7 @@ interface CreepMemory {
   idle?: number; // remote crew: the tick since which it has had no source to work
   retired?: boolean; // remote haulers: too old for another round trip, so staying home
   fled?: boolean; // remote crew: it left its source for armed enemies and has not gone back yet
-  chase?: { id: string; t: number; h: number }; // guards with ATTACK: the target it has not got beside, since when, and its own hits then
+  chase?: { id: string; t: number; h: number; r?: number }; // guards with ATTACK: the target it has not got beside, since when, and its own hits then
   reach?: { id: string; ok: boolean; t: number }; // guards: whether the target can be walked to inside the room, and when that was looked at
   waited?: number; // remote haulers: ticks spent beside the source holding part of a load
   had?: number; // remote haulers: energy carried last tick, to count what they hand in

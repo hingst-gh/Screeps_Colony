@@ -636,23 +636,31 @@ export class GuardProcess extends ColonyChild {
         // (Seen live: an Invader that only shoots kept two to three
         // tiles from a guard for 60 ticks. The guard lost 48 hit points
         // a tick, dealt 14 to 20, and never turned back.)
+        // RULE: the count runs only while the target is within shooting
+        // range and no nearer than when the count began. The walk up to
+        // it is no chase, and neither is an enemy that comes closer.
+        // (Seen live: a guard was counted as beaten 12 ticks after it
+        // entered the room, one tick before it stood beside the Invader
+        // and four before it killed it.)
         const chase = creep.memory.chase;
-        if (enemy && (!chase || chase.id !== enemy.id)) creep.memory.chase = { id: enemy.id, t: Game.time, h: creep.hits };
-        else if (enemy && chase && Game.time - chase.t >= Tuning.GUARD_CHASE_TICKS) {
+        if (!enemy || range > 3) delete creep.memory.chase;
+        else if (!chase || chase.id !== enemy.id || range < (chase.r ?? range)) creep.memory.chase = { id: enemy.id, t: Game.time, h: creep.hits, r: range };
+        else if (Game.time - chase.t >= Tuning.GUARD_CHASE_TICKS) {
           const ours = (creep.room.find(FIND_MY_CREEPS) as Creep[]).filter((c) => c.memory.role === "guard");
           const shots = ours.reduce((sum, c) => sum + parts(c, RANGED_ATTACK), 0) * RANGED_ATTACK_POWER;
           const mended = enemies.reduce((sum, e) => sum + e.heal, 0) * HEAL_POWER;
           const losing = (chase.h - creep.hits) / (Game.time - chase.t);
           const kill = shots > mended ? enemy.hits / (shots - mended) : Infinity;
           const live = losing > 0 ? creep.hits / losing : Infinity;
-          if (kill > live) {
+          // Only when the shooting would kill it before old age does.
+          if (kill > live && live < (creep.ticksToLive ?? CREEP_LIFE_TIME)) {
             const lostTo = (this.state.lostTo ??= {}) as { [room: string]: { n: number; at: number } };
             const entry = (lostTo[creep.pos.roomName] ??= { n: 0, at: Game.time });
             entry.n++;
             entry.at = Game.time;
             this.decide(`${creep.name} cannot get beside its target in ${creep.pos.roomName} and is losing ${Math.round(losing)} hit points a tick to it: counted as a fight lost there, so a stronger squad is chosen`);
           }
-          creep.memory.chase = { id: enemy.id, t: Game.time, h: creep.hits };
+          creep.memory.chase = { id: enemy.id, t: Game.time, h: creep.hits, r: range };
         }
         // A fighter with HEAL parts of its own: out of reach a heal
         // costs it nothing (in reach the game lets it strike or heal,
