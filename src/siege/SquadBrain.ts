@@ -50,7 +50,7 @@ export interface SquadState {
   worked?: number; // wall damage our creeps were ordered to do since that look
   stuck: number; // ticks the wall has not weakened while we stood at it
   posts?: { wall: number; of: Record<string, number> }; // the front tile (x*50+y) each wrecker was given at the wall now worked on
-  early?: { gap: number; ticks: number }; // ticks the squad has waited at a gap for its ranged fighter to go through
+  early?: { gap: number; ticks: number; passed?: string[] }; // ticks the squad has waited at a gap for its ranged fighter to go through
   leash?: { far: number; at: number; leaving: boolean; wall?: number }; // the squad's summed distance to where it is going, and since when that has not shrunk
   lag?: { n: number; at: number }; // the wreckers' furthest distance to their tiles, and since when it has not shrunk
   wary?: Record<string, boolean>; // ranged fighters that were struck from a rampart and keep out of such reach from then on
@@ -321,20 +321,72 @@ export class SquadBrain {
           // Through: on the gap tile, or past it as seen from the gap
           // toward the next wall.
           const through = (m: { x: number; y: number }): boolean => (m.x === gap.x && m.y === gap.y) || (m.x - gap.x) * (wallTile.x - gap.x) + (m.y - gap.y) * (wallTile.y - gap.y) > 0;
-          // Only a fighter that stands at the gap is waited for.
-          const fighters = band.filter((m) => made(m, "ranged") && !made(m, "work") && !through(m) && BattleSim.range(m, gap) <= Tuning.SIEGE_FIGHTER_EARLY_REACH);
-          if (fighters.length > 0) {
-            if (fighters.some((f) => f.id === u.id)) return false;
-            if (!through(u) && band.filter(through).length >= Tuning.SIEGE_FIGHTER_EARLY) {
-              // A few ticks only: a fighter that does not take the gap
-              // is not waited for under fire.
-              const key = gap.x * 50 + gap.y;
-              if (state.early?.gap !== key) state.early = { gap: key, ticks: 0 };
+          if (Tuning.SIEGE_GAP_ORDER) {
+            // One creep a tick fits through. Left alone the three
+            // healers went first and the last wrecker walked five tiles
+            // behind them: struck at 750 to 1,080 a tick against 400, it
+            // died in three practice runs of four. So the order is set:
+            // a wrecker, a healer, then the others so that every creep
+            // that cannot heal has a healer next to it in the file and
+            // the last through is a healer.
+            const healer = (m: Unit): boolean => made(m, "heal") && !made(m, "work") && !made(m, "ranged");
+            let n = band.filter((m) => !healer(m)).length;
+            let h = band.length - n;
+            const head: boolean[] = []; // true: a healer's turn
+            if (n > 0) {
+              head.push(false);
+              n -= 1;
+            }
+            if (h > 1 && n > 0) {
+              head.push(true);
+              h -= 1;
+            }
+            const tail: boolean[] = [];
+            while (n > 0 || h > 0) {
+              if (h > 0) {
+                tail.push(true);
+                h -= 1;
+              }
+              if (n > 0) {
+                tail.push(false);
+                n -= 1;
+              }
+            }
+            const turns = [...head, ...tail.reverse()];
+            // Who has been through stays through: deeper in, "past the
+            // gap" as seen toward the wall of the moment says nothing.
+            const key = gap.x * 50 + gap.y;
+            if (state.early?.gap !== key) state.early = { gap: key, ticks: 0, passed: [] };
+            const early = state.early;
+            const passed = (early.passed ??= []);
+            for (const m of band) if (through(m) && !passed.includes(m.id)) passed.push(m.id);
+            const gone = (m: Unit): boolean => passed.includes(m.id);
+            const turn = early.ticks > Tuning.SIEGE_GAP_ORDER_TICKS ? undefined : turns[band.filter(gone).length];
+            const waiting = band.filter((m) => !gone(m) && BattleSim.range(m, gap) <= Tuning.SIEGE_GAP_ORDER_REACH);
+            if (turn !== undefined && !gone(u) && waiting.some((m) => healer(m) === turn)) {
+              if (healer(u) === turn) return false;
               if (!earlyCounted) {
                 earlyCounted = true;
-                state.early.ticks += 1;
+                early.ticks += 1;
               }
-              if (state.early.ticks <= Tuning.SIEGE_FIGHTER_EARLY_TICKS) return true;
+              if (early.ticks <= Tuning.SIEGE_GAP_ORDER_TICKS) return true;
+            }
+          } else {
+            // Only a fighter that stands at the gap is waited for.
+            const fighters = band.filter((m) => made(m, "ranged") && !made(m, "work") && !through(m) && BattleSim.range(m, gap) <= Tuning.SIEGE_FIGHTER_EARLY_REACH);
+            if (fighters.length > 0) {
+              if (fighters.some((f) => f.id === u.id)) return false;
+              if (!through(u) && band.filter(through).length >= Tuning.SIEGE_FIGHTER_EARLY) {
+                // A few ticks only: a fighter that does not take the gap
+                // is not waited for under fire.
+                const key = gap.x * 50 + gap.y;
+                if (state.early?.gap !== key) state.early = { gap: key, ticks: 0 };
+                if (!earlyCounted) {
+                  earlyCounted = true;
+                  state.early.ticks += 1;
+                }
+                if (state.early.ticks <= Tuning.SIEGE_FIGHTER_EARLY_TICKS) return true;
+              }
             }
           }
         }
@@ -492,7 +544,16 @@ export class SquadBrain {
         // A hurt front creep steps back behind the healers, where they
         // reach it, not all the way to where the squad came in.
         if (leaving) go(w, order, plan.retreat);
-        else if (closeUp?.id === w.id) go(w, order, besidePosts(healers.filter((h) => BattleSim.range(h, w) > 1), true) ?? plan.retreat, true);
+        else if (closeUp?.id === w.id) {
+          // One step from its own tile at the wall, with a healer beside
+          // that tile, the tile is the nearest place by the healers. A
+          // wrecker sent round a mate to its tile was called back from
+          // the last step every other tick, and stood struck between
+          // the two for good.
+          const own = way && !state.done ? wreckerSlot[w.id] : undefined;
+          const near = own !== undefined && BattleSim.range(w, own) <= 1 && healers.some((h) => BattleSim.range(h, own) <= 1);
+          go(w, order, near ? own : (besidePosts(healers.filter((h) => BattleSim.range(h, w) > 1), true) ?? plan.retreat), true);
+        }
         else if (state.resting[w.id]) go(w, order, besidePosts(Object.values(healerSlot).filter((t): t is Tile => t !== undefined), true) ?? plan.retreat, true);
         else if (way && !state.done) {
           const to = wreckerSlot[w.id] ?? slot(w, way.stand);
