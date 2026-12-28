@@ -396,6 +396,7 @@ interface SiegeOpMemory {
   doors?: { [side: number]: { x: number; y: number } }; // per border (1 top, 3 right, 5 bottom, 7 left): the tile just inside the exit nearest on foot to the wall to break
   fallen?: number; // walls this siege has broken
   gap?: { x: number; y: number }; // where the last wall fell
+  widening?: boolean; // the plan breaks the wall beside a gap; nobody goes through the gap meanwhile
   walled?: boolean; // the plan's first target is a wall or rampart, not a building standing open
   gaps?: { since: number; tiles: Array<{ x: number; y: number }> }; // every wall tile this fight has broken
   mustered?: number; // the count of fallen walls after which the squad last gathered inside the gap

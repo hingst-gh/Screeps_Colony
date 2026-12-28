@@ -696,7 +696,7 @@ tiles from a rampart. Only where no tower fires, and without boosts only
 against low walls. Still not built: filing through the gap under tower
 fire, and moving as a two by two block.
 
-### What the practice matches against our own rooms changed (changes 195 to 210)
+### What the practice matches against our own rooms changed (changes 195 to 211)
 
 Since December 27 the bot besieges its own level 5 and level 6 rooms in
 the Sim Lab, from a level 8 home. Each replay showed one fault, and each
@@ -742,6 +742,10 @@ change below answers one:
   tiles side by side are open, and goes through two abreast. A tile the
   defender builds back is broken again; after six walls in one fight
   the squad goes home.
+
+- **211:** while the wall beside a gap is being broken, nobody goes
+  through the gap: orders to move away from the places at the wall are
+  dropped. A ranged fighter had gone through alone and died.
 
 Where this stands: against the level 5 room the first wall falls
 without loss. Against the level 6 room the squad works at the wall but
