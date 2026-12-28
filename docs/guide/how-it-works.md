@@ -1773,6 +1773,12 @@ with the others in view and gives the move orders.
 - **A room's cost map** (roads, tiles closed by buildings and by sites of
   buildings) is worked out once and kept 50 ticks (`RoomCosts.ts`). A
   walk that stays inside a room never uses the exit tiles.
+- **Work just across a border.** A creep may build from three tiles
+  away, but only in its own room. So "within three" of a target in the
+  room next door is cut to what lies inside that room and off its exit
+  tiles, and a creep working from an exit tile steps in (change 0202).
+  Before, haulers stood loaded one tile short of the border until they
+  died.
 
 Measured in the traffic test world (`test/movement/Traffic.test.ts`: a
 wall with one gate, a road, idle creeps about, another player's creep on

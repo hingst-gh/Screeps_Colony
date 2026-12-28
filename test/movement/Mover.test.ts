@@ -242,6 +242,29 @@ describe("crossing a room border", () => {
     expect(seen.slice(first).some((s) => s.startsWith("W2N1"))).toBe(false);
   });
 
+  it("crosses the border for work just inside the next room, and does not work from the exit tile", () => {
+    const grid = new Grid(rooms());
+    const a = grid.add("a", 48, 5, "W2N1", ["work", "carry", "move"]);
+    const site = new GridPos(1, 5, "W1N1");
+    const seen: string[] = [];
+    let worked = 0;
+    for (let t = 0; t < 30; t++) {
+      // As the creep runner does it: work when the game allows, walk when not.
+      const inRange = a.pos.roomName === site.roomName && a.pos.getRangeTo(site) <= 3;
+      const onEdge = a.pos.x === 0 || a.pos.x === 49 || a.pos.y === 0 || a.pos.y === 49;
+      if (inRange) worked++;
+      if (!inRange || onEdge) Mover.go(a as unknown as Creep, site as unknown as RoomPosition, 3);
+      Mover.settle();
+      grid.tick();
+      seen.push(`${a.pos.roomName}:${a.pos.x},${a.pos.y}`);
+    }
+    expect(a.pos.roomName).toBe("W1N1");
+    expect(a.pos.x).toBeGreaterThan(0);
+    expect(worked).toBeGreaterThan(20);
+    const first = seen.findIndex((x) => x.startsWith("W1N1"));
+    expect(seen.slice(first).some((x) => x.startsWith("W2N1"))).toBe(false);
+  });
+
   it("a stream of haulers both ways over one border keeps flowing", () => {
     const grid = new Grid(rooms());
     const crew: Array<{ c: GridCreep; home: GridPos; away: GridPos; toAway: boolean; trips: number }> = [];
