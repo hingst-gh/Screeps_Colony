@@ -159,10 +159,16 @@ export class Playbooks {
           // from range 3 if it can, and goes for the others first.
           const armed = (f: Unit): boolean => BattleSim.parts(f, "attack") > 0;
           const pool = open.length > 0 ? open : foes;
-          const lame = pool.filter((f) => armed(f) && Playbooks.slowed(battle, f));
+          const shoots = BattleSim.parts(u, "ranged") > 0;
+          // RULE: a creep that shoots and cannot strike keeps away from
+          // every close fighter, slowed or not, as the game's Invaders
+          // do. (Seen live: an Invader of 3 RANGED_ATTACK stayed two to
+          // three tiles from a guard for 60 ticks; the guard's 6 ATTACK
+          // never reached it.)
+          const shy = shoots && !armed(u);
+          const lame = pool.filter((f) => armed(f) && (shy || Playbooks.slowed(battle, f)));
           const prey = Playbooks.nearest(u, pool.filter((f) => !lame.includes(f)));
           const threat = Playbooks.nearest(u, lame);
-          const shoots = BattleSim.parts(u, "ranged") > 0;
           if (threat && BattleSim.range(u, threat) < (shoots ? 3 : 2) && (shoots || prey)) {
             order.move = { x: u.x + (u.x - threat.x) * 5, y: u.y + (u.y - threat.y) * 5 };
             delete order.attack;

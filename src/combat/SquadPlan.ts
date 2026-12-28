@@ -241,7 +241,9 @@ export class SquadPlan {
     // its ATTACK parts unused. The model had it winning.)
     // Only squads that lean on close fighters: one of ranged guards and
     // healers has nothing a shooter can step away from.
-    if (!first.wins || habit === "dodge" || mix.defender === 0 || !enemies.some((r) => r.ranged > 0 && r.attack === 0)) return first;
+    // A guard carries ATTACK as well and is stepped away from just the
+    // same. (Seen live: a guard of 6 ATTACK and 2 RANGED_ATTACK.)
+    if (!first.wins || habit === "dodge" || mix.defender + mix.guard === 0 || !enemies.some((r) => r.ranged > 0 && r.attack === 0)) return first;
     const second = once("dodge");
     // A shooter that only gets away costs nothing; one that kills does.
     if (!second.wins && second.lost > first.lost) return second;

@@ -51,9 +51,31 @@ describe("the cheapest squad that wins", () => {
     const c = SquadPlan.choose(small, 5600);
     expect(c.wins).toBe(true);
     expect(c.size).toBe(1);
-    expect(c.cost).toBeLessThan(600); // a full guard there costs 3,540
+    // The Invader only shoots, so it keeps away from a close fighter:
+    // a small ranged guard is sent. A full guard there costs 3,540.
+    expect(c.cost).toBeLessThan(1000);
+    expect(c.mix.archer).toBe(1);
     expect(c.text).toContain("at full size");
     expect(SquadPlan.play(small, c.mix, c.forms, "chase").wins).toBe(true);
+    expect(SquadPlan.play(small, c.mix, c.forms, "dodge").wins).toBe(true);
+  });
+
+  // Seen live in W25S21, ticks 75831812 to 75831878: one guard (5 TOUGH,
+  // 14 MOVE, 6 ATTACK, 2 RANGED_ATTACK, 1 HEAL) killed the first Invader
+  // and then chased the second, which only shoots, until it died.
+  const kiter: Raider[] = [
+    { attack: 1, ranged: 1, work: 1, heal: 0, hits: 1000, tough: 200, soak: 0.7 },
+    { attack: 0, ranged: 6, work: 0, heal: 0, hits: 1000, tough: 200, soak: 0.7 },
+  ];
+
+  it("does not send a lone close fighter after an Invader that shoots and keeps its distance", () => {
+    const lone = { guard: 1, defender: 0, archer: 0, medic: 0 };
+    const full = SquadPlan.choose(kiter, 1800, 1, "chase", ["guard"]);
+    expect(SquadPlan.play(kiter, lone, full.forms, "dodge").wins).toBe(false);
+    const c = SquadPlan.choose(kiter, 1800);
+    expect(c.wins).toBe(true);
+    expect(c.mix.archer + c.mix.medic).toBeGreaterThan(0);
+    expect(SquadPlan.play(kiter, c.mix, c.forms, "dodge").wins).toBe(true);
   });
 
   it("keeps to the kinds it is held to", () => {
