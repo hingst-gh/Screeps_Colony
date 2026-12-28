@@ -260,6 +260,46 @@ describe("SiegeProcess: a siege from start to finish", () => {
     expect(kernel.lastTick.crashed).toBe(0);
   });
 
+  // Seen in self-play: the only way from the door to the wall was a
+  // passage two tiles wide, then one. Wreckers and healers each waited
+  // for the other's rear, the squad stood 25 ticks under two towers six
+  // tiles from the wall, and left without a blow struck.
+  it("walks a passage one tile wide to the wall as a column, and works at it", () => {
+    const sim = world({ tower: true, extensions: 100, spawns: 2 });
+    sim.solid = true;
+    const rock = (x: number, y: number): void => void sim.walls.add(`${TARGET}:${x},${y}`);
+    for (let y = 1; y <= 48; y++) {
+      if (y !== 24 && y !== 25) rock(0, y);
+      for (let x = 1; x <= 18; x++) if (!(y === 25 || (y === 24 && x <= 9))) rock(x, y);
+    }
+    const kernel = boot(sim);
+    run(kernel, sim, 5);
+    Memory.siege = { targets: { [TARGET]: { goal: "threat", at: Game.time } } };
+    let inAt = 0;
+    let workAt = 0;
+    let pulledBack = false;
+    let wonAt = 0;
+    const took = run(kernel, sim, 4000, () => {
+      const inside = siegeCreeps(sim).filter((c) => c.body.length > 1 && c.pos.roomName === TARGET);
+      if (!inAt && inside.length > 0) inAt = Game.time;
+      const wall = sim.structures.find((x) => x.structureType === "rampart" && x.pos.roomName === TARGET);
+      if (inAt && !workAt && (!wall || wall.hits < 20_000)) workAt = Game.time;
+      if (inAt && op()?.state === "march") pulledBack = true;
+      if (inAt && !wonAt && !sim.structures.some((x) => x.pos.roomName === TARGET && (x.structureType === "tower" || x.structureType === "spawn"))) wonAt = Game.time;
+      return Memory.siege === undefined || (inAt > 0 && Game.time - inAt > 400);
+    });
+    expect(inAt, Explain.explain(kernel, "Siege")).toBeGreaterThan(0);
+    // 18 tiles of passage and 12 more to the wall: a column of ten is
+    // there and at work well inside 70 ticks.
+    expect(workAt, Explain.explain(kernel, "Siege")).toBeGreaterThan(0);
+    expect(workAt - inAt).toBeLessThan(70);
+    expect(pulledBack, "it did not pull back from the passage").toBe(false);
+    // Won: the tower and the spawn are gone, within 100 ticks of going in.
+    expect(wonAt, Explain.explain(kernel, "Siege")).toBeGreaterThan(0);
+    expect(wonAt - inAt).toBeLessThan(100);
+    expect(took).toBeLessThan(4000);
+  });
+
   // Seen in self-play with a route that could not be walked: squad after
   // squad was made until the budget was gone, and nobody ever arrived.
   // Seen in self-play: the waiting squad stood between the spawn and the

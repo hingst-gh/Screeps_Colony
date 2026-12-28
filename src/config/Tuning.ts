@@ -1253,6 +1253,11 @@ export const Tuning = {
   // wreckers have come no nearer to their tiles for this many ticks, the
   // others are in their way and go on ahead until the wreckers move.
   SIEGE_JAM_TICKS: 4,
+  // How much nearer to its place a squad creep may be than the furthest
+  // creep of the other kind, in tiles for each creep of the squad: a
+  // squad in a passage one tile wide is a column of that length. Used
+  // only after the squad has jammed once. 0 is the old rule.
+  SIEGE_COLUMN_SHARE: 1,
   // A ranged fighter steps up to an unarmed creep in the open only when
   // it is this near to one of the squad.
   SIEGE_STEP_UP_RANGE: 5,
