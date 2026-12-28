@@ -1355,6 +1355,12 @@ export const Tuning = {
   // The walk is not made when the creep the towers pick would lose
   // more than this share of the weakest body's hits on the way.
   SIEGE_WALK_ON_HITS: 0.5,
+  // OFF. Widening a gap and going through it as a block. In the
+  // practice match the gap was widened to two tiles as planned, but the
+  // squad then walked on in a string with a healer at its head instead
+  // of side by side, and lost two of nine. Until a squad can walk in
+  // formation, a walk that cannot be healed in file sends it home whole.
+  SIEGE_WIDEN_GAPS: false,
   // A squad that must pass a gap under fire it cannot take in file
   // breaks the wall beside the gap first, until the gap is this wide.
   SIEGE_GAP_WIDTH: 2,

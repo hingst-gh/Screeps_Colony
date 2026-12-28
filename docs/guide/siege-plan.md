@@ -696,7 +696,7 @@ tiles from a rampart. Only where no tower fires, and without boosts only
 against low walls. Still not built: filing through the gap under tower
 fire, and moving as a two by two block.
 
-### What the practice matches against our own rooms changed (changes 195 to 211)
+### What the practice matches against our own rooms changed (changes 195 to 212)
 
 Since December 27 the bot besieges its own level 5 and level 6 rooms in
 the Sim Lab, from a level 8 home. Each replay showed one fault, and each
@@ -747,11 +747,20 @@ change below answers one:
   through the gap: orders to move away from the places at the wall are
   dropped. A ranged fighter had gone through alone and died.
 
+- **212:** the practice match showed the widened gap working and the
+  walk after it failing: the squad went through in a string with a
+  healer at its head and lost two of nine. Widening and walking through
+  is switched off (one setting); the squad goes home whole after the
+  first wall again.
+
 Where this stands: against the level 5 room the first wall falls
-without loss. Against the level 6 room the squad works at the wall but
-the wall outlasts it. Not seen in a practice match yet: the wider gap
-of change 210. Not built: a check at the moment of marching that the
-oldest creep still has the ticks the wall needs.
+without loss and the squad comes home whole. It does not win there.
+Against the level 6 room the squad works at the wall but the wall
+outlasts it. To get further a squad must walk in formation (wreckers in
+front, healers beside and behind, the same order on the way out) and
+bring more healing; neither is built. Also not built: a check at the
+moment of marching that the oldest creep still has the ticks the wall
+needs.
 
 ## 12. The same list, read as the defender
 
