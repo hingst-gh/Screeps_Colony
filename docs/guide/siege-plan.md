@@ -696,7 +696,7 @@ tiles from a rampart. Only where no tower fires, and without boosts only
 against low walls. Still not built: filing through the gap under tower
 fire, and moving as a two by two block.
 
-### What the practice matches against our own rooms changed (changes 195 to 217)
+### What the practice matches against our own rooms changed (changes 195 to 219)
 
 Since December 27 the bot besieges its own level 5 and level 6 rooms in
 the Sim Lab, from a level 8 home. Each replay showed one fault, and each
@@ -766,11 +766,17 @@ change below answers one:
   when gathering starts. The practice room now exists in our own test
   world.
 
-- **217:** with all three wreckers at work the first wall fell in 47
+- **218:** with all three wreckers at work the first wall fell in 47
   ticks, and the squad then lost four of seven walking on as a string,
   healers first and the fighter last, the towers on the tail. While a
   squad marches as a column, and on its way out, no creep now steps
   ahead unless a mate further back stands beside it.
+
+- **219:** squads stood for hundreds of ticks in the strip between the
+  border and the wall, two creeps changing places every tick while
+  each waited for a healer. A wrecker now goes where healers already
+  wait. And the rule of 218 holds from the first step through the gap
+  of a fallen wall, where the file strung out as before.
 
 Where this stands: against the level 5 room an unboosted siege is
 refused before any creep is made. A boosted one breaks the first wall
