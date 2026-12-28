@@ -137,6 +137,34 @@ describe("labs", () => {
       expect(ask()).toBe("failed");
       expect(Memory.colonies!.W24S27.boosts).toBeUndefined();
       expect(LabBoosts.unboost(creep)).toBe("done"); // nothing to take off
+
+      // A squad's whole need, told ahead: the labs are loaded before
+      // any creep asks, and what each creep takes comes off the hold.
+      const service = SiegeBoosts.service;
+      expect(service.prepare!("W24S27", { XZH2O: 5000 }, Game.time + 500)).toBe(false); // the room holds 1,000
+      expect(Memory.colonies!.W24S27.prep).toBeUndefined();
+      expect(service.prepare!("W24S27", { XZH2O: 600 }, Game.time + 500)).toBe(true);
+      expect(Memory.colonies!.W24S27.prep!.need).toEqual({ XZH2O: 600 });
+      expect(service.prepared!("W24S27")).toBe(false);
+      run(sim, kernel, 1);
+      expect(Explain.explain(kernel, "Trade W24S27")).toContain("XZH2O");
+      const loaded = dress(out, "XZH2O", 600, 2000);
+      expect(service.prepared!("W24S27")).toBe(true);
+      answer = ask();
+      for (let i = 0; i < 60 && answer === "working"; i++) {
+        sim.step();
+        answer = ask();
+      }
+      expect(answer).toBe("done");
+      expect(loaded.boosted).toEqual([creep.name]);
+      expect(Memory.colonies!.W24S27.prep!.need).toEqual({ XZH2O: 300 });
+      // Never asked for in the end: let go when the hold lapses.
+      Memory.colonies!.W24S27.prep!.until = Game.time - 1;
+      run(sim, kernel, 1);
+      expect(Memory.colonies!.W24S27.prep).toBeUndefined();
+      expect(service.prepare!("W24S27", { XZH2O: 300 }, Game.time + 500)).toBe(true);
+      service.release!("W24S27");
+      expect(Memory.colonies!.W24S27.prep).toBeUndefined();
     } finally {
       delete (globalThis as unknown as { REACTIONS?: unknown }).REACTIONS;
     }

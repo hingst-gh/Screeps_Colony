@@ -66,6 +66,9 @@ export class LabDesk {
     for (const entry of Object.values(colony.boosts ?? {})) {
       for (const [compound, amount] of Object.entries(entry.need)) if (!(entry.done ?? []).includes(compound)) wanted[compound] = (wanted[compound] ?? 0) + amount;
     }
+    // What a squad told us it will ask for (LabBoosts.prepare): loaded
+    // before its creeps come. The creeps' own requests are part of it.
+    for (const [compound, amount] of Object.entries(colony.prep?.need ?? {})) wanted[compound] = Math.max(wanted[compound] ?? 0, amount);
     // On alert, what is kept loaded before anyone asks.
     for (const [compound, amount] of Object.entries(colony.standby ?? {})) wanted[compound] = Math.max(wanted[compound] ?? 0, amount);
     const boosts = LabPlan.assign(states, roles, Object.entries(wanted).map(([compound, amount]) => ({ compound, amount })));

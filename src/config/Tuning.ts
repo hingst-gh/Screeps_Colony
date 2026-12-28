@@ -1489,6 +1489,9 @@ export const Tuning = {
   // A creep's request for a boost holds labs back from reactions. It is
   // given up after this many ticks: that is the most other work waits.
   LAB_BOOST_HOLD_TICKS: 300,
+  // Compounds loaded ahead for a squad (LabBoosts.prepare) are held at
+  // most this long past the asking, should the squad never come.
+  LAB_PREPARE_HOLD_TICKS: 1500,
   // A creep with fewer ticks left than this is not worth unboosting.
   LAB_UNBOOST_LAST_TICKS: 20,
   // Sharing between our own rooms by terminal (ShareProcess).

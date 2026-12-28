@@ -1096,7 +1096,10 @@ minerals and has the labs make it; the keeper loads the two feeder labs
 and empties the rest. Other code asks `LabBoosts` to boost a creep: a
 lab is set aside, stocked and the creep walks to it; a request that
 cannot be met within 300 ticks is given up, so a boost never holds the
-labs back for longer. Under attack the room's own defenders are boosted
+labs back for longer. A squad can tell the labs its whole need ahead
+(`LabBoosts.prepare`): every compound is then loaded, with the labs'
+energy, before the first creep comes, and held for at most 1,500 ticks
+(change note 0214). Under attack the room's own defenders are boosted
 with what it holds (change note 0054). Minerals are never bought; other rooms of ours
 send what this room does not dig (next section). Details and limits:
 change note 0051.
@@ -2231,3 +2234,4 @@ is removed once a live check has seen it work.
 | Squads stage, pull back after a loss, and unarmed guards come home | A squad of two or more is sent, or a guard is killed or loses its weapons in a room outside | Decisions of `Guard ROOM` read "pulls back from ... nobody fights there alone", "has no weapon left working and comes home", and the squad line says the group "has killed N of our guards and is counted ...% stronger" | 0147 |
 | Part order chosen with the squad | A squad of close fighters or guards without a healer is sent against a group with ranged attack | `explain("Guard ROOM")` says "weapons on both sides of MOVE"; those creeps' bodies read TOUGH, weapons, MOVE, weapons | 0146 |
 | Boosted squads for rooms outside | A colony with labs and storage holds more than 600 of a fighting compound (for example XUH2O, XKHO2, XLHO2, XGHO2 or their lower tiers) while a group stands in a room it uses that no plain squad beats, or only at more cost | `explain("Guard ROOM")` says "boosted with ..."; the squad's creeps stand at the labs before gathering, and `colony.boosts` names them meanwhile | 0145 |
+| Labs loaded ahead for a squad | The siege code calls `LabBoosts.prepare` when it decides on a boosted squad (the call is not made yet) | `Memory.colonies.ROOM.prep` lists the compounds; `explain("Trade ROOM")` names them as loads "to boost a creep" before any creep asks; the squad's creeps are boosted without waiting |

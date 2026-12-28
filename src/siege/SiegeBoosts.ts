@@ -15,6 +15,13 @@ export interface BoostService {
   // Take the boosts off again before the creep is taken apart, which
   // gives back half the compounds. Called every tick like `boost`.
   unboost(creep: Creep): BoostAnswer;
+  // Optional, added by the planning thread (LabBoosts): load the labs
+  // ahead with a squad's whole need, held until `until`; false when the
+  // room cannot boost or does not hold it all. `prepared` says whether
+  // all of it stands in the labs; `release` lets the labs go again.
+  prepare?(room: string, compounds: { [compound: string]: number }, until: number): boolean;
+  prepared?(room: string): boolean;
+  release?(room: string): void;
 }
 
 const NONE: BoostService = { ready: () => false, boost: () => "failed", unboost: () => "failed" };
