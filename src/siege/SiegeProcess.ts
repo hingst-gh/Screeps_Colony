@@ -690,6 +690,22 @@ export class SiegeProcess extends Process {
   // From what is seen of the room: go straight in, with or without
   // boosts; else drain the towers standing; else wear them down from
   // the border; else wait.
+  // While the gap is being widened nobody goes through it. Every order
+  // to move further than two tiles from the places at the wall is
+  // dropped: the brain sends a ranged fighter after a creep in the open
+  // near the wall, an unbroken wall stops that walk, and a gap one tile
+  // wide does not. In a practice match the fighter went through alone,
+  // was shot down by the towers and died on the gap tile with every
+  // healer two tiles away.
+  static holdAtWall(orders: { units: { [id: string]: { move?: { x: number; y: number } } } }, plan: SquadPlan): void {
+    const posts = plan.ways.slice(0, 1).flatMap((w) => [...w.stand, ...w.support]);
+    if (posts.length === 0) return;
+    for (const order of Object.values(orders.units)) {
+      const to = order.move;
+      if (to && !posts.some((t) => Math.max(Math.abs(t.x - to.x), Math.abs(t.y - to.y)) <= 2)) delete order.move;
+    }
+  }
+
   // Whether the gap this fight has broken is wide enough to pass side
   // by side ("open"), or which wall to break to make it so: the
   // cheapest of the gap's own tiles the defender has built back and the
@@ -1662,6 +1678,7 @@ export class SiegeProcess extends Process {
       const aimed = !op.plan && op.aim ? offered.find((e) => e.x === op.aim!.x && e.y === op.aim!.y) ?? entries.find((e) => e.x === op.aim!.x && e.y === op.aim!.y) : undefined;
       const chosen = EntryScore.choose(aimed ? [aimed, ...offered.filter((e) => e !== aimed)] : offered);
       if (!chosen.best) return this.set(room, op, "leave", "nothing more can be reached");
+      let widening = false;
       let best: Entry = chosen.best;
       let alternative = chosen.alternative;
       // A wall has fallen and the next one lies further in. The way
@@ -1708,6 +1725,7 @@ export class SiegeProcess extends Process {
                 this.decide(`${room}: the gap at ${op.gap.x},${op.gap.y} is too narrow to pass together; next to break is the wall beside it at ${wide.x},${wide.y}`);
                 best = wide;
                 alternative = undefined;
+                widening = true;
               }
             }
           } else if (m !== "go") return home(m);
@@ -1717,6 +1735,7 @@ export class SiegeProcess extends Process {
       }
       op.plan = SiegeProcess.plan(best, alternative, op.entry);
       op.walled = !best.open;
+      op.widening = widening;
       if (op.shoot) {
         // What to shoot down next, from ground out of the defenders' reach.
         const guns = Math.max(1, fighters.filter((c) => c.body.some((p) => p.type === RANGED_ATTACK)).length);
@@ -1753,6 +1772,7 @@ export class SiegeProcess extends Process {
     }
     if (op.brain!.way >= op.plan.ways.length) op.brain!.way = 0;
     const orders = SquadBrain.policy(op.plan, op.brain!)(battle, 1);
+    if (op.widening && !op.brain!.retreating) SiegeProcess.holdAtWall(orders, op.plan);
     SiegeAdapter.applyAll(active, orders, op.plan.shoot ? EntryScore.safeGround(facts.map) : undefined);
     // In a joint siege a healer with nobody of ours to heal heals the
     // ally's creep in its reach that is hurt most.

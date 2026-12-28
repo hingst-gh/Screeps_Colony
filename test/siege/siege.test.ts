@@ -369,6 +369,14 @@ describe("siege: walking on after a wall has fallen", () => {
     // Nothing beside the gap to break.
     expect(SiegeProcess.widen({ gaps, fallen: 1 }, [wall(20, 20, 1000)], walls([wall(20, 20, 1000)]))).toBeUndefined();
   });
+  it("holds everybody at the wall while the gap is widened: a move after a creep far inside is dropped, moves to the posts are kept", () => {
+    const plan = { ways: [{ wall: 9 * 50 + 3, stand: [{ x: 8, y: 2 }, { x: 9, y: 2 }, { x: 10, y: 2 }], support: [{ x: 9, y: 1 }, { x: 8, y: 1 }] }], retreat: { x: 7, y: 0 } };
+    const orders: { units: { [id: string]: { move?: { x: number; y: number }; ranged?: string; heal?: string } } } = { units: { fighter: { move: { x: 13, y: 8 }, ranged: "foe" }, wrecker: { move: { x: 9, y: 2 } }, beside: { move: { x: 11, y: 1 } }, healer: { heal: "wrecker" } } };
+    SiegeProcess.holdAtWall(orders, plan);
+    expect(orders.units.fighter).toEqual({ ranged: "foe" });
+    expect(orders.units.wrecker.move).toEqual({ x: 9, y: 2 });
+    expect(orders.units.beside.move).toEqual({ x: 11, y: 1 });
+  });
   it("walks on where the towers are far, or empty and gone from the map", () => {
     expect(SiegeProcess.walkOn(map([{ x: 45, y: 45 }]), squad, entry(15, 20), 300)).toBeUndefined();
     expect(SiegeProcess.walkOn(map([]), squad, entry(15, 20), 300)).toBeUndefined();
