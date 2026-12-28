@@ -57,6 +57,12 @@ describe("TowerPlan with healers", () => {
     const deep = [{ id: "tank", pos: { x: 25, y: 25 }, attack: 5, heal: 30, hits: 3500 }];
     expect(TowerPlan.choose(towers, deep, [], [], { shielded: true })).toHaveLength(1);
   });
+  it("heals a hurt creep of ours when the enemy present is not worth a shot, from energy above the reserve", () => {
+    const hostiles = [{ id: "tank", pos: { x: 45, y: 45 }, attack: 5, heal: 30 }];
+    const hurt = [{ id: "builder", pos: { x: 26, y: 26 } }];
+    expect(TowerPlan.choose(towers, hostiles, hurt, [], { healAbove: 500 })[0]).toEqual({ tower: "t1", action: "heal", target: "builder" });
+    expect(TowerPlan.choose([{ ...towers[0], energy: 400 }], hostiles, hurt, [], { healAbove: 500 })).toEqual([]);
+  });
   it("leaves a creep at the room's edge alone unless the shot kills it", () => {
     const hopper = { id: "hop", pos: { x: 48, y: 25 }, ranged: 6, hits: 2000 };
     expect(TowerPlan.choose(towers, [hopper], [], [])).toEqual([]);

@@ -20,7 +20,7 @@ interface TaskMemory {
   t: "harvest" | "mine" | "pickup" | "withdraw" | "transfer" | "build" | "repair" | "upgrade" | "park" | "attack" | "flee" | "travel" | "drop" | "reserve" | "claim";
   id: string; // the game object the task is about ("" for "park", "travel" and "drop")
   room?: string; // for "travel": the room to walk to; for "drop": the room of the tile
-  x?: number; // for "mine" and "upgrade": the tile to stand on; for "park": the tile to wait near
+  x?: number; // for "mine" and "upgrade": the tile to stand on; for "park": the tile to wait near; for "repair": the tile to mend a rampart under fire from
   y?: number;
   n?: number; // for "harvest": ticks spent unable to reach a free tile beside the source; for "withdraw" and "transfer": the most energy to move (a link beside storage)
   er?: string; // for "travel" through a room on the way: that room, and the tile of its edge to leave by

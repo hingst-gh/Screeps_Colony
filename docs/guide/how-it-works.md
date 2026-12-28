@@ -1570,10 +1570,13 @@ towers cannot hold (or no tower). `explain("Defense W24S27")` shows it.
   builders mend the rampart it is breaking: the lowest of those within
   3 tiles of an armed enemy, not the lowest in the room. Behind a
   closed rampart line a worker steps away only from what shoots, and
-  only within its 3 tiles, so a builder stands 3 tiles behind the
-  rampart and 4 from an enemy against the wall. One WORK part mends
+  only within its 3 tiles. Each builder gets a tile of its own behind
+  the line, within 3 of the rampart and more than 3 from every armed
+  enemy, and mends from there only (change 0188). One WORK part mends
   100 a tick for 1 energy; against a squad that out-heals everything
-  we have, this is what holds the room (change 0187).
+  we have, this is what holds the room (change 0187). Towers with
+  nothing worth a shot heal our hurt creeps during a fight too, from
+  energy above 500.
 - **The fight is played ahead before defenders are made.** A small
   battle model (`src/combat/BattleSim.ts`) plays both sides tick by tick
   by the game's rules: all orders given on the same state, damage and
