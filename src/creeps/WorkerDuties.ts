@@ -211,8 +211,16 @@ export class WorkerDuties {
         // whatever its goal. That is the one being taken down.
         const siege = Memory.colonies?.[view.room.name]?.siege;
         if (siege !== undefined && siege > Game.time) {
-          const hit = view.structures
-            .filter((s) => s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my && !WallPlan.retired(Memory.colonies?.[view.room.name], s.pos) && s.hits < s.hitsMax)
+          // RULE: the rampart being taken down is one an armed enemy
+          // can reach, not the lowest in the room. (Sim Lab, level 8:
+          // six builders raised the young ramparts over the towers
+          // while the line rampart beside the enemy lost 1,900 a tick
+          // and fell; their 30 WORK mend 3,000 a tick.)
+          const armed = view.hostiles.filter((h) => h.body.some((p) => p.type === ATTACK || p.type === RANGED_ATTACK || p.type === WORK));
+          const mine = view.structures.filter((s) => s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my && !WallPlan.retired(Memory.colonies?.[view.room.name], s.pos) && s.hits < s.hitsMax);
+          const pressed = mine.filter((s) => armed.some((h) => h.pos.getRangeTo(s) <= 3)).sort((a, b) => a.hits - b.hits || creep.pos.getRangeTo(a) - creep.pos.getRangeTo(b))[0];
+          if (pressed) return { t: "repair", id: pressed.id, why: "under siege: mending the rampart the enemy is breaking" };
+          const hit = mine
             // With an enemy in the room, the one being taken down. In
             // a lull the line rises evenly: ramparts within one step
             // of each other count as equal and the nearest is taken,

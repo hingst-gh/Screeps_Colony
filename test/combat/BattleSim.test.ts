@@ -63,15 +63,17 @@ describe("choosing defenders by playing the fight", () => {
     expect(c.melee + c.ranged).toBeGreaterThan(0);
     expect(c.wins).toBe(true);
   });
-  it("kills a boosted ranged squad with a level 8 room's defenders, which a level 5 room's cannot touch", () => {
-    // Sim Lab, level 8: eight creeps of 15 RANGED_ATTACK, 15 HEAL and 10 TOUGH, all tier 3.
-    const quad = Array(8).fill({ attack: 0, ranged: 60, work: 0, heal: 60, hits: 5000, tough: 1000, soak: 0.3 });
-    const towers = [8, 8, 9, 10, 10, 12];
-    const small = DefencePlan.choose(quad, 4, 1800, towers, 10_000_000);
-    expect(small.wins).toBe(false);
-    const full = DefencePlan.choose(quad, 4, 12900, towers, 10_000_000);
-    expect(full.wins).toBe(true);
-    expect(full.ranged).toBeGreaterThan(0);
+  it("stands a squad that only shoots and heals two deep, so that full-size defenders kill four of them and none are wasted on eight", () => {
+    // Sim Lab, level 8: creeps of 15 RANGED_ATTACK, 15 HEAL and 10 TOUGH, all tier 3.
+    const one = { attack: 0, ranged: 60, work: 0, heal: 60, hits: 5000, tough: 1000, soak: 0.3 };
+    const towers = [10, 11, 12, 13, 14, 21];
+    const play = (n: number, ranged: number) => BattleSim.run(DefencePlan.battle(Array(n).fill(one), 0, ranged, 12900, towers, 10_000_000), [Playbooks.garrison, Playbooks.enemy("siege")], 150, true);
+    expect(play(4, 12).winner).toBe(0);
+    // Seen: twelve could not hurt eight, and 173,300 energy of defenders killed nobody.
+    expect(play(8, 12).lost[1]).toBe(0);
+    const c = DefencePlan.choose(Array(8).fill(one), 4, 12900, towers, 10_000_000);
+    expect(c.wins).toBe(false);
+    expect(c.melee + c.ranged).toBe(0);
   });
   it("says so when no mix can win", () => {
     const raid = Array(6).fill({ work: 20, attack: 0, ranged: 0, heal: 0 }).concat(Array(4).fill({ work: 0, attack: 0, ranged: 0, heal: 25 }));
