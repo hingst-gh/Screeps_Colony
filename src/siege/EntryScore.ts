@@ -105,7 +105,8 @@ export class EntryScore {
   // Every way in, best first: those a squad of this arsenal can carry
   // out before those it cannot, then by cost (ticks to break times the
   // damage taken there, plus the damage on the way in).
-  static entries(map: SiegeMap, arsenal: Arsenal, workingTicks?: number): Entry[] {
+  // `passed` also lists walls of a ring that already has a hole (to widen it).
+  static entries(map: SiegeMap, arsenal: Arsenal, workingTicks?: number, passed = false): Entry[] {
     const { steps, from } = EntryScore.outside(map);
     const walls = new Map<number, number>();
     for (const b of map.barriers) walls.set(key(b.x, b.y), (walls.get(key(b.x, b.y)) ?? 0) + b.hits);
@@ -208,7 +209,7 @@ export class EntryScore {
     const depth = EntryScore.layers(map);
     const walled = out.filter((e) => !e.open && depth.has(key(e.x, e.y)));
     const least = Math.min(...walled.map((e) => depth.get(key(e.x, e.y))!));
-    const inward = out.filter((e) => e.open || !depth.has(key(e.x, e.y)) || depth.get(key(e.x, e.y)) === least);
+    const inward = passed ? out : out.filter((e) => e.open || !depth.has(key(e.x, e.y)) || depth.get(key(e.x, e.y)) === least);
     return inward.sort((p, q) => Number(q.sizing.ok) - Number(p.sizing.ok) || p.cost - q.cost || p.hits - q.hits);
   }
 

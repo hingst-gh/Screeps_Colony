@@ -350,6 +350,25 @@ describe("siege: walking on after a wall has fallen", () => {
     const three = [{ x: 14, y: 12 }, { x: 16, y: 14 }, { x: 15, y: 16 }];
     expect(SiegeProcess.walkOn(map(three), squad, entry(15, 20), 300, true)).toMatch(/even gathered inside the gap and walking as a block, under up to 1800 damage a tick; as a block the 5 healers mend 1100/);
   });
+  it("widens a gap it cannot pass in file: the wall beside it, or the gap itself where it was built back", () => {
+    type E = Parameters<typeof SiegeProcess.widen>[1][number];
+    const wall = (x: number, y: number, hits: number): E => ({ x, y, hits, front: { x, y: y - 1 } }) as E;
+    const walls = (list: E[]): SiegeMap => ({ ...map([]), barriers: list.map((e) => ({ x: e.x, y: e.y, hits: e.hits })) });
+    const gaps = { tiles: [{ x: 8, y: 3 }] };
+    // One tile open: the cheaper of the two walls beside it; a wall further along is not touched.
+    const row = [wall(6, 3, 100_000), wall(7, 3, 300_000), wall(9, 3, 250_000)];
+    expect(SiegeProcess.widen({ gaps, fallen: 1 }, row, walls(row))).toMatchObject({ x: 9, y: 3 });
+    // The second tile fell, the first was built back meanwhile: break that again, it is the cheapest.
+    const back = [wall(7, 3, 300_000), wall(8, 3, 40_000)];
+    const two = { tiles: [{ x: 8, y: 3 }, { x: 9, y: 3 }] };
+    expect(SiegeProcess.widen({ gaps: two, fallen: 2 }, back, walls(back))).toMatchObject({ x: 8, y: 3 });
+    // Both open: through, side by side.
+    expect(SiegeProcess.widen({ gaps: two, fallen: 3 }, [wall(7, 3, 300_000)], walls([wall(7, 3, 300_000)]))).toBe("open");
+    // The defender keeps building back: after six walls in one fight it is given up.
+    expect(SiegeProcess.widen({ gaps: two, fallen: 6 }, back, walls(back))).toBeUndefined();
+    // Nothing beside the gap to break.
+    expect(SiegeProcess.widen({ gaps, fallen: 1 }, [wall(20, 20, 1000)], walls([wall(20, 20, 1000)]))).toBeUndefined();
+  });
   it("walks on where the towers are far, or empty and gone from the map", () => {
     expect(SiegeProcess.walkOn(map([{ x: 45, y: 45 }]), squad, entry(15, 20), 300)).toBeUndefined();
     expect(SiegeProcess.walkOn(map([]), squad, entry(15, 20), 300)).toBeUndefined();
