@@ -115,6 +115,14 @@ export class SiegeProcess extends Process {
     if (s.waves > Tuning.SIEGE_BUDGET_SQUADS) return { go: false, why: `the wall would take ${s.waves} waves, more than the ${Tuning.SIEGE_BUDGET_SQUADS} a siege may cost` };
     // One spare healer goes with the squad.
     const squad = { w: s.wreckers, h: s.healers + 1, r: Math.min(Math.max(s.ranged, Tuning.SIEGE_MAX_RANGED), s.ranged + moreRanged) };
+    // And more for the walk on from that wall, where a boosted squad
+    // goes on under working towers. The healers are counted for
+    // standing at a wall, three creeps side by side. Walking on, the
+    // squad is a file six tiles long: in fourteen practice runs the
+    // struck creep had one healer beside it at best, defenders the scout
+    // never saw came out to meet it, and with three healers it took one
+    // room in fourteen tries.
+    if (tier > 0 && SiegeProcess.walksOn(facts.map, arsenal, best)) squad.h = Math.min(Tuning.SIEGE_MAX_HEALERS, squad.h + Tuning.SIEGE_WALK_SPARE_HEALERS);
     // The squad leaves together, so the first creep made waits for the
     // last. With too few spawns it would be old before the walk begins.
     const parts = squad.w * Arsenal.parts_(arsenal.wrecker).length + squad.h * Arsenal.parts_(arsenal.healer).length + squad.r * Arsenal.parts_(arsenal.ranged).length;
@@ -804,6 +812,17 @@ export class SiegeProcess extends Process {
   // squad walk from it to the next thing to break? The same judgement
   // the squad makes on the spot after the wall has fallen (walkOn, in
   // single file), with the bodies and boosts it would be made of.
+  // Whether breaking `first` is followed by a walk to the next thing to
+  // break, further than a squad covers without leaving its places.
+  static walksOn(map: SiegeMap, arsenal: Arsenal, first: Entry): boolean {
+    if (first.open) return false;
+    const after: SiegeMap = { ...map, barriers: map.barriers.filter((b) => b.x !== first.x || b.y !== first.y) };
+    const entries = EntryScore.entries(after, arsenal);
+    const vital = entries.filter((e) => after.vital.some((v) => (v.type === STRUCTURE_TOWER || v.type === STRUCTURE_SPAWN) && v.x === e.x && v.y === e.y));
+    const next = EntryScore.choose(vital.length > 0 ? vital : entries).best;
+    return next !== undefined && Math.max(Math.abs(next.front.x - first.front.x), Math.abs(next.front.y - first.front.y)) > Tuning.SIEGE_WALK_ON_FREE;
+  }
+
   static wayOn(map: SiegeMap, arsenal: Arsenal, squad: { w: number; h: number; r: number }, first: Entry): string | undefined {
     if (first.open) return undefined;
     const after: SiegeMap = { ...map, barriers: map.barriers.filter((b) => b.x !== first.x || b.y !== first.y) };

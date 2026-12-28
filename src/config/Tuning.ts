@@ -1401,6 +1401,9 @@ export const Tuning = {
   // On the way out healers go last, and stay at the way out until every
   // creep that cannot heal has reached it.
   SIEGE_COVER_WAY_OUT: true,
+  // Healers a boosted squad takes along on top of those counted for the
+  // wall, where it has to walk on from the first wall to the next.
+  SIEGE_WALK_SPARE_HEALERS: 2,
   SIEGE_LABS_RENEW: 1200,
   SIEGE_LABS_WAIT: 900,
   // Another wall than the cheapest is taken for a border only when the
