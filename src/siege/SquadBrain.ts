@@ -43,6 +43,7 @@ export interface SquadState {
   resting: Record<string, boolean>; // front creeps that stepped back to be healed
   sampleAt: number; // tick and strength of the wall at the last look
   sampleHits: number;
+  column?: boolean; // the squad jammed in a narrow passage and marches as a column until its wreckers are at the wall
   worked?: number; // wall damage our creeps were ordered to do since that look
   stuck: number; // ticks the wall has not weakened while we stood at it
   lag?: { n: number; at: number }; // the wreckers' furthest distance to their tiles, and since when it has not shrunk
@@ -266,12 +267,14 @@ export class SquadBrain {
       // tiles are claimed first.
       const wreckerSlot: Record<string, Tile | undefined> = {};
       let wreckersLag = 0;
+      let wreckersLead = Infinity;
       if (way && !state.done && !leaving) {
         for (const w of wreckers) {
           if (state.resting[w.id] || w.hits < w.body.length * 100 * Tuning.SIEGE_SWAP_BELOW) continue;
           wreckerSlot[w.id] = slot(w, way.stand);
           const to = wreckerSlot[w.id];
           if (to) wreckersLag = Math.max(wreckersLag, BattleSim.range(w, to));
+          if (to) wreckersLead = Math.min(wreckersLead, BattleSim.range(w, to));
         }
       }
       // Waiting for the wreckers must not hold them up. Where the way is
@@ -280,10 +283,25 @@ export class SquadBrain {
       // creeps stood 250 ticks at a gap they had just broken (self-play).
       // So when the wreckers have come no nearer for a few ticks, nobody
       // waits for them until they do.
+      if (!Number.isFinite(wreckersLead)) wreckersLead = 0;
       if (wreckersLag <= 1 || leaving) delete state.lag;
       else if (!state.lag || wreckersLag < state.lag.n) state.lag = { n: wreckersLag, at: state.tick };
       const jammed = state.lag !== undefined && state.tick - state.lag.at >= Tuning.SIEGE_JAM_TICKS;
-      const behind = (u: Unit, to: Tile | undefined): boolean => !to || leaving || jammed || BattleSim.range(u, to) >= wreckersLag;
+      // A squad in a passage one tile wide is a column, as long as it has
+      // creeps, and cannot be shorter. "Not nearer than the furthest"
+      // can never hold there: each kind stood waiting for the other's
+      // rear, and letting go for a moment at each jam only made it creep
+      // (self-play: 25 ticks under two towers, 6 tiles from the wall, no
+      // blow struck). So after the first jam the squad marches as a
+      // column until its wreckers are at the wall: a column's length of
+      // difference is allowed, a wrecker stays at the head, and what
+      // keeps a healer with every wrecker is the wrecker's own rule below.
+      // In the open nothing jams and the squad arrives as one block, as
+      // before.
+      if (jammed) state.column = true;
+      if (wreckersLag <= 1 || leaving) delete state.column;
+      const column = state.column ? Tuning.SIEGE_COLUMN_SHARE * mine.length : 0;
+      const behind = (u: Unit, to: Tile | undefined): boolean => !to || leaving || jammed || (BattleSim.range(u, to) + column >= wreckersLag && (column === 0 || BattleSim.range(u, to) >= wreckersLead));
 
       // Healers next, so the wreckers know how far behind they are.
       const healerSlot: Record<string, Tile | undefined> = {};
@@ -364,7 +382,7 @@ export class SquadBrain {
           // ahead waits for the wrecker itself, and both would stand still.
           const coming = to !== undefined && healers.some((h) => BattleSim.range(w, h) <= 3 && BattleSim.range(h, to) > BattleSim.range(w, to));
           const exposed = battle.towers.some((t) => t.side !== side && (t.energy ?? 10) >= 10);
-          if (to && (plan.shoot || (BattleSim.range(w, to) + 1 >= healersLag && (beside || !coming || !exposed)))) go(w, order, to);
+          if (to && (plan.shoot || (BattleSim.range(w, to) + 1 + column >= healersLag && (beside || !coming || !exposed)))) go(w, order, to);
         }
         // A defender who steps into the open in reach is shot first.
         const open = plan.shoot ? foes.filter((f) => BattleSim.range(w, f) <= 3 && battle.ramparts[f.x * 50 + f.y]?.side !== f.side).sort((p, q) => p.hits - q.hits)[0] : undefined;
