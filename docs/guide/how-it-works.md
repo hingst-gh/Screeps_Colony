@@ -1066,7 +1066,9 @@ After the landing the lost buildings come back in the usual build
 order. A link or terminal that already touched storage keeps its tile in
 the plan, also in a base the bot did not lay out itself (change 0193).
 
-**The last ticks.** 300 ticks before the first landing every creep of
+**The last ticks.** 300 ticks before the first landing (earlier for a
+slow creep: a room's width at its own pace, 750 ticks for an upgrader
+with one MOVE part, change 0194) every creep of
 the colony walks to a room next door (one nobody else owns, when there
 is one) and waits there; creeps already outside do not go back in. The
 spawn starts nothing new from 450 ticks before. Five ticks after the
