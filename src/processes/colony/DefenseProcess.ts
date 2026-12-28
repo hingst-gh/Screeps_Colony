@@ -1088,6 +1088,8 @@ export class DefenseProcess extends ColonyChild {
       `${this.state.towers ?? 0} towers, ${this.state.defenders ?? 0} defenders. Right now: ${this.state.summary ?? "no visitors"}.`,
       `Threat level ${this.state.threat ?? 0} of 3 (${this.state.threatText ?? "no attackers"}). 1 is harmless visitors, 2 the towers can hold, 3 they cannot.`,
     ];
+    const nuke = this.colony.nuke;
+    if (nuke) lines.push(`A nuke lands here in ${nuke.land - Game.time} ticks. What is raised against it and where the creeps go: explain("Nukes ${this.roomName}").`);
     if (this.state.inside) lines.push(`${this.state.inside as number} armed enemies are behind the rampart line: the fighters have left the line and fight beside the building the enemy is at.`);
     if (((this.state.fallback as number | undefined) ?? 0) > Game.time) lines.push(`Fallen back to the core: the enemy in the room outmatches our fighters by ${Tuning.FALLBACK_RATIO} to 1 or more and nothing could be killed at the line. Fighters stay by the tower and spawn until that has not been so for ${Tuning.FALLBACK_HOLD} ticks.`);
     if (this.state.moreNow) lines.push(`${this.state.moreNow} ranged defenders more than the battle model asked for: with its number standing, nothing was hurt by more than its healing for ${Tuning.DEFENDERS_MORE_AFTER_TICKS} ticks at a time. Up to ${Tuning.DEFENDERS_MAX} defenders for each spawn.`);

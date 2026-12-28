@@ -1,5 +1,6 @@
 import { Tuning } from "../../config/Tuning";
 import { NukePlan } from "../../defense/NukePlan";
+import { NukeShelter } from "../../defense/NukeShelter";
 import { Logger } from "../../kernel/Logger";
 import { ColonyChild } from "./ColonyChild";
 
@@ -11,8 +12,7 @@ import { ColonyChild } from "./ColonyChild";
 //
 // It does nothing, and costs one look every NUKE_CHECK_TICKS, while no
 // nuke is in the air. A nuke flies 50,000 ticks, so there is time.
-//
-// Not done yet: walking the creeps out of the room before the landing.
+// The creeps walk out before the landing (defense/NukeShelter.ts).
 export class NukeProcess extends ColonyChild {
   static readonly TYPE = "nukes";
 
@@ -63,6 +63,20 @@ export class NukeProcess extends ColonyChild {
 
     const lines = needs.map((n) => `  ${n.type} at ${n.x},${n.y}: rampart ${n.have.toLocaleString("en-US")} of ${n.need.toLocaleString("en-US")} hits${n.have >= n.need ? ", ready" : ""}`);
     for (const l of lost) lines.push(`  ${l.type} at ${l.x},${l.y}: cannot be saved, a rampart at controller level ${level} holds at most ${most.toLocaleString("en-US")} hits`);
+    // Buildings in the blast that get no rampart: rebuilding one costs
+    // less than the 50,000 energy a rampart of 5 million does.
+    const bare2 = view.structures.filter((s) => (s as OwnedStructure).my === true && !NukePlan.KEEP.includes(s.structureType) && s.structureType !== STRUCTURE_RAMPART && NukePlan.damageAt(s.pos.x, s.pos.y, nukes.map((n) => ({ x: n.pos.x, y: n.pos.y }))) > 0);
+    if (bare2.length > 0) {
+      const count: { [type: string]: number } = {};
+      for (const s of bare2) count[s.structureType] = (count[s.structureType] ?? 0) + 1;
+      lines.push(`  Left to the blast and rebuilt afterwards, which costs less than a rampart of millions: ${Object.entries(count).map(([type, n]) => `${n} ${type}`).join(", ")}.`);
+    }
+    const shelter = NukeShelter.room(room.name);
+    lines.push(
+      shelter
+        ? `  Every creep in the room dies at the landing: ours walk to ${shelter} in the last ${Tuning.NUKE_LEAVE_TICKS} ticks and come back ${Tuning.NUKE_RETURN_TICKS} ticks after it. The spawn starts nothing new from ${Tuning.NUKE_LEAVE_TICKS + Tuning.NUKE_SPAWN_HOLD} ticks before.`
+        : "  Every creep in the room dies at the landing, and this room has no room next door for ours to wait in.",
+    );
     this.state.lines = [`${nukes.length} ${nukes.length === 1 ? "nuke lands" : "nukes land"} here, the first in ${land - Game.time} ticks. About ${Math.ceil(NukePlan.left(needs) / 100).toLocaleString("en-US")} energy of mending is still to do.`, ...lines];
   }
 

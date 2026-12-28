@@ -4,7 +4,9 @@
 
 Fifth Sim Lab replay, on change 0190. The line held again, the spawns stayed full (12,900 at every sample), three masons were alive throughout, and towers were under 500 for 56 ticks in all. The rampart under fire lost 300 to 700 a tick under one wave; at that rate it takes about 14,000 ticks to fall, against 2,700 at the start of the day.
 
-The cost was 112 energy a tick: storage went from 598,000 to 39,000 in 5,000 ticks. About half of that was not spent on the wall under fire. When the enemy left the top wall for the bottom one, the masons and builders went on raising three ramparts inside the base from 3.0 to 4.1 million, at up to 78 WORK between them.
+The cost was 112 energy a tick: storage went from 598,000 to 39,000 in 5,000 ticks.
+
+**Corrected after a replay on this change.** This note first said that about half of that went into masons raising ramparts nobody shot at. The replay showed no difference at all: the masons had followed the enemy to the bottom wall and mended there. The three inner ramparts were raised by the ordinary builders, which is about 7 energy a tick. The 112 a tick is the price of mending 4,800 damage a tick, with towers paying 2 to 5 times what a mason pays for each hit. The rule below is harmless and stays as a guard; it saves nothing in that match.
 
 ## What changed
 

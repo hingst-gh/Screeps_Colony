@@ -1046,14 +1046,21 @@ is on its way it:
 - tells the owner once (a game notification) where it lands and when;
 - works out, for the spawn, storage, terminal, towers, power spawn,
   nuker, factory and labs in reach, how high the rampart over each must
-  be to take all the blasts on that tile, plus 200,000 for decay;
+  be to take all the blasts on that tile, plus 1,000,000: that is what
+  is left over the building when a squad follows the nuke in (change
+  0192; it was 200,000, which a tier 3 squad shoots away in 40 ticks);
 - places a rampart where one is missing, one site at a time;
 - has builders raise those ramparts ahead of all other work, the spawn
   and storage first.
 
-A building whose need is above what a rampart can hold at the room's
-controller level cannot be saved, and `explain("Nukes ROOM")` says so.
-Extensions, links and roads are left to be rebuilt.
+A building whose blast is as much as a rampart can hold at the room's
+controller level cannot be saved, and `explain("Nukes ROOM")` says so;
+where only the extra million does not fit, the rampart is raised as far
+as the level allows. Extensions, links and roads are left to be
+rebuilt: a rampart of 5 million costs 50,000 energy, more than they do.
+`explain("Nukes ROOM")` counts them and names the room the creeps will
+wait in, and `explain("Defense ROOM")` points there while a nuke is on
+its way.
 
 **The last ticks.** 300 ticks before the first landing every creep of
 the colony walks to a room next door (one nobody else owns, when there
