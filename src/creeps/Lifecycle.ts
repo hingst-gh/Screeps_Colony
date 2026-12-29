@@ -41,8 +41,35 @@ export class Lifecycle {
     return extra;
   }
 
+  // The wait at the spawn each creep's replacement has to allow for,
+  // by creep name, as the colony's spawn process last worked it out
+  // with `queue`. Kept on the heap: after a restart it is 0 until the
+  // spawn process has run once.
+  private static waits = new Map<string, number>();
+
+  static setWait(name: string, ticks: number): void {
+    if (ticks > 0) Lifecycle.waits.set(name, ticks);
+    else Lifecycle.waits.delete(name);
+  }
+
+  static wait(name: string): number {
+    return Lifecycle.waits.get(name) ?? 0;
+  }
+
+  // Drops the creeps that are gone (all of them with no argument).
+  static forget(alive?: (name: string) => boolean): void {
+    for (const name of [...Lifecycle.waits.keys()]) if (!alive || !alive(name)) Lifecycle.waits.delete(name);
+  }
+
   // Does this creep still count as filling its job?
+  // RULE: there is one answer to this for the spawn and for every
+  // process that counts its own creeps: the creep's lead plus its wait
+  // at the spawn. (Seen live: the spawn added the wait and the mining
+  // process did not. The spawn made a miner's successor early; mining
+  // still counted the old one, took two miners as the crew, and the
+  // spawn, which counted one, made a third. Six miners in four rooms
+  // were made and at once stepped aside, about 850 energy each.)
   static counts(creep: Creep, lead: number): boolean {
-    return creep.spawning || creep.ticksToLive === undefined || creep.ticksToLive > lead;
+    return creep.spawning || creep.ticksToLive === undefined || creep.ticksToLive > lead + Lifecycle.wait(creep.name);
   }
 }

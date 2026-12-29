@@ -59,12 +59,16 @@ export class SpawnProcess extends ColonyChild {
     const lined = creeps.filter((c) => !c.spawning && c.ticksToLive !== undefined && this.colony.spawn[keyOf(c)] !== undefined);
     const held = view.spawns.reduce((sum, s) => sum + (s.spawning?.remainingTime ?? 0), 0);
     const turns = Lifecycle.queue(lined.map((c) => ({ ttl: c.ticksToLive!, lead: leadOf(c), parts: c.body.length })), held, view.spawns.length, Tuning.REPLACE_QUEUE_MAX_TICKS);
-    const extra = new Map(lined.map((c, i) => [c.name, turns[i]]));
+    // Kept where every process reads it (Lifecycle.counts), so that a
+    // process counting its own crew agrees with this count.
+    const turn = new Map(lined.map((c, i) => [c.name, turns[i]]));
+    for (const creep of creeps) Lifecycle.setWait(creep.name, turn.get(creep.name) ?? 0);
+    if (Game.time % Tuning.REPLACE_WAIT_PRUNE_TICKS === 0) Lifecycle.forget((name) => Game.creeps[name] !== undefined);
     for (const creep of creeps) {
       const key = keyOf(creep);
       // A creep close to dying of age no longer counts, so that its
       // replacement is built and on its way before the job falls vacant.
-      if (Lifecycle.counts(creep, leadOf(creep) + (extra.get(creep.name) ?? 0))) alive[key] = (alive[key] ?? 0) + 1;
+      if (Lifecycle.counts(creep, leadOf(creep))) alive[key] = (alive[key] ?? 0) + 1;
     }
 
     const waiting = this.state.waiting as { key: string; since: number; filled?: boolean } | undefined;

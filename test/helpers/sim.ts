@@ -29,6 +29,7 @@ import { ExpansionProcess } from "../../src/processes/empire/ExpansionProcess";
 import { OutpostsProcess } from "../../src/processes/colony/OutpostsProcess";
 import { DefenseProcess } from "../../src/processes/colony/DefenseProcess";
 import { ObserverProcess } from "../../src/processes/colony/ObserverProcess";
+import { Lifecycle } from "../../src/creeps/Lifecycle";
 
 const C = {
   OK: 0,
@@ -858,6 +859,7 @@ export class Sim {
     ScoutProcess.forget();
     OutpostsProcess.forgetJudged();
     DefenseProcess.forgetMended();
+    Lifecycle.forget();
     Bodies.forget();
     ExpansionProcess.forgetReach();
     ObserverProcess.forget();

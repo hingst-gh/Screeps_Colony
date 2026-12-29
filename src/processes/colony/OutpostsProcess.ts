@@ -707,7 +707,7 @@ export class OutpostsProcess extends ColonyChild {
     // replacement is ordered while it still walks. Counting it made the
     // newly made replacement the surplus one. (Seen live: haulers taken
     // apart 29 ticks after they were made, and made again.)
-    const fresh = (id: string): number => carriers.filter((c) => c.memory.src === id && (c.spawning || (c.ticksToLive ?? CREEP_LIFE_TIME) > (haulLead[id] ?? 0))).length;
+    const fresh = (id: string): number => carriers.filter((c) => c.memory.src === id && Lifecycle.counts(c, haulLead[id] ?? 0)).length;
     const worked = sources.filter((x) => calm && !staffing.find((w) => w.id === x.id)?.wait);
     const short = worked.filter((x) => on(x.id) < x.haulers).sort((a, b) => on(a.id) - a.haulers - (on(b.id) - b.haulers))[0];
     if (short) {
@@ -876,7 +876,7 @@ export class OutpostsProcess extends ColonyChild {
       // spawn makes one creep fewer.
       const lead = (s: RemoteSourceMemory): number => (role === "remoteMiner" ? Tuning.REMOTE_SPARE_MINER_LIFE : Lifecycle.lead(creep.body.map((b) => b.type), s.distance));
       const count = (s: RemoteSourceMemory): number =>
-        ColonyStore.byRole(home, role).filter((c) => c.memory.src === s.id && !c.memory.retired && (c.spawning || (c.ticksToLive ?? CREEP_LIFE_TIME) > lead(s))).length;
+        ColonyStore.byRole(home, role).filter((c) => c.memory.src === s.id && !c.memory.retired && Lifecycle.counts(c, lead(s))).length;
       const short = sources.filter((s) => count(s) < (role === "remoteMiner" ? 1 : s.haulers)).sort((a, b) => count(a) - count(b))[0];
       if (!short) {
         // A room closed for an Invader drops out of the plan too and is

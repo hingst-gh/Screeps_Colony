@@ -80,6 +80,8 @@ export const Tuning = {
   // A replacement is ordered at most this much sooner to wait its turn
   // at a busy spawn.
   REPLACE_QUEUE_MAX_TICKS: 150,
+  // How often the kept waits of creeps that are gone are dropped.
+  REPLACE_WAIT_PRUNE_TICKS: 100,
   REPLACE_DEFAULT_DISTANCE: 25,
   SPAWN_PRIORITY_EMERGENCY: 100,
   SPAWN_PRIORITY_FIRST_HAULER: 90,
