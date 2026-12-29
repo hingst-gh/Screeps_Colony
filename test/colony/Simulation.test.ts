@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { Lifecycle } from "../../src/creeps/Lifecycle";
 import { Conduct } from "../../src/conduct/Conduct";
 import { Tuning } from "../../src/config/Tuning";
 import { CreepRunner } from "../../src/creeps/CreepRunner";
@@ -411,6 +412,43 @@ describe("one miner per source, sized above break-even", () => {
     expect(miners(sim)[0].name).not.toBe(old.name);
     // The tile is never left without a miner for more than a step or two.
     expect(empty).toBeLessThanOrEqual(3);
+  });
+});
+
+describe("a miner whose successor waits its turn at the spawn", () => {
+  it("gets one successor, not two", () => {
+    // Seen live after replacements began to allow for the wait at a busy
+    // spawn: the spawn stopped counting the old miner that much sooner,
+    // the mining process did not. With the successor made early, mining
+    // took old and new for the crew of two, the spawn counted one and
+    // made a third miner, and the first successor stepped aside with
+    // 1,400 ticks left.
+    const sim = new Sim("W24S27");
+    sim.addStructure("spawn", 24, 22, 300);
+    for (let i = 0; i < 20; i++) sim.addStructure("extension", 16 + (i % 10) * 2, 16 + Math.floor(i / 10) * 2, 50);
+    sim.controller.level = 4;
+    sim.addSource(34, 32);
+    sim.addSource(14, 30);
+    sim.collisions = true;
+    sim.addCreep("p0", ["carry", "carry", "move", "move", "work"], 26, 24);
+    const kernel = newKernel();
+    run(sim, kernel, 1200);
+    const miner = (c: { memory: CreepMemory }): boolean => c.memory.role === "miner";
+    const old = sim.creeps.filter(miner);
+    expect(old).toHaveLength(2);
+    // Everyone else falls due just before the miner, so its successor
+    // has a wait at the spawn.
+    old[0].ticksToLive = 230;
+    const wishes = Memory.colonies!.W24S27.spawn;
+    for (const c of sim.creeps) if (!miner(c)) c.ticksToLive = (wishes[c.memory.req ?? c.memory.role ?? ""]?.lead ?? 60) + 140 + (sim.creeps.indexOf(c) % 5);
+    const made = new Set<string>();
+    let waited = 0;
+    run(sim, kernel, 400, () => {
+      for (const c of sim.creeps) if (miner(c) && c.memory.src === old[0].memory.src && c !== old[0]) made.add(c.name);
+      waited = Math.max(waited, Lifecycle.wait(old[0].name));
+    });
+    expect(waited).toBeGreaterThan(30);
+    expect([...made]).toHaveLength(1);
   });
 });
 

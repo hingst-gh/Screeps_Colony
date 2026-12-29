@@ -141,7 +141,7 @@ plus the walk to its work at its own speed, plus 15 ticks
 (`src/creeps/Lifecycle.ts`), plus its wait at the spawn: replacements
 are lined up by when each falls due, and one whose turn comes late,
 because the spawn is still making something or others fall due just
-before it, is ordered that much sooner (150 ticks at most). `explain("Spawn W24S27")` shows the queue.
+before it, is ordered that much sooner (150 ticks at most). `explain("Spawn W24S27")` shows the queue. Every process that counts its own crew (mining, the remote haulers of a source) uses the same answer, lead plus wait, as the spawn: when they differed, mining took an old miner and its early successor for a crew of two and the spawn made a third.
 
 ## What the spawn is used for
 
