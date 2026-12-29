@@ -385,10 +385,27 @@ export class HaulingProcess extends ColonyChild {
         continue;
       }
       // Energy is only collected when somebody actually needs it.
-      const usable = unmetElsewhere > 0 ? supplies : supplies.filter((s) => s.id !== hubBox?.id);
+      // RULE: a hauler near the end of its life takes only what it
+      // can finish. No pickup it could not carry on from, and no
+      // delivery it would die on the way to (a loaded hauler is counted
+      // at two ticks a tile); what it holds then goes to the nearest
+      // recipient it can reach, or into storage. (Seen live: a hauler
+      // died at 36,36 with 750 energy aboard on its way to the
+      // upgraders' container 35 tiles from storage. The container
+      // stood at 5 for 400 ticks, the load was promised to it, and
+      // upgrading fell from 22 points a tick to 9.)
+      const life = creep.ticksToLive ?? CREEP_LIFE_TIME;
+      const old = life < Tuning.HAULER_OLD_TICKS;
+      const inLife = (pos: { x: number; y: number }, perTile: number): boolean => perTile * Matcher.range(creep.pos, pos) + Tuning.HAULER_LAST_MARGIN <= life;
+      const usable = (unmetElsewhere > 0 ? supplies : supplies.filter((s) => s.id !== hubBox?.id)).filter((s) => !old || inLife(s.pos, 1) && life - Matcher.range(creep.pos, s.pos) >= Tuning.LAST_LOAD_TICKS);
       const supply =
         free > 0 && unmet > 0 ? Matcher.pickSupply(creep.pos, free, usable, Tuning.MIN_PICKUP) : undefined;
-      const demand = carried > 0 ? Matcher.pickDemand(creep.pos, demands) : undefined;
+      let demand = carried > 0 ? Matcher.pickDemand(creep.pos, old ? demands.filter((d) => inLife(d.pos, 2)) : demands) : undefined;
+      if (old && carried > 0 && !demand && view.storage && view.storage.store.getFreeCapacity(RESOURCE_ENERGY) >= carried && inLife(view.storage.pos, 2)) {
+        creep.memory.task = { t: "transfer", id: view.storage.id, by: this.label, why: "near the end of its life: what it holds goes into storage, since it would die on the way to anyone waiting" };
+        continue;
+      }
+      if (old && !demand && !supply && carried > 0) demand = Matcher.pickDemand(creep.pos, demands);
 
       // Deliver when at least half full, or when there is nothing to pick up.
       if (demand && (carried >= creep.store.getCapacity() / 2 || !supply)) {
@@ -416,7 +433,10 @@ export class HaulingProcess extends ColonyChild {
         if (!stocked || supply.id === view.storage?.id) unmetElsewhere -= taking;
       } else {
         // Nothing to do: wait away from the source, spawn and controller.
-        parked++;
+        // (An old hauler held back from work it could not finish is
+        // not counted as waiting: the count of haulers must not fall
+        // for it.)
+        if (!old || (usable.length === 0 && !demands.some((d) => d.need > 0))) parked++;
         if (park && creep.pos.getRangeTo(new RoomPosition(park.x, park.y, room)) > Tuning.PARKING_RANGE) {
           creep.memory.task = { t: "park", id: "", x: park.x, y: park.y, by: this.label, why: "no energy needs moving, so waiting out of the way" };
         } else {

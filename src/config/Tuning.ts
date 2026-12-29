@@ -266,6 +266,10 @@ export const Tuning = {
   HAULER_BACKLOG_TICKS: 500,
   // A home creep with less life than this takes no new load of energy.
   LAST_LOAD_TICKS: 50,
+  // A home hauler with less life than this is given only pickups and
+  // deliveries it can finish, with this margin to spare.
+  HAULER_OLD_TICKS: 200,
+  HAULER_LAST_MARGIN: 5,
   // A surplus hauler is taken apart only when no backlog was seen for
   // this long: a hauler's lifetime.
   HAULER_SPARE_KEEP_TICKS: 1500,
