@@ -27,6 +27,7 @@ import { ScoutProcess } from "../../src/processes/colony/ScoutProcess";
 import { Bodies } from "../../src/creeps/Bodies";
 import { ExpansionProcess } from "../../src/processes/empire/ExpansionProcess";
 import { OutpostsProcess } from "../../src/processes/colony/OutpostsProcess";
+import { DefenseProcess } from "../../src/processes/colony/DefenseProcess";
 import { ObserverProcess } from "../../src/processes/colony/ObserverProcess";
 
 const C = {
@@ -856,6 +857,7 @@ export class Sim {
     SafeRoute.forget();
     ScoutProcess.forget();
     OutpostsProcess.forgetJudged();
+    DefenseProcess.forgetMended();
     Bodies.forget();
     ExpansionProcess.forgetReach();
     ObserverProcess.forget();

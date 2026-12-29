@@ -35,6 +35,9 @@ export interface TowerOptions {
   // Heal only from energy above this: with an enemy present, what is
   // below is kept for shots that count.
   healAbove?: number;
+  // Enemies seen to come back with more hit points than they left
+  // with: somebody mends them where we cannot see.
+  mended?: string[];
 }
 export interface TowerOrder {
   tower: string;
@@ -90,9 +93,18 @@ export class TowerPlan {
       if (net <= 0) continue;
       // One by the room's edge steps out and is healed there: only a
       // shot that kills it is worth firing.
+      // RULE: that holds only for an enemy that can be healed: one
+      // with HEAL parts, one with a healer in the room, or one seen to
+      // come back mended. Any other is shot at the edge like anywhere.
+      // (Seen live: an Invader with no HEAL stood on an exit tile and
+      // broke at a rampart for 1,500 ticks until it died of age. The
+      // towers would have killed it in 17 ticks, and held fire. The
+      // room stood at threat 2 all that time: no upgrading, no remote
+      // crews.)
       const { x, y } = candidate.pos;
       const atEdge = x < margin || y < margin || x > 49 - margin || y > 49 - margin;
-      if (atEdge && net < (candidate.hits ?? Infinity)) continue;
+      const healable = options.shielded || attackers.some((a) => a.heal > 0) || (options.mended ?? []).includes(candidate.id);
+      if (atEdge && healable && net < (candidate.hits ?? Infinity)) continue;
       // Under safe mode they cannot heal here, but they can walk out,
       // heal outside and come back, and nothing they do in the meantime
       // hurts. So a shot is only worth its energy when the creep dies

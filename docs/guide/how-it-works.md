@@ -1521,9 +1521,12 @@ towers cannot hold (or no tower). `explain("Defense W24S27")` shows it.
 
 - **Towers** all shoot the same attacker: the one they hurt most after its
   healing. They never fire a shot that would be healed in full, and never
-  at a creep within 2 tiles of the room's edge unless the shot kills it.
-  An enemy that steps in and out of the room is trying to empty the
-  towers; this refuses it. Damage from your defenders counts toward the
+  at a creep within 2 tiles of the room's edge that can be healed,
+  unless the shot kills it. An enemy that steps in and out of the room
+  is trying to empty the towers; this refuses it. "Can be healed" means
+  it has HEAL parts, a creep with HEAL parts is in the room, or it was
+  seen to come back with more hit points than it left with. Any other
+  is shot at the edge like anywhere else. Damage from your defenders counts toward the
   sum, and under safe mode enemies cannot heal, so then every shot counts.
   With nobody to shoot they heal your creeps, then repair.
 - **Workers step away** from an attacker that can hurt creeps when it comes
@@ -1538,7 +1541,9 @@ towers cannot hold (or no tower). `explain("Defense W24S27")` shows it.
 - **A force that waits over the border still counts.** Creeps the bot may
   fire on that left over the room's edge are counted as present for 300
   ticks, and so is what a hostile player was last seen keeping in a room
-  next door. Its threat level is rated from its healing against the
+  next door. One that died is forgotten at once: its tombstone lies in
+  the room, its life had run out, or the towers' last volley was more
+  than it had left. Its threat level is rated from its healing against the
   towers at their weakest. While it counts, the colony is under siege:
   defenders are ordered and the upgraders get no energy (unless the
   controller is close to losing a level).

@@ -194,6 +194,17 @@ describe("TowerPlan.choose", () => {
     const orders = TowerPlan.choose(towers, [{ id: "near", pos: { x: 27, y: 25 }, attack: 10, hits: 3000 }, { id: "claimer", pos: { x: 15, y: 15 }, claim: 1, hits: 700 }], [], [], { prefer: "near" });
     expect(orders.map((o) => o.target)).toEqual(["claimer", "claimer"]);
   });
+  // Seen live in W26S21: an Invader with no HEAL stood on an exit tile
+  // for 1,500 ticks and the towers held fire.
+  it("shoots an enemy on the room's edge that nobody can heal, and holds fire on one that can be healed", () => {
+    const edge = { id: "edge", pos: { x: 8, y: 1 }, attack: 2, ranged: 3, work: 4, hits: 5000 };
+    expect(TowerPlan.choose(towers, [edge], [], []).map((o) => o.target)).toEqual(["edge", "edge"]);
+    // With HEAL parts of its own, a healer in the room, or once seen to come back mended: only a killing shot.
+    expect(TowerPlan.choose(towers, [{ ...edge, heal: 1 }], [], []).filter((o) => o.action === "attack")).toEqual([]);
+    expect(TowerPlan.choose(towers, [edge, { id: "medic", pos: { x: 8, y: 0 }, heal: 1, hits: 1000 }], [], []).filter((o) => o.target === "edge")).toEqual([]);
+    expect(TowerPlan.choose(towers, [edge], [], [], { mended: ["edge"] }).filter((o) => o.action === "attack")).toEqual([]);
+    expect(TowerPlan.choose(towers, [{ ...edge, hits: 100 }], [], [], { mended: ["edge"] }).map((o) => o.target)).toEqual(["edge", "edge"]);
+  });
   it("shoots an enemy's power creep first", () => {
     const orders = TowerPlan.choose(towers, [{ id: "near", pos: { x: 27, y: 25 }, attack: 10, hits: 3000 }, { id: "operator", pos: { x: 15, y: 15 }, hits: 5000, power: true }], [], []);
     expect(orders.map((o) => o.target)).toEqual(["operator", "operator"]);

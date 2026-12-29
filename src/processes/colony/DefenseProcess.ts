@@ -88,7 +88,9 @@ export class DefenseProcess extends ColonyChild {
       towers.map((t) => ({ pos: t.pos, energy: t.store[RESOURCE_ENERGY] })),
     );
     // A force that stepped over the border, or waits there, still counts.
-    const force = this.rememberForce(attackers);
+    const life: Record<string, number> = {};
+    for (const h of allowed) if (h.ticksToLive !== undefined) life[h.id] = h.ticksToLive;
+    const force = this.rememberForce(attackers, life, new Set(view.tombstones.map((t) => t.creep?.id as string)));
     const waiting = SiegePlan.waitingLevel(force, towers.filter((t) => t.store[RESOURCE_ENERGY] >= 10).length);
     const level = Math.max(threat.level, waiting) as ThreatLevel;
     this.colony.threat = shielded ? Math.min(level, 1) : level;
@@ -159,12 +161,45 @@ export class DefenseProcess extends ColonyChild {
   // over the border within SIEGE_MEMORY_TICKS, plus what hostile players
   // were last seen keeping in the rooms next door within that time. One
   // that vanished away from the border died, and is forgotten.
-  private rememberForce(attackers: Attacker[]): Force {
-    const before = (this.state.seen as Record<string, { a: Attacker; at: number }> | undefined) ?? {};
-    const seen: Record<string, { a: Attacker; at: number }> = {};
-    for (const a of attackers) seen[a.id] = { a: { ...a, pos: { x: a.pos.x, y: a.pos.y } }, at: Game.time };
+  // Enemies whose hit points went up while nobody with HEAL parts was
+  // in the room: they are mended over the border. Kept in the heap for
+  // as long as a creep lives.
+  private static low: Record<string, Record<string, { hits: number; at: number; up?: boolean }>> = {};
+  static forgetMended(): void {
+    DefenseProcess.low = {};
+  }
+  private mendedOutside(attackers: Attacker[]): string[] {
+    const low = (DefenseProcess.low[this.roomName] ??= {});
+    const healer = attackers.some((a) => a.heal > 0);
+    for (const a of attackers) {
+      const was = low[a.id];
+      const hits = a.hits ?? 0;
+      if (!was) low[a.id] = { hits, at: Game.time };
+      else {
+        if (hits > was.hits && !healer) was.up = true;
+        was.hits = hits;
+        was.at = Game.time;
+      }
+    }
+    for (const id of Object.keys(low)) if (Game.time - low[id].at > CREEP_LIFE_TIME) delete low[id];
+    return Object.keys(low).filter((id) => low[id].up);
+  }
+
+  private rememberForce(attackers: Attacker[], life: Record<string, number> = {}, dead: Set<string> = new Set()): Force {
+    const before = (this.state.seen as Record<string, { a: Attacker; at: number; ttl?: number }> | undefined) ?? {};
+    const seen: Record<string, { a: Attacker; at: number; ttl?: number }> = {};
+    for (const a of attackers) seen[a.id] = { a: { ...a, pos: { x: a.pos.x, y: a.pos.y } }, at: Game.time, ttl: life[a.id] };
     for (const [id, old] of Object.entries(before)) {
       if (seen[id] || Game.time - old.at > Tuning.SIEGE_MEMORY_TICKS) continue;
+      // RULE: one that died is forgotten at once, at the border too:
+      // its tombstone lies here, or its life had run out when it was
+      // last seen. (Seen live: an Invader died of age on an exit tile
+      // and the room stayed on alert for 300 ticks more, the spawn
+      // idle.)
+      // So is one the towers were shooting that had no more hit points
+      // left than their volley took.
+      const shot = this.state.shot as { id: string; dmg: number; at: number } | undefined;
+      if (dead.has(id) || (old.ttl !== undefined && Game.time - old.at >= old.ttl) || (shot && shot.id === id && shot.at === old.at && (old.a.hits ?? Infinity) <= shot.dmg)) continue;
       const { x, y } = old.a.pos;
       if (x <= 1 || y <= 1 || x >= 48 || y >= 48) seen[id] = old;
     }
@@ -342,8 +377,14 @@ export class DefenseProcess extends ColonyChild {
       [...attackers, ...this.enemyOperators(view.room).map((p) => ({ id: p.id as string, pos: p.pos, hits: p.hits, power: true }))],
       wounded,
       repairs,
-      { shielded, support, prefer: this.markId, healAbove: attackers.length > 0 ? Tuning.TOWER_REPAIR_RESERVE : 0 },
+      { shielded, support, prefer: this.markId, healAbove: attackers.length > 0 ? Tuning.TOWER_REPAIR_RESERVE : 0, mended: this.mendedOutside(attackers) },
     );
+    const aimed = orders.find((o) => o.action === "attack")?.target;
+    const victim = attackers.find((x) => x.id === aimed);
+    if (victim) {
+      const firing = towers.filter((t) => orders.some((o) => o.tower === t.id && o.action === "attack")).map((t) => ({ pos: t.pos, energy: t.store[RESOURCE_ENERGY] }));
+      this.state.shot = { id: victim.id, dmg: ThreatModel.netTowerDamage(victim, attackers, firing), at: Game.time };
+    } else delete this.state.shot;
     for (const order of orders) {
       const tower = Game.getObjectById(order.tower as Id<StructureTower>);
       const target = Game.getObjectById(order.target as Id<_HasId>) as unknown;
@@ -1115,7 +1156,7 @@ export class DefenseProcess extends ColonyChild {
     lines.push("Fires on: Invaders and Source Keepers always; a player only after they attack our creeps, structures or controller, or stage combat creeps here, and only in our own rooms.");
     lines.push(`Staging means ${Tuning.STAGING_MIN_CREEPS} or more combat creeps with ${Tuning.STAGING_MIN_ROLES} or more roles between them, each staying within ${Tuning.STAGING_AREA} tiles of one spot for ${Tuning.STAGING_TICKS} ticks.`);
     lines.push("A hostile act adds weight to the player's record and time wears it away. See players().");
-    lines.push(`Towers: all shoot the attacker they hurt most after its healing, and none that would be healed in full or that stands within ${Tuning.TOWER_EDGE_MARGIN} tiles of the room's edge unless the shot kills. Else they heal our creeps, else repair when above the fighting reserve.`);
+    lines.push(`Towers: all shoot the attacker they hurt most after its healing, and none that would be healed in full or that stands within ${Tuning.TOWER_EDGE_MARGIN} tiles of the room's edge and can be healed (HEAL parts, a healer in the room, or seen to come back mended) unless the shot kills. Else they heal our creeps, else repair when above the fighting reserve.`);
     lines.push("Workers step away from armed attackers. Defenders are made at threat level 3 and while at war; they fight from the ramparts.");
     lines.push(`Safe mode: when a spawn, tower or storage is under half health with attackers present; when the towers cannot hold and an attacker is within ${Tuning.SAFE_MODE_CORE_RANGE} tiles of one; or when an enemy CLAIM creep comes within ${Tuning.SAFE_MODE_CLAIM_RANGE} tiles of the controller during an attack.`);
     return lines;
