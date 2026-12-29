@@ -54,3 +54,22 @@ describe("Lifecycle.lead", () => {
     expect(MiningPlan.linkFed(true, true, [0, 2])).toBe(true);
   });
 });
+
+// Seen live in W26S23: three remote miners aged together, one spawn
+// made them one after the other and each source stood idle.
+describe("Lifecycle.queue", () => {
+  it("orders replacements sooner when they fall due together at one spawn", () => {
+    const miner = { lead: 90, parts: 10 };
+    // Due in 10, 40 and 70 ticks; each takes 30 ticks to make: no waiting.
+    expect(Lifecycle.queue([{ ...miner, ttl: 100 }, { ...miner, ttl: 130 }, { ...miner, ttl: 160 }], 0, 1, 150)).toEqual([0, 0, 0]);
+    // All due in 10 ticks: the second waits 30, the third 60.
+    expect(Lifecycle.queue([{ ...miner, ttl: 100 }, { ...miner, ttl: 100 }, { ...miner, ttl: 100 }], 0, 1, 150)).toEqual([0, 30, 60]);
+    // The spawn is held for 75 ticks by what it is making: all three move up.
+    expect(Lifecycle.queue([{ ...miner, ttl: 100 }, { ...miner, ttl: 130 }, { ...miner, ttl: 160 }], 75, 1, 150)).toEqual([65, 65, 65]);
+    // Two spawns share the work: half the wait. Never more than the cap.
+    expect(Lifecycle.queue([{ ...miner, ttl: 100 }, { ...miner, ttl: 100 }], 0, 2, 150)).toEqual([0, 15]);
+    expect(Lifecycle.queue([{ ...miner, ttl: 100 }], 900, 1, 150)).toEqual([150]);
+    // One far from its end is not touched.
+    expect(Lifecycle.queue([{ ...miner, ttl: 1400 }, { ...miner, ttl: 100 }], 40, 1, 150)).toEqual([0, 30]);
+  });
+});

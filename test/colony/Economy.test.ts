@@ -202,7 +202,7 @@ describe("a home hauler about to die of age", () => {
     const kernel = newKernel();
     let died = 0;
     let lost = 0;
-    run(sim, kernel, 6000, () => {
+    run(sim, kernel, 7500, () => {
       for (const c of sim.creeps) {
         if (c.my && c.memory.role === "hauler" && c.ticksToLive === 1) {
           died++;

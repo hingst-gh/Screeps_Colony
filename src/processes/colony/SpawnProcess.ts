@@ -53,14 +53,18 @@ export class SpawnProcess extends ColonyChild {
 
     const requests = Object.values(this.colony.spawn);
     const alive: Record<string, number> = {};
+    const keyOf = (creep: Creep): string => creep.memory.req ?? creep.memory.role ?? "idle";
+    const leadOf = (creep: Creep): number => this.colony.spawn[keyOf(creep)]?.lead ?? Lifecycle.lead(creep.body.map((p) => p.type), Tuning.REPLACE_DEFAULT_DISTANCE);
+    // Those that will be replaced wait their turn at the spawn too.
+    const lined = creeps.filter((c) => !c.spawning && c.ticksToLive !== undefined && this.colony.spawn[keyOf(c)] !== undefined);
+    const held = view.spawns.reduce((sum, s) => sum + (s.spawning?.remainingTime ?? 0), 0);
+    const turns = Lifecycle.queue(lined.map((c) => ({ ttl: c.ticksToLive!, lead: leadOf(c), parts: c.body.length })), held, view.spawns.length, Tuning.REPLACE_QUEUE_MAX_TICKS);
+    const extra = new Map(lined.map((c, i) => [c.name, turns[i]]));
     for (const creep of creeps) {
-      const key = creep.memory.req ?? creep.memory.role ?? "idle";
+      const key = keyOf(creep);
       // A creep close to dying of age no longer counts, so that its
       // replacement is built and on its way before the job falls vacant.
-      const lead =
-        this.colony.spawn[key]?.lead ??
-        Lifecycle.lead(creep.body.map((p) => p.type), Tuning.REPLACE_DEFAULT_DISTANCE);
-      if (Lifecycle.counts(creep, lead)) alive[key] = (alive[key] ?? 0) + 1;
+      if (Lifecycle.counts(creep, leadOf(creep) + (extra.get(creep.name) ?? 0))) alive[key] = (alive[key] ?? 0) + 1;
     }
 
     const waiting = this.state.waiting as { key: string; since: number; filled?: boolean } | undefined;
