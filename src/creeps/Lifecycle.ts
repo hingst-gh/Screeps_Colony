@@ -17,6 +17,30 @@ export class Lifecycle {
     return body.length * 3 + distance * ticksPerTile + Tuning.REPLACE_MARGIN_TICKS;
   }
 
+  // RULE: a replacement is ordered early enough to wait its turn at
+  // the spawn as well. Replacements are lined up by when each falls
+  // due; one whose turn comes later than its due time, because the
+  // spawn is still busy or others fall due just before it, is ordered
+  // that much sooner (at most `cap` ticks). (Seen live: three remote
+  // miners of one colony aged together. One spawn made them one after
+  // the other, each started 15 ticks before the old one died, and the
+  // sources stood idle 72, 86 and 111 ticks, every life.)
+  //   items: ticks to live, lead and body size of each creep that has a wish
+  //   busy: ticks the spawns are still held by what they are making, summed
+  //   spawns: how many spawns share the work
+  // Returns, for each item, the ticks to add to its lead.
+  static queue(items: { ttl: number; lead: number; parts: number }[], busy: number, spawns: number, cap: number): number[] {
+    const n = Math.max(1, spawns);
+    const order = items.map((item, i) => ({ i, due: item.ttl - item.lead, time: (item.parts * 3) / n })).sort((a, b) => a.due - b.due);
+    const extra: number[] = items.map(() => 0);
+    let clock = busy / n;
+    for (const job of order) {
+      extra[job.i] = Math.max(0, Math.min(cap, Math.ceil(clock - Math.max(0, job.due))));
+      clock = Math.max(clock, job.due) + job.time;
+    }
+    return extra;
+  }
+
   // Does this creep still count as filling its job?
   static counts(creep: Creep, lead: number): boolean {
     return creep.spawning || creep.ticksToLive === undefined || creep.ticksToLive > lead;

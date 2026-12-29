@@ -77,6 +77,9 @@ export const Tuning = {
   // before the old creep dies (see creeps/Lifecycle.ts). This is the spare
   // time added on top, and the walk assumed for creeps that roam the room.
   REPLACE_MARGIN_TICKS: 15,
+  // A replacement is ordered at most this much sooner to wait its turn
+  // at a busy spawn.
+  REPLACE_QUEUE_MAX_TICKS: 150,
   REPLACE_DEFAULT_DISTANCE: 25,
   SPAWN_PRIORITY_EMERGENCY: 100,
   SPAWN_PRIORITY_FIRST_HAULER: 90,

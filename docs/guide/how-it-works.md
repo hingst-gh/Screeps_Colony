@@ -138,7 +138,10 @@ never while the wish that waits belongs to a crew that brings energy in
 A creep close to dying of age no longer counts, so its replacement is
 ordered early. How early is worked out per creep: the time to build it,
 plus the walk to its work at its own speed, plus 15 ticks
-(`src/creeps/Lifecycle.ts`). `explain("Spawn W24S27")` shows the queue.
+(`src/creeps/Lifecycle.ts`), plus its wait at the spawn: replacements
+are lined up by when each falls due, and one whose turn comes late,
+because the spawn is still making something or others fall due just
+before it, is ordered that much sooner (150 ticks at most). `explain("Spawn W24S27")` shows the queue.
 
 ## What the spawn is used for
 
