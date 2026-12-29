@@ -305,6 +305,11 @@ home; a new one would only wait beside it.
 **No last load.** A creep of the home room with under 50 ticks to live
 takes no new load of energy it would have to carry somewhere: it would
 die with it. What it already holds it still delivers or spends.
+A home hauler with under 200 ticks left is given only what it can
+finish: no pickup it could not carry on from, and no delivery it would
+die on the way to (a loaded hauler is counted at two ticks a tile).
+What it holds then goes to the nearest recipient within its reach, or
+into storage.
 
 **Energy piling up at home.** A room without storage that holds 4,000
 unused energy takes on no further remote source. With 8,000 it winds

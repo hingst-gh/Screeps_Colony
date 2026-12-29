@@ -450,6 +450,40 @@ describe("links at controller level 5", () => {
     expect(loads).toBeGreaterThan(0);
   }, 240000);
 
+  // Seen live in W26S23: a hauler died with 750 energy aboard on its
+  // way to the upgraders' container, 35 tiles from storage.
+  it("gives a hauler near the end of its life only a delivery it can finish", () => {
+    const { sim, kernel } = scene(20, 32);
+    run(sim, kernel, 300);
+    const storage = sim.structures.find((st) => st.structureType === "storage")!;
+    let far = 0;
+    let lost = 0;
+    let died = 0;
+    for (let round = 0; round < 6; round++) {
+      const hauler = sim.creeps.filter((c) => c.my && c.memory.role === "hauler" && !c.spawning && (c.ticksToLive ?? 0) > 300)[0];
+      if (!hauler) break;
+      hauler.pos.x = storage.pos.x + 1;
+      hauler.pos.y = storage.pos.y + 1;
+      hauler.store.energy = hauler.store.getCapacity();
+      hauler.ticksToLive = 30;
+      delete hauler.memory.task;
+      run(sim, kernel, 31, () => {
+        const me = sim.creeps.find((c) => c.name === hauler.name);
+        if (!me) return;
+        const task = me.memory.task;
+        const target = task?.t === "transfer" ? sim.structures.find((st) => st.id === task.id) : undefined;
+        if (target && (me.ticksToLive ?? 0) < 2 * me.pos.getRangeTo(target.pos)) far++;
+        if ((me.ticksToLive ?? 99) <= 1) {
+          died++;
+          lost += me.store.energy;
+        }
+      });
+    }
+    expect(died).toBeGreaterThan(0);
+    expect(far).toBe(0);
+    expect(lost).toBe(0);
+  }, 240000);
+
   it("builds none when the controller is close: carrying is cheaper", () => {
     const { sim, kernel } = scene(34, 14);
     run(sim, kernel, 100);
