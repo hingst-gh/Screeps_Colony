@@ -205,6 +205,19 @@ describe("TowerPlan.choose", () => {
     expect(TowerPlan.choose(towers, [edge], [], [], { mended: ["edge"] }).filter((o) => o.action === "attack")).toEqual([]);
     expect(TowerPlan.choose(towers, [{ ...edge, hits: 100 }], [], [], { mended: ["edge"] }).map((o) => o.target)).toEqual(["edge", "edge"]);
   });
+  // Seen live in W26S23: the tower left a half-dead Invader for its healer.
+  it("stays on the enemy it shot last tick while its shots still count", () => {
+    const pair = [
+      { id: "fighter", pos: { x: 35, y: 25 }, attack: 2, ranged: 3, hits: 1760 },
+      { id: "healer", pos: { x: 31, y: 25 }, heal: 1, hits: 5000 },
+    ];
+    expect(TowerPlan.choose(towers, pair, [], [])[0].target).toBe("healer");
+    expect(TowerPlan.choose(towers, pair, [], [], { last: "fighter" }).map((o) => o.target)).toEqual(["fighter", "fighter"]);
+    // Not when the defenders have marked another, and not when its healing now covers the shots.
+    expect(TowerPlan.choose(towers, pair, [], [], { last: "fighter", prefer: "healer" })[0].target).toBe("healer");
+    const mended = [{ ...pair[0], pos: { x: 5, y: 25 } }, { id: "healer", pos: { x: 6, y: 25 }, heal: 25, hits: 5000 }];
+    expect(TowerPlan.choose(towers, mended, [], [], { last: "fighter" }).some((o) => o.target === "fighter")).toBe(false);
+  });
   it("shoots an enemy's power creep first", () => {
     const orders = TowerPlan.choose(towers, [{ id: "near", pos: { x: 27, y: 25 }, attack: 10, hits: 3000 }, { id: "operator", pos: { x: 15, y: 15 }, hits: 5000, power: true }], [], []);
     expect(orders.map((o) => o.target)).toEqual(["operator", "operator"]);

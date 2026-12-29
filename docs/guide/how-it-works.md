@@ -582,7 +582,10 @@ rooms that have sources. It never fights other players.
   three, for 1,500 ticks), so the next squad is larger. The same is
   counted, without waiting for the death, when a close fighter has not
   got beside its target for 12 ticks and would die before our shooting
-  kills it: an Invader that only shoots keeps two to three tiles off
+  kills it (the 12 ticks run only while the target is within 3 tiles
+  and no nearer than when the count began, so the walk up to it and an
+  enemy that comes closer are not counted, and a loss is counted only
+  when the shooting would kill the guard before old age does): an Invader that only shoots keeps two to three tiles off
   and wears such a guard down. They go in
   when the squad then wanted is complete. Creeps kept waiting in the
   staging room for 600 ticks come home and wait there. A squad made
@@ -1531,7 +1534,9 @@ towers cannot hold (or no tower). `explain("Defense W24S27")` shows it.
   is trying to empty the towers; this refuses it. "Can be healed" means
   it has HEAL parts, a creep with HEAL parts is in the room, or it was
   seen to come back with more hit points than it left with. Any other
-  is shot at the edge like anywhere else. Damage from your defenders counts toward the
+  is shot at the edge like anywhere else. The towers finish what they
+  started: while the enemy they shot last tick still takes damage
+  after its healing they stay on it, even when another now takes more. Damage from your defenders counts toward the
   sum, and under safe mode enemies cannot heal, so then every shot counts.
   With nobody to shoot they heal your creeps, then repair.
 - **Workers step away** from an attacker that can hurt creeps when it comes

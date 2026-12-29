@@ -38,6 +38,8 @@ export interface TowerOptions {
   // Enemies seen to come back with more hit points than they left
   // with: somebody mends them where we cannot see.
   mended?: string[];
+  // The enemy the towers shot last tick.
+  last?: string;
 }
 export interface TowerOrder {
   tower: string;
@@ -129,6 +131,15 @@ export class TowerPlan {
       } else if (candidate.id === options.prefer) {
         enemy = candidate;
         bestNet = Infinity;
+      } else if (candidate.id === options.last && bestNet < Infinity) {
+        // RULE: the towers finish what they started. While the enemy
+        // they shot last tick still takes damage after its healing,
+        // they stay on it, even when another now takes more: damage
+        // left on a creep is mended while they look away. (Seen live:
+        // a tower left an Invader at 1,760 hit points for its healer
+        // for three ticks, and the Invader was back at 2,660.)
+        enemy = candidate;
+        bestNet = Number.MAX_VALUE;
       } else if (net > bestNet) {
         enemy = candidate;
         bestNet = net;
