@@ -377,7 +377,7 @@ export class DefenseProcess extends ColonyChild {
       [...attackers, ...this.enemyOperators(view.room).map((p) => ({ id: p.id as string, pos: p.pos, hits: p.hits, power: true }))],
       wounded,
       repairs,
-      { shielded, support, prefer: this.markId, healAbove: attackers.length > 0 ? Tuning.TOWER_REPAIR_RESERVE : 0, mended: this.mendedOutside(attackers) },
+      { shielded, support, prefer: this.markId, healAbove: attackers.length > 0 ? Tuning.TOWER_REPAIR_RESERVE : 0, mended: this.mendedOutside(attackers), last: (this.state.shot as { id: string; at: number } | undefined)?.at === Game.time - 1 ? (this.state.shot as { id: string }).id : undefined },
     );
     const aimed = orders.find((o) => o.action === "attack")?.target;
     const victim = attackers.find((x) => x.id === aimed);
