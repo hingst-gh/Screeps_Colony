@@ -134,6 +134,26 @@ describe("safe mode before it is too late", () => {
   });
 });
 
+// Seen live in W26S21, ticks 75836771 to 75838270.
+describe("an Invader on the room's edge with nobody to heal it", () => {
+  it("is shot by the towers, and the alert ends when it has died", () => {
+    const { sim, kernel } = room();
+    // (A second tower close by: the test world's towers do full damage at any range.)
+    sim.addStructure("tower", 8, 6, 1000);
+    sim.addCreep("edge", [...Array(4).fill("work"), ...Array(3).fill("ranged_attack"), "attack", "attack", ...Array(9).fill("move")], 8, 1, "Invader").hits = 1800;
+    const hits = (): number => sim.creeps.find((c) => c.name === "edge")?.hits ?? 0;
+    run(sim, kernel, 1);
+    const first = hits();
+    expect(Memory.colonies!.W24S27.threat).toBeGreaterThan(0);
+    run(sim, kernel, 2);
+    expect(hits()).toBeLessThan(first);
+    // It dies on its exit tile: nothing of it is remembered.
+    run(sim, kernel, 30);
+    expect(sim.creeps.some((c) => c.name === "edge")).toBe(false);
+    expect(Memory.colonies!.W24S27.threat).toBe(0);
+  });
+});
+
 describe("defenders on the ramparts", () => {
   it("makes a ranged defender against a force that stands back, and it shoots from a rampart", () => {
     const { sim, kernel } = room();

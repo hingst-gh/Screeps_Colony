@@ -65,8 +65,11 @@ describe("TowerPlan with healers", () => {
   });
   it("leaves a creep at the room's edge alone unless the shot kills it", () => {
     const hopper = { id: "hop", pos: { x: 48, y: 25 }, ranged: 6, hits: 2000 };
-    expect(TowerPlan.choose(towers, [hopper], [], [])).toEqual([]);
-    expect(TowerPlan.choose(towers, [{ ...hopper, hits: 100 }], [], [])).toHaveLength(1);
+    // Once it has come back mended: it has a healer over the border.
+    expect(TowerPlan.choose(towers, [hopper], [], [], { mended: ["hop"] })).toEqual([]);
+    expect(TowerPlan.choose(towers, [{ ...hopper, hits: 100 }], [], [], { mended: ["hop"] })).toHaveLength(1);
+    // Until then nobody is known to heal it, and it is shot.
+    expect(TowerPlan.choose(towers, [hopper], [], [])).toHaveLength(1);
     expect(TowerPlan.choose(towers, [{ ...hopper, pos: { x: 40, y: 25 } }], [], [])).toHaveLength(1);
   });
 });
