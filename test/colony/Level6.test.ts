@@ -43,6 +43,35 @@ describe("controller level 6", () => {
     expect([core.lx, core.ly]).toEqual([lx, ly]);
     expect(sim.sites.filter((st) => st.structureType === "link" && Math.max(Math.abs(st.pos.x - hub.sx), Math.abs(st.pos.y - hub.sy)) <= 1)).toEqual([]);
   });
+  it("puts the terminal on the old drop-off tile when every other tile beside storage is built on", () => {
+    // Seen live in two rooms: extensions and roads round storage left
+    // one tile, the link took it, and level 6 placed no terminal.
+    const sim = new Sim("W24S27");
+    sim.addStructure("spawn", 20, 32, 300);
+    sim.addSource(12, 38);
+    sim.addSource(28, 38);
+    const kernel = newKernel();
+    run(sim, kernel, 3000);
+    const hub = Memory.colonies!.W24S27.hub!;
+    sim.controller.level = 6;
+    sim.addStructure("storage", hub.sx, hub.sy, 60000);
+    const built = (x: number, y: number): boolean => [...sim.structures, ...sim.sites].some((st) => st.pos.x === x && st.pos.y === y && st.structureType !== "road");
+    let left = 1;
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        const [x, y] = [hub.sx + dx, hub.sy + dy];
+        if ((dx === 0 && dy === 0) || (x === hub.x && y === hub.y) || built(x, y)) continue;
+        if (left-- > 0) continue; // the one tile the link takes
+        sim.addStructure("extension", x, y, 50);
+      }
+    }
+    run(sim, kernel, 300);
+    const core = Memory.colonies!.W24S27.core!;
+    expect(core.tx).toBeUndefined();
+    const terminal = sim.sites.find((s) => s.structureType === "terminal")!;
+    expect(terminal, Explain.explain(kernel, "Build W24S27")).toBeDefined();
+    expect([terminal.pos.x, terminal.pos.y]).toEqual([hub.x, hub.y]);
+  });
   it("places the terminal beside storage and an extractor on the mineral, orders a miner for it, and at level 7 places the factory", () => {
     const sim = new Sim("W24S27");
     sim.addStructure("spawn", 20, 32, 300);
