@@ -452,6 +452,35 @@ describe("a miner whose successor waits its turn at the spawn", () => {
   });
 });
 
+describe("the only upgrader near its end", () => {
+  it("has its successor ranked above builders, reservers and remote crews", () => {
+    // Seen live: the successor stood at priority 40 behind a builder, a
+    // reserver and remote crews; the room had no upgrader for 200 ticks.
+    const sim = new Sim("W24S27");
+    sim.addStructure("spawn", 24, 22, 300);
+    for (let i = 0; i < 20; i++) sim.addStructure("extension", 16 + (i % 10) * 2, 16 + Math.floor(i / 10) * 2, 50);
+    sim.controller.level = 4;
+    sim.addSource(34, 32);
+    sim.addSource(14, 30);
+    sim.collisions = true;
+    sim.addCreep("p0", ["carry", "carry", "move", "move", "work"], 26, 24);
+    const kernel = newKernel();
+    for (let i = 0; i < 60 && !(Memory.colonies?.W24S27?.spawn.upgrader?.want && sim.creeps.some((c) => c.memory.role === "upgrader" && !c.spawning)); i++) run(sim, kernel, 100);
+    run(sim, kernel, 3);
+    const wish = () => Memory.colonies!.W24S27.spawn.upgrader;
+    const mine = () => sim.creeps.filter((c) => c.memory.role === "upgrader");
+    expect(mine().length).toBeGreaterThan(0);
+    expect(wish().want).toBeGreaterThan(0);
+    expect(wish().priority).toBe(Tuning.SPAWN_PRIORITY_UPGRADER);
+    for (const c of mine()) c.ticksToLive = wish().lead! - 1;
+    run(sim, kernel, 1);
+    expect(wish().priority).toBe(Tuning.SPAWN_PRIORITY_FIRST_UPGRADER);
+    expect(Tuning.SPAWN_PRIORITY_FIRST_UPGRADER).toBeGreaterThan(Tuning.SPAWN_PRIORITY_BUILDER);
+    expect(Tuning.SPAWN_PRIORITY_FIRST_UPGRADER).toBeGreaterThan(Tuning.SPAWN_PRIORITY_REMOTE_MINER_MISSING);
+    expect(Tuning.SPAWN_PRIORITY_FIRST_UPGRADER).toBeLessThan(Tuning.SPAWN_PRIORITY_PIONEER);
+  });
+});
+
 describe("energy piling up in stage 1", () => {
   it("orders extra pioneers to spend it, and stops when it is gone", () => {
     // One source with a single digging tile, so the normal wish is small.

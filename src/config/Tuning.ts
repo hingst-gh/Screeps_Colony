@@ -90,6 +90,10 @@ export const Tuning = {
   SPAWN_PRIORITY_PIONEER: 60,
   SPAWN_PRIORITY_BUILDER: 50,
   SPAWN_PRIORITY_UPGRADER: 40,
+  // The first standing upgrader, when none still counts: above a remote
+  // miner whose haulers wait (52), builders (50) and reservers (49),
+  // below pioneers, haulers, miners and guards.
+  SPAWN_PRIORITY_FIRST_UPGRADER: 53,
   SPAWN_PRIORITY_EXCESS_UPGRADER: 30,
   SPAWN_PRIORITY_SCOUT: 57,
   // Below everything the room needs to run.

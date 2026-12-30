@@ -137,18 +137,25 @@ export class UpgradeProcess extends ColonyChild {
       // With one MOVE it walks slowly, so its successor is ordered early
       // enough to be made and to walk there before the old one dies.
       const walk = box && spawn ? Math.ceil(Matcher.range(spawn.pos, box.pos) * Tuning.HAUL_DETOUR) : Tuning.REPLACE_DEFAULT_DISTANCE;
+      const lead = Lifecycle.lead(body, walk);
       ColonyStore.request(room, {
         key: "upgrader",
         role: "upgrader",
         kind,
         want,
         max: most,
-        // With none alive and one wanted, the first comes before more
-        // remote crews: energy brought home is worth nothing while
-        // nobody spends it. (Seen live: 0 upgraders, 8 wanted, 5,200
-        // unused, the spawn busy with remote haulers.)
-        priority: want > 0 && upgraders.filter((c) => !c.spawning).length === 0 ? Tuning.SPAWN_PRIORITY_REMOTE_MINER + 1.5 : Tuning.SPAWN_PRIORITY_UPGRADER,
-        lead: Lifecycle.lead(body, walk),
+        // RULE: with no standard upgrader that still counts (none
+        // alive, or the only ones so near their end that a successor
+        // is due) and one wanted, the first comes before builders,
+        // reservers and remote crews: the energy they bring is worth
+        // nothing while nobody spends it. (Seen live: 0 upgraders, 8
+        // wanted, 5,200 unused, the spawn busy with remote haulers.
+        // Later: the one upgrader's successor stood at priority 40
+        // behind a builder, a reserver and remote crews, the room had
+        // no upgrader for 200 ticks and made 300 points per 100 ticks
+        // instead of 2,100.)
+        priority: want > 0 && !upgraders.some((c) => Lifecycle.counts(c, lead)) ? Tuning.SPAWN_PRIORITY_FIRST_UPGRADER : Tuning.SPAWN_PRIORITY_UPGRADER,
+        lead,
         by: this.label,
         reason: held > 0
           ? `none ordered while ${held} spawn, tower, extension or storage sites wait to be built`
