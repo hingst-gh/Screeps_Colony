@@ -438,6 +438,36 @@ describe("remote haulers after sources changed", () => {
   }, 120000);
 });
 
+describe("a remote source that is dug with no hauler left", () => {
+  it("gets its first hauler before builders and reservers, and later ones at the usual rank", () => {
+    const sim = oneSourceRoom();
+    const kernel = newKernel();
+    let usual = -1;
+    let lost = "";
+    let missing = -1;
+    run(sim, kernel, 5000, () => {
+      if (missing >= 0) return;
+      const colony = Memory.colonies?.W24S27;
+      const sources = colony?.outposts?.sources ?? [];
+      const crew = (role: string, id: string): SimCreep[] => sim.creeps.filter((c) => c.my && c.memory.role === role && c.memory.src === id);
+      if (!lost && sim.time > 2500) {
+        const source = sources.find((x) => crew("remoteMiner", x.id).some((c) => c.memory.task?.t === "mine" && c.ticksToLive > 600) && crew("remoteHauler", x.id).length > 0);
+        if (!source) return;
+        usual = colony!.spawn[`rhaul:${source.id}`]?.priority ?? -1;
+        for (const c of crew("remoteHauler", source.id)) c.ticksToLive = 1;
+        lost = source.id;
+        return;
+      }
+      if (lost && crew("remoteHauler", lost).length === 0 && crew("remoteMiner", lost).length > 0) missing = colony!.spawn[`rhaul:${lost}`]?.priority ?? -1;
+    });
+    expect(lost).not.toBe("");
+    expect(usual).toBeGreaterThanOrEqual(Tuning.SPAWN_PRIORITY_REMOTE_HAULER);
+    expect(usual).toBeLessThan(Tuning.SPAWN_PRIORITY_BUILDER);
+    expect(missing).toBeGreaterThan(Tuning.SPAWN_PRIORITY_BUILDER);
+    expect(missing).toBeLessThan(Tuning.SPAWN_PRIORITY_REMOTE_MINER_MISSING + 1);
+  }, 120000);
+});
+
 describe("surplus remote crew", () => {
   it("is taken apart at the spawn instead of standing idle, and its energy comes back", () => {
     const sim = oneSourceRoom();

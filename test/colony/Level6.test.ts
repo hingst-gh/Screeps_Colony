@@ -124,6 +124,51 @@ describe("controller level 6", () => {
     expect(fetched).toBeGreaterThan(0);
     expect(fetchedWhileWaiting).toBe(0);
   }, 60000);
+  it("builds the terminal's rampart first, takes back a bare site with little built and keeps one far along", () => {
+    const sim = new Sim("W24S27");
+    sim.addStructure("spawn", 20, 32, 300);
+    sim.addSource(12, 38);
+    sim.addSource(28, 38);
+    const kernel = newKernel();
+    run(sim, kernel, 3000);
+    const hub = Memory.colonies!.W24S27.hub!;
+    sim.controller.level = 6;
+    sim.addStructure("storage", hub.sx, hub.sy, 60000);
+    const covered = (x: number, y: number): boolean => sim.structures.some((s) => s.structureType === "rampart" && s.pos.x === x && s.pos.y === y);
+    const terminal = () => sim.sites.find((s) => s.structureType === "terminal");
+    // Never a terminal site on a tile another player's creep could step on.
+    for (let i = 0; i < 800 && !terminal(); i++) {
+      run(sim, kernel, 1);
+      const site = terminal();
+      if (site) expect(covered(site.pos.x, site.pos.y), "the rampart stands before the site").toBe(true);
+    }
+    const site = terminal()!;
+    expect(site).toBeDefined();
+    const { x, y } = site.pos;
+
+    // As in the rooms that began theirs before this rule: the rampart is
+    // not there. With little built the site is begun again under one.
+    const bare = (): void => {
+      for (const r of sim.structures.filter((s) => s.structureType === "rampart" && s.pos.x === x && s.pos.y === y)) sim.structures.splice(sim.structures.indexOf(r), 1);
+    };
+    bare();
+    site.progress = 5000;
+    run(sim, kernel, 60);
+    expect(sim.sites.includes(site)).toBe(false);
+    expect(Explain.explain(kernel, "Build W24S27")).toContain("to begin it again under a rampart");
+    for (let i = 0; i < 800 && !terminal(); i++) run(sim, kernel, 1);
+    const again = terminal()!;
+    expect(again).toBeDefined();
+    expect(covered(again.pos.x, again.pos.y)).toBe(true);
+
+    // One far along is finished as it stands.
+    const [ax, ay] = [again.pos.x, again.pos.y];
+    for (const r of sim.structures.filter((s) => s.structureType === "rampart" && s.pos.x === ax && s.pos.y === ay)) sim.structures.splice(sim.structures.indexOf(r), 1);
+    again.progress = 40000;
+    run(sim, kernel, 60);
+    expect(sim.sites.includes(again)).toBe(true);
+  });
+
   it("places the terminal beside storage and an extractor on the mineral, orders a miner for it, and at level 7 places the factory", () => {
     const sim = new Sim("W24S27");
     sim.addStructure("spawn", 20, 32, 300);
@@ -135,7 +180,9 @@ describe("controller level 6", () => {
     const hub = Memory.colonies!.W24S27.hub!;
     sim.controller.level = 6;
     sim.addStructure("storage", hub.sx, hub.sy, 60000);
-    run(sim, kernel, 100);
+    // The terminal's tile gets its rampart first (so that no other
+    // player's creep can step on the costly site); the site follows.
+    for (let i = 0; i < 12 && !sim.sites.some((s) => s.structureType === "terminal"); i++) run(sim, kernel, 50);
 
     const core = Memory.colonies!.W24S27.core!;
     const terminal = sim.sites.find((s) => s.structureType === "terminal")!;
@@ -158,7 +205,7 @@ describe("controller level 6", () => {
     // Level 7: the factory goes on another tile touching storage.
     expect(Explain.explain(kernel, "Trade W24S27")).toContain("No terminal, labs or factory yet");
     sim.controller.level = 7;
-    run(sim, kernel, 30);
+    for (let i = 0; i < 12 && !sim.sites.some((s) => s.structureType === "factory"); i++) run(sim, kernel, 50);
     const factory = sim.sites.find((s) => s.structureType === "factory")!;
     expect(factory).toBeDefined();
     const storage = sim.structures.find((s) => s.structureType === "storage")!;

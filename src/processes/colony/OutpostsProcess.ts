@@ -657,14 +657,24 @@ export class OutpostsProcess extends ColonyChild {
         by: this.label,
         reason: `digging ${where}`,
       });
+      haulLead[source.id] = Math.max(Lifecycle.lead(haulerBody, source.distance), RemotePlan.haulerLead(source.distance, haulerBody, paved(source), source.swamp));
       ColonyStore.request(home, {
         key: `rhaul:${source.id}`,
         role: "remoteHauler",
         kind: "hauler",
         want: source.haulers - paver,
-        priority: Tuning.SPAWN_PRIORITY_REMOTE_HAULER + first(source.id),
+        // RULE: a source that is being dug and has no hauler left that
+        // still counts gets its first one before builders and
+        // reservers. (Seen live: three sources' haulers aged out one
+        // after the other, their successors stood behind two builders
+        // and two reservers, and three full containers plus 4,200 on
+        // the ground waited: remote income 27 down to 20 a tick.)
+        priority:
+          (crewOf("remoteMiner", source.id) > 0 && !ColonyStore.byRole(home, "remoteHauler").some((c) => c.memory.src === source.id && !c.memory.retired && Lifecycle.counts(c, haulLead[source.id] ?? 0))
+            ? Tuning.SPAWN_PRIORITY_REMOTE_HAULER_MISSING
+            : Tuning.SPAWN_PRIORITY_REMOTE_HAULER) + first(source.id),
         memory: { src: source.id, out: source.room },
-        lead: (haulLead[source.id] = Math.max(Lifecycle.lead(haulerBody, source.distance), RemotePlan.haulerLead(source.distance, haulerBody, paved(source), source.swamp))),
+        lead: haulLead[source.id],
         by: this.label,
         reason: `carrying home what is dug at ${where}`,
       });

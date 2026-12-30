@@ -130,6 +130,9 @@ export const Tuning = {
   // Buildings of levels 6 to 8 that get a rampart over them, after the
   // spawns, towers and storage have theirs.
   RAMPART_OVER_LATE: ["terminal", "factory", "powerSpawn", "nuker"] as string[],
+  // A site of one of those standing without its rampart is taken back
+  // and begun again under one while less than this share is built.
+  SITE_RESTART_BELOW_SHARE: 0.1,
   // The power spawn is loaded only while storage holds this much energy:
   // every unit of power processed costs 50. It is topped up when it
   // holds less than POWER_SPAWN_POWER_LOW power or POWER_SPAWN_ENERGY_LOW
@@ -227,6 +230,10 @@ export const Tuning = {
   // the reserver and the road earn nothing, so it goes before builders
   // (50) and reservers (49).
   SPAWN_PRIORITY_REMOTE_MINER_MISSING: 52,
+  // The first hauler for a source that is being dug and has none left:
+  // what the miner digs lies there and decays. Before builders (50)
+  // and reservers (49), after the miner above.
+  SPAWN_PRIORITY_REMOTE_HAULER_MISSING: 51,
   SPAWN_PRIORITY_REMOTE_HAULER: 45,
   // Above the claimer and settlers: keeping a reservation going costs
   // less than letting it lapse while a colony is founded.

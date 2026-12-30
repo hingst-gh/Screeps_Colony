@@ -47,7 +47,8 @@ describe("controller levels 7 and 8", () => {
     sim.addStructure("spawn", second.pos.x, second.pos.y, 300);
     sim.controller.level = 8;
     storage.store!.energy = 400000;
-    run(sim, kernel, 60);
+    // Each gets its rampart first; the site follows once it stands.
+    for (let i = 0; i < 16 && sited("powerSpawn").length === 0; i++) run(sim, kernel, 50);
     expect(sited("spawn").length).toBe(3);
     expect(sited("powerSpawn").length).toBe(1);
     // One 100,000 building at a time: the nuker waits for the power spawn.
@@ -56,7 +57,7 @@ describe("controller levels 7 and 8", () => {
     sim.sites = sim.sites.filter((s) => s.structureType !== "powerSpawn");
     sim.addStructure("powerSpawn", ps.pos.x, ps.pos.y, 0);
     storage.store!.energy = 400000;
-    run(sim, kernel, 30);
+    for (let i = 0; i < 16 && sited("nuker").length === 0; i++) run(sim, kernel, 50);
     expect(sited("nuker").length).toBe(1);
     const taken = new Set<string>();
     for (const s of [...sim.sites, ...sim.structures]) {
