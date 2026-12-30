@@ -36,6 +36,8 @@ describe("a room walked through every controller level", () => {
         if (i % 5 === 0) finish();
         const st = sim.structures.find((s) => s.structureType === "storage");
         if (st && st.store) st.store.energy = 400000;
+        // Something for the labs to work on: without it they wait.
+        if (st && st.store) (st.store as unknown as Record<string, number>).H = 3000;
       }
       const count: Record<string, number> = {};
       for (const s of sim.structures) count[s.structureType] = (count[s.structureType] ?? 0) + 1;

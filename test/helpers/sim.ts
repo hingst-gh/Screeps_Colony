@@ -30,6 +30,7 @@ import { OutpostsProcess } from "../../src/processes/colony/OutpostsProcess";
 import { DefenseProcess } from "../../src/processes/colony/DefenseProcess";
 import { ObserverProcess } from "../../src/processes/colony/ObserverProcess";
 import { Lifecycle } from "../../src/creeps/Lifecycle";
+import { LateBuilds } from "../../src/build/LateBuilds";
 
 const C = {
   OK: 0,
@@ -609,9 +610,15 @@ export class SimSite implements SimObject {
   progress = 0;
   progressTotal: number;
   my = true;
+  private sim: Sim;
   constructor(sim: Sim, public pos: SimPos, public structureType: string) {
+    this.sim = sim;
     this.id = sim.nextId("site");
     this.progressTotal = SITE_COST[structureType] ?? 3000;
+  }
+  remove(): number {
+    this.sim.sites = this.sim.sites.filter((s) => s !== this);
+    return 0;
   }
 }
 
@@ -860,6 +867,7 @@ export class Sim {
     OutpostsProcess.forgetJudged();
     DefenseProcess.forgetMended();
     Lifecycle.forget();
+    LateBuilds.forget();
     Bodies.forget();
     ExpansionProcess.forgetReach();
     ObserverProcess.forget();

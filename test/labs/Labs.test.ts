@@ -10,7 +10,7 @@ import { registerAll } from "../../src/processes/registerAll";
 import { SiegeBoosts } from "../../src/siege/SiegeBoosts";
 import { LabDesk } from "../../src/labs/LabDesk";
 import { RoomView } from "../../src/world/RoomView";
-import { Sim, SimStructure } from "../helpers/sim";
+import { Sim, SimPos, SimSite, SimStructure } from "../helpers/sim";
 
 function newKernel(): Kernel {
   const kernel = new Kernel(registerAll(new ProcessRegistry()), "empire", "Empire");
@@ -46,7 +46,7 @@ function dress(lab: SimStructure, mineral?: string, amount = 0, energy = 0): Fak
   return fake;
 }
 
-function colonyAtSix(): { sim: Sim; kernel: Kernel; storage: SimStructure } {
+function colonyAtSix(minerals = true): { sim: Sim; kernel: Kernel; storage: SimStructure } {
   const sim = new Sim("W24S27");
   sim.addStructure("spawn", 20, 32, 300);
   sim.addSource(12, 38);
@@ -56,11 +56,30 @@ function colonyAtSix(): { sim: Sim; kernel: Kernel; storage: SimStructure } {
   const hub = Memory.colonies!.W24S27.hub!;
   sim.controller.level = 6;
   const storage = sim.addStructure("storage", hub.sx, hub.sy, 60000);
+  // Labs are built once the room holds something for them to work on.
+  if (minerals) (storage.store as unknown as Record<string, number>).H = Tuning.LAB_START_MINERALS;
   run(sim, kernel, 60);
   return { sim, kernel, storage };
 }
 
 describe("labs", () => {
+  it("waits with labs until the room holds minerals, and takes untouched lab sites back", () => {
+    // Seen live: four rooms at level 6 placed three labs each, 600,000
+    // energy in all, with no mineral anywhere to put in them.
+    const { sim, kernel, storage } = colonyAtSix(false);
+    expect(Memory.colonies!.W24S27.labs).toBeDefined();
+    expect(sim.sites.filter((s) => s.structureType === "lab")).toEqual([]);
+    expect(Explain.explain(kernel, "Build W24S27")).toContain("Labs wait");
+    // A site left from before the rule is taken back.
+    const block = Memory.colonies!.W24S27.labs!;
+    sim.sites.push(new SimSite(sim, new SimPos(block.x + LabPlan.STAMP[0].x, block.y + LabPlan.STAMP[0].y, "W24S27"), "lab"));
+    run(sim, kernel, 40);
+    expect(sim.sites.filter((s) => s.structureType === "lab").map((s) => s.progress)).toEqual([]);
+    (storage.store as unknown as Record<string, number>).H = Tuning.LAB_START_MINERALS;
+    run(sim, kernel, 30);
+    expect(sim.sites.filter((s) => s.structureType === "lab").length).toBeGreaterThan(0);
+  });
+
   it("sets a block aside near storage, builds three labs there at level 6, and keeps other buildings off it", () => {
     const { sim, kernel } = colonyAtSix();
     const block = Memory.colonies!.W24S27.labs!;

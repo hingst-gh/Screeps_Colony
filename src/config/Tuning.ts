@@ -331,6 +331,13 @@ export const Tuning = {
   // fetch energy. The rest goes to storage and the upgraders.
   LATE_SITE_BUILD_SHARE: 0.5,
   LATE_SITE_WINDOW_TICKS: 200,
+  // While the builders of a late building wait their half, the
+  // upgraders' container is filled down to this share of the usual
+  // storage level (below the usual level it gets nothing).
+  LATE_SITE_FEED_SHARE: 0.6,
+  // Labs are built once storage and terminal hold this much of
+  // anything but energy (or a boost is waited for).
+  LAB_START_MINERALS: 2000,
   // The defence reserve, by controller level: energy in storage that
   // ordinary work does not spend. Extra upgrading starts only above it;
   // builders and other workers stop drawing from storage at half of it
