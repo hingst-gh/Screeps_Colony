@@ -431,6 +431,12 @@ gets ahead**: the spawn needs 1,300 capacity. One reserver adds about
 reservation would be down to 300 ticks by the time it arrives, so no
 creep stands at the controller all the time.
 
+The 1.5 leaves a margin for what the sums leave out, above all spawn
+time. While a fifth or more of the spawns' time is unused the bar is 1.2
+(`RESERVE_MIN_RETURN_IDLE`), and a room that is reserved already is kept
+down to nine tenths of the bar, so it does not flip between reserved and
+not. `explain("Reserve ROOM")` names the bar that applied.
+
 Before the spawn has 1,300 capacity (level 3), one CLAIM part can still
 hold a room: it keeps pace with the countdown, so the room stays
 reserved as long as a reserver stands at the controller. Where that
@@ -1061,6 +1067,13 @@ them. `explain("Upgrade ROOM")` gives both numbers.
 
 At controller level 6 the Build process places the terminal on the tile
 set aside for it beside storage, and an extractor on the room's mineral.
+
+A terminal costs 100,000 energy and three labs 150,000. While only such
+late buildings (terminal, extractor, labs, factory, observer, power
+spawn, nuker) are open and storage is under the level at which the
+upgraders' container is filled, builders fetch energy only during half of
+every 200 ticks (`LATE_SITE_BUILD_SHARE`). The rest of the income reaches
+storage and the upgraders. Not while enemies are in the room.
 
 When no tile was set aside and every tile beside storage is built on, the
 terminal takes the old drop-off tile, which also touches storage. If the

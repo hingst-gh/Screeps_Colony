@@ -326,6 +326,11 @@ export const Tuning = {
   // now: the living upgraders work on what comes in beyond it, and do
   // not draw the bottom half of the reserve down.
   RESERVE_HOLD_SHARE: 0.5,
+  // While only late sites (terminal, labs, ...) are open and storage is
+  // under that line: the share of each window in which builders may
+  // fetch energy. The rest goes to storage and the upgraders.
+  LATE_SITE_BUILD_SHARE: 0.5,
+  LATE_SITE_WINDOW_TICKS: 200,
   // The defence reserve, by controller level: energy in storage that
   // ordinary work does not spend. Extra upgrading starts only above it;
   // builders and other workers stop drawing from storage at half of it
@@ -482,6 +487,12 @@ export const Tuning = {
   // home over its miner's life is at least this many times the cost of the
   // miner plus the haulers that bring it back.
   REMOTE_MIN_RETURN: 1.5,
+  // Reserving a room already worked: the return asked while at least
+  // this share of the spawns' time is unused, and the factor on the
+  // bar for a room that is reserved already (so it does not flap).
+  RESERVE_IDLE_SPAWN_SHARE: 0.2,
+  RESERVE_MIN_RETURN_IDLE: 1.2,
+  RESERVE_KEEP_FACTOR: 0.9,
   // A source in use is given up for one not in use only when the new
   // one's forecast return is this many times better. Its crew moves
   // over; a source whose road has been started is never given up so.

@@ -32,7 +32,7 @@ export class ReserveProcess extends ColonyChild {
     }
     for (const [room, plan] of Object.entries(plans)) {
       if (!plan.ok) {
-        lines.push(`${room}: not reserved. ${plan.why ?? `The extra energy would be ${plan.ratio.toFixed(1)} times the extra cost, under the ${Tuning.REMOTE_MIN_RETURN} needed.`}`);
+        lines.push(`${room}: not reserved. ${plan.why ?? `The extra energy would be ${plan.ratio.toFixed(1)} times the extra cost, under the ${plan.need ?? Tuning.REMOTE_MIN_RETURN} needed.`}`);
         continue;
       }
       const intel = Intel.of(room);

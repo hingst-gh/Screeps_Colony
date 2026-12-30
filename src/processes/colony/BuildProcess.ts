@@ -9,6 +9,7 @@ import { LabPlan } from "../../labs/LabPlan";
 import { Tuning } from "../../config/Tuning";
 import { ThreatModel } from "../../defense/ThreatModel";
 import { SiegePlan } from "../../defense/SiegePlan";
+import { BuildOrder } from "../../build/BuildOrder";
 import { Duty, WorkerDuties } from "../../creeps/WorkerDuties";
 import { Placement } from "../../layout/Placement";
 import { RoadPlan } from "../../layout/RoadPlan";
@@ -165,6 +166,14 @@ export class BuildProcess extends ColonyChild {
         .filter((c) => !c.spawning && c.store.getUsedCapacity() === 0)
         .sort((a, b) => (a.ticksToLive ?? 1500) - (b.ticksToLive ?? 1500))[0];
     }
+    // A large late building shares the income with upgrading
+    // (BuildOrder.waitsForUpgrading). Not while enemies are about:
+    // builders mend the walls then.
+    const reserveNow = this.colony.reserveFrom?.now;
+    const hold =
+      view.hostiles.length === 0 &&
+      !(this.colony.siege !== undefined && this.colony.siege > Game.time) &&
+      BuildOrder.waitsForUpgrading(view.sites, view.storage?.store[RESOURCE_ENERGY], reserveNow === undefined ? undefined : SiegePlan.savingLine(reserveNow), Game.time);
     for (const creep of builders) {
       if (creep === surplus && spawn) {
         delete creep.memory.task;
@@ -172,8 +181,9 @@ export class BuildProcess extends ColonyChild {
         else if (spawn.recycleCreep?.(creep) === OK) this.decide(`Took ${creep.name} apart at the spawn: ${builders.length} builders but energy for ${cap}`);
         continue;
       }
-      WorkerDuties.assign(creep, view, duties, { by: this.label, allowHarvest });
+      WorkerDuties.assign(creep, view, duties, { by: this.label, allowHarvest, hold });
     }
+    this.state.shared = hold;
 
     this.state.builders = builders.length;
     this.state.sites = sites.map(
@@ -842,6 +852,7 @@ export class BuildProcess extends ColonyChild {
     const sites = (this.state.sites as string[] | undefined) ?? [];
     const lines = [`${this.state.builders ?? 0} builders, ${sites.length} construction sites (at most ${Tuning.MAX_CONSTRUCTION_SITES} extension sites are open at a time; a tower site is placed as soon as the level allows it and is built first).`];
     if (this.state.note) lines.push(this.state.note as string);
+    if (this.state.shared) lines.push(`Only late buildings (terminal, labs and the like) are open and storage is under the level at which upgraders are fed: builders fetch energy during ${Math.round(Tuning.LATE_SITE_BUILD_SHARE * 100)}% of every ${Tuning.LATE_SITE_WINDOW_TICKS} ticks and leave the rest of the income to storage and upgrading. They are waiting now.`);
     for (const site of sites) lines.push(`  ${site}`);
     lines.push(
       this.stage < 2

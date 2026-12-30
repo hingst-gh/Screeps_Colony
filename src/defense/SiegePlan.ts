@@ -189,6 +189,13 @@ export class SiegePlan {
     return underSiege ? Math.max(Tuning.SIEGE_STORAGE_FLOOR, reserve / 4) : reserve / 2;
   }
 
+  // Under how much stored energy the upgraders' container is not
+  // filled in quiet times: storage is filled first.
+  //   floor: the reserve kept for now (colony.reserveFrom.now)
+  static savingLine(floor: number): number {
+    return Math.max(Math.min(floor - Tuning.EXCESS_RESERVE_ENERGY, Tuning.RESERVE_CUSHION), Math.floor(floor * Tuning.RESERVE_HOLD_SHARE));
+  }
+
   // Should upgrading wait for defence? Returns the reason, or nothing.
   // Energy sent to the controller is gone; under attack it is needed
   // for towers, defenders and walls. Upgrading waits while an enemy
