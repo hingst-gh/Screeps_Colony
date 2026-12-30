@@ -483,8 +483,13 @@ export class OutpostsProcess extends ColonyChild {
       const ok = verdict.keeps || kept;
       memory.road = { ok, with: Math.round(withRoad.ratio * 10) / 10, left, payback: verdict.payback && Math.round(verdict.payback) };
       if (kept) memory.road.kept = true;
-      // Once the road is there the crew is sized for it.
-      if (ok && left === 0) memory.haulers = withRoad.haulers;
+      // Once the road is there the crew is sized for it: counted with
+      // the road hauler's load, which is the smaller one, so that one
+      // creep is not asked to carry more than it holds.
+      if (ok && left === 0) {
+        const paver = roadHaulerBody.length > 0 ? RemotePlan.estimate(c.distance, c.capacity, miner, roadHaulerBody, { ...plain, road: { plain: tiles.length - swamp(tiles), swamp: swamp(tiles) } }).haulers : 0;
+        memory.haulers = Math.max(withRoad.haulers, paver);
+      }
       return memory;
     });
     // Gate 2: one road is built at a time, quickest payback first.
