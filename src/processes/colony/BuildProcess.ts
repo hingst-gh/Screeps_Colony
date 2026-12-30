@@ -173,7 +173,7 @@ export class BuildProcess extends ColonyChild {
     const hold =
       view.hostiles.length === 0 &&
       !(this.colony.siege !== undefined && this.colony.siege > Game.time) &&
-      BuildOrder.waitsForUpgrading(view.sites, view.storage?.store[RESOURCE_ENERGY], reserveNow === undefined ? undefined : SiegePlan.savingLine(reserveNow), Game.time);
+      BuildOrder.waitsForUpgrading(view.sites, view.storage?.store[RESOURCE_ENERGY], reserveNow, Game.time);
     for (const creep of builders) {
       if (creep === surplus && spawn) {
         delete creep.memory.task;
@@ -852,7 +852,7 @@ export class BuildProcess extends ColonyChild {
     const sites = (this.state.sites as string[] | undefined) ?? [];
     const lines = [`${this.state.builders ?? 0} builders, ${sites.length} construction sites (at most ${Tuning.MAX_CONSTRUCTION_SITES} extension sites are open at a time; a tower site is placed as soon as the level allows it and is built first).`];
     if (this.state.note) lines.push(this.state.note as string);
-    if (this.state.shared) lines.push(`Only late buildings (terminal, labs and the like) are open and storage is under the level at which upgraders are fed: builders fetch energy during ${Math.round(Tuning.LATE_SITE_BUILD_SHARE * 100)}% of every ${Tuning.LATE_SITE_WINDOW_TICKS} ticks and leave the rest of the income to storage and upgrading. They are waiting now.`);
+    if (this.state.shared) lines.push(`Only late buildings (terminal, labs and the like) are open and storage is under the reserve kept for now: builders fetch energy during ${Math.round(Tuning.LATE_SITE_BUILD_SHARE * 100)}% of every ${Tuning.LATE_SITE_WINDOW_TICKS} ticks and leave the rest of the income to storage and upgrading. They are waiting now.`);
     for (const site of sites) lines.push(`  ${site}`);
     lines.push(
       this.stage < 2

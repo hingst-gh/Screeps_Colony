@@ -1070,10 +1070,11 @@ set aside for it beside storage, and an extractor on the room's mineral.
 
 A terminal costs 100,000 energy and three labs 150,000. While only such
 late buildings (terminal, extractor, labs, factory, observer, power
-spawn, nuker) are open and storage is under the level at which the
-upgraders' container is filled, builders fetch energy only during half of
-every 200 ticks (`LATE_SITE_BUILD_SHARE`). The rest of the income reaches
-storage and the upgraders. Not while enemies are in the room.
+spawn, nuker) are open and storage is under the reserve kept for now,
+builders fetch energy only during half of every 200 ticks
+(`LATE_SITE_BUILD_SHARE`). In the other half the income reaches storage,
+lifts it over the level at which the upgraders' container is filled, and
+goes to the upgraders. Not while enemies are in the room.
 
 When no tile was set aside and every tile beside storage is built on, the
 terminal takes the old drop-off tile, which also touches storage. If the

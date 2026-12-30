@@ -26,16 +26,19 @@ export class BuildOrder {
 
   // RULE: a large late building shares the room's income with
   // upgrading. While only late sites (and roads) are open and storage
-  // is under the line below which the upgraders' container gets
-  // nothing, builders fetch energy only during their share of each
-  // window; in the rest of it the income reaches storage and the
-  // upgraders. (Seen live: at level 6 a terminal site of 100,000 took
+  // is under the reserve kept for now, builders fetch energy only
+  // during their share of each window; in the rest of it the income
+  // reaches storage, lifts it over the level at which the upgraders'
+  // container is filled, and goes to the upgraders. (Seen live: at level 6 a terminal site of 100,000 took
   // 11.8 energy a tick straight from the source containers, storage
   // stayed under the line, and the room's 21-WORK upgrader stood empty
   // six ticks in ten: 7.5 points a tick instead of 21. Three labs and
-  // an extractor, 150,000 more, were next in line.)
+  // an extractor, 150,000 more, were next in line. A first version
+  // ended the wait at the upgraders' level itself: storage crossed it
+  // within the waiting half, the builders took the energy at once and
+  // the upgraders still got nothing.)
   //   stored: energy in storage, or nothing when there is no storage
-  //   line: storage level under which the upgraders' container is not filled
+  //   line: the reserve kept for now (colony.reserveFrom.now); above it nobody waits
   // Returns true while builders should leave the energy alone.
   static waitsForUpgrading(sites: SiteLike[], stored: number | undefined, line: number | undefined, now: number): boolean {
     if (stored === undefined || line === undefined || stored >= line) return false;
