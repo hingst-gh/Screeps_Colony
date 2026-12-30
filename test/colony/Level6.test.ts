@@ -1,3 +1,5 @@
+import { SiegePlan } from "../../src/defense/SiegePlan";
+import { Tuning } from "../../src/config/Tuning";
 import { describe, expect, it } from "vitest";
 import { CreepRunner } from "../../src/creeps/CreepRunner";
 import { Explain } from "../../src/kernel/Explain";
@@ -89,10 +91,20 @@ describe("controller level 6", () => {
     let fetchedWhileWaiting = 0;
     let fetched = 0;
     const had = new Map<string, string | undefined>();
-    for (let i = 0; i < 1200; i++) {
-      // Only the terminal stays open, and storage stays low.
+    for (let i = 0; i < 1600; i++) {
+      // Only the terminal stays open, and storage stays low: first well
+      // under the level at which upgraders are fed, then just over it
+      // (seen live: the wait ended there and the builders took it all).
       for (const s of sim.sites) if (s.structureType !== "terminal" && s.structureType !== "road") s.progress = s.progressTotal;
-      storage.store!.energy = Math.min(storage.store!.energy, 3000);
+      const kept = Memory.colonies!.W24S27.reserveFrom?.now ?? 0;
+      const cap = i < 800 ? 3000 : SiegePlan.savingLine(kept) + 500;
+      if (i === 800) {
+        expect(waited).toBeGreaterThan(200);
+        expect(cap).toBeLessThan(kept);
+        waited = 0;
+      }
+      storage.store!.energy = i >= 800 ? cap : Math.min(storage.store!.energy, cap);
+      const waitingHalf = Game.time % Tuning.LATE_SITE_WINDOW_TICKS >= Tuning.LATE_SITE_WINDOW_TICKS * Tuning.LATE_SITE_BUILD_SHARE;
       kernel.tick();
       const shared = Explain.explain(kernel, "Build W24S27").includes("They are waiting now");
       if (shared) waited++;
@@ -101,7 +113,7 @@ describe("controller level 6", () => {
         const key = t ? `${t.t}:${t.id}` : undefined;
         if (key !== had.get(c.name) && t && (t.t === "withdraw" || t.t === "harvest")) {
           fetched++;
-          if (shared) fetchedWhileWaiting++;
+          if (shared || (i >= 800 && waitingHalf)) fetchedWhileWaiting++;
         }
         had.set(c.name, key);
       }
