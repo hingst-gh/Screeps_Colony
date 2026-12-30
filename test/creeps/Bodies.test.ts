@@ -48,6 +48,19 @@ describe("Bodies", () => {
     expect(count(Bodies.build("hauler", 5000), "carry")).toBe(32);
   });
 
+  it("makes the road hauler as large as the room's other haulers, less its WORK and MOVE", () => {
+    const carry = (body: string[]): number => body.filter((p) => p === "carry").length;
+    // Level 6 capacity: the plain hauler has 30 CARRY. The road hauler
+    // once fell under the line for large haulers and had 16.
+    expect(carry(Bodies.build("hauler", 2300))).toBe(30);
+    const road = Bodies.build("roadHauler", 2300);
+    expect(carry(road)).toBe(28);
+    expect(road.filter((p) => p === "work").length).toBe(1);
+    expect(Bodies.cost(road)).toBeLessThanOrEqual(2300);
+    // Smaller rooms are as before.
+    expect(carry(Bodies.build("roadHauler", 1800))).toBe(16);
+  });
+
   it("puts nearly all of an upgrader's cost into WORK", () => {
     expect(Bodies.build("upgrader", 550)).toEqual(["work", "work", "work", "work", "carry", "move"]);
     expect(count(Bodies.build("upgrader", 1600), "work")).toBe(15);

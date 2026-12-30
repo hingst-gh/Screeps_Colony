@@ -157,7 +157,12 @@ export class Bodies {
       const arsenal = Arsenal.of(energy, (Number(kind.slice(-1)) || 0) as 0 | 1 | 2 | 3);
       return Arsenal.parts_(kind.startsWith("siegeWrecker") ? arsenal.wrecker : kind.startsWith("siegeHealer") ? arsenal.healer : arsenal.ranged);
     }
-    if (kind === "roadHauler") return ["work", ...Bodies.hauler(energy - 150), "move"];
+    // RULE: the road hauler is as large as the room's other haulers,
+    // less what its WORK and MOVE cost. (Seen live: at 2,300 capacity
+    // the 150 taken off put it under the line for large haulers, so it
+    // came out half size, 16 CARRY against 30, and four paved sources
+    // 54 to 70 tiles off brought home 5 to 6 of the 10 a tick dug.)
+    if (kind === "roadHauler") return ["work", ...Bodies.hauler(energy - 150, energy), "move"];
     return Bodies.hauler(energy);
   }
 
@@ -220,12 +225,14 @@ export class Bodies {
 
   // Two CARRY per MOVE: full speed on roads, half speed loaded on plains,
   // which is the cheapest way to move energy. Up to 8 sets (800 capacity).
-  private static hauler(energy: number): BodyPartConstant[] {
+  //   capacity: what the room's spawn can spend, which decides the size
+  //             class, when part of it is set aside for other parts
+  private static hauler(energy: number, capacity = energy): BodyPartConstant[] {
     // From the spawn capacity of controller level 6 up to 16 sets: one
     // large hauler moves what two small ones did for the same energy and
     // half the CPU. Below that, 8 keeps several in a small room, so that
     // the spawn is not left waiting on a single creep.
-    const most = energy >= Tuning.HAULER_LARGE_FROM_CAPACITY ? 16 : 8;
+    const most = capacity >= Tuning.HAULER_LARGE_FROM_CAPACITY ? 16 : 8;
     const sets = Math.min(most, Math.floor(energy / 150));
     return Bodies.repeat(["carry", "carry", "move"], sets);
   }
