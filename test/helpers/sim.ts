@@ -1014,7 +1014,9 @@ export class Sim {
         const there = [...here(sim.structures), ...here(sim.sites)].filter((s) => s.pos.x === x && s.pos.y === y);
         // A rampart goes over another structure, and a road and a
         // container may share a tile; nothing else does.
-        const shares = (a: string, b: string): boolean => (a === "road" && b === "container") || (a === "container" && b === "road");
+        // A building may be begun under a rampart that already stands
+        // (engine: utils.checkConstructionSite passes ramparts).
+        const shares = (a: string, b: string): boolean => (a === "road" && b === "container") || (a === "container" && b === "road") || (b === "rampart" && !sim.sites.some((o) => o.pos.roomName === name && o.pos.x === x && o.pos.y === y));
         if (type === "rampart" ? there.some((s) => s.structureType === "rampart") : there.some((s) => !shares(type, s.structureType))) return C.ERR_INVALID_TARGET;
         sim.sites.push(new SimSite(sim, new SimPos(x, y, name), type));
         return C.OK;

@@ -255,8 +255,40 @@ export class BuildProcess extends ColonyChild {
       return Math.max(Math.abs(c.x - x), Math.abs(c.y - y)) > 3;
     };
 
-    const place = (x: number, y: number, type: BuildableStructureConstant, why: string): void => {
+    const place = (px: number, py: number, type: BuildableStructureConstant, why: string): void => {
       if (capped(type) && budget <= 0) return;
+      let x = px;
+      let y = py;
+      // RULE: a costly building that gets a rampart anyway gets it
+      // first, and its site only once the rampart stands. The game
+      // removes a construction site when another player's creep steps
+      // on it, a league member's too; on our rampart only our creeps
+      // can stand. (Seen live: a league guard crossing the base walked
+      // over a terminal site three times in 800 ticks, at 9,355, 5,475
+      // and 325 progress, about 15,000 energy.)
+      if (Tuning.RAMPART_OVER_LATE.includes(type)) {
+        // The tile its rampart was begun on is kept for it: the rampart
+        // makes the tile look taken, and the next free one would get a
+        // rampart in turn.
+        const ahead = (this.state.ahead ??= {}) as Record<string, string>;
+        const at = (ax: number, ay: number): { structureType: string; my?: boolean }[] =>
+          [...view.structures, ...allSites].filter((o) => o.pos.x === ax && o.pos.y === ay) as { structureType: string; my?: boolean }[];
+        const kept = ahead[type]?.split(",").map(Number);
+        if (kept) {
+          const there = at(kept[0], kept[1]);
+          if (there.some((o) => o.structureType === STRUCTURE_RAMPART) && !there.some((o) => o.structureType !== STRUCTURE_RAMPART && o.structureType !== STRUCTURE_ROAD)) [x, y] = kept;
+          else delete ahead[type];
+        }
+        if (!view.structures.some((s) => s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my && s.pos.x === x && s.pos.y === y)) {
+          taken.add(`${x},${y}`);
+          if (ahead[type] === `${x},${y}`) return;
+          if (room.createConstructionSite(x, y, STRUCTURE_RAMPART) === OK) {
+            ahead[type] = `${x},${y}`;
+            this.decide(`Placed a rampart site at ${x},${y} ahead of the ${type} that goes there: another player's creep stepping on a building site removes it, and on our rampart none can stand`);
+          }
+          return;
+        }
+      }
       if (room.createConstructionSite(x, y, type) === OK) {
         if (capped(type)) budget--;
         taken.add(`${x},${y}`);
@@ -329,6 +361,16 @@ export class BuildProcess extends ColonyChild {
         const spot = Placement.controllerSpot(controller.pos, anchor.pos, free);
         if (spot) place(spot.x, spot.y, STRUCTURE_CONTAINER, "upgraders need energy delivered beside the controller");
       }
+    }
+
+    // A costly site standing without its rampart, with little built so
+    // far, is taken back and begun again under one (see `place`). One
+    // further along is finished as it stands: taking it back would lose
+    // more than the risk is worth.
+    for (const site of allSites) {
+      if (!Tuning.RAMPART_OVER_LATE.includes(site.structureType) || site.progress >= site.progressTotal * Tuning.SITE_RESTART_BELOW_SHARE) continue;
+      if (view.structures.some((s) => s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my && s.pos.x === site.pos.x && s.pos.y === site.pos.y)) continue;
+      if (site.remove() === OK) this.decide(`Took back the ${site.structureType} site at ${site.pos.x},${site.pos.y} (${site.progress} of ${site.progressTotal}) to begin it again under a rampart: another player's creep stepping on it would remove it`);
     }
 
     // Ramparts over the spawn and towers, from stage 2, one at a time. A

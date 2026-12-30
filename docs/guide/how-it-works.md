@@ -124,6 +124,7 @@ most important unfilled wish:
 | 50 | builders | Stage 2, only while there are construction sites |
 | 57 | 1 scout | The colony wants remote sources and a neighbouring room has not been seen recently |
 | 53 | the first standard upgrader | When no standard upgrader still counts (none alive, or the only ones so near their end that a successor is due): energy brought home is worth nothing while nobody spends it |
+| 51 | the first hauler of a remote source that is being dug | While the source has a living miner and no hauler that still counts: its container fills in about 200 ticks and the rest decays on the ground. Later haulers of the same source stay at 45 |
 | 46 | remote miner, one per remote source | A remote source is in use and the home room is not under attack |
 | 45 | remote haulers, per remote source | The same |
 | 44 | 1 scout for the wide sweep | Level 2 or more, no threat, no scout alive, and a room within 5 has not been seen for 20,000 ticks |
