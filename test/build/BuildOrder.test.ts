@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BuildOrder } from "../../src/build/BuildOrder";
+import { LateBuilds } from "../../src/build/LateBuilds";
 
 const site = (id: string, structureType: string, progress: number, progressTotal: number) => ({ id, structureType, progress, progressTotal });
 
@@ -62,5 +63,28 @@ describe("a large late building shares the income with upgrading", () => {
     expect(wait([site("r", "road", 0, 300)], 9000, 10250, 120)).toBe(false);
     expect(wait([terminal, site("e", "extension", 0, 3000)], 9000, 10250, 120)).toBe(false);
     expect(wait([terminal, site("w", "rampart", 0, 1)], 9000, 10250, 120)).toBe(false);
+  });
+});
+
+describe("late buildings across our rooms", () => {
+  it("gives the terminal furthest along its turn", () => {
+    expect(LateBuilds.turn([{ room: "W1N1", progress: 7000 }, { room: "W2N2", progress: 82000 }, { room: "W3N3", progress: 16000 }])).toBe("W2N2");
+    expect(LateBuilds.turn([{ room: "W2N2", progress: 0 }, { room: "W1N1", progress: 0 }])).toBe("W1N1");
+    expect(LateBuilds.turn([])).toBeUndefined();
+  });
+
+  it("has builders wait throughout in a room whose turn it is not", () => {
+    const terminal = site("t", "terminal", 1000, 100000);
+    expect(BuildOrder.waitsForUpgrading([terminal], 9000, 20000, 20, 0)).toBe(true);
+    expect(BuildOrder.waitsForUpgrading([terminal], 9000, 20000, 120, 0)).toBe(true);
+    expect(BuildOrder.waitsForUpgrading([terminal], 25000, 20000, 120, 0)).toBe(false);
+    expect(BuildOrder.waitsForUpgrading([terminal], 9000, 20000, 120, 1)).toBe(false);
+  });
+
+  it("builds labs only with something for them to work on", () => {
+    expect(LateBuilds.labs(0, false, 0)).toBe(false);
+    expect(LateBuilds.labs(5000, false, 0)).toBe(true);
+    expect(LateBuilds.labs(0, true, 0)).toBe(true);
+    expect(LateBuilds.labs(0, false, 1)).toBe(true);
   });
 });

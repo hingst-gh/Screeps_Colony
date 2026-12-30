@@ -1074,7 +1074,17 @@ spawn, nuker) are open and storage is under the reserve kept for now,
 builders fetch energy only during half of every 200 ticks
 (`LATE_SITE_BUILD_SHARE`). In the other half the income reaches storage,
 lifts it over the level at which the upgraders' container is filled, and
-goes to the upgraders. Not while enemies are in the room.
+goes to the upgraders. In that half the container is filled from a lower
+storage level than usual (six tenths of it), since that half is theirs.
+
+Our rooms build their terminals one at a time, the one furthest along
+first. In the others the builders leave the late buildings alone until
+storage is over the reserve, and the room upgrades meanwhile. Labs are
+not built until storage and terminal hold 2,000 of some mineral or
+compound, or a creep waits for a boost; a lab site nobody has worked on
+is taken back. `explain("Build ROOM")` says which of these applies. In
+the season the terminal is built without waiting: the score is sold
+through it (listed in `docs/seasons/season-12.md`). Not while enemies are in the room.
 
 When no tile was set aside and every tile beside storage is built on, the
 terminal takes the old drop-off tile, which also touches storage. If the

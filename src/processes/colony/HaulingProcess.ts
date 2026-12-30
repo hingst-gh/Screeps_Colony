@@ -1,6 +1,7 @@
 import { CpuAccount } from "../../kernel/CpuAccount";
 import { Mover } from "../../movement/Mover";
 import { BuildOrder } from "../../build/BuildOrder";
+import { LateBuilds } from "../../build/LateBuilds";
 import { ColonyStore } from "../../colony/ColonyStore";
 import { MiningPlan } from "../../mining/MiningPlan";
 import { SiegePlan } from "../../defense/SiegePlan";
@@ -181,6 +182,8 @@ export class HaulingProcess extends ColonyChild {
     // for now, it comes before the upgraders' container; otherwise the
     // container takes everything and storage stays empty. (Seen live.)
     const floor = this.colony.reserveFrom?.now;
+    const lateShare = LateBuilds.share(room);
+    const lateWait = lateShare > 0 && view.hostiles.length === 0 && BuildOrder.waitsForUpgrading(view.sites, view.storage?.store[RESOURCE_ENERGY], floor, Game.time, lateShare);
     const saving =
       view.storage !== undefined &&
       floor !== undefined &&
@@ -194,7 +197,12 @@ export class HaulingProcess extends ColonyChild {
       // what comes in once it is back. (Seen live: with a reserve of
       // 5,400 kept, two standing upgraders ordered in a full spell
       // drew storage from 12,200 to 0 in 765 ticks.)
-      view.storage.store[RESOURCE_ENERGY] < SiegePlan.savingLine(floor) &&
+      // While the builders of a late building wait their half of the
+      // window, the upgraders are fed from a lower level: that half is
+      // theirs. (Seen live: storage began each waiting half near 9,000
+      // and passed the usual 10,250 only at its end, so the upgrader
+      // still stood empty half the time.)
+      view.storage.store[RESOURCE_ENERGY] < SiegePlan.savingLine(floor) * (lateWait ? Tuning.LATE_SITE_FEED_SHARE : 1) &&
       (view.room.controller?.ticksToDowngrade ?? 0) >= Downgrade.guardBelow(view.room.controller?.level ?? 0);
     this.state.saving = saving;
     if (upgradeBox && !kept && !rebuilding && !saving) {

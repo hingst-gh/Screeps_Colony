@@ -40,11 +40,12 @@ export class BuildOrder {
   //   stored: energy in storage, or nothing when there is no storage
   //   line: the reserve kept for now (colony.reserveFrom.now); above it nobody waits
   // Returns true while builders should leave the energy alone.
-  static waitsForUpgrading(sites: SiteLike[], stored: number | undefined, line: number | undefined, now: number): boolean {
+  //   share: the builders' part of each window (LateBuilds.share); 0 = they wait throughout
+  static waitsForUpgrading(sites: SiteLike[], stored: number | undefined, line: number | undefined, now: number, share: number = Tuning.LATE_SITE_BUILD_SHARE): boolean {
     if (stored === undefined || line === undefined || stored >= line) return false;
     if (!sites.some((s) => BuildOrder.LATE.includes(s.structureType))) return false;
     if (sites.some((s) => !BuildOrder.LATE.includes(s.structureType) && s.structureType !== "road")) return false;
-    return now % Tuning.LATE_SITE_WINDOW_TICKS >= Tuning.LATE_SITE_WINDOW_TICKS * Tuning.LATE_SITE_BUILD_SHARE;
+    return now % Tuning.LATE_SITE_WINDOW_TICKS >= Tuning.LATE_SITE_WINDOW_TICKS * share;
   }
 
   static rank(type: string, quiet = false): number {
