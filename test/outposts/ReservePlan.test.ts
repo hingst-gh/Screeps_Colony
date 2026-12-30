@@ -4,6 +4,7 @@ import { Sim } from "../helpers/sim";
 import { Bodies } from "../../src/creeps/Bodies";
 import { RemotePlan } from "../../src/outposts/RemotePlan";
 import { ReservePlan } from "../../src/outposts/ReservePlan";
+import { Tuning } from "../../src/config/Tuning";
 
 new Sim("W1N1");
 const setup = { boxed: true, container: true };
@@ -46,5 +47,12 @@ describe("whether to reserve a room", () => {
     expect(ReservePlan.renew(0, 80)).toBe(true);
     expect(ReservePlan.renew(380, 80)).toBe(true);
     expect(ReservePlan.renew(900, 80)).toBe(false);
+  });
+
+  it("asks a lower return while the spawn has time to spare, and a little less to keep a reserved room", () => {
+    expect(ReservePlan.need(0.05, false)).toBe(Tuning.REMOTE_MIN_RETURN);
+    expect(ReservePlan.need(0.25, false)).toBe(Tuning.RESERVE_MIN_RETURN_IDLE);
+    expect(ReservePlan.need(0.05, true)).toBeCloseTo(Tuning.REMOTE_MIN_RETURN * Tuning.RESERVE_KEEP_FACTOR);
+    expect(ReservePlan.need(0.25, true)).toBeGreaterThan(1);
   });
 });

@@ -20,6 +20,30 @@ export class BuildOrder {
   // creep bigger, the builders that will raise the ramparts included.
   static readonly QUIET: string[] = ["spawn", "tower", "extension", "rampart", ...BuildOrder.KINDS.filter((k) => !["spawn", "tower", "extension", "rampart"].includes(k))];
 
+  // Buildings a colony works well without for a while: none of them
+  // makes creeps, holds energy or defends.
+  static readonly LATE: string[] = ["terminal", "extractor", "factory", "lab", "observer", "powerSpawn", "nuker"];
+
+  // RULE: a large late building shares the room's income with
+  // upgrading. While only late sites (and roads) are open and storage
+  // is under the line below which the upgraders' container gets
+  // nothing, builders fetch energy only during their share of each
+  // window; in the rest of it the income reaches storage and the
+  // upgraders. (Seen live: at level 6 a terminal site of 100,000 took
+  // 11.8 energy a tick straight from the source containers, storage
+  // stayed under the line, and the room's 21-WORK upgrader stood empty
+  // six ticks in ten: 7.5 points a tick instead of 21. Three labs and
+  // an extractor, 150,000 more, were next in line.)
+  //   stored: energy in storage, or nothing when there is no storage
+  //   line: storage level under which the upgraders' container is not filled
+  // Returns true while builders should leave the energy alone.
+  static waitsForUpgrading(sites: SiteLike[], stored: number | undefined, line: number | undefined, now: number): boolean {
+    if (stored === undefined || line === undefined || stored >= line) return false;
+    if (!sites.some((s) => BuildOrder.LATE.includes(s.structureType))) return false;
+    if (sites.some((s) => !BuildOrder.LATE.includes(s.structureType) && s.structureType !== "road")) return false;
+    return now % Tuning.LATE_SITE_WINDOW_TICKS >= Tuning.LATE_SITE_WINDOW_TICKS * Tuning.LATE_SITE_BUILD_SHARE;
+  }
+
   static rank(type: string, quiet = false): number {
     const kinds = quiet ? BuildOrder.QUIET : BuildOrder.KINDS;
     const index = kinds.indexOf(type);

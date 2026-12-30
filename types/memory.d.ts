@@ -247,6 +247,7 @@ interface ReserveMemory {
   stand?: boolean; // one CLAIM part: a reserver stands there the whole time
   ok: boolean; // the extra energy is worth the extra cost
   ratio: number; // extra energy home divided by extra cost, one decimal
+  need?: number; // the return asked for when this was judged (lower while the spawn has time to spare)
   why?: string; // when not ok for a reason other than the return
   x?: number; // the room's controller
   y?: number;

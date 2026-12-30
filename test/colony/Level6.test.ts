@@ -72,6 +72,46 @@ describe("controller level 6", () => {
     expect(terminal, Explain.explain(kernel, "Build W24S27")).toBeDefined();
     expect([terminal.pos.x, terminal.pos.y]).toEqual([hub.x, hub.y]);
   });
+  it("leaves the income to storage and upgrading for part of the time while only the terminal is open", () => {
+    // Seen live: the terminal site took the sources' energy at the
+    // containers, storage stayed under the line at which upgraders are
+    // fed, and the room upgraded at a third of its rate.
+    const sim = new Sim("W24S27");
+    sim.addStructure("spawn", 20, 32, 300);
+    sim.addSource(12, 38);
+    sim.addSource(28, 38);
+    const kernel = newKernel();
+    run(sim, kernel, 3000);
+    const hub = Memory.colonies!.W24S27.hub!;
+    sim.controller.level = 6;
+    const storage = sim.addStructure("storage", hub.sx, hub.sy, 3000);
+    let waited = 0;
+    let fetchedWhileWaiting = 0;
+    let fetched = 0;
+    const had = new Map<string, string | undefined>();
+    for (let i = 0; i < 1200; i++) {
+      // Only the terminal stays open, and storage stays low.
+      for (const s of sim.sites) if (s.structureType !== "terminal" && s.structureType !== "road") s.progress = s.progressTotal;
+      storage.store!.energy = Math.min(storage.store!.energy, 3000);
+      kernel.tick();
+      const shared = Explain.explain(kernel, "Build W24S27").includes("They are waiting now");
+      if (shared) waited++;
+      for (const c of sim.creeps.filter((x) => x.memory.role === "builder")) {
+        const t = c.memory.task;
+        const key = t ? `${t.t}:${t.id}` : undefined;
+        if (key !== had.get(c.name) && t && (t.t === "withdraw" || t.t === "harvest")) {
+          fetched++;
+          if (shared) fetchedWhileWaiting++;
+        }
+        had.set(c.name, key);
+      }
+      sim.step();
+    }
+    expect(sim.sites.some((s) => s.structureType === "terminal")).toBe(true);
+    expect(waited).toBeGreaterThan(200);
+    expect(fetched).toBeGreaterThan(0);
+    expect(fetchedWhileWaiting).toBe(0);
+  }, 60000);
   it("places the terminal beside storage and an extractor on the mineral, orders a miner for it, and at level 7 places the factory", () => {
     const sim = new Sim("W24S27");
     sim.addStructure("spawn", 20, 32, 300);

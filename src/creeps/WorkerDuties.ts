@@ -29,6 +29,7 @@ export interface DutyOptions {
   topUp?: boolean; // may it stop for loose energy lying right beside it when partly full?
   only?: { x: number; y: number; range: number }; // fetch energy only from within this range of a point
   skip?: string; // id of a store it must not take from
+  hold?: boolean; // take nothing from containers, storage or sources for now (loose energy only)
 }
 
 // Gives a worker creep its next task. With an empty creep that means going
@@ -50,7 +51,7 @@ export class WorkerDuties {
   // Where to get energy: the option that fills the creep best for the least
   // walking, among piles on the ground, tombstones, ruins, containers and
   // storage. Digging it out of a source is the fallback.
-  private static fetch(creep: Creep, view: RoomView, allowHarvest: boolean, limits: Pick<DutyOptions, "only" | "skip"> = {}): TaskMemory | undefined {
+  private static fetch(creep: Creep, view: RoomView, allowHarvest: boolean, limits: Pick<DutyOptions, "only" | "skip" | "hold"> = {}): TaskMemory | undefined {
     const free = creep.store.getFreeCapacity();
     let best: TaskMemory | undefined;
     let bestScore = 0;
@@ -69,7 +70,7 @@ export class WorkerDuties {
     for (const pile of view.dropped) if (!shun(pile.pos)) consider(pile.id, pile.pos, pile.amount, "pickup", "energy lying on the ground");
     for (const tomb of view.tombstones) if (!shun(tomb.pos)) consider(tomb.id, tomb.pos, tomb.store[RESOURCE_ENERGY], "withdraw", "energy in a tombstone");
     for (const ruin of view.ruins) if (!shun(ruin.pos)) consider(ruin.id, ruin.pos, ruin.store[RESOURCE_ENERGY], "withdraw", "energy in a ruin");
-    for (const box of view.containers) consider(box.id, box.pos, box.store[RESOURCE_ENERGY], "withdraw", "energy in a container");
+    if (!limits.hold) for (const box of view.containers) consider(box.id, box.pos, box.store[RESOURCE_ENERGY], "withdraw", "energy in a container");
     for (const left of view.loot) consider(left.id, left.pos, left.store[RESOURCE_ENERGY], "withdraw", `energy an earlier owner left in a ${left.structureType}`);
     // The defence reserve: below its floor workers leave the storage
     // alone, in peace too. What is left is for the tower and for
@@ -77,7 +78,7 @@ export class WorkerDuties {
     // when mending the wall is part of the defence.
     const siegeUntil = Memory.colonies?.[view.room.name]?.siege;
     const kept = (view.storage?.store[RESOURCE_ENERGY] ?? 0) < SiegePlan.workerFloor(view.room.controller?.level ?? 0, siegeUntil !== undefined && siegeUntil > Game.time);
-    if (view.storage && !kept) consider(view.storage.id, view.storage.pos, view.storage.store[RESOURCE_ENERGY], "withdraw", "energy in storage");
+    if (view.storage && !kept && !limits.hold) consider(view.storage.id, view.storage.pos, view.storage.store[RESOURCE_ENERGY], "withdraw", "energy in storage");
     // A link is only for those told to draw from that spot (upgraders).
     if (limits.only) for (const link of view.links) consider(link.id, link.pos, link.store[RESOURCE_ENERGY], "withdraw", "energy in the link");
 
@@ -86,7 +87,7 @@ export class WorkerDuties {
       view.claim(chosen.id, free);
       return chosen;
     }
-    if (!allowHarvest) return undefined;
+    if (!allowHarvest || limits.hold) return undefined;
 
     // Dig: the nearest source that has energy and a free tile beside it.
     let source: Source | undefined;

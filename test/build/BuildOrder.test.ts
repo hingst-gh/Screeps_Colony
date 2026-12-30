@@ -44,3 +44,23 @@ describe("the order sites are built in", () => {
     expect(BuildOrder.holding([site("c", "road", 0, 300)], undefined, 20000)).toBe(0);
   });
 });
+
+describe("a large late building shares the income with upgrading", () => {
+  const terminal = site("t", "terminal", 1000, 100000);
+  const wait = (sites: ReturnType<typeof site>[], stored: number | undefined, line: number | undefined, now: number) => BuildOrder.waitsForUpgrading(sites, stored, line, now);
+
+  it("has builders wait for half of each window while storage is under the upgraders' line", () => {
+    expect(wait([terminal], 9000, 10250, 20)).toBe(false);
+    expect(wait([terminal], 9000, 10250, 120)).toBe(true);
+    expect(wait([terminal, site("r", "road", 0, 300)], 9000, 10250, 320)).toBe(true);
+  });
+
+  it("does not hold anything back above the line, without storage, or for other sites", () => {
+    expect(wait([terminal], 12000, 10250, 120)).toBe(false);
+    expect(wait([terminal], undefined, 10250, 120)).toBe(false);
+    expect(wait([terminal], 9000, undefined, 120)).toBe(false);
+    expect(wait([site("r", "road", 0, 300)], 9000, 10250, 120)).toBe(false);
+    expect(wait([terminal, site("e", "extension", 0, 3000)], 9000, 10250, 120)).toBe(false);
+    expect(wait([terminal, site("w", "rampart", 0, 1)], 9000, 10250, 120)).toBe(false);
+  });
+});

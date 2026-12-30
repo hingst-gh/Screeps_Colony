@@ -26,7 +26,8 @@ export class ReservePlan {
   //   sources: for each source worked in the room, its estimate as it is
   //            now (unreserved) and as it would be reserved
   //   distance: tiles from the drop-off point to the room's controller
-  static verdict(sources: Array<{ plain: RemoteEstimate; reserved: RemoteEstimate }>, reserver: BodyPartConstant[], distance: number): ReserveVerdict {
+  //   need: the return asked for (see `need` below)
+  static verdict(sources: Array<{ plain: RemoteEstimate; reserved: RemoteEstimate }>, reserver: BodyPartConstant[], distance: number, need: number = Tuning.REMOTE_MIN_RETURN): ReserveVerdict {
     const cycle = ReservePlan.cycle(reserver, distance);
     if (reserver.length === 0) return { ok: false, ratio: 0, gain: 0, cycle: 0, why: "the spawn cannot make a reserver yet (650 energy for one CLAIM and one MOVE)" };
     // A reservation runs down by one a tick. A reserver with two CLAIM
@@ -47,7 +48,23 @@ export class ReservePlan {
       cost += s.reserved.cost - s.plain.cost;
     }
     const ratio = cost > 0 ? income / cost : 0;
-    return { ok: ratio >= Tuning.REMOTE_MIN_RETURN, ratio, gain: income - cost, cycle, ...(stand ? { stand } : {}) };
+    return { ok: ratio >= need, ratio, gain: income - cost, cycle, ...(stand ? { stand } : {}) };
+  }
+
+  // RULE: the return asked of a reservation is lower while the spawn
+  // has time to spare, and a room already reserved is kept a little
+  // under the bar. The usual bar leaves a margin for what the sums
+  // leave out, above all spawn time; an idle spawn has that to give,
+  // and at 1.2 the extra energy still pays the extra creeps with a
+  // fifth over. (Seen live: a room dropped from reserved to not at
+  // "1.4 times the extra cost, under the 1.5 needed" when the colony's
+  // bodies changed, with the spawn 47% busy; remote income there fell
+  // from 14.3 to 8.3 a tick.)
+  //   idle: share of the spawns' time no standing wish needs
+  //   reserved: is the room reserved by this plan already?
+  static need(idle: number, reserved: boolean): number {
+    const bar = idle >= Tuning.RESERVE_IDLE_SPAWN_SHARE ? Tuning.RESERVE_MIN_RETURN_IDLE : Tuning.REMOTE_MIN_RETURN;
+    return reserved ? bar * Tuning.RESERVE_KEEP_FACTOR : bar;
   }
 
   // Whether to order a reserver now.

@@ -194,7 +194,7 @@ export class HaulingProcess extends ColonyChild {
       // what comes in once it is back. (Seen live: with a reserve of
       // 5,400 kept, two standing upgraders ordered in a full spell
       // drew storage from 12,200 to 0 in 765 ticks.)
-      view.storage.store[RESOURCE_ENERGY] < Math.max(Math.min(floor - Tuning.EXCESS_RESERVE_ENERGY, Tuning.RESERVE_CUSHION), Math.floor(floor * Tuning.RESERVE_HOLD_SHARE)) &&
+      view.storage.store[RESOURCE_ENERGY] < SiegePlan.savingLine(floor) &&
       (view.room.controller?.ticksToDowngrade ?? 0) >= Downgrade.guardBelow(view.room.controller?.level ?? 0);
     this.state.saving = saving;
     if (upgradeBox && !kept && !rebuilding && !saving) {

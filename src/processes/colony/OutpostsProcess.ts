@@ -516,6 +516,9 @@ export class OutpostsProcess extends ColonyChild {
     // sources would give reserved, against the reserver, the bigger miner
     // and the extra haulers. Decided by the same return as the sources.
     reserve = {};
+    // Spawn time no standing wish needs, remote crews included.
+    const spawnCount = Math.max(1, view.spawns.length);
+    const idle = Tuning.SPAWN_BUSY_MAX - SpawnReport.plannedWithoutRemotes(home, capacity, spawnCount) - SpawnReport.plannedRemotes(home, capacity, spawnCount);
     if (this.stage >= 2 && dropOff) {
       for (const room of new Set(sources.map((s) => s.room))) {
         const ctrl = Intel.of(room)?.ctrl;
@@ -531,11 +534,12 @@ export class OutpostsProcess extends ColonyChild {
               reserved: RemotePlan.estimate(s.distance, SOURCE_ENERGY_CAPACITY, bigMinerBody, haulerBody, setup),
             };
           });
-        let verdict = ReservePlan.verdict(pairs, reserverBody, distance);
+        const need = ReservePlan.need(idle, before[room]?.ok === true);
+        let verdict = ReservePlan.verdict(pairs, reserverBody, distance, need);
         // A reservation would shut out the player we share the room with.
         const partner = sources.find((s) => s.room === room && s.shared)?.shared;
         if (partner) verdict = { ...verdict, ok: false, why: `${partner} digs there too, and a reservation would shut them out` };
-        reserve[room] = { ok: verdict.ok, ratio: Math.round(verdict.ratio * 10) / 10, distance, cycle: Math.round(verdict.cycle), x: ctrl.x, y: ctrl.y };
+        reserve[room] = { ok: verdict.ok, ratio: Math.round(verdict.ratio * 10) / 10, need: Math.round(need * 100) / 100, distance, cycle: Math.round(verdict.cycle), x: ctrl.x, y: ctrl.y };
         if (verdict.why) reserve[room].why = verdict.why;
         if (verdict.stand) reserve[room].stand = true;
         if (verdict.ok && !before[room]?.ok) {
