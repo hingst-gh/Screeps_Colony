@@ -493,11 +493,32 @@ export class BuildProcess extends ColonyChild {
       const built = (type: string): boolean => [...view.structures, ...allSites].some((s) => s.structureType === type);
       if ((CONTROLLER_STRUCTURES[STRUCTURE_TERMINAL][level] ?? 0) > 0 && !built(STRUCTURE_TERMINAL)) {
         const core = this.colony.core;
+        // RULE: with no tile set aside and none free beside storage, the
+        // terminal takes the old drop-off tile: it touches storage, it is
+        // kept free of other buildings, and once storage stands and the
+        // container there is gone nothing else uses it. (Seen live: the
+        // tiles round storage are set aside at level 5; in two rooms
+        // extensions and roads had left one by then, the link took it,
+        // and at level 6 no terminal was placed and nothing was said.)
+        const blocked = (x: number, y: number): boolean => !walkable(x, y) || [...view.structures, ...allSites].some((o) => o.pos.x === x && o.pos.y === y && o.structureType !== STRUCTURE_ROAD && o.structureType !== STRUCTURE_RAMPART);
         const spot =
           core?.tx !== undefined && core.ty !== undefined
             ? { x: core.tx, y: core.ty }
-            : Placement.coreSpots(view.storage.pos, hub, isFree)[0];
-        if (spot) place(spot.x, spot.y, STRUCTURE_TERMINAL, "the terminal, beside storage: trade, and sending resources between our rooms");
+            : (Placement.coreSpots(view.storage.pos, hub, isFree)[0] ?? (blocked(hub.x, hub.y) ? undefined : { x: hub.x, y: hub.y }));
+        // The old drop-off container is in the way: with storage beside
+        // it it serves nobody, so it comes down and the site follows.
+        const old = spot ? undefined : view.hubContainer;
+        const alone = old !== undefined && ![...view.structures, ...allSites].some((o) => o !== old && o.pos.x === hub.x && o.pos.y === hub.y && o.structureType !== STRUCTURE_ROAD && o.structureType !== STRUCTURE_RAMPART);
+        if (old && alone) {
+          if (old.destroy() === OK) this.decide(`Took down the old drop-off container at ${hub.x},${hub.y}: storage stands beside it, and it is the only tile left beside storage for the terminal`);
+        } else if (spot) {
+          place(spot.x, spot.y, STRUCTURE_TERMINAL, "the terminal, beside storage: trade, and sending resources between our rooms");
+          delete this.state.noTerminal;
+        } else if (!this.state.noTerminal) {
+          // Said once: a room without a terminal cannot trade or send.
+          this.state.noTerminal = Game.time;
+          this.decide(`No tile for the terminal: every tile beside storage at ${view.storage.pos.x},${view.storage.pos.y} is built on, the old drop-off tile too`);
+        }
       }
       // Level 7: the factory, on the next free tile beside storage, so
       // one keeper reaches all three.

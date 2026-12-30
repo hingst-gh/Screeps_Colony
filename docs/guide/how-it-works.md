@@ -1062,6 +1062,12 @@ them. `explain("Upgrade ROOM")` gives both numbers.
 At controller level 6 the Build process places the terminal on the tile
 set aside for it beside storage, and an extractor on the room's mineral.
 
+When no tile was set aside and every tile beside storage is built on, the
+terminal takes the old drop-off tile, which also touches storage. If the
+old drop-off container still stands there it is taken down first: with
+storage beside it nobody uses it. If even that tile is built on, the
+Build process says so once in its decisions.
+
 `Minerals ROOM` then digs the mineral with one miner at a time. The
 miner digs until it is full, carries the load to storage itself and goes
 back. A mineral gives about one unit per tick over its 50,000-tick
