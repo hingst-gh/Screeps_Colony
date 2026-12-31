@@ -90,6 +90,8 @@ describe("controller level 6", () => {
     let waited = 0;
     let fetchedWhileWaiting = 0;
     let fetched = 0;
+    let fetchedToMend = 0;
+    let mended = 0;
     const had = new Map<string, string | undefined>();
     for (let i = 0; i < 1600; i++) {
       // Only the terminal stays open, and storage stays low: first well
@@ -105,6 +107,8 @@ describe("controller level 6", () => {
       }
       storage.store!.energy = i >= 800 ? cap : Math.min(storage.store!.energy, cap);
       const waitingHalf = Game.time % Tuning.LATE_SITE_WINDOW_TICKS >= Tuning.LATE_SITE_WINDOW_TICKS * Tuning.LATE_SITE_BUILD_SHARE;
+      // In the last part of each window the waiting builders mend ramparts.
+      const mending = Game.time % Tuning.LATE_SITE_WINDOW_TICKS >= Tuning.LATE_SITE_WINDOW_TICKS * (1 - Tuning.LATE_SITE_MEND_SHARE);
       kernel.tick();
       const shared = Explain.explain(kernel, "Build W24S27").includes("They are waiting now");
       if (shared) waited++;
@@ -113,8 +117,10 @@ describe("controller level 6", () => {
         const key = t ? `${t.t}:${t.id}` : undefined;
         if (key !== had.get(c.name) && t && (t.t === "withdraw" || t.t === "harvest")) {
           fetched++;
-          if (shared || (i >= 800 && waitingHalf)) fetchedWhileWaiting++;
+          if (!mending && (shared || (i >= 800 && waitingHalf))) fetchedWhileWaiting++;
+          if (mending && shared) fetchedToMend++;
         }
+        if (shared && t?.t === "repair" && Game.getObjectById<Structure>(t.id as Id<Structure>)?.structureType === "rampart") mended++;
         had.set(c.name, key);
       }
       sim.step();
@@ -123,6 +129,10 @@ describe("controller level 6", () => {
     expect(waited).toBeGreaterThan(200);
     expect(fetched).toBeGreaterThan(0);
     expect(fetchedWhileWaiting).toBe(0);
+    // Waiting for a late building does not stop the ramparts being
+    // raised (seen live: four lines only decayed for two days).
+    expect(fetchedToMend).toBeGreaterThan(0);
+    expect(mended).toBeGreaterThan(0);
   }, 60000);
   it("builds the terminal's rampart first, takes back a bare site with little built and keeps one far along", () => {
     const sim = new Sim("W24S27");

@@ -343,6 +343,11 @@ export const Tuning = {
   // fetch energy. The rest goes to storage and the upgraders.
   LATE_SITE_BUILD_SHARE: 0.5,
   LATE_SITE_WINDOW_TICKS: 200,
+  // The last part of each window in which builders that wait for a
+  // late building mend and raise ramparts below their goal. One
+  // 5-WORK builder at this share gives about 150 hits a tick: twice
+  // what a line loses to decay.
+  LATE_SITE_MEND_SHARE: 0.3,
   // While the builders of a late building wait their half, the
   // upgraders' container is filled down to this share of the usual
   // storage level (below the usual level it gets nothing).
@@ -536,6 +541,9 @@ export const Tuning = {
   RESERVE_RENEW_BELOW: 300,
   // Most haulers kept on one remote source.
   REMOTE_HAULERS_PER_SOURCE_MAX: 5,
+  // A source's last hauler must bring this many times what it costs;
+  // the margin stands for its spawn time and CPU.
+  REMOTE_HAULER_MORE_RETURN: 1.2,
   // A road is wanted unless the source's ongoing return drops with it.
   // The returns with and without the road are compared rounded to this
   // many decimal places (1 = the nearest tenth).

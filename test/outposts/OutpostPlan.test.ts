@@ -181,9 +181,23 @@ describe("the arithmetic of a remote source", () => {
 
   it("refuses a source too far away to pay for its crew and upkeep", () => {
     const far = RemotePlan.estimate(400, 1500, miner, hauler, usual);
-    expect(far.haulers).toBe(Tuning.REMOTE_HAULERS_PER_SOURCE_MAX);
+    // Not the last one of the five: it would bring less than it costs.
+    expect(far.haulers).toBe(Tuning.REMOTE_HAULERS_PER_SOURCE_MAX - 1);
     expect(far.ratio).toBeLessThan(Tuning.REMOTE_MIN_RETURN);
     expect(far.pays).toBe(false);
+  });
+
+  it("adds the last hauler only where it brings more than it costs", () => {
+    const reserved = Bodies.build("reservedMiner", 2300);
+    const road = Bodies.build("roadHauler", 2300);
+    const paved = { ...usual, road: { plain: 69, swamp: 0 } };
+    // 69 tiles on a road: one load of 1,400 every 148 ticks is 9.5 of
+    // the 10 a tick dug. A second hauler for the last 0.5 is not made.
+    const one = RemotePlan.estimate(69, 3000, reserved, road, paved);
+    expect(one.haulers).toBe(1);
+    expect(one.delivered).toBeGreaterThan(9.3);
+    // At twice the distance one carries under half: the second pays.
+    expect(RemotePlan.estimate(138, 3000, reserved, road, { ...usual, road: { plain: 138, swamp: 0 } }).haulers).toBe(2);
   });
 
   it("never digs more than the source refills", () => {
