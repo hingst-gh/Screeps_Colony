@@ -203,7 +203,14 @@ export class BuildProcess extends ColonyChild {
     // four rampart lines only decayed, 240,000 down to 181,000 in the
     // weakest room, goal 1,000,000, twelve days before the area's
     // walls come down.)
-    const mend = hold && weakRamparts > 0 && Game.time % Tuning.LATE_SITE_WINDOW_TICKS >= Tuning.LATE_SITE_WINDOW_TICKS * (1 - Tuning.LATE_SITE_MEND_SHARE);
+    // The same share holds while they are not waiting but only late
+    // buildings are open: building goes before mending, and 150,000 of
+    // labs is most of a day. (Seen live: with storage over the reserve
+    // a room built labs without a break and its line lost 14 hits a
+    // tick net.)
+    const lateOnly = view.sites.some((s) => BuildOrder.LATE.includes(s.structureType)) && view.sites.every((s) => BuildOrder.LATE.includes(s.structureType) || s.structureType === STRUCTURE_ROAD);
+    const quiet = view.hostiles.length === 0 && !(this.colony.siege !== undefined && this.colony.siege > Game.time);
+    const mend = (hold || (lateOnly && quiet)) && weakRamparts > 0 && Game.time % Tuning.LATE_SITE_WINDOW_TICKS >= Tuning.LATE_SITE_WINDOW_TICKS * (1 - Tuning.LATE_SITE_MEND_SHARE);
     for (const creep of builders) {
       if (creep === surplus && spawn) {
         delete creep.memory.task;

@@ -102,7 +102,14 @@ export class HaulingProcess extends ColonyChild {
       // Under siege with a stocked storage two more, not one: towers
       // and masons mending the wall draw on storage every tick, on top
       // of what the sources give.
-      const besieged = siege ? ((view.storage?.store[RESOURCE_ENERGY] ?? 0) > Tuning.WAR_STOCK_ENERGY ? 2 : 1) : 0;
+      // RULE: only for an attack that has lasted. (Seen live: a lone
+      // Invader walked in, a 2,250-energy hauler was begun 18 ticks
+      // later and took 132 ticks to make; such raiders die to the
+      // towers in 11 to 29 ticks.)
+      if (!siege) delete this.state.siegeSince;
+      else this.state.siegeSince ??= Game.time;
+      const attacked = siege && Game.time - (this.state.siegeSince as number) >= Tuning.HAULER_SIEGE_AFTER_TICKS;
+      const besieged = attacked ? ((view.storage?.store[RESOURCE_ENERGY] ?? 0) > Tuning.WAR_STOCK_ENERGY ? 2 : 1) : 0;
       const want = needed - trim + besieged + extra;
       this.state.want = want;
       ColonyStore.request(room, {
