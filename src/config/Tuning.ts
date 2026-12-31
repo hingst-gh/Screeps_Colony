@@ -91,6 +91,9 @@ export const Tuning = {
   // remote miner (52), before the first remote hauler (51) and builders.
   SPAWN_PRIORITY_HAULER_MORE: 51.5,
   HAULERS_BEFORE_REMOTE_MINERS: 2,
+  // An enemy force has to be about this long before extra haulers are
+  // made for the towers and the wall.
+  HAULER_SIEGE_AFTER_TICKS: 50,
   SPAWN_PRIORITY_PIONEER: 60,
   SPAWN_PRIORITY_BUILDER: 50,
   SPAWN_PRIORITY_UPGRADER: 40,

@@ -177,6 +177,39 @@ describe("controller level 6", () => {
     expect(builders().filter((c) => !names.has(c.name)).length).toBe(0);
   });
 
+  it("orders extra haulers for a room under attack only once the attack has lasted", () => {
+    // Seen live: a 2,250-energy hauler was begun 18 ticks after a lone
+    // Invader walked in, which the towers killed within 30.
+    const sim = new Sim("W24S27");
+    sim.addStructure("spawn", 20, 32, 300);
+    sim.addSource(12, 38);
+    sim.addSource(28, 38);
+    const kernel = newKernel();
+    run(sim, kernel, 3000);
+    const hub = Memory.colonies!.W24S27.hub!;
+    sim.controller.level = 6;
+    sim.addStructure("storage", hub.sx, hub.sy, 60000);
+    run(sim, kernel, 50);
+    const shooter = sim.addCreep("shooter", [...Array(5).fill("ranged_attack"), ...Array(30).fill("heal"), "move"], 2, 2, "Invader");
+    shooter.hitsMax = shooter.hits = 100000;
+    const extra = (): boolean => (Memory.colonies!.W24S27.spawn.hauler?.reason ?? "").includes("extra while an enemy force");
+    let early = false;
+    for (let i = 0; i < Tuning.HAULER_SIEGE_AFTER_TICKS - 5; i++) {
+      run(sim, kernel, 1);
+      shooter.hits = 100000;
+      early ||= extra();
+    }
+    expect(Memory.colonies!.W24S27.siege).toBeGreaterThan(Game.time - 1);
+    expect(early).toBe(false);
+    let late = false;
+    for (let i = 0; i < 15; i++) {
+      run(sim, kernel, 1);
+      shooter.hits = 100000;
+      late ||= extra();
+    }
+    expect(late).toBe(true);
+  });
+
   it("builds the terminal's rampart first, takes back a bare site with little built and keeps one far along", () => {
     const sim = new Sim("W24S27");
     sim.addStructure("spawn", 20, 32, 300);
