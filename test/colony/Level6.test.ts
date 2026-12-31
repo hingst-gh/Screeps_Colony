@@ -1,6 +1,7 @@
 import { SiegePlan } from "../../src/defense/SiegePlan";
 import { Tuning } from "../../src/config/Tuning";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { LateBuilds } from "../../src/build/LateBuilds";
 import { CreepRunner } from "../../src/creeps/CreepRunner";
 import { Explain } from "../../src/kernel/Explain";
 import { Kernel } from "../../src/kernel/Kernel";
@@ -134,6 +135,52 @@ describe("controller level 6", () => {
     expect(fetchedToMend).toBeGreaterThan(0);
     expect(mended).toBeGreaterThan(0);
   }, 60000);
+  it("while another room's terminal has the turn: one builder mending throughout under the reserve, the usual two over it", () => {
+    // Seen live: a room with 45,000 stored against a reserve of 40,500
+    // kept one builder on its labs, and a waiting builder stood idle
+    // 55 ticks in 100; both rampart lines rose too slowly.
+    const sim = new Sim("W24S27");
+    sim.addStructure("spawn", 20, 32, 300);
+    sim.addSource(12, 38);
+    sim.addSource(28, 38);
+    const kernel = newKernel();
+    run(sim, kernel, 3000);
+    const hub = Memory.colonies!.W24S27.hub!;
+    sim.controller.level = 6;
+    const storage = sim.addStructure("storage", hub.sx, hub.sy, 3000);
+    const turn = vi.spyOn(LateBuilds, "share").mockReturnValue(0);
+    let mendedOutside = 0;
+    let mendingOutside = 0;
+    let wantUnder = 0;
+    let wantOver = 0;
+    for (let i = 0; i < 1200; i++) {
+      for (const s of sim.sites) if (s.structureType !== "terminal") s.progress = s.progressTotal;
+      const kept = Memory.colonies!.W24S27.reserveFrom?.now ?? 0;
+      storage.store!.energy = i < 800 ? Math.min(storage.store!.energy, 3000) : kept + 5000;
+      const window = Game.time % Tuning.LATE_SITE_WINDOW_TICKS >= Tuning.LATE_SITE_WINDOW_TICKS * (1 - Tuning.LATE_SITE_MEND_SHARE);
+      kernel.tick();
+      const want = Memory.colonies!.W24S27.spawn?.builder?.want ?? 0;
+      const terminal = sim.sites.some((s) => s.structureType === "terminal");
+      if (terminal && i >= 400 && i < 800) wantUnder = Math.max(wantUnder, want);
+      if (terminal && i >= 1000) wantOver = Math.max(wantOver, want);
+      if (i < 800 && !window && Explain.explain(kernel, "Build W24S27").includes("mend and raise ramparts")) mendingOutside++;
+      if (i < 800 && !window)
+        for (const c of sim.creeps.filter((x) => x.memory.role === "builder")) {
+          const t = c.memory.task;
+          // Ticks spent on a rampart outside the usual mending part of the window.
+          if (t?.t === "repair" && Game.getObjectById<Structure>(t.id as Id<Structure>)?.structureType === "rampart") mendedOutside++;
+        }
+      sim.step();
+    }
+    turn.mockRestore();
+    expect(sim.sites.some((s) => s.structureType === "terminal")).toBe(true);
+    expect(wantUnder).toBe(1);
+    // 95 such ticks without the rule (a load left over from the window), 191 with it.
+    expect(mendingOutside).toBeGreaterThan(300);
+    expect(mendedOutside).toBeGreaterThan(140);
+    expect(wantOver).toBe(2);
+  }, 60000);
+
   it("ranks home haulers beyond two after a missing remote miner, and keeps its builders while a nearly empty storage jumps about", () => {
     const sim = new Sim("W24S27");
     sim.addStructure("spawn", 20, 32, 300);

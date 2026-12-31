@@ -1124,6 +1124,17 @@ before the Respawn Area walls fall on January 11. This holds whether
 the building waits for storage or not. `explain("Build ROOM")` says
 when the builders are on the ramparts.
 
+Two more rules keep the lines rising (change 0243). A builder that
+waits throughout, because another room's terminal has the turn and
+storage is under the reserve, mends ramparts the whole time and not
+only for 45% of it: it had nothing else to do and stood idle 55 ticks
+in 100. And a room is kept to one builder for such waiting sites only
+while storage is under the reserve. Over it the builders build
+whoever's turn it is, so the room gets its usual two and the ramparts
+their share of both. One room with 45,000 stored against a reserve of
+40,500 had one builder on its labs and its line rose 47 hits a tick
+where 87 were needed.
+
 When no tile was set aside and every tile beside storage is built on, the
 terminal takes the old drop-off tile, which also touches storage. If the
 old drop-off container still stands there it is taken down first: with
