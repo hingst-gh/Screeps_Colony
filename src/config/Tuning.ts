@@ -1010,6 +1010,9 @@ export const Tuning = {
   // live: a guard ordered at once was started 175 ticks later, behind
   // two haulers; the miner got away with 100 of 1,000 hits.)
   SPAWN_PRIORITY_GUARD: 75,
+  // Squad members waiting in one staging room count as gathered within
+  // this many tiles of the first of them there.
+  GUARD_GATHER_RANGE: 3,
   // How strong ramparts are kept, by controller level.
   RAMPART_HITS: { 2: 10000, 3: 30000, 4: 100000, 5: 300000, 6: 1000000, 7: 3000000, 8: 10000000 } as Record<number, number>,
   // A rampart under this is mended before anything is built: a new one
