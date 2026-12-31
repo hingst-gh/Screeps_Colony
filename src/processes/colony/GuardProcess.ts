@@ -506,13 +506,28 @@ export class GuardProcess extends ColonyChild {
         const overdue = !complete && Game.time - stages[goal] > Tuning.GUARD_STAGE_WAIT_TICKS;
         const here = creep.pos.roomName;
         const waitAt = overdue ? home : stage;
-        const forward = mates.filter((g) => g.pos.roomName === goal || g.pos.roomName === stageFor(g)).length;
+        // RULE: a mate has gathered when it stands with the others, not
+        // when it has stepped into the staging room. Those who stage in
+        // one room close up on the first of them there. (Seen live: the
+        // second of two entered the staging room 15 tiles behind, the
+        // first set off that tick, went in 16 ticks ahead and fell
+        // from 2,400 hits to 940 before the second was near.)
+        const anchorIn = (room: string): Creep | undefined => mates.filter((g) => g.pos.roomName === room).sort((a, b) => (a.name < b.name ? -1 : 1))[0];
+        const gathered = (g: Creep): boolean => {
+          if (g.pos.roomName === goal) return true;
+          if (g.pos.roomName !== stageFor(g)) return false;
+          const anchor = anchorIn(g.pos.roomName);
+          return anchor === undefined || anchor === g || g.pos.getRangeTo(anchor) <= Tuning.GUARD_GATHER_RANGE;
+        };
+        const forward = mates.filter(gathered).length;
         // Where this creep belongs now: in the fight, or waiting.
         const enter = complete && ((stage === home && !both) || here === goal || forward >= squadWant);
         if (!enter) {
           const to = complete ? stage : waitAt;
           if (here === to) {
-            if (creep.pos.x === 0 || creep.pos.x === 49 || creep.pos.y === 0 || creep.pos.y === 49) Mover.go(creep, new RoomPosition(25, 25, here), 20);
+            const anchor = anchorIn(here);
+            if (anchor && anchor !== creep && creep.pos.getRangeTo(anchor) > Tuning.GUARD_GATHER_RANGE - 1) Mover.go(creep, anchor.pos, 1);
+            else if (creep.pos.x === 0 || creep.pos.x === 49 || creep.pos.y === 0 || creep.pos.y === 49) Mover.go(creep, new RoomPosition(25, 25, here), 20);
             delete creep.memory.task;
           } else if (creep.memory.task?.t !== "travel" || creep.memory.task.room !== to) {
             creep.memory.task = { t: "travel", id: "", room: to, by: this.label, why: complete ? `gathering in ${to} with the squad for ${goal}` : `the squad for ${goal} is not complete (${mates.length} of ${squadWant}), so waiting in ${to}` };

@@ -53,4 +53,45 @@ describe("a squad shared between two colonies", () => {
     expect(early).toBe(0);
     expect(sim.creeps.some((c) => c.owner.username === "Invader" && c.pos.roomName === "W22S27")).toBe(false);
   }, 240000);
+
+  it("sets off from a shared staging room only when both stand together", () => {
+    // Seen live: the second guard had just stepped into the staging
+    // room, 15 tiles behind, when the first set off.
+    const run = new EmpireRun("W21S27");
+    run.colony("W20S27", 4);
+    run.colony("W21S27", 4);
+    run.outland("W22S27");
+    run.run(1500);
+    const sim = run.sim;
+    const healer = [...Array(5).fill("heal"), ...Array(5).fill("move")];
+    for (let i = 0; i < 4; i++) sim.addCreep(`healer${i}`, healer, 23 + i, 25, "Invader", "W22S27");
+    sim.addCreep("striker", ["attack", "move"], 24, 26, "Invader", "W22S27");
+    sim.addCreep("shooter", ["ranged_attack", "move"], 25, 26, "Invader", "W22S27");
+    const makers = new Set<string>();
+    const entered: Record<string, number> = {};
+    let apart = -1;
+    let rooms = "";
+    for (let t = 0; t < 1500; t++) {
+      run.run(1);
+      const guards = sim.creeps.filter((c) => c.my && c.memory.role === "guard" && c.memory.out === "W22S27" && !c.spawning);
+      for (const g of guards) makers.add(g.memory.colony!);
+      for (const g of guards) {
+        if (g.pos.roomName !== "W22S27" || entered[g.name] !== undefined) continue;
+        entered[g.name] = sim.time;
+        if (apart < 0 && guards.length === 2) {
+          const other = guards.find((o) => o !== g)!;
+          rooms = other.pos.roomName;
+          // Just through the door (W22 lies west of W21): the other is on the last tiles before it.
+          apart = other.pos.roomName === "W22S27" ? g.pos.getRangeTo(other) : other.pos.roomName === "W21S27" ? Math.max(other.pos.x + 1, Math.abs(other.pos.y - g.pos.y)) : 99;
+        }
+      }
+    }
+    expect([...makers].sort()).toEqual(["W20S27", "W21S27"]);
+    const ticks = Object.values(entered);
+    expect(ticks.length).toBe(2);
+    expect(rooms === "W21S27" || rooms === "W22S27").toBe(true);
+    expect(apart).toBeGreaterThanOrEqual(0);
+    expect(apart).toBeLessThanOrEqual(6);
+    expect(Math.abs(ticks[0] - ticks[1])).toBeLessThanOrEqual(6);
+  }, 240000);
 });
