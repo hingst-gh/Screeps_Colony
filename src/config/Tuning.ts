@@ -345,9 +345,11 @@ export const Tuning = {
   LATE_SITE_WINDOW_TICKS: 200,
   // The last part of each window in which builders that wait for a
   // late building mend and raise ramparts below their goal. One
-  // 5-WORK builder at this share gives about 150 hits a tick: twice
-  // what a line loses to decay.
-  LATE_SITE_MEND_SHARE: 0.3,
+  // 5-WORK builder at this share gives up to 225 hits a tick. A line
+  // of 32 ramparts loses 96 a tick to decay and needs about 105 more
+  // to go from 220,000 to 1,000,000 in the twelve days the live rooms
+  // had left when this was set.
+  LATE_SITE_MEND_SHARE: 0.45,
   // While the builders of a late building wait their half, the
   // upgraders' container is filled down to this share of the usual
   // storage level (below the usual level it gets nothing).
