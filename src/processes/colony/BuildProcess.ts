@@ -119,7 +119,13 @@ export class BuildProcess extends ColonyChild {
       // the sites here wait, and a second builder would stand by them.
       // (Seen live: two builders ahead of a reserver and three remote
       // haulers at a spawn 89% busy, in a room whose sites barely grew.)
-      const waiting = !siege && !war && sites.length > 0 && sites.every((s) => BuildOrder.LATE.includes(s.structureType)) && LateBuilds.share(room) === 0;
+      // Only while they really wait: with storage over the reserve the
+      // builders build whoever's turn it is, and share their time with
+      // the ramparts. (Seen live: a room with 45,000 stored against a
+      // reserve of 40,500 kept one builder on its labs and its rampart
+      // line rose 47 hits a tick where 87 were needed.)
+      const under = view.storage !== undefined && this.colony.reserveFrom?.now !== undefined && view.storage.store[RESOURCE_ENERGY] < this.colony.reserveFrom.now;
+      const waiting = !siege && !war && under && sites.length > 0 && sites.every((s) => BuildOrder.LATE.includes(s.structureType)) && LateBuilds.share(room) === 0;
       this.state.fewer = waiting && Math.min(wanted, fed) > 1 ? true : undefined;
       const want = waiting ? 1 : Math.min(wanted, fed);
       this.state.builderCap = fed < wanted ? fed : undefined;
@@ -210,7 +216,14 @@ export class BuildProcess extends ColonyChild {
     // tick net.)
     const lateOnly = view.sites.some((s) => BuildOrder.LATE.includes(s.structureType)) && view.sites.every((s) => BuildOrder.LATE.includes(s.structureType) || s.structureType === STRUCTURE_ROAD);
     const quiet = view.hostiles.length === 0 && !(this.colony.siege !== undefined && this.colony.siege > Game.time);
-    const mend = (hold || (lateOnly && quiet)) && weakRamparts > 0 && Game.time % Tuning.LATE_SITE_WINDOW_TICKS >= Tuning.LATE_SITE_WINDOW_TICKS * (1 - Tuning.LATE_SITE_MEND_SHARE);
+    // A builder that waits throughout, for another room's terminal,
+    // has nothing else to do: it mends the whole time. (Seen live: 46
+    // hits a tick where 64 were needed, the builder idle 55 ticks in
+    // 100.)
+    const mend =
+      (hold || (lateOnly && quiet)) &&
+      weakRamparts > 0 &&
+      (this.state.turn === true || Game.time % Tuning.LATE_SITE_WINDOW_TICKS >= Tuning.LATE_SITE_WINDOW_TICKS * (1 - Tuning.LATE_SITE_MEND_SHARE));
     for (const creep of builders) {
       if (creep === surplus && spawn) {
         delete creep.memory.task;
@@ -946,7 +959,7 @@ export class BuildProcess extends ColonyChild {
     if (this.state.note) lines.push(this.state.note as string);
     if (this.state.turn) lines.push("Another of our rooms is building its terminal and is further along: terminals are built one room at a time, so the builders here leave the late buildings alone until storage is over the reserve, and the room upgrades meanwhile.");
     if (this.state.labsWait) lines.push(`Labs wait until storage and terminal hold ${Tuning.LAB_START_MINERALS} of some mineral or compound, or a creep waits for a boost: until then there is nothing for them to work on.`);
-    if (this.state.fewer) lines.push("One builder only for now: the open sites are late buildings waiting for another room's terminal, and a second builder would stand by them.");
+    if (this.state.fewer) lines.push("One builder only for now: the open sites are late buildings waiting for another room's terminal and storage is under the reserve, so a second builder would stand by them.");
     if (this.state.mend) lines.push("While they wait, the builders mend and raise ramparts below their goal for part of each 200 ticks.");
     if (this.state.shared && !this.state.turn) lines.push(`Only late buildings (terminal, labs and the like) are open and storage is under the reserve kept for now: builders fetch energy during ${Math.round(Tuning.LATE_SITE_BUILD_SHARE * 100)}% of every ${Tuning.LATE_SITE_WINDOW_TICKS} ticks and leave the rest of the income to storage and upgrading. They are waiting now.`);
     for (const site of sites) lines.push(`  ${site}`);
