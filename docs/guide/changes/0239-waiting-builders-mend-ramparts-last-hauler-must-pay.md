@@ -15,7 +15,7 @@ Tick 75880627.
 
 ## What changed
 
-- **Waiting builders mend.** In the last 30% of each 200 ticks (`LATE_SITE_MEND_SHARE`), builders that are waiting for a late building fetch energy as usual and mend or raise ramparts below their goal; they do not build or upgrade with it. One 5-WORK builder gives about 150 hits a tick this way. `explain("Build ROOM")` says so.
+- **Waiting builders mend.** In the last 45% of each 200 ticks (`LATE_SITE_MEND_SHARE`; 30% for the first hour, raised when the sums per room showed the two longer lines need 180 to 200 hits a tick), builders that are waiting for a late building fetch energy as usual and mend or raise ramparts below their goal; they do not build or upgrade with it. One 5-WORK builder gives up to 225 hits a tick this way. `explain("Build ROOM")` says so.
 - **The last hauler must pay.** `RemotePlan.estimate` adds a source's last hauler only if what it brings over its life is at least 1.2 times what its place costs (`REMOTE_HAULER_MORE_RETURN`; the margin stands for spawn time and CPU).
 
 ## Why
