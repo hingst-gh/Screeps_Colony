@@ -105,7 +105,14 @@ export class BuildProcess extends ColonyChild {
       // threat: one, and one more for every BUILDER_PER_STORED in
       // storage. A builder without energy mends nothing.
       const fed = view.storage ? 1 + Math.floor(view.storage.store[RESOURCE_ENERGY] / Tuning.BUILDER_PER_STORED) : Infinity;
-      const want = Math.min(wanted, fed);
+      // RULE: while the only open sites are late buildings and another
+      // room has the turn to build its terminal, one builder is enough:
+      // the sites here wait, and a second builder would stand by them.
+      // (Seen live: two builders ahead of a reserver and three remote
+      // haulers at a spawn 89% busy, in a room whose sites barely grew.)
+      const waiting = !siege && !war && sites.length > 0 && sites.every((s) => BuildOrder.LATE.includes(s.structureType)) && LateBuilds.share(room) === 0;
+      this.state.fewer = waiting && Math.min(wanted, fed) > 1 ? true : undefined;
+      const want = waiting ? 1 : Math.min(wanted, fed);
       this.state.builderCap = fed < wanted ? fed : undefined;
       ColonyStore.request(room, {
         key: "builder",
@@ -910,6 +917,7 @@ export class BuildProcess extends ColonyChild {
     if (this.state.note) lines.push(this.state.note as string);
     if (this.state.turn) lines.push("Another of our rooms is building its terminal and is further along: terminals are built one room at a time, so the builders here leave the late buildings alone until storage is over the reserve, and the room upgrades meanwhile.");
     if (this.state.labsWait) lines.push(`Labs wait until storage and terminal hold ${Tuning.LAB_START_MINERALS} of some mineral or compound, or a creep waits for a boost: until then there is nothing for them to work on.`);
+    if (this.state.fewer) lines.push("One builder only for now: the open sites are late buildings waiting for another room's terminal, and a second builder would stand by them.");
     if (this.state.shared && !this.state.turn) lines.push(`Only late buildings (terminal, labs and the like) are open and storage is under the reserve kept for now: builders fetch energy during ${Math.round(Tuning.LATE_SITE_BUILD_SHARE * 100)}% of every ${Tuning.LATE_SITE_WINDOW_TICKS} ticks and leave the rest of the income to storage and upgrading. They are waiting now.`);
     for (const site of sites) lines.push(`  ${site}`);
     lines.push(

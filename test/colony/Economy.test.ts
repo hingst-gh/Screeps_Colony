@@ -366,6 +366,39 @@ describe("reserving a room the colony harvests in", () => {
     expect(Explain.explain(kernel, "Reserve W24S27")).toContain("W23S27: reserved for another");
   }, 120000);
 
+  it("ranks the reserver before builders once a room it digs in is about to lose its reservation", () => {
+    const sim = oneSourceRoom();
+    const kernel = newKernel();
+    sim.controller.level = 4;
+    for (let i = 0; i < 20; i++) sim.addStructure("extension", 22 + (i % 10) * 2, 30 + Math.floor(i / 10) * 2, 50);
+    const early: number[] = [];
+    let cut = 0;
+    let due = -1;
+    run(sim, kernel, 6000, () => {
+      if (due >= 0) return;
+      const wish = Memory.colonies?.W24S27?.spawn?.["rsv:W23S27"];
+      const reservation = sim.remoteControllers.get("W23S27")!.reservation;
+      const digging = sim.creeps.some((c) => c.my && c.memory.role === "remoteMiner" && c.memory.out === "W23S27");
+      const reserver = sim.creeps.some((c) => c.my && c.memory.role === "reserver");
+      if (!cut) {
+        // The usual renewal, ordered with the full margin to spare.
+        if (wish && reservation?.username === "me" && reservation.ticksToEnd > 280) early.push(wish.priority);
+        if (sim.time > 3000 && digging && !reserver && !wish && reservation?.username === "me" && reservation.ticksToEnd > 380) {
+          // As after a long wait at a busy spawn: nearly run out.
+          reservation.ticksToEnd = 40;
+          cut = sim.time;
+        }
+        return;
+      }
+      if (wish && sim.time > cut + 1) due = wish.priority;
+    });
+    expect(cut).toBeGreaterThan(0);
+    expect(early.length).toBeGreaterThan(0);
+    expect(Math.max(...early)).toBe(Tuning.SPAWN_PRIORITY_RESERVER);
+    expect(due).toBe(Tuning.SPAWN_PRIORITY_RESERVER_DUE);
+    expect(Tuning.SPAWN_PRIORITY_RESERVER_DUE).toBeGreaterThan(Tuning.SPAWN_PRIORITY_BUILDER);
+  }, 120000);
+
   it("leaves a room alone while the spawn is too small for two CLAIM parts", () => {
     const sim = oneSourceRoom();
     const kernel = newKernel();

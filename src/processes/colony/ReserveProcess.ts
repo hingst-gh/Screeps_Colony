@@ -1,6 +1,7 @@
 import { ColonyStore } from "../../colony/ColonyStore";
 import { Tuning } from "../../config/Tuning";
 import { Bodies } from "../../creeps/Bodies";
+import { Lifecycle } from "../../creeps/Lifecycle";
 import { ReservePlan } from "../../outposts/ReservePlan";
 import { RemotePlan } from "../../outposts/RemotePlan";
 import { Intel } from "../../world/Intel";
@@ -53,6 +54,17 @@ export class ReserveProcess extends ColonyChild {
             ? "it is about to be claimed as a colony"
             : undefined;
       const key = `rsv:${room}`;
+      // RULE: when a room we are digging in would be without its
+      // reservation by the time a reserver ordered now gets there, that
+      // reserver goes before builders. (Seen live: a reserver ordered
+      // with 371 ticks to spare stood at a busy spawn behind two
+      // builders for 570 ticks; the reservation lapsed for 635 ticks
+      // and the source gave 5.8 a tick instead of 9.9.)
+      const dug = ColonyStore.byRole(home, "remoteMiner").some((c) => c.memory.out === room);
+      const covered = plan.stand
+        ? ColonyStore.byRole(home, "reserver").some((c) => c.memory.out === room && Lifecycle.counts(c, lead))
+        : left - lead > Tuning.RESERVE_RENEW_BELOW * Tuning.RESERVE_URGENT_SHARE;
+      const urgent = dug && !covered;
       if (blocked || !renew || body.length === 0) {
         ColonyStore.withdraw(home, key);
       } else {
@@ -61,7 +73,7 @@ export class ReserveProcess extends ColonyChild {
           role: "reserver",
           kind: "reserver",
           want: 1,
-          priority: Tuning.SPAWN_PRIORITY_RESERVER,
+          priority: urgent ? Tuning.SPAWN_PRIORITY_RESERVER_DUE : Tuning.SPAWN_PRIORITY_RESERVER,
           // Never a successor while one is alive: the wish itself comes
           // back when the reservation runs low again. A standing
           // reserver is followed by the next before it dies.
