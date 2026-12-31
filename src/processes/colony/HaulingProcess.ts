@@ -380,6 +380,18 @@ export class HaulingProcess extends ColonyChild {
     else delete this.state.keeper;
     lap("first pass over haulers");
     for (const creep of haulers) {
+      // RULE: an old hauler's delivery is checked again on every tick
+      // of the trip, not only when it is given. A stop on the way eats
+      // the margin, and a load that no longer fits its life goes into
+      // storage instead. (Seen live: a hauler got a 12-tile delivery
+      // with 34 ticks to live, stood ten ticks beside storage, set off
+      // with 18 and died with 1,250 aboard on the tile beside the
+      // upgraders' container.)
+      const due = creep.memory.task;
+      if (!creep.spawning && due?.t === "transfer" && due.id !== view.storage?.id && (creep.ticksToLive ?? CREEP_LIFE_TIME) < Tuning.HAULER_OLD_TICKS) {
+        const to = Game.getObjectById<Structure>(due.id as Id<Structure>);
+        if (to && 2 * Matcher.range(creep.pos, to.pos) + Tuning.HAULER_LAST_MARGIN > (creep.ticksToLive ?? CREEP_LIFE_TIME)) delete creep.memory.task;
+      }
       // A parked hauler is only waiting, so it can be given work at any time.
       if (creep.spawning || (creep.memory.task && creep.memory.task.t !== "park")) continue;
       const carried = creep.store[RESOURCE_ENERGY];

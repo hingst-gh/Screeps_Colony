@@ -484,6 +484,39 @@ describe("links at controller level 5", () => {
     expect(lost).toBe(0);
   }, 240000);
 
+  it("turns an old hauler's delivery into storage when a stop on the way has eaten its margin", () => {
+    // Seen live: a delivery given with 34 ticks to live, ten ticks lost
+    // standing by storage, and 1,250 energy gone one tile from the
+    // upgraders' container.
+    const { sim, kernel } = scene(20, 32);
+    run(sim, kernel, 300);
+    const storage = sim.structures.find((st) => st.structureType === "storage")!;
+    const hauler = sim.creeps.filter((c) => c.my && c.memory.role === "hauler" && !c.spawning && (c.ticksToLive ?? 0) > 300)[0];
+    hauler.pos.x = storage.pos.x + 1;
+    hauler.pos.y = storage.pos.y + 1;
+    hauler.store.energy = hauler.store.getCapacity();
+    const far = sim.structures
+      .filter((st) => st.store && st.id !== storage.id && st.structureType !== "rampart")
+      .sort((x, y) => hauler.pos.getRangeTo(y.pos) - hauler.pos.getRangeTo(x.pos))[0];
+    const range = hauler.pos.getRangeTo(far.pos);
+    expect(range).toBeGreaterThan(5);
+    // Too little life left for the walk.
+    hauler.ticksToLive = range - 2;
+    hauler.memory.task = { t: "transfer", id: far.id, by: "Hauling W24S27", why: "delivering" };
+    const before = storage.store!.energy;
+    let lost = 0;
+    let kept = 0;
+    run(sim, kernel, range, () => {
+      const me = sim.creeps.find((c) => c.name === hauler.name);
+      if (!me) return;
+      if (me.memory.task?.t === "transfer" && me.memory.task.id === far.id) kept++;
+      if ((me.ticksToLive ?? 99) <= 1) lost += me.store.energy;
+    });
+    expect(kept).toBeLessThanOrEqual(1);
+    expect(lost).toBe(0);
+    expect(storage.store!.energy).toBeGreaterThan(before);
+  }, 240000);
+
   it("builds none when the controller is close: carrying is cheaper", () => {
     const { sim, kernel } = scene(34, 14);
     run(sim, kernel, 100);
