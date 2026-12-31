@@ -324,6 +324,14 @@ one down, the one with the lowest return: that source's crew works on
 until it dies of age and is not replaced for 1,500 ticks. Nothing is
 taken apart for this.
 
+**The last hauler has to pay** (change 0239). The number of haulers
+for a remote source is what carries all it digs, but the last of them
+is only ordered when what it adds over the miner's working life is at
+least 1.2 times what its place costs (`REMOTE_HAULER_MORE_RETURN`).
+The reason: at sources past about 65 tiles the second hauler cost 1.5
+energy a tick and brought 0.5. Such a source runs with one hauler less
+and leaves a little in its container.
+
 **A hauler's last trip.** A remote hauler standing at home only sets
 out when it has a whole round trip plus `REMOTE_TRIP_MARGIN_TICKS` (30)
 left to live. One that has not stays home, so it does not die on the
@@ -588,7 +596,13 @@ rooms that have sources. It never fights other players.
   acts only while it is complete. It gathers at home, walks to the
   room before the target where that is not home, and goes in when all
   of it stands there; the first through the door waits just inside for
-  the rest unless an enemy is close. When the squad loses a creep, the
+  the rest unless an enemy is close. Standing there means within 3
+  tiles of the first of the squad in that room
+  (`GUARD_GATHER_RANGE`, change 0241), and a mate further off walks
+  up to it. The reason: being in the same room was counted as
+  gathered, so of two guards from two colonies the first set off when
+  the second stepped in 15 tiles behind, and they met the enemy 16
+  ticks apart. When the squad loses a creep, the
   rest pull back to the staging room and a replacement waits with
   them. Meanwhile the enemy is weighed again: a group that has killed
   a guard of ours is counted 50% stronger for each guard lost (up to
@@ -1088,6 +1102,27 @@ compound, or a creep waits for a boost; a lab site nobody has worked on
 is taken back. `explain("Build ROOM")` says which of these applies. In
 the season the terminal is built without waiting: the score is sold
 through it (listed in `docs/seasons/season-12.md`). Not while enemies are in the room.
+
+**A rampart first, then the costly site** (change 0236). For a
+terminal, factory, power spawn or nuker the Build process first builds
+a rampart on the tile and places the building's site only once that
+rampart stands. The reason: a creep of another player stepping on a
+bare building site removes it with everything built into it, league
+members included, and we lost a terminal site that way. A site under
+our rampart cannot be stepped on. The tile is kept while the rampart
+is built. A bare site of these kinds with under a tenth built is taken
+back and started again under a rampart; one further along is kept.
+
+**Ramparts keep a share beside late buildings** (changes 0239, 0242).
+Whenever only late buildings (and roads) are open and the room is
+quiet, builders mend and raise ramparts for the last 45% of every 200
+ticks (`LATE_SITE_MEND_SHARE`) and take no energy for the building in
+that part. The reason: a terminal or three labs keep the builders busy
+for days, and meanwhile the ramparts decayed; one room's line lost 74
+hits a tick while it built labs. The lines have to reach their height
+before the Respawn Area walls fall on January 11. This holds whether
+the building waits for storage or not. `explain("Build ROOM")` says
+when the builders are on the ramparts.
 
 When no tile was set aside and every tile beside storage is built on, the
 terminal takes the old drop-off tile, which also touches storage. If the
@@ -1676,7 +1711,11 @@ towers cannot hold (or no tower). `explain("Defense W24S27")` shows it.
   10 energy. So that this does not starve the spawns, a tower under
   threat is served first only while it is under its fighting reserve of
   500; above that the spawn and extensions come first, and a besieged
-  room with stock keeps two more haulers (change 0190). Masons are
+  room with stock keeps two more haulers (change 0190), but only once
+  the attack has lasted 50 ticks without a break
+  (`HAULER_SIEGE_AFTER_TICKS`, change 0242). The reason: one passing
+  Invader, dead in a dozen ticks, had a room order a 2,250-energy
+  hauler it did not need. Masons are
   asked for only while an armed enemy stands within 3 tiles of a
   rampart, and with an armed enemy in the room they mend nothing else
   (change 0191).
