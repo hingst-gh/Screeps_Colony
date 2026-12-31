@@ -183,6 +183,14 @@ export class BuildProcess extends ColonyChild {
       !(this.colony.siege !== undefined && this.colony.siege > Game.time) &&
       BuildOrder.waitsForUpgrading(view.sites, view.storage?.store[RESOURCE_ENERGY], reserveNow, Game.time, LateBuilds.share(room));
     this.state.turn = hold && LateBuilds.share(room) === 0;
+    // RULE: builders that wait for a late building's turn raise the
+    // ramparts for a part of each window. Waiting, they fetch nothing,
+    // and with a late site open for days nobody mended the line. (Seen
+    // live: from the evening the first terminal site was placed all
+    // four rampart lines only decayed, 240,000 down to 181,000 in the
+    // weakest room, goal 1,000,000, twelve days before the area's
+    // walls come down.)
+    const mend = hold && weakRamparts > 0 && Game.time % Tuning.LATE_SITE_WINDOW_TICKS >= Tuning.LATE_SITE_WINDOW_TICKS * (1 - Tuning.LATE_SITE_MEND_SHARE);
     for (const creep of builders) {
       if (creep === surplus && spawn) {
         delete creep.memory.task;
@@ -190,9 +198,10 @@ export class BuildProcess extends ColonyChild {
         else if (spawn.recycleCreep?.(creep) === OK) this.decide(`Took ${creep.name} apart at the spawn: ${builders.length} builders but energy for ${cap}`);
         continue;
       }
-      WorkerDuties.assign(creep, view, duties, { by: this.label, allowHarvest, hold });
+      WorkerDuties.assign(creep, view, mend ? duties.filter((d) => d !== "build" && d !== "upgrade") : duties, { by: this.label, allowHarvest, hold: hold && !mend });
     }
     this.state.shared = hold;
+    this.state.mend = mend || undefined;
 
     this.state.builders = builders.length;
     this.state.sites = sites.map(
@@ -918,6 +927,7 @@ export class BuildProcess extends ColonyChild {
     if (this.state.turn) lines.push("Another of our rooms is building its terminal and is further along: terminals are built one room at a time, so the builders here leave the late buildings alone until storage is over the reserve, and the room upgrades meanwhile.");
     if (this.state.labsWait) lines.push(`Labs wait until storage and terminal hold ${Tuning.LAB_START_MINERALS} of some mineral or compound, or a creep waits for a boost: until then there is nothing for them to work on.`);
     if (this.state.fewer) lines.push("One builder only for now: the open sites are late buildings waiting for another room's terminal, and a second builder would stand by them.");
+    if (this.state.mend) lines.push("While they wait, the builders mend and raise ramparts below their goal for part of each 200 ticks.");
     if (this.state.shared && !this.state.turn) lines.push(`Only late buildings (terminal, labs and the like) are open and storage is under the reserve kept for now: builders fetch energy during ${Math.round(Tuning.LATE_SITE_BUILD_SHARE * 100)}% of every ${Tuning.LATE_SITE_WINDOW_TICKS} ticks and leave the rest of the income to storage and upgrading. They are waiting now.`);
     for (const site of sites) lines.push(`  ${site}`);
     lines.push(

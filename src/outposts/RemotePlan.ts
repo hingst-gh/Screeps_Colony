@@ -107,10 +107,21 @@ export class RemotePlan {
     // container, and at home while the drop-off point has none.
     const lost = Math.min(dug, Tuning.PILE_DECAY * ((setup.container ? 0 : 1) + (setup.boxed ? 0 : 1)));
     const round = RemotePlan.round(distance, hauler, road, setup.swamp);
-    const haulers = Math.max(1, Math.min(Tuning.REMOTE_HAULERS_PER_SOURCE_MAX, Math.ceil(((dug - lost) * round) / carry)));
-    const delivered = Math.min(dug - lost, (haulers * carry) / round);
     // The miner digs for its life less the walk there.
     const working = Math.max(0, life - RemotePlan.walk(distance, miner, false, road, setup.swamp));
+    const idleFor = round / 2 + Math.ceil(RemotePlan.walk(distance, hauler, true, road, setup.swamp) * Tuning.REMOTE_RETURN_MARGIN) + Tuning.REMOTE_TRIP_MARGIN_TICKS;
+    const placeCost = (life / Math.max(life / 2, life - idleFor)) * Bodies.cost(hauler);
+    let haulers = Math.max(1, Math.min(Tuning.REMOTE_HAULERS_PER_SOURCE_MAX, Math.ceil(((dug - lost) * round) / carry)));
+    // RULE: the last hauler is added only if what it brings is worth
+    // more than it costs. Rounding up gave a whole hauler for a small
+    // remainder. (Seen live: at 69 tiles on a road one hauler carried
+    // 9.5 of the 10 a tick dug; the second cost 1.5 a tick and brought
+    // 0.5.)
+    if (haulers > 1) {
+      const gain = (Math.min(dug - lost, (haulers * carry) / round) - ((haulers - 1) * carry) / round) * working;
+      if (gain < placeCost * Tuning.REMOTE_HAULER_MORE_RETURN) haulers--;
+    }
+    const delivered = Math.min(dug - lost, (haulers * carry) / round);
     const income = delivered * working;
 
     // One hauler on a road carries a WORK part to build and mend it.
@@ -121,9 +132,7 @@ export class RemotePlan {
     // life, and the further the source the more. (Seen live: a source
     // 91 tiles off, forecast at 1.6 times its cost, cost 30% more than
     // forecast and only broke even.)
-    const idle = round / 2 + Math.ceil(RemotePlan.walk(distance, hauler, true, road, setup.swamp) * Tuning.REMOTE_RETURN_MARGIN) + Tuning.REMOTE_TRIP_MARGIN_TICKS;
-    const places = haulers * (life / Math.max(life / 2, life - idle));
-    const crew = Bodies.cost(miner) + places * Bodies.cost(hauler) + (road ? Bodies.cost(["work", "move"]) : 0);
+    const crew = Bodies.cost(miner) + haulers * placeCost + (road ? Bodies.cost(["work", "move"]) : 0);
     // A container in a room nobody owns loses CONTAINER_DECAY hits every
     // CONTAINER_DECAY_TIME ticks, and one energy mends REPAIR_POWER hits.
     let upkeep = setup.container ? (CONTAINER_DECAY / CONTAINER_DECAY_TIME / REPAIR_POWER) * life : 0;
