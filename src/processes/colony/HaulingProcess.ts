@@ -390,7 +390,9 @@ export class HaulingProcess extends ColonyChild {
       const due = creep.memory.task;
       if (!creep.spawning && due?.t === "transfer" && due.id !== view.storage?.id && (creep.ticksToLive ?? CREEP_LIFE_TIME) < Tuning.HAULER_OLD_TICKS) {
         const to = Game.getObjectById<Structure>(due.id as Id<Structure>);
-        if (to && 2 * Matcher.range(creep.pos, to.pos) + Tuning.HAULER_LAST_MARGIN > (creep.ticksToLive ?? CREEP_LIFE_TIME)) delete creep.memory.task;
+        const room = (to as unknown as { store?: StoreDefinition }).store?.getFreeCapacity(RESOURCE_ENERGY) ?? Infinity;
+        const on = view.storage && creep.store[RESOURCE_ENERGY] > room ? Matcher.range(to?.pos ?? creep.pos, view.storage.pos) : 0;
+        if (to && 2 * (Matcher.range(creep.pos, to.pos) + on) + Tuning.HAULER_LAST_MARGIN > (creep.ticksToLive ?? CREEP_LIFE_TIME)) delete creep.memory.task;
       }
       // A parked hauler is only waiting, so it can be given work at any time.
       if (creep.spawning || (creep.memory.task && creep.memory.task.t !== "park")) continue;
@@ -439,7 +441,16 @@ export class HaulingProcess extends ColonyChild {
       const usable = (unmetElsewhere > 0 ? supplies : supplies.filter((s) => s.id !== hubBox?.id)).filter((s) => !old || inLife(s.pos, 1) && life - Matcher.range(creep.pos, s.pos) >= Tuning.LAST_LOAD_TICKS);
       const supply =
         free > 0 && unmet > 0 ? Matcher.pickSupply(creep.pos, free, usable, Tuning.MIN_PICKUP) : undefined;
-      let demand = carried > 0 ? Matcher.pickDemand(creep.pos, old ? demands.filter((d) => inLife(d.pos, 2)) : demands) : undefined;
+      // RULE: an old hauler that would have energy left after a
+      // delivery must also have the life to carry the rest on to
+      // storage from there. (Seen live: a hauler loaded 1,500 at
+      // storage with 53 ticks to live and handed it out 50 at a time
+      // to extensions; each short hop fitted its life, and it died
+      // five tiles from storage with 750 aboard.)
+      const store = view.storage;
+      const andBack = (d: { pos: { x: number; y: number }; need: number }): boolean =>
+        inLife(d.pos, 2) && (!store || carried <= d.need || 2 * (Matcher.range(creep.pos, d.pos) + Matcher.range(d.pos, store.pos)) + Tuning.HAULER_LAST_MARGIN <= life);
+      let demand = carried > 0 ? Matcher.pickDemand(creep.pos, old ? demands.filter(andBack) : demands) : undefined;
       if (old && carried > 0 && !demand && view.storage && view.storage.store.getFreeCapacity(RESOURCE_ENERGY) >= carried && inLife(view.storage.pos, 2)) {
         creep.memory.task = { t: "transfer", id: view.storage.id, by: this.label, why: "near the end of its life: what it holds goes into storage, since it would die on the way to anyone waiting" };
         continue;

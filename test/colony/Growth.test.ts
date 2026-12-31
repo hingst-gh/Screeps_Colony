@@ -517,6 +517,39 @@ describe("links at controller level 5", () => {
     expect(storage.store!.energy).toBeGreaterThan(before);
   }, 240000);
 
+  it("keeps an old hauler's life for the way back to storage while it hands out small amounts", () => {
+    // Seen live: 1,500 loaded at storage with 53 ticks to live, handed
+    // out 50 at a time, 750 lost five tiles from storage.
+    const { sim, kernel } = scene(20, 32);
+    run(sim, kernel, 300);
+    const storage = sim.structures.find((st) => st.structureType === "storage")!;
+    // Extensions a walk away from storage, as in a base grown over time.
+    const farOnes = [0, 1, 2, 3, 4, 5].map((i) => sim.addStructure("extension", storage.pos.x + 7 + (i % 3), storage.pos.y + 6 + Math.floor(i / 3), 50));
+    let lost = 0;
+    let died = 0;
+    for (let round = 0; round < 4; round++) {
+      const hauler = sim.creeps.filter((c) => c.my && c.memory.role === "hauler" && !c.spawning && (c.ticksToLive ?? 0) > 300)[0];
+      if (!hauler) break;
+      hauler.pos.x = storage.pos.x + 6;
+      hauler.pos.y = storage.pos.y + 6;
+      hauler.store.energy = hauler.store.getCapacity();
+      // Just enough life to reach storage loaded, and one small
+      // delivery open right beside it.
+      hauler.ticksToLive = 2 * hauler.pos.getRangeTo(storage.pos) + Tuning.HAULER_LAST_MARGIN;
+      delete hauler.memory.task;
+      farOnes[0].store!.energy = 0;
+      run(sim, kernel, hauler.ticksToLive + 1, () => {
+        const me = sim.creeps.find((c) => c.name === hauler.name);
+        if (me && (me.ticksToLive ?? 99) <= 1) {
+          died++;
+          lost += me.store.energy;
+        }
+      });
+    }
+    expect(died).toBeGreaterThan(0);
+    expect(lost).toBe(0);
+  }, 240000);
+
   it("builds none when the controller is close: carrying is cheaper", () => {
     const { sim, kernel } = scene(34, 14);
     run(sim, kernel, 100);

@@ -321,7 +321,11 @@ trip (change 0244), because a stop on the way eats the margin: one
 hauler got a 12-tile delivery with 34 ticks to live, stood ten ticks
 beside storage and died with 1,250 aboard one tile from the upgraders'
 container. A delivery that no longer fits is dropped and the load goes
-to something nearer or into storage.
+to something nearer or into storage. And a delivery that would
+leave energy in the hauler is only taken when its life also covers the
+way on to storage from there (change 0245): one hauler loaded 1,500
+with 53 ticks to live, handed it out 50 at a time, each hop short
+enough by itself, and died five tiles from storage with 750 aboard.
 
 **Energy piling up at home.** A room without storage that holds 4,000
 unused energy takes on no further remote source. With 8,000 it winds
