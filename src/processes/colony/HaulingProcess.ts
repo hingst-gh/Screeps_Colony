@@ -8,6 +8,7 @@ import { SiegePlan } from "../../defense/SiegePlan";
 import { Tuning } from "../../config/Tuning";
 import { Demand, Matcher, Supply } from "../../hauling/Matcher";
 import { Bodies } from "../../creeps/Bodies";
+import { Lifecycle } from "../../creeps/Lifecycle";
 import { Parking } from "../../layout/Parking";
 import { RoomView } from "../../world/RoomView";
 import { Downgrade } from "../../upgrade/Downgrade";
@@ -111,7 +112,18 @@ export class HaulingProcess extends ColonyChild {
         want,
         // The first hauler matters most: without one, miners fill
         // containers that nobody empties.
-        priority: haulers.length === 0 ? Tuning.SPAWN_PRIORITY_FIRST_HAULER : Tuning.SPAWN_PRIORITY_HAULER,
+        // RULE: once two haulers that still count are at work, further
+        // ones wait for a remote miner whose haulers stand idle. (Seen
+        // live: four large haulers fell due together and were made in
+        // a row, 540 ticks of spawn time, while all three remote
+        // miners aged out; three sources stood idle 330 to 500 ticks
+        // and a reservation lapsed.)
+        priority:
+          haulers.length === 0
+            ? Tuning.SPAWN_PRIORITY_FIRST_HAULER
+            : haulers.filter((c) => Lifecycle.counts(c, Lifecycle.lead(c.body.map((p) => p.type), 0))).length >= Tuning.HAULERS_BEFORE_REMOTE_MINERS
+              ? Tuning.SPAWN_PRIORITY_HAULER_MORE
+              : Tuning.SPAWN_PRIORITY_HAULER,
         by: this.label,
         reason:
           haulers.length === 0
