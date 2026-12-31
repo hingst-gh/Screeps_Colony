@@ -316,7 +316,12 @@ A home hauler with under 200 ticks left is given only what it can
 finish: no pickup it could not carry on from, and no delivery it would
 die on the way to (a loaded hauler is counted at two ticks a tile).
 What it holds then goes to the nearest recipient within its reach, or
-into storage.
+into storage. The same sum is checked again on every tick of the
+trip (change 0244), because a stop on the way eats the margin: one
+hauler got a 12-tile delivery with 34 ticks to live, stood ten ticks
+beside storage and died with 1,250 aboard one tile from the upgraders'
+container. A delivery that no longer fits is dropped and the load goes
+to something nearer or into storage.
 
 **Energy piling up at home.** A room without storage that holds 4,000
 unused energy takes on no further remote source. With 8,000 it winds
