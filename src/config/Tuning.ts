@@ -87,6 +87,10 @@ export const Tuning = {
   SPAWN_PRIORITY_FIRST_HAULER: 90,
   SPAWN_PRIORITY_MINER: 80,
   SPAWN_PRIORITY_HAULER: 70,
+  // Home haulers beyond this many that still count: after a missing
+  // remote miner (52), before the first remote hauler (51) and builders.
+  SPAWN_PRIORITY_HAULER_MORE: 51.5,
+  HAULERS_BEFORE_REMOTE_MINERS: 2,
   SPAWN_PRIORITY_PIONEER: 60,
   SPAWN_PRIORITY_BUILDER: 50,
   SPAWN_PRIORITY_UPGRADER: 40,
@@ -748,6 +752,11 @@ export const Tuning = {
   // empty are recycled at the spawn.
   BUILDER_PER_STORED: 2000,
   RECYCLE_BUILDERS_BELOW: 500,
+  // The stock builders are counted by rises at most this much a tick
+  // (2,000 takes 400 ticks), and a surplus builder is taken apart only
+  // after the stock has been low for this long without a break.
+  BUILDER_STOCK_RISE_PER_TICK: 5,
+  RECYCLE_BUILDERS_AFTER_TICKS: 100,
   // Defenders stand in a breach (a line tile with no rampart) only while
   // the enemy in the room has no ATTACK parts and at most this many
   // RANGED_ATTACK parts.

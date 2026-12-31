@@ -104,7 +104,16 @@ export class BuildProcess extends ColonyChild {
       // Never more builders than the stock can feed, whatever the
       // threat: one, and one more for every BUILDER_PER_STORED in
       // storage. A builder without energy mends nothing.
-      const fed = view.storage ? 1 + Math.floor(view.storage.store[RESOURCE_ENERGY] / Tuning.BUILDER_PER_STORED) : Infinity;
+      // RULE: the stock is read slowly upward: it counts as low as it
+      // was a moment ago plus a little a tick. A nearly empty storage
+      // jumps by a hauler's whole load and back within ticks. (Seen
+      // live: storage swung across the line for a second builder and
+      // the line for scrapping one; four builders were taken apart
+      // and four made in 570 ticks, 1,000 energy and 45 spawn ticks
+      // each, at a spawn 91% busy.)
+      const stock = view.storage ? Math.min(view.storage.store[RESOURCE_ENERGY], ((this.state.stock as number | undefined) ?? view.storage.store[RESOURCE_ENERGY]) + Tuning.BUILDER_STOCK_RISE_PER_TICK) : undefined;
+      this.state.stock = stock;
+      const fed = stock !== undefined ? 1 + Math.floor(stock / Tuning.BUILDER_PER_STORED) : Infinity;
       // RULE: while the only open sites are late buildings and another
       // room has the turn to build its terminal, one builder is enough:
       // the sites here wait, and a second builder would stand by them.
@@ -169,7 +178,11 @@ export class BuildProcess extends ColonyChild {
     const cap = this.state.builderCap as number | undefined;
     const spawn = view.spawns[0];
     let surplus: Creep | undefined;
-    if (cap !== undefined && spawn && builders.length > cap && (view.storage?.store[RESOURCE_ENERGY] ?? 0) < Tuning.RECYCLE_BUILDERS_BELOW) {
+    // Only after the stock has been that low for a while without a break.
+    const over = cap !== undefined && builders.length > cap && (view.storage?.store[RESOURCE_ENERGY] ?? 0) < Tuning.RECYCLE_BUILDERS_BELOW;
+    if (!over) delete this.state.overSince;
+    else this.state.overSince ??= Game.time;
+    if (over && spawn && Game.time - (this.state.overSince as number) >= Tuning.RECYCLE_BUILDERS_AFTER_TICKS) {
       surplus = builders
         .filter((c) => !c.spawning && c.store.getUsedCapacity() === 0)
         .sort((a, b) => (a.ticksToLive ?? 1500) - (b.ticksToLive ?? 1500))[0];

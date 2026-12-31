@@ -134,6 +134,49 @@ describe("controller level 6", () => {
     expect(fetchedToMend).toBeGreaterThan(0);
     expect(mended).toBeGreaterThan(0);
   }, 60000);
+  it("ranks home haulers beyond two after a missing remote miner, and keeps its builders while a nearly empty storage jumps about", () => {
+    const sim = new Sim("W24S27");
+    sim.addStructure("spawn", 20, 32, 300);
+    sim.addSource(12, 38);
+    sim.addSource(28, 38);
+    const kernel = newKernel();
+    run(sim, kernel, 3000);
+    const hub = Memory.colonies!.W24S27.hub!;
+    sim.controller.level = 6;
+    const storage = sim.addStructure("storage", hub.sx, hub.sy, 60000);
+    const haulers = () => sim.creeps.filter((c) => c.my && c.memory.role === "hauler" && !c.spawning);
+    const wish = () => Memory.colonies!.W24S27.spawn.hauler;
+    for (let i = 0; i < 600 && haulers().length < 2; i++) run(sim, kernel, 1);
+    expect(haulers().length).toBeGreaterThanOrEqual(2);
+    for (const c of haulers()) c.ticksToLive = 1200;
+    run(sim, kernel, 2);
+    expect(wish().priority).toBe(Tuning.SPAWN_PRIORITY_HAULER_MORE);
+    expect(Tuning.SPAWN_PRIORITY_HAULER_MORE).toBeLessThan(Tuning.SPAWN_PRIORITY_REMOTE_MINER_MISSING);
+    expect(Tuning.SPAWN_PRIORITY_HAULER_MORE).toBeGreaterThan(Tuning.SPAWN_PRIORITY_BUILDER);
+    // Down to one that still counts: the next goes ahead of everything remote.
+    for (const c of haulers().slice(1)) c.ticksToLive = 5;
+    run(sim, kernel, 2);
+    expect(wish().priority).toBe(Tuning.SPAWN_PRIORITY_HAULER);
+
+    // Builders: storage jumping between nearly empty and a hauler's
+    // load (seen live) neither takes one apart nor orders one more.
+    const builders = () => sim.creeps.filter((c) => c.my && c.memory.role === "builder");
+    storage.store!.energy = 300;
+    run(sim, kernel, 450);
+    const names = new Set(builders().map((c) => c.name));
+    for (const c of builders()) c.ticksToLive = 1400;
+    let apart = 0;
+    let most = 0;
+    for (let i = 0; i < 300; i++) {
+      storage.store!.energy = Math.floor(i / 5) % 2 === 0 ? 300 : 2600;
+      run(sim, kernel, 1);
+      if (Explain.explain(kernel, "Build W24S27").includes("apart at the spawn")) apart++;
+      most = Math.max(most, Memory.colonies!.W24S27.spawn.builder?.want ?? 0);
+    }
+    expect(most).toBeLessThanOrEqual(1);
+    expect(builders().filter((c) => !names.has(c.name)).length).toBe(0);
+  });
+
   it("builds the terminal's rampart first, takes back a bare site with little built and keeps one far along", () => {
     const sim = new Sim("W24S27");
     sim.addStructure("spawn", 20, 32, 300);

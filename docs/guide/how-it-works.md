@@ -124,6 +124,7 @@ most important unfilled wish:
 | 50 | builders | Stage 2, only while there are construction sites |
 | 57 | 1 scout | The colony wants remote sources and a neighbouring room has not been seen recently |
 | 53 | the first standard upgrader | When no standard upgrader still counts (none alive, or the only ones so near their end that a successor is due): energy brought home is worth nothing while nobody spends it |
+| 51.5 | home haulers beyond the first two | While two home haulers that still count are at work: a missing remote miner (52) is made first, since its haulers, reserver and road earn nothing without it. With fewer than two, haulers stay at 70 |
 | 51 | the first hauler of a remote source that is being dug | While the source has a living miner and no hauler that still counts: its container fills in about 200 ticks and the rest decays on the ground. Later haulers of the same source stay at 45 |
 | 50.5 | the reserver of a room we dig in, when the reservation is about to lapse | Less than half the renewal margin left by the time a reserver ordered now would arrive (or, with one CLAIM part, no reserver that still counts): a lapsed reservation halves the room's sources. Otherwise reservers stay at 49 |
 | 46 | remote miner, one per remote source | A remote source is in use and the home room is not under attack |
