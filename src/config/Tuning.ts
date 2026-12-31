@@ -238,6 +238,11 @@ export const Tuning = {
   // Above the claimer and settlers: keeping a reservation going costs
   // less than letting it lapse while a colony is founded.
   SPAWN_PRIORITY_RESERVER: 49,
+  // The reserver of a room we are digging in, once less than this share
+  // of the renewal margin is left: before builders (50), just under
+  // the first remote hauler (51). A lapsed reservation halves a source.
+  SPAWN_PRIORITY_RESERVER_DUE: 50.5,
+  RESERVE_URGENT_SHARE: 0.5,
   // A new colony is worth more than any one remote source.
   SPAWN_PRIORITY_CLAIMER: 48,
   SPAWN_PRIORITY_SETTLER: 47,
