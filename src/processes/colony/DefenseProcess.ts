@@ -380,7 +380,7 @@ export class DefenseProcess extends ColonyChild {
       [...attackers, ...this.enemyOperators(view.room).map((p) => ({ id: p.id as string, pos: p.pos, hits: p.hits, power: true }))],
       wounded,
       repairs,
-      { shielded, support, prefer: this.markId, healAbove: attackers.length > 0 ? Tuning.TOWER_REPAIR_RESERVE : 0, mended: this.mendedOutside(attackers), last: (this.state.shot as { id: string; at: number } | undefined)?.at === Game.time - 1 ? (this.state.shot as { id: string }).id : undefined },
+      { shielded, support, prefer: this.markId, healAbove: attackers.length > 0 ? Tuning.TOWER_HEAL_FLOOR : 0, mended: this.mendedOutside(attackers), last: (this.state.shot as { id: string; at: number } | undefined)?.at === Game.time - 1 ? (this.state.shot as { id: string }).id : undefined },
     );
     const aimed = orders.find((o) => o.action === "attack")?.target;
     const victim = attackers.find((x) => x.id === aimed);
@@ -440,7 +440,7 @@ export class DefenseProcess extends ColonyChild {
     // energy). Towers with nothing to shoot heal, so a worker stays
     // where they heal more than every armed enemy near it can deal.
     const idle = (this.state.shot as { at: number } | undefined)?.at !== Game.time;
-    const menders = idle ? view.towers.filter((t) => t.store[RESOURCE_ENERGY] > Tuning.TOWER_REPAIR_RESERVE) : [];
+    const menders = idle ? view.towers.filter((t) => t.store[RESOURCE_ENERGY] > Tuning.TOWER_HEAL_FLOOR) : [];
     const mendAt = (pos: RoomPosition): number => menders.reduce((sum, t) => sum + ThreatModel.towerHeal(pos.getRangeTo(t)), 0);
     const hurtAt = (pos: RoomPosition): number =>
       fighters.reduce((sum, h) => {
@@ -1200,7 +1200,7 @@ export class DefenseProcess extends ColonyChild {
       lines.push(`Watching but not firing on: ${watched.join(", ")}. They have not committed a hostile act.`);
     }
     if ((this.state.fleeing as number) > 0) lines.push(`${this.state.fleeing} workers are stepping away from attackers.`);
-    if ((this.state.braving as number) > 0) lines.push(`${this.state.braving} workers stay at work beside an armed enemy: the towers have nothing to shoot and can heal ${Tuning.WORK_UNDER_HEAL_MARGIN} times what it can deal to them.`);
+    if ((this.state.braving as number) > 0) lines.push(`${this.state.braving} workers stay at work beside an armed enemy: the towers have nothing to shoot and can heal what it can deal to them.`);
     if (this.state.wanted) lines.push(`Asked Spawn ${this.roomName} for ${this.state.wanted} defenders (priority ${Tuning.SPAWN_PRIORITY_DEFENDER}).`);
     lines.push("Fires on: Invaders and Source Keepers always; a player only after they attack our creeps, structures or controller, or stage combat creeps here, and only in our own rooms.");
     lines.push(`Staging means ${Tuning.STAGING_MIN_CREEPS} or more combat creeps with ${Tuning.STAGING_MIN_ROLES} or more roles between them, each staying within ${Tuning.STAGING_AREA} tiles of one spot for ${Tuning.STAGING_TICKS} ticks.`);

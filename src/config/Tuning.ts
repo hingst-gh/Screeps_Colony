@@ -890,11 +890,18 @@ export const Tuning = {
   // --- Defense: creeps ----------------------------------------------------
   // Civilians step away from a hostile armed creep this close, and stop
   // retreating once this far.
+  // During a fight a tower with nothing to shoot heals our creeps down
+  // to this much energy. It was the 500 of the repair reserve: towers
+  // that had mended a rampart down to exactly 500 then healed nobody,
+  // every hauler kept away from one shooter, and the towers were never
+  // filled again (Sim Lab: one ranged creep and two healers took a
+  // tower in 700 ticks beside 64,000 energy). 200 still pays 20 shots.
+  TOWER_HEAL_FLOOR: 200,
   FLEE_RANGE: 5,
   // A worker stays at its work beside an armed enemy while the towers,
   // when they have nothing to shoot, can heal this many times what the
   // enemy can deal to it, and it has at least this share of its hits.
-  WORK_UNDER_HEAL_MARGIN: 1.25,
+  WORK_UNDER_HEAL_MARGIN: 1,
   WORK_UNDER_HEAL_HITS: 0.5,
   FLEE_SAFE_RANGE: 8,
   // Defenders are made when towers cannot hold the room alone.
