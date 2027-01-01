@@ -1738,7 +1738,10 @@ towers cannot hold (or no tower). `explain("Defense W24S27")` shows it.
   hauler it did not need. Masons are
   asked for only while an armed enemy stands within 3 tiles of a
   rampart, and with an armed enemy in the room they mend nothing else
-  (change 0191).
+  (change 0191). They are ordered only once the enemy has stood there
+  for 30 ticks in a row (`MASONS_AFTER_TICKS`, change 0246): towers
+  kill a lone raider in 11 to 29 ticks, a mason takes about a hundred
+  to make, and one was ordered on the last tick a wrecker was alive.
 - **The fight is played ahead before defenders are made.** A small
   battle model (`src/combat/BattleSim.ts`) plays both sides tick by tick
   by the game's rules: all orders given on the same state, damage and
