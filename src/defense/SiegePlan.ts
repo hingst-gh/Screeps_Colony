@@ -158,6 +158,25 @@ export class SiegePlan {
     return best;
   }
 
+  // One enemy for all close fighters. Each defender choosing the enemy
+  // nearest to itself puts one defender on each attacker, and damage
+  // spread like that is healed away. So they share a target: the enemy
+  // with the most free posts right beside it, wall-breakers first, then
+  // the most hurt. The last choice is kept while it still has two posts
+  // beside it, so the fighters do not walk to and fro. No target when
+  // nobody has two posts beside it: then each takes its nearest.
+  static rally(enemies: Array<{ id: string; pos: Point; work: number; hits: number }>, posts: Point[], taken: Set<number>, last?: string): string | undefined {
+    let best: { id: string; n: number; work: number; hits: number } | undefined;
+    for (const e of enemies) {
+      const n = posts.filter((r) => !taken.has(r.x * 50 + r.y) && Matcher.range(r, e.pos) <= 1).length;
+      if (n < 2) continue;
+      if (e.id === last) return e.id;
+      const w = e.work > 0 ? 1 : 0;
+      if (!best || w > best.work || (w === best.work && (n > best.n || (n === best.n && e.hits < best.hits)))) best = { id: e.id, n, work: w, hits: e.hits };
+    }
+    return best?.id;
+  }
+
   // Is loose energy at this spot off limits? While an enemy force is
   // here or next door, haulers and workers leave piles, tombstones and
   // ruins alone when they lie near an enemy or near the rampart line:

@@ -830,6 +830,8 @@ export class DefenseProcess extends ColonyChild {
         ? keep.reduce((best, st) => (nearness(st) < nearness(best) ? st : best))
         : view.structures.find((st) => st.structureType === STRUCTURE_TOWER) ?? view.spawns[0];
     const relieved = new Set<number>();
+    let rallyAt: Creep | undefined;
+    let rallied = false;
     for (const creep of [...defenders].sort((a, b) => Number(isArcher(a)) - Number(isArcher(b)))) {
       if (creep.spawning || isPlug(creep) || traded.has(creep.name)) continue;
       const here = { x: creep.pos.x, y: creep.pos.y };
@@ -915,6 +917,19 @@ export class DefenseProcess extends ColonyChild {
       for (const h of fighters.length > 0 ? fighters : allowed) {
         if (!nearest || creep.pos.getRangeTo(h) < creep.pos.getRangeTo(nearest)) nearest = h;
       }
+      // Close fighters share one enemy while a post beside it is free
+      // (SiegePlan.rally); a fighter already beside it stays.
+      if (!archer && ramparts.length > 0) {
+        if (!rallied) {
+          rallied = true;
+          const id = SiegePlan.rally((fighters.length > 0 ? fighters : allowed).map((h) => ({ id: h.id, pos: h.pos, work: DefenseProcess.count(h, "work"), hits: h.hits })), ramparts, taken, this.markId ?? (this.state.rally as string | undefined));
+          rallyAt = allowed.find((h) => h.id === id);
+          if (rallyAt) this.state.rally = rallyAt.id;
+          else delete this.state.rally;
+        }
+        const aim = rallyAt;
+        if (aim && (far(creep, aim.pos) <= 1 ? ramparts.some((r) => r.x === here.x && r.y === here.y) : ramparts.some((r) => !taken.has(r.x * 50 + r.y) && far({ pos: r }, aim.pos) <= 1))) nearest = aim;
+      }
       if (nearest && (ramparts.length > 0 || archer)) {
         delete creep.memory.task;
         let post = SiegePlan.post(creep.pos, nearest.pos, ramparts, taken);
@@ -955,7 +970,7 @@ export class DefenseProcess extends ColonyChild {
         } else {
           // Strike the neighbour that breaks walls first, then any other.
           const next = allowed.filter((h) => creep.pos.getRangeTo(h) <= 1);
-          const beside = marked(next) ?? next.sort((a, b) => DefenseProcess.count(b, "work") - DefenseProcess.count(a, "work") || a.hits - b.hits)[0];
+          const beside = marked(next) ?? next.find((h) => h.id === rallyAt?.id) ?? next.sort((a, b) => DefenseProcess.count(b, "work") - DefenseProcess.count(a, "work") || a.hits - b.hits)[0];
           if (beside && creep.attack(beside) === OK) support[beside.id] = (support[beside.id] ?? 0) + DefenseProcess.count(creep, "attack") * 30;
         }
       } else if (nearest) {
