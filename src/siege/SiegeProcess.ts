@@ -123,7 +123,12 @@ export class SiegeProcess extends Process {
       unwalked ??= facts.from === undefined ? sides[0] : walks[facts.from] ?? `the wall at ${offered[0].x},${offered[0].y} cannot be walked to from the border the squad would come over`;
       offered = offered.slice(1);
     }
-    if (unwalked && !offered[0]?.sizing.ok) return { go: false, why: `not possible with bodies of ${energyCapacity} energy${tier > 0 ? ` and boosts of tier ${tier}` : ""}: ${unwalked}` };
+    if (unwalked && !offered[0]?.sizing.ok) {
+      // And why the nearest wall that can be walked to is no way in.
+      const from = facts.from;
+      const near = from === undefined ? undefined : offered.slice(0, 10).find((e) => from in EntryScore.doors(facts.map, e.stand));
+      return { go: false, why: `not possible with bodies of ${energyCapacity} energy${tier > 0 ? ` and boosts of tier ${tier}` : ""}: ${unwalked}${near ? `; the wall at ${near.x},${near.y} can be, but ${near.sizing.reasons.join("; ")}` : ""}` };
+    }
     const { best, alternative } = EntryScore.choose(offered);
     if (!best) return { go: false, why: "no wall or vital building can be reached from the room's edge" };
     if (!best.sizing.ok) return { go: false, why: `not possible with bodies of ${energyCapacity} energy${tier > 0 ? ` and boosts of tier ${tier}` : ""}: ${best.sizing.reasons.join("; ")}` };
@@ -1023,9 +1028,12 @@ export class SiegeProcess extends Process {
         delete op.doors[Number(side)];
         delete op.aims[Number(side)];
       }
-      // On the border the squad comes over, the door and the wall are
-      // those of the wall that was judged from there.
-      if (stageSide) {
+      // The border the squad comes over keeps the wall nearest on foot
+      // that it was given above (in a practice room that wall was taken
+      // with a spawn and two towers, where the cheapest one beside it
+      // was stood at for 850 ticks). Left without one, it gets the door
+      // and the wall that were judged from there.
+      if (stageSide && !op.doors[Number(stageSide)]) {
         const door = EntryScore.doors(facts.map, d.best.stand)[Number(stageSide)];
         if (door && !walks[Number(stageSide)]) {
           op.doors[Number(stageSide)] = { x: door.x, y: door.y };
