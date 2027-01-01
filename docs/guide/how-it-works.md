@@ -341,6 +341,19 @@ The reason: at sources past about 65 tiles the second hauler cost 1.5
 energy a tick and brought 0.5. Such a source runs with one hauler less
 and leaves a little in its container.
 
+**A small hauler for what is left behind** (change 0250). The plan
+counts a round trip as the walk both ways plus ten ticks. A real one
+also has the loading, the hand-over at home, the border and the road
+mended on the way. So each remote hauler's round trip is measured,
+from one emptying at home to the next. Where a paved source's road
+hauler alone is seen to leave 1 energy a tick or more of what is dug
+behind, one small hauler sized to the rest is added, if it brings
+more than it costs. One source 70 tiles off was planned at 9.5 of 10
+a tick with one hauler and really got 7.3, a round every 190 ticks;
+its container stood full with up to 2,000 on the ground. The extra
+one there is 10 CARRY and 5 MOVE for 750 energy.
+`explain("Outposts ROOM")` shows the measured round.
+
 **A hauler's last trip.** A remote hauler standing at home only sets
 out when it has a whole round trip plus `REMOTE_TRIP_MARGIN_TICKS` (30)
 left to live. One that has not stays home, so it does not die on the

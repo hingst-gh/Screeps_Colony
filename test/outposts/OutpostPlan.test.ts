@@ -187,6 +187,23 @@ describe("the arithmetic of a remote source", () => {
     expect(far.pays).toBe(false);
   });
 
+  it("adds one small hauler where the measured round trip leaves part of what is dug behind", () => {
+    // Seen live: one road hauler of 1,400, a round every 190 ticks, 7.3
+    // of 10 a tick carried; the container full and a pile beside it.
+    const full = Bodies.cost(Bodies.build("hauler", 2300));
+    expect(RemotePlan.extraHauler(10, 1400, 190, full)).toBe(750);
+    // At the planned pace one hauler carries nearly all of it: none more.
+    expect(RemotePlan.extraHauler(10, 1400, 147, full)).toBe(0);
+    // Never larger than a hauler of the room, and none without a measurement.
+    expect(RemotePlan.extraHauler(10, 300, 300, 600)).toBe(600);
+    expect(RemotePlan.extraHauler(10, 1400, 0, full)).toBe(0);
+    // The measurement is smoothed, and a trip with a long wait in it is left out.
+    expect(RemotePlan.lap(undefined, 190)).toBe(190);
+    expect(RemotePlan.lap(150, 190)).toBe(162);
+    expect(RemotePlan.lap(150, 900)).toBe(150);
+    expect(RemotePlan.lap(150, 5)).toBe(150);
+  });
+
   it("adds the last hauler only where it brings more than it costs", () => {
     const reserved = Bodies.build("reservedMiner", 2300);
     const road = Bodies.build("roadHauler", 2300);
