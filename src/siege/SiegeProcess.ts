@@ -108,7 +108,17 @@ export class SiegeProcess extends Process {
   static decideFront(facts: SiegeFacts, energyCapacity: number, workingTicks: number, spawns = 1, tier: Tier = 0, moreRanged = 0): { go: boolean; why: string; squad?: Op["squad"]; cost?: number; best?: Entry; alternative?: Entry } {
     if (facts.safeMode > 0) return { go: false, why: `safe mode runs there for ${facts.safeMode} more ticks` };
     const arsenal = Arsenal.of(energyCapacity, tier);
-    const { best, alternative } = EntryScore.choose(EntryScore.entries(facts.map, arsenal, workingTicks));
+    // The cheapest wall that a squad can also walk to from some border.
+    let offered = EntryScore.entries(facts.map, arsenal, workingTicks);
+    let unwalked: string | undefined;
+    for (let i = 0; i < Tuning.SIEGE_DOOR_CHOICES && offered[0]?.sizing.ok; i++) {
+      const sides = Object.values(SiegeProcess.approach(facts.map, arsenal, offered[0].sizing.healers + 1, offered[0]));
+      if (sides.length === 0 || sides.some((why) => why === undefined)) break;
+      unwalked ??= sides[0];
+      offered = offered.slice(1);
+    }
+    if (unwalked && !offered[0]?.sizing.ok) return { go: false, why: `not possible with bodies of ${energyCapacity} energy${tier > 0 ? ` and boosts of tier ${tier}` : ""}: ${unwalked}` };
+    const { best, alternative } = EntryScore.choose(offered);
     if (!best) return { go: false, why: "no wall or vital building can be reached from the room's edge" };
     if (!best.sizing.ok) return { go: false, why: `not possible with bodies of ${energyCapacity} energy${tier > 0 ? ` and boosts of tier ${tier}` : ""}: ${best.sizing.reasons.join("; ")}` };
     const s = best.sizing;
@@ -831,6 +841,31 @@ export class SiegeProcess extends Process {
     return next !== undefined && Math.max(Math.abs(next.front.x - first.front.x), Math.abs(next.front.y - first.front.y)) > Tuning.SIEGE_WALK_ON_FREE;
   }
 
+  // Why the squad should not walk from a border to the wall `entry`,
+  // for each border with a way there; undefined where it can. Judged
+  // like the walk on from a fallen wall: in file, two healers beside
+  // the creep that is hit, the rest at range, and what that creep loses
+  // summed over the tiles of the shortest walk. (Twelve practice
+  // sieges chose a wall behind the base because the gate was thick,
+  // walked thirty tiles past two towers and never reached it.)
+  static approach(map: SiegeMap, arsenal: Arsenal, healers: number, entry: Entry): { [side: number]: string | undefined } {
+    const out: { [side: number]: string | undefined } = {};
+    const each = Arsenal.healing(arsenal.healer, arsenal.tier);
+    const inFile = Math.min(2, healers) * each + (Math.max(0, healers - 2) * each) / 3;
+    const soak = (raw: number): number => Math.max(Arsenal.taken(raw, arsenal.wrecker, arsenal.tier), Arsenal.taken(raw, arsenal.healer, arsenal.tier));
+    const hits = Math.min(Arsenal.parts_(arsenal.wrecker).length, Arsenal.parts_(arsenal.healer).length) * 100;
+    for (const [side, door] of Object.entries(EntryScore.doors(map, entry.stand))) {
+      const fire = EntryScore.walkIn(map, entry.stand, door);
+      if (fire.length <= Tuning.SIEGE_WALK_ON_FREE) {
+        out[Number(side)] = undefined;
+        continue;
+      }
+      const lost = fire.reduce((sum, f) => sum + Math.max(0, soak(f + (map.shots ?? 0)) - inFile), 0);
+      out[Number(side)] = lost <= hits * Tuning.SIEGE_WALK_ON_HITS ? undefined : `the walk to the wall at ${entry.x},${entry.y} is ${fire.length} tiles under up to ${Math.round(Math.max(...fire))} damage a tick; in file the ${healers} healers mend ${Math.round(inFile)}, so one creep would lose about ${Math.round(lost)} hits on the way`;
+    }
+    return out;
+  }
+
   static wayOn(map: SiegeMap, arsenal: Arsenal, squad: { w: number; h: number; r: number }, first: Entry): string | undefined {
     if (first.open) return undefined;
     const after: SiegeMap = { ...map, barriers: map.barriers.filter((b) => b.x !== first.x || b.y !== first.y) };
@@ -946,9 +981,9 @@ export class SiegeProcess extends Process {
         const aim = op.aims[Number(side)];
         if (aim.x === d.best.x && aim.y === d.best.y) continue;
         const entry = ways.find((w) => w.x === aim.x && w.y === aim.y);
-        if (entry && !SiegeProcess.wayOn(facts.map, arsenal, d.squad, entry)) continue;
+        if (entry && !SiegeProcess.wayOn(facts.map, arsenal, d.squad, entry) && !SiegeProcess.approach(facts.map, arsenal, d.squad.h, entry)[Number(side)]) continue;
         const judged = EntryScore.doors(facts.map, d.best.stand)[Number(side)];
-        if (judged) {
+        if (judged && !SiegeProcess.approach(facts.map, arsenal, d.squad.h, d.best)[Number(side)]) {
           op.doors[Number(side)] = { x: judged.x, y: judged.y };
           op.aims[Number(side)] = { x: d.best.x, y: d.best.y };
         } else {
@@ -956,6 +991,22 @@ export class SiegeProcess extends Process {
           delete op.aims[Number(side)];
         }
       }
+    }
+    // The judged wall itself may have no walk from this border that
+    // the squad can heal through: then its door here goes as well.
+    if (d.go && d.squad && d.best && op.aims && op.doors) {
+      const arsenal = Arsenal.of(energy, tier);
+      const walks = SiegeProcess.approach(facts.map, arsenal, d.squad.h, d.best);
+      for (const side of Object.keys(op.aims)) {
+        const aim = op.aims[Number(side)];
+        if (aim.x !== d.best.x || aim.y !== d.best.y || !walks[Number(side)]) continue;
+        delete op.doors[Number(side)];
+        delete op.aims[Number(side)];
+      }
+      // No door left on the border the squad would come over.
+      const side = Object.entries(Game.map.describeExits(room) ?? {}).find(([, name]) => name === this.stagingRoom(home, room))?.[0];
+      const walk = side ? walks[Number(side)] : undefined;
+      if (side && !op.doors[Number(side)] && walk) d = { ...d, go: false, why: `from ${this.stagingRoom(home, room)}, where the squad would come over, ${walk}` };
     }
     if (tier > 0) op.tier = tier;
     else delete op.tier;
@@ -1302,6 +1353,7 @@ export class SiegeProcess extends Process {
       const before = a.last[c.name];
       if (a.phase === "run" && before !== undefined && c.hits < before) a.theirs += a.towers * 10;
       a.last[c.name] = c.hits;
+      const onEdge = c.pos.x === 0 || c.pos.x === 49 || c.pos.y === 0 || c.pos.y === 49;
       const here = c.pos.roomName === room && c.pos.x === tile.x && c.pos.y === tile.y;
       const there = c.pos.roomName === a.next && c.pos.x === mirror.x && c.pos.y === mirror.y;
       if (here || there) {
@@ -1312,12 +1364,25 @@ export class SiegeProcess extends Process {
         if (there && heals && c.hits < c.hitsMax * 0.5) c.moveTo(new RoomPosition(25, 25, a.next), { range: 15, maxRooms: 1 });
       } else if (c.pos.roomName === a.next) {
         delete c.memory.task;
-        const edge = c.pos.x === 0 || c.pos.x === 49 || c.pos.y === 0 || c.pos.y === 49;
-        if (!heals || c.hits >= c.hitsMax * 0.9) c.moveTo(new RoomPosition(mirror.x, mirror.y, a.next), { range: 0, maxRooms: 1 });
-        else if (edge) c.moveTo(new RoomPosition(25, 25, a.next), { range: 15, maxRooms: 1 });
+        // To the tile beside the crossing first, and never along the
+        // border row: a path there carried three probes over at the
+        // wrong tile, deep in the towers' reach, where one volley
+        // killed each (and the bounce was judged by that).
+        const inner = { x: mirror.x === 0 ? 1 : mirror.x === 49 ? 48 : mirror.x, y: mirror.y === 0 ? 1 : mirror.y === 49 ? 48 : mirror.y };
+        const beside = Math.max(Math.abs(c.pos.x - mirror.x), Math.abs(c.pos.y - mirror.y)) <= 1;
+        const offEdges = (_name: string, costs: CostMatrix): CostMatrix => {
+          for (let i = 0; i < 50; i++) for (const [x, y] of [[i, 0], [i, 49], [0, i], [49, i]]) costs.set(x, y, 255);
+          return costs;
+        };
+        if (heals && c.hits < c.hitsMax * 0.9) {
+          if (onEdge) c.moveTo(new RoomPosition(25, 25, a.next), { range: 15, maxRooms: 1 });
+        } else if (beside && !onEdge) c.moveTo(new RoomPosition(mirror.x, mirror.y, a.next), { range: 0, maxRooms: 1 });
+        else c.moveTo(new RoomPosition(inner.x, inner.y, a.next), { range: 0, maxRooms: 1, costCallback: offEdges });
       } else if (c.pos.roomName === room) {
         delete c.memory.task;
-        c.moveTo(new RoomPosition(tile.x, tile.y, room), { range: 0, maxRooms: 1 });
+        // Over at the wrong tile: standing still, the border takes it
+        // back. Only a creep that got further in walks.
+        if (!onEdge) c.moveTo(new RoomPosition(tile.x, tile.y, room), { range: 0, maxRooms: 1 });
       } else this.send(c, a.next, `to the border of ${room}`);
     }
     // A bouncer gone with life left was killed.
@@ -1876,6 +1941,11 @@ export class SiegeProcess extends Process {
       // Past a fallen wall the squad comes through a gap and walks on
       // under the towers: nobody walks away from the creep behind it.
       if ((op.fallen ?? 0) > 0) op.plan.file = true;
+      // A long walk from the border under towers as well: in twelve
+      // practice sieges the squad strung out over ten tiles on such a
+      // walk and the last creep died alone, out of every healer's reach.
+      const squadHere = fighters.filter((c) => c.pos.roomName === room);
+      if (!op.shoot && facts.map.towers.length > 0 && squadHere.length > 0 && Math.min(...squadHere.map((c) => Math.max(Math.abs(c.pos.x - best.front.x), Math.abs(c.pos.y - best.front.y)))) > Tuning.SIEGE_LONG_WALK) op.plan.file = true;
       if (op.tier) op.plan.tight = true;
       // Only where the squad goes through in file. Where it gathered
       // inside the gap every creep had its tile, and where the gap is

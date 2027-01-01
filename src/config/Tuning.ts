@@ -1438,6 +1438,9 @@ export const Tuning = {
   // work at it (one per wrecker and tick): about ten ticks for three.
   SIEGE_SETTLED_WORK: 30,
   SIEGE_WALK_ON_FREE: 5,
+  // A walk from the border to the first wall longer than this, under
+  // towers, is made in file: nobody steps away from the creep behind.
+  SIEGE_LONG_WALK: 8,
   // The walk is not made when the creep the towers pick would lose
   // more than this share of the weakest body's hits on the way.
   SIEGE_WALK_ON_HITS: 0.5,
