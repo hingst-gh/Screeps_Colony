@@ -1345,9 +1345,10 @@ each room is doing about each thing it sells or wants.
   Boost compounds, power, ghodium and energy are never sold.
 - **How it sells.** It places its own sell order just under the
   cheapest sell order of another player (of at least 500 units), never
-  under the usual price and at most 15% over it, and lowers it by 5%
-  of the usual price every 5,000 ticks unsold, never under 85%
-  (change 0247). A buy order is taken at once only when it pays, after
+  under the usual price and at most 30% over it (change 0253; it was
+  15%, and our orders stood at that cap, 4% under the cheapest other
+  seller, and sold at once), and lowers it by 5% of the usual price
+  every 5,000 ticks unsold, never under 85% (change 0247). A buy order is taken at once only when it pays, after
   the energy the send costs, at least what our own order would bring
   after the fee. The reason: the usual price is what was paid lately,
   buyers' prices included, and lies under what sellers ask. Our first
