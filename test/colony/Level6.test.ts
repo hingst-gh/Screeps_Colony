@@ -200,6 +200,9 @@ describe("controller level 6", () => {
     expect(wish().priority).toBe(Tuning.SPAWN_PRIORITY_HAULER_MORE);
     expect(Tuning.SPAWN_PRIORITY_HAULER_MORE).toBeLessThan(Tuning.SPAWN_PRIORITY_REMOTE_MINER_MISSING);
     expect(Tuning.SPAWN_PRIORITY_HAULER_MORE).toBeGreaterThan(Tuning.SPAWN_PRIORITY_BUILDER);
+    // A dug remote source without a hauler loses its energy for good: its first hauler comes before a third home hauler.
+    expect(Tuning.SPAWN_PRIORITY_HAULER_MORE).toBeLessThan(Tuning.SPAWN_PRIORITY_REMOTE_HAULER_MISSING);
+    expect(Tuning.SPAWN_PRIORITY_HAULER_MORE).toBeLessThan(Tuning.SPAWN_PRIORITY_RESERVER_DUE);
     // Down to one that still counts: the next goes ahead of everything remote.
     for (const c of haulers().slice(1)) c.ticksToLive = 5;
     run(sim, kernel, 2);
