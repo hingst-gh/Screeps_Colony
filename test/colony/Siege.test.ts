@@ -405,6 +405,10 @@ describe("mending the wall under fire", () => {
     const near = (): number => sim.structures.filter((st) => st.structureType === "rampart" && st.pos.x === 32 && Math.abs(st.pos.y - 25) <= 3).reduce((sum, st) => sum + st.hits, 0);
     const before = near();
     run(sim, kernel, 4);
+    // Not for an enemy that has only just arrived: a lone raider is
+    // dead before a mason is made.
+    expect(Memory.colonies!.W24S27.spawn.mason).toBeUndefined();
+    run(sim, kernel, Tuning.MASONS_AFTER_TICKS);
     const wish = Memory.colonies!.W24S27.spawn.mason;
     expect(wish?.want).toBe(Tuning.SIEGE_MASONS);
     expect(wish?.kind).toBe("mason");

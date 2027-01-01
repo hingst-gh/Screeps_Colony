@@ -744,6 +744,10 @@ export const Tuning = {
   // many masons (large builders) are made on top, while storage holds
   // more than WAR_STOCK_ENERGY. Three of 16 WORK mend 4,800 a tick.
   SIEGE_MASONS: 3,
+  // ...and only once an armed enemy has stood within 3 tiles of a
+  // rampart for this many ticks in a row. Towers kill a lone raider in
+  // 11 to 29 ticks (seen live).
+  MASONS_AFTER_TICKS: 30,
   SIEGE_MASON_CAPACITY: 1600,
   // Under siege, with storage below this floor, workers do not draw
   // from it and only this many builders are wanted: what is left is

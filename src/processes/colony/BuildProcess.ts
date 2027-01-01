@@ -156,7 +156,15 @@ export class BuildProcess extends ColonyChild {
     // in reach, gave back 150.)
     const armedNow = view.hostiles.filter((h) => h.body.some((p) => p.type === ATTACK || p.type === RANGED_ATTACK || p.type === WORK));
     const armedHere = armedNow.length > 0 && view.structures.some((s) => s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my && armedNow.some((h) => h.pos.getRangeTo(s) <= 3));
-    if (siege && armedHere && !((view.room.controller?.safeMode ?? 0) > 0) && view.room.energyCapacityAvailable >= Tuning.SIEGE_MASON_CAPACITY && (view.storage?.store[RESOURCE_ENERGY] ?? 0) > Tuning.WAR_STOCK_ENERGY) {
+    // RULE: only once the enemy has pressed a rampart for some ticks.
+    // A lone raider the towers kill in a dozen ticks breaks nothing,
+    // and a mason takes about a hundred ticks to make. (Seen live: a
+    // 33-part builder ordered on the last tick a boosted wrecker was
+    // alive, 12 ticks after it came.)
+    if (armedHere) this.state.pressedSince = (this.state.pressedSince as number | undefined) ?? Game.time;
+    else delete this.state.pressedSince;
+    const pressedLong = armedHere && Game.time - (this.state.pressedSince as number) >= Tuning.MASONS_AFTER_TICKS;
+    if (siege && pressedLong && !((view.room.controller?.safeMode ?? 0) > 0) && view.room.energyCapacityAvailable >= Tuning.SIEGE_MASON_CAPACITY && (view.storage?.store[RESOURCE_ENERGY] ?? 0) > Tuning.WAR_STOCK_ENERGY) {
       ColonyStore.request(room, {
         key: "mason",
         role: "builder",
