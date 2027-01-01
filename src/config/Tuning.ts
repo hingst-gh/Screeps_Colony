@@ -1444,6 +1444,15 @@ export const Tuning = {
   // work at it (one per wrecker and tick): about ten ticks for three.
   SIEGE_SETTLED_WORK: 30,
   SIEGE_WALK_ON_FREE: 5,
+  // A walk from the border to the first wall longer than this, under
+  // towers, is made in file: nobody steps away from the creep behind.
+  SIEGE_LONG_WALK: 8,
+  // And the most tower fire, summed over the tiles of the shortest
+  // walk from the border to a wall, for that wall to be chosen at all.
+  // A narrow margin, to be moved as we learn: the longest walks of
+  // sieges won in the test worlds come to about 10,400, and practice
+  // sieges that lost two to four creeps on the walk passed at 15,000.
+  SIEGE_APPROACH_FIRE: 11000,
   // The walk is not made when the creep the towers pick would lose
   // more than this share of the weakest body's hits on the way.
   SIEGE_WALK_ON_HITS: 0.5,

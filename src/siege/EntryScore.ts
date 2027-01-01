@@ -421,6 +421,52 @@ export class EntryScore {
     return doors;
   }
 
+  // The tower fire on each tile of the shortest walk from `from` (a
+  // border's door) to the nearest of `to`, in the order walked; empty
+  // if there is no way.
+  static walkIn(map: SiegeMap, to: Tile[], from: Tile): number[] {
+    const shut = new Set<number>([...map.barriers, ...map.solid].map((t) => t.x * 50 + t.y));
+    const steps = new Int16Array(2500).fill(-1);
+    let edge = to.filter((t) => map.walkable(t.x, t.y) && !shut.has(t.x * 50 + t.y));
+    for (const t of edge) steps[t.x * 50 + t.y] = 0;
+    while (edge.length > 0 && steps[from.x * 50 + from.y] < 0) {
+      const next: Tile[] = [];
+      for (const t of edge) {
+        for (let dx = -1; dx <= 1; dx++) {
+          for (let dy = -1; dy <= 1; dy++) {
+            const x = t.x + dx;
+            const y = t.y + dy;
+            if (x < 1 || x > 48 || y < 1 || y > 48 || steps[x * 50 + y] >= 0 || shut.has(x * 50 + y) || !map.walkable(x, y)) continue;
+            steps[x * 50 + y] = steps[t.x * 50 + t.y] + 1;
+            next.push({ x, y });
+          }
+        }
+      }
+      edge = next;
+    }
+    const fire: number[] = [];
+    let at = from;
+    let n = steps[at.x * 50 + at.y];
+    if (n < 0) return fire;
+    while (n > 0) {
+      fire.push(EntryScore.damageAt(map, at));
+      let moved = false;
+      for (let dx = -1; dx <= 1 && !moved; dx++) {
+        for (let dy = -1; dy <= 1 && !moved; dy++) {
+          const x = at.x + dx;
+          const y = at.y + dy;
+          if (x < 1 || x > 48 || y < 1 || y > 48 || steps[x * 50 + y] !== n - 1) continue;
+          at = { x, y };
+          moved = true;
+        }
+      }
+      if (!moved) break;
+      n--;
+    }
+    fire.push(EntryScore.damageAt(map, at));
+    return fire;
+  }
+
   static choose(entries: Entry[]): { best?: Entry; alternative?: Entry } {
     const best = entries[0];
     if (!best) return {};

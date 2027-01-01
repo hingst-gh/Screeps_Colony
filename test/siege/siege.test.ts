@@ -393,6 +393,18 @@ describe("siege: walking on after a wall has fallen", () => {
     expect(SiegeProcess.walkOn(map([{ x: 45, y: 45 }]), squad, entry(15, 20), 300)).toBeUndefined();
     expect(SiegeProcess.walkOn(map([]), squad, entry(15, 20), 300)).toBeUndefined();
   });
+  // Twelve practice sieges: the gate was thick, so a wall behind the
+  // base was chosen, thirty tiles from the border past both towers.
+  it("judges the walk from each border to a wall, and passes only the border it can be walked from", () => {
+    const arsenal = Arsenal.of(12900, 0);
+    const behind = { x: 25, y: 41, stand: [{ x: 25, y: 42 }], front: { x: 25, y: 42 } } as unknown as Parameters<typeof SiegeProcess.approach>[3];
+    const walks = SiegeProcess.approach(map([{ x: 24, y: 25 }, { x: 26, y: 25 }, { x: 25, y: 24 }]), arsenal, 3, behind);
+    expect(walks[1]).toMatch(/the walk to the wall at 25,41 is 42 tiles under tower fire of up to \d+ a tick, \d+ summed over the way; a squad has not yet held together through more than 11000/);
+    expect(walks[5]).toBeUndefined();
+    expect(EntryScore.walkIn(map([]), behind.stand, { x: 25, y: 1 })).toHaveLength(42);
+    // No towers, no objection from anywhere.
+    expect(Object.values(SiegeProcess.approach(map([]), arsenal, 3, behind)).every((w) => w === undefined)).toBe(true);
+  });
   it("does not judge a wall a few tiles away: that is the same stand, not a walk", () => {
     expect(SiegeProcess.walkOn(map([{ x: 9, y: 6 }, { x: 10, y: 7 }]), squad, entry(9, 5), 300)).toBeUndefined();
   });
