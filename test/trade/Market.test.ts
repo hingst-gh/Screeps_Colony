@@ -35,6 +35,36 @@ describe("what to do with a surplus", () => {
   const guide = { price: 100, days: 14, volume: 100000 };
   const facts = (over: Partial<SellFacts>): SellFacts => ({ resource: "Z", amount: 5000, good: false, guide, orders: [], credits: 50000, energy: 10000, energyPrice: 0, now: 20000, cost, ...over });
 
+  describe("with other players' sell orders in sight", () => {
+    const live: MarketSettings = { ...s, askMax: 1.15, rivalMin: 500 };
+    const rivals = [
+      { id: "dust", price: 101, amount: 20, roomName: "far" },
+      { id: "r1", price: 109.7, amount: 3000, roomName: "far" },
+      { id: "r2", price: 112, amount: 3000, roomName: "far" },
+    ];
+    it("asks just under the cheapest real offer, and leaves a buy order that pays less than that brings", () => {
+      // Seen live: we asked the usual 395.658 with the cheapest seller at
+      // 433.423 and the best buyer at 392.344.
+      const buyers = [{ id: "b", price: 99, amount: 3000, roomName: "near" }];
+      expect(MarketPlan.sell(facts({ orders: buyers, asks: rivals }), live)).toMatchObject({ do: "order", price: 109.699 });
+      // Without the rivals' prices the old rule holds: the buyer is taken.
+      expect(MarketPlan.sell(facts({ orders: buyers }), live)).toMatchObject({ do: "deal", sale: { id: "b" } });
+      // A buyer who pays more than our order would bring after the 5% fee is taken.
+      expect(MarketPlan.sell(facts({ orders: [{ id: "b", price: 105, amount: 3000, roomName: "near" }], asks: rivals }), live)).toMatchObject({ do: "deal", sale: { id: "b" } });
+    });
+    it("never starts under the usual price nor over the cap, and still steps down unsold", () => {
+      expect(MarketPlan.start(guide, [{ id: "r", price: 90, amount: 3000 }], live)).toBe(100);
+      expect(MarketPlan.start(guide, [{ id: "r", price: 900, amount: 3000 }], live)).toBe(115);
+      expect(MarketPlan.start(guide, [], live)).toBe(100);
+      const mine = { id: "o", price: 109.699, remaining: 5000, created: 20000 };
+      expect(MarketPlan.sell(facts({ mine, asks: rivals, now: 24000 }), live).do).toBe("wait");
+      expect(MarketPlan.sell(facts({ mine, asks: rivals, now: 25000 }), live)).toMatchObject({ do: "reprice", price: 104.699 });
+      // Once it has stepped down, the buyer it now matches is taken.
+      const lower = { ...mine, price: 104.699 };
+      expect(MarketPlan.sell(facts({ mine: lower, asks: rivals, now: 25100, orders: [{ id: "b", price: 99.5, amount: 3000, roomName: "near" }] }), live)).toMatchObject({ do: "deal" });
+    });
+  });
+
   it("takes a buy order at 85% of the usual price or better", () => {
     const step = MarketPlan.sell(facts({ orders: [{ id: "a", price: 86, amount: 3000, roomName: "near" }] }), s);
     expect(step).toMatchObject({ do: "deal", sale: { id: "a", amount: 3000 } });
