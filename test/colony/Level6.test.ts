@@ -181,6 +181,40 @@ describe("controller level 6", () => {
     expect(wantOver).toBe(2);
   }, 60000);
 
+  it("with nothing left to build and ramparts under their goal: one builder under the reserve, the usual two over it", () => {
+    // Seen live: no sites, 59,419 stored against a reserve of 40,500,
+    // one builder, and the line rose 50 hits a tick where 87 were needed.
+    const sim = new Sim("W24S27");
+    sim.addStructure("spawn", 20, 32, 300);
+    sim.addSource(12, 38);
+    sim.addSource(28, 38);
+    const kernel = newKernel();
+    run(sim, kernel, 3000);
+    const hub = Memory.colonies!.W24S27.hub!;
+    sim.controller.level = 6;
+    const storage = sim.addStructure("storage", hub.sx, hub.sy, 3000);
+    let wantUnder = 0;
+    let wantOver = 0;
+    let low = 0;
+    for (let i = 0; i < 1200; i++) {
+      for (const s of sim.sites) s.progress = s.progressTotal;
+      // The line stays under its goal throughout.
+      for (const s of sim.structures) if (s.structureType === "rampart") s.hits = Math.min(s.hits, 5000);
+      const kept = Memory.colonies!.W24S27.reserveFrom?.now ?? 0;
+      storage.store!.energy = i < 800 ? Math.min(storage.store!.energy, Math.max(0, kept - 1000)) : kept + 5000;
+      kernel.tick();
+      const want = Memory.colonies!.W24S27.spawn?.builder?.want ?? 0;
+      const quiet = sim.sites.length === 0 && sim.structures.some((s) => s.structureType === "rampart");
+      if (quiet) low++;
+      if (quiet && kept > 0 && i >= 400 && i < 800) wantUnder = Math.max(wantUnder, want);
+      if (quiet && i >= 1000) wantOver = Math.max(wantOver, want);
+      sim.step();
+    }
+    expect(low).toBeGreaterThan(300);
+    expect(wantUnder).toBe(1);
+    expect(wantOver).toBe(2);
+  }, 60000);
+
   it("ranks home haulers beyond two after a missing remote miner, and keeps its builders while a nearly empty storage jumps about", () => {
     const sim = new Sim("W24S27");
     sim.addStructure("spawn", 20, 32, 300);
