@@ -52,6 +52,14 @@ describe("what to do with a surplus", () => {
       // A buyer who pays more than our order would bring after the 5% fee is taken.
       expect(MarketPlan.sell(facts({ orders: [{ id: "b", price: 105, amount: 3000, roomName: "near" }], asks: rivals }), live)).toMatchObject({ do: "deal", sale: { id: "b" } });
     });
+    it("does not lower a fresh order when the rival it stood under sells out", () => {
+      // Seen live: placed at 426.493, lowered to 389.789 fifty ticks later.
+      const mine = { id: "o", price: 109.699, remaining: 5000, created: 20000 };
+      expect(MarketPlan.sell(facts({ mine, asks: [], now: 20050 }), live).do).toBe("wait");
+      expect(MarketPlan.sell(facts({ mine, asks: [{ id: "dust", price: 101, amount: 20, roomName: "far" }], now: 20050 }), live).do).toBe("wait");
+      // With only small offers in sight a new order stands under the cheapest of them.
+      expect(MarketPlan.start(guide, [{ id: "d1", price: 108, amount: 20 }, { id: "d2", price: 111, amount: 90 }], live)).toBe(107.999);
+    });
     it("never starts under the usual price nor over the cap, and still steps down unsold", () => {
       expect(MarketPlan.start(guide, [{ id: "r", price: 90, amount: 3000 }], live)).toBe(100);
       expect(MarketPlan.start(guide, [{ id: "r", price: 900, amount: 3000 }], live)).toBe(115);

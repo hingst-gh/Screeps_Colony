@@ -10,6 +10,16 @@ export class Standing {
   static movable(creep: Creep): boolean {
     if (!creep.my || creep.spawning) return false;
     const role = creep.memory.role;
+    // A guard or defender with no enemy in its room is only waiting. It
+    // gives way like anyone: one waiting on a one-tile passage by the
+    // border turned a miner and its hauler back for 420 ticks, and the
+    // source stood full (seen live at tick 75905600).
+    if ((role === "guard" || role === "defender") && creep.room !== undefined && creep.room.find(FIND_HOSTILE_CREEPS).length === 0) {
+      // Not a defender of a room under siege: the enemy that stepped
+      // over the border is back in a moment, and its post is its own.
+      const siege = role === "defender" ? Memory.colonies?.[creep.pos.roomName]?.siege : undefined;
+      return creep.memory.task?.t !== "attack" && !(siege !== undefined && siege > Game.time);
+    }
     if (role === "defender" || role === "guard" || role === "siege" || role === "hunter" || role === "fort" || role === "mineralMiner" || (role !== undefined && role.startsWith("bank"))) return false;
     const task = creep.memory.task;
     if (task && (task.t === "mine" || task.t === "upgrade") && task.x === creep.pos.x && task.y === creep.pos.y) return false;

@@ -71,6 +71,19 @@ describe("Mover", () => {
     expect(idle.pos.x).toBe(5);
   });
 
+  it("gets past a guard that only waits in a corridor, but not one with an enemy in the room", () => {
+    const grid = new Grid({ W1N1: corridor() });
+    const guard = grid.add("guard", 6, 1, "W1N1", ["attack", "move"], { role: "guard" });
+    const a = grid.add("a", 1, 1, "W1N1");
+    expect(run(grid, NEW, [[a, new GridPos(12, 1, "W1N1"), 0]])).toBe(11);
+    expect(guard.pos.x).toBe(5);
+    // With an enemy in the room the guard's place is its own.
+    grid.add("foe", 12, 1, "W1N1", ["attack", "move"], { my: false });
+    const b = grid.add("b", 1, 1, "W1N1");
+    expect(run(grid, NEW, [[b, new GridPos(11, 1, "W1N1"), 0]], 40)).toBe(Infinity);
+    expect(guard.pos.x).toBe(5);
+  });
+
   it("keeps a pushed worker in reach of what it works on", () => {
     const grid = new Grid({ W1N1: ["~~~~~~~", ".......", "~~~~~~~", ".......", "......."] });
     const site = grid.build("extension", 3, 4, "W1N1");

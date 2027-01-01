@@ -182,7 +182,11 @@ export class MarketPlan {
   static start(guide: Guide, asks: BuyOrder[] | undefined, s: MarketSettings): number {
     const base = guide.price * s.ask;
     if (s.askMax === undefined || !asks) return base;
-    const rival = asks.filter((o) => o.amount >= (s.rivalMin ?? 0)).reduce((low, o) => Math.min(low, o.price), Infinity);
+    // The cheapest seller of a real amount; when none offers that much,
+    // the cheapest of any size, still under the cap.
+    const low = (list: BuyOrder[]): number => list.reduce((least, o) => Math.min(least, o.price), Infinity);
+    const large = low(asks.filter((o) => o.amount >= (s.rivalMin ?? 0)));
+    const rival = large === Infinity ? low(asks) : large;
     if (rival === Infinity) return base;
     return Math.round(Math.min(guide.price * s.askMax, Math.max(base, rival - 0.001)) * 1000) / 1000;
   }
@@ -215,8 +219,14 @@ export class MarketPlan {
         };
     }
     if (f.mine) {
+      // A standing order is lowered only for the time it has stood
+      // unsold, never because the other sellers in sight changed: the
+      // price it would start at is worked out anew at every look, and
+      // a rival selling out dropped our order by 9% fifty ticks after
+      // it was placed (seen live at tick 75905525).
+      const aged = f.now - f.mine.created >= s.askTicks;
       const target = MarketPlan.ask(f.guide, f.mine.created, f.now, s, start);
-      if (target < f.mine.price * 0.999) return { do: "reprice", id: f.mine.id, price: target, why: `unsold since tick ${f.mine.created}; the usual price is ${MarketPlan.round(fair)}` };
+      if (aged && target < f.mine.price * 0.999) return { do: "reprice", id: f.mine.id, price: target, why: `unsold since tick ${f.mine.created}; the usual price is ${MarketPlan.round(fair)}` };
       return { do: "wait", why: `our sell order for ${f.mine.remaining} ${f.resource} stands at ${f.mine.price} (usual price ${MarketPlan.round(fair)})` };
     }
     if (f.amount <= 0) return { do: "wait", why: `nothing more of ${f.resource} to offer` };
