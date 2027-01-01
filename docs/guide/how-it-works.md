@@ -1330,10 +1330,19 @@ each room is doing about each thing it sells or wants.
 - **What is for sale.** Finished goods entirely, bars above 2,000, a
   base mineral above 20,000 in the room, 5,000 of a kind at a time.
   Boost compounds, power, ghodium and energy are never sold.
-- **How it sells.** To a buy order only at 85% of the usual price or
-  better, after the energy the send costs (counted at the usual price
-  of energy). Otherwise it places its own sell order at the usual
-  price and lowers it 5% every 5,000 ticks unsold, never under 85%.
+- **How it sells.** It places its own sell order just under the
+  cheapest sell order of another player (of at least 500 units), never
+  under the usual price and at most 15% over it, and lowers it by 5%
+  of the usual price every 5,000 ticks unsold, never under 85%
+  (change 0247). A buy order is taken at once only when it pays, after
+  the energy the send costs, at least what our own order would bring
+  after the fee. The reason: the usual price is what was paid lately,
+  buyers' prices included, and lies under what sellers ask. Our first
+  hydrogen stood at 395.658 and sold within a few hundred ticks while
+  the cheapest other seller asked 433.423 and the best buyer paid
+  392.344. The cap keeps one absurd offer from setting our price. With
+  no other seller in sight the old rule holds: the usual price, and a
+  buyer at 85% of it or better is taken.
   The game charges 5% of an order's value; one order's fee uses at
   most a fifth of our credits. With no credits at all it takes a buy
   order at half the usual price or better, to get started, and stops

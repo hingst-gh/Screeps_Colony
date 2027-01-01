@@ -203,6 +203,11 @@ export const Tuning = {
   MARKET_ASK: 1,
   MARKET_ASK_STEP: 0.05,
   MARKET_ASK_TICKS: 5000,
+  // With other players' sell orders in sight, ours starts just under
+  // the cheapest of at least MARKET_RIVAL_MIN units, never under the
+  // usual price and at most this share of it.
+  MARKET_ASK_MAX: 1.15,
+  MARKET_RIVAL_MIN: 500,
   MARKET_ORDER_FEE: 0.05,
   MARKET_FEE_SHARE: 0.2,
   // What is for sale: a base mineral above MARKET_MINERAL_KEEP in the

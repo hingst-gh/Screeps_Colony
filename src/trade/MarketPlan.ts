@@ -35,6 +35,8 @@ export interface MarketSettings {
   ask: number; // our sell orders start at this share of the guide price
   askStep: number; // and drop by this share
   askTicks: number; // every this many ticks unsold, down to the floor
+  askMax?: number; // with rivals' sell orders known: start just under the cheapest, at most this share of the guide price
+  rivalMin?: number; // a rival's sell order smaller than this is not counted
   fee: number; // the game's fee for placing an order, as a share of its value
   feeShare: number; // one order's fee may use this share of our credits
   reserve: number; // credits never spent on buying
@@ -54,6 +56,7 @@ export interface SellFacts {
   good: boolean; // a finished factory good: sold even where no price history exists
   guide?: Guide;
   orders: BuyOrder[]; // buy orders in reach
+  asks?: BuyOrder[]; // other players' sell orders for it
   mine?: OwnOrder; // our own sell order for it from this room
   credits: number;
   energy: number; // in the terminal
@@ -160,10 +163,28 @@ export class MarketPlan {
   // The price of our own sell order: the guide price to begin with,
   // a step lower for every stretch it has stood unsold, never under
   // the floor.
-  static ask(guide: Guide, created: number, now: number, s: MarketSettings): number {
+  //   start: the price it starts from (MarketPlan.start), the guide price when left out
+  static ask(guide: Guide, created: number, now: number, s: MarketSettings, start?: number): number {
     const steps = Math.max(0, Math.floor((now - created) / s.askTicks));
-    const share = Math.max(s.floor, s.ask - steps * s.askStep);
+    const share = Math.max(s.floor, (start !== undefined ? start / guide.price : s.ask) - steps * s.askStep);
     return Math.round(guide.price * share * 1000) / 1000;
+  }
+
+  // RULE: our sell order starts just under the cheapest sell order of
+  // another player, never under the usual price and never over
+  // `askMax` of it. The usual price is what was paid lately, buy
+  // orders included, and lies under what sellers ask. (Seen live: our
+  // hydrogen stood at 395.658, the usual price, and sold within a few
+  // hundred ticks; the cheapest other seller asked 433.423 and the
+  // best buyer paid 392.344.) The cap keeps one absurd offer from
+  // setting our price, and an order that does not sell still steps
+  // down.
+  static start(guide: Guide, asks: BuyOrder[] | undefined, s: MarketSettings): number {
+    const base = guide.price * s.ask;
+    if (s.askMax === undefined || !asks) return base;
+    const rival = asks.filter((o) => o.amount >= (s.rivalMin ?? 0)).reduce((low, o) => Math.min(low, o.price), Infinity);
+    if (rival === Infinity) return base;
+    return Math.round(Math.min(guide.price * s.askMax, Math.max(base, rival - 0.001)) * 1000) / 1000;
   }
 
   // What to do about one thing the room has to sell.
@@ -177,21 +198,40 @@ export class MarketPlan {
     }
     const fair = f.guide.price;
     const floor = fair * s.floor;
+    const start = MarketPlan.start(f.guide, f.asks, s);
+    // A buy order is taken at once only when it pays what our own
+    // sell order would bring after the fee: the order's price once it
+    // stands (it steps down with time), else the price it would start
+    // at. Without rivals' prices: the floor, as before.
+    const own = s.askMax !== undefined && f.asks ? (f.mine?.price ?? start) * (1 - s.fee) : 0;
+    const least = Math.max(floor, own);
     if (f.amount > 0) {
-      const sale = any(floor * 0.9999);
-      if (sale) return { do: "deal", sale, why: `${sale.price} is at least ${Math.round(s.floor * 100)}% of the usual ${MarketPlan.round(fair)}` };
+      const sale = any(least * 0.9999);
+      if (sale)
+        return {
+          do: "deal",
+          sale,
+          why: least > floor ? `${sale.price} is at least what our own sell order would bring after the fee (${MarketPlan.round(least)})` : `${sale.price} is at least ${Math.round(s.floor * 100)}% of the usual ${MarketPlan.round(fair)}`,
+        };
     }
     if (f.mine) {
-      const target = MarketPlan.ask(f.guide, f.mine.created, f.now, s);
+      const target = MarketPlan.ask(f.guide, f.mine.created, f.now, s, start);
       if (target < f.mine.price * 0.999) return { do: "reprice", id: f.mine.id, price: target, why: `unsold since tick ${f.mine.created}; the usual price is ${MarketPlan.round(fair)}` };
       return { do: "wait", why: `our sell order for ${f.mine.remaining} ${f.resource} stands at ${f.mine.price} (usual price ${MarketPlan.round(fair)})` };
     }
     if (f.amount <= 0) return { do: "wait", why: `nothing more of ${f.resource} to offer` };
-    const price = MarketPlan.ask(f.guide, f.now, f.now, s);
+    const price = MarketPlan.ask(f.guide, f.now, f.now, s, start);
     // As much as a share of our credits pays the fee for.
     const amount = Math.min(f.amount, Math.floor((f.credits * s.feeShare) / (price * s.fee)));
     const fee = price * Math.max(1, amount) * s.fee;
-    if (amount >= 1) return { do: "order", price, amount, fee, why: `no buy order pays ${Math.round(s.floor * 100)}% of the usual ${MarketPlan.round(fair)}` };
+    if (amount >= 1)
+      return {
+        do: "order",
+        price,
+        amount,
+        fee,
+        why: start > fair * s.ask ? `just under the cheapest other sell order; no buy order pays ${MarketPlan.round(least)} (usual price ${MarketPlan.round(fair)})` : `no buy order pays ${Math.round(s.floor * 100)}% of the usual ${MarketPlan.round(fair)}`,
+      };
     // No credits for the fee. Until the reserve is earned, a lower
     // price is taken to get started.
     if (f.credits < s.reserve) {
