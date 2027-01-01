@@ -27,6 +27,7 @@ export interface SquadPlan {
   gap?: Tile; // the open tile of the fallen wall the way leads through
   tight?: boolean; // a boosted squad leaving: healers strictly last, nobody runs ahead of them
   file?: boolean; // the way leads through the gap of a fallen wall: nobody walks away from the creep behind it
+  more?: boolean; // a wrecker of the squad is alive just outside the room: having none inside is not the end
   shoot?: boolean; // no wreckers: the ranged fighters are the front and shoot the wall from the `stand` tiles, two or three tiles off
 }
 
@@ -265,7 +266,7 @@ export class SquadBrain {
           if (state.behind >= Tuning.SIEGE_BEHIND_TICKS) state.retreating = `healing has been below the ${Math.round(taken)} damage a tick for ${state.behind} ticks`;
         } else state.behind = 0;
         if (!state.retreating && healers.length < (plan.minHealers ?? 0)) state.retreating = `only ${healers.length} healer(s) left`;
-        if (!state.retreating && wreckers.length === 0 && !plan.drain) state.retreating = plan.shoot ? "no ranged fighter left" : "no wrecker left";
+        if (!state.retreating && wreckers.length === 0 && !plan.drain && !plan.more) state.retreating = plan.shoot ? "no ranged fighter left" : "no wrecker left";
         if (state.retreating) SquadBrain.say(state, `withdrawing: ${state.retreating}`);
       }
 

@@ -119,8 +119,14 @@ export class SiegeProcess extends Process {
     for (let i = 0; i < Tuning.SIEGE_APPROACH_CHOICES && offered[0]?.sizing.ok; i++) {
       const walks = SiegeProcess.approach(facts.map, arsenal, offered[0].sizing.healers + 1, offered[0]);
       const sides = Object.values(walks);
-      if (facts.from === undefined ? sides.length === 0 || sides.some((why) => why === undefined) : facts.from in walks && walks[facts.from] === undefined) break;
-      unwalked ??= facts.from === undefined ? sides[0] : walks[facts.from] ?? `the wall at ${offered[0].x},${offered[0].y} cannot be walked to from the border the squad would come over`;
+      // From its own border the wall must be reachable on foot. The
+      // walk itself is judged from any border here and from the squad's
+      // own further down, where a border's door is dropped: asking for
+      // both at this point changed which wall a practice siege was
+      // planned for, and it sent bare bodies where boosted ones had won.
+      const reach = facts.from === undefined || facts.from in walks;
+      if (reach && (sides.length === 0 || sides.some((why) => why === undefined))) break;
+      unwalked ??= !reach ? `the wall at ${offered[0].x},${offered[0].y} cannot be walked to from the border the squad would come over` : sides[0];
       offered = offered.slice(1);
     }
     if (unwalked && !offered[0]?.sizing.ok) {
@@ -2046,6 +2052,11 @@ export class SiegeProcess extends Process {
       return;
     }
     if (op.brain!.way >= op.plan.ways.length) op.brain!.way = 0;
+    // A wrecker the border has carried back out is still of the squad.
+    // (A practice squad's only wrecker stood on an exit tile because the
+    // row inside was full; the squad counted none and went home whole.)
+    if (fighters.some((c) => c.pos.roomName !== room && (c.ticksToLive ?? 0) > 100 && c.body.some((p) => p.type === WORK && p.hits > 0) && Game.map.getRoomLinearDistance(c.pos.roomName, room) <= 1 && (c.pos.x <= 1 || c.pos.x >= 48 || c.pos.y <= 1 || c.pos.y >= 48))) op.plan.more = true;
+    else delete op.plan.more;
     const orders = SquadBrain.policy(op.plan, op.brain!)(battle, 1);
     if (op.widening && !op.brain!.retreating) SiegeProcess.holdAtWall(orders, op.plan);
     SiegeAdapter.applyAll(active, orders, op.plan.shoot ? EntryScore.safeGround(facts.map) : undefined);
