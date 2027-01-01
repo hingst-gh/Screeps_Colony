@@ -88,8 +88,14 @@ export const Tuning = {
   SPAWN_PRIORITY_MINER: 80,
   SPAWN_PRIORITY_HAULER: 70,
   // Home haulers beyond this many that still count: after a missing
-  // remote miner (52), before the first remote hauler (51) and builders.
-  SPAWN_PRIORITY_HAULER_MORE: 51.5,
+  // remote miner (52), the first hauler of a dug remote source (51)
+  // and a due reserver (50.5), before builders. A dug source without a
+  // hauler loses its 10 a tick for good; a third home hauler only
+  // moves energy that is safe in storage. (Seen live: five home
+  // haulers of 2,250 made in 520 ticks at a spawn 82% busy, while two
+  // remote sources stood with full containers and 2,354 and 978 on
+  // the ground, and storage fell from 13,912 to 1,438.)
+  SPAWN_PRIORITY_HAULER_MORE: 50.3,
   HAULERS_BEFORE_REMOTE_MINERS: 2,
   // An enemy force has to be about this long before extra haulers are
   // made for the towers and the wall.
