@@ -7,6 +7,7 @@ import { SiegeAdapter } from "./SiegeAdapter";
 export interface SiegeFacts {
   room: string;
   owner?: string;
+  from?: number; // the border (exit direction) a squad of ours would come over, when that is known
   level: number;
   map: SiegeMap;
   towerEnergy: number;

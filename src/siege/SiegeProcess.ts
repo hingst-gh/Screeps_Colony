@@ -108,13 +108,19 @@ export class SiegeProcess extends Process {
   static decideFront(facts: SiegeFacts, energyCapacity: number, workingTicks: number, spawns = 1, tier: Tier = 0, moreRanged = 0): { go: boolean; why: string; squad?: Op["squad"]; cost?: number; best?: Entry; alternative?: Entry } {
     if (facts.safeMode > 0) return { go: false, why: `safe mode runs there for ${facts.safeMode} more ticks` };
     const arsenal = Arsenal.of(energyCapacity, tier);
-    // The cheapest wall that a squad can also walk to from some border.
+    // The cheapest wall that a squad can also walk to: from the border
+    // it would come over where that is known, else from any. (A
+    // practice room has its north entrance in a pocket closed by three
+    // ramparts. The planner chose a cheaper wall in the far corner,
+    // which cannot be walked to from that pocket, and the squad stood
+    // in it for 700 ticks beside the ramparts it could have broken.)
     let offered = EntryScore.entries(facts.map, arsenal, workingTicks);
     let unwalked: string | undefined;
-    for (let i = 0; i < Tuning.SIEGE_DOOR_CHOICES && offered[0]?.sizing.ok; i++) {
-      const sides = Object.values(SiegeProcess.approach(facts.map, arsenal, offered[0].sizing.healers + 1, offered[0]));
-      if (sides.length === 0 || sides.some((why) => why === undefined)) break;
-      unwalked ??= sides[0];
+    for (let i = 0; i < Tuning.SIEGE_APPROACH_CHOICES && offered[0]?.sizing.ok; i++) {
+      const walks = SiegeProcess.approach(facts.map, arsenal, offered[0].sizing.healers + 1, offered[0]);
+      const sides = Object.values(walks);
+      if (facts.from === undefined ? sides.length === 0 || sides.some((why) => why === undefined) : facts.from in walks && walks[facts.from] === undefined) break;
+      unwalked ??= facts.from === undefined ? sides[0] : walks[facts.from] ?? `the wall at ${offered[0].x},${offered[0].y} cannot be walked to from the border the squad would come over`;
       offered = offered.slice(1);
     }
     if (unwalked && !offered[0]?.sizing.ok) return { go: false, why: `not possible with bodies of ${energyCapacity} energy${tier > 0 ? ` and boosts of tier ${tier}` : ""}: ${unwalked}` };
@@ -940,6 +946,9 @@ export class SiegeProcess extends Process {
     // Without boosts if that works; else the lowest tier that does and
     // that the room holds the compounds for, twice over: the squad and
     // one relief.
+    // The border the squad would come over: walls are judged from there.
+    const stageSide = Object.entries(Game.map.describeExits(room) ?? {}).find(([, name]) => name === this.stagingRoom(home, room))?.[0];
+    if (stageSide) facts = { ...facts, from: Number(stageSide) };
     let d = SiegeProcess.decide(facts, energy, working, spawns);
     let tier: Tier = 0;
     // Not again where the squad broke a wall and could not walk on.
@@ -1014,10 +1023,15 @@ export class SiegeProcess extends Process {
         delete op.doors[Number(side)];
         delete op.aims[Number(side)];
       }
-      // No door left on the border the squad would come over.
-      const side = Object.entries(Game.map.describeExits(room) ?? {}).find(([, name]) => name === this.stagingRoom(home, room))?.[0];
-      const walk = side ? walks[Number(side)] : undefined;
-      if (side && !op.doors[Number(side)] && walk) d = { ...d, go: false, why: `from ${this.stagingRoom(home, room)}, where the squad would come over, ${walk}` };
+      // On the border the squad comes over, the door and the wall are
+      // those of the wall that was judged from there.
+      if (stageSide) {
+        const door = EntryScore.doors(facts.map, d.best.stand)[Number(stageSide)];
+        if (door && !walks[Number(stageSide)]) {
+          op.doors[Number(stageSide)] = { x: door.x, y: door.y };
+          op.aims[Number(stageSide)] = { x: d.best.x, y: d.best.y };
+        } else d = { ...d, go: false, why: `from ${this.stagingRoom(home, room)}, where the squad would come over, ${walks[Number(stageSide)] ?? `the wall at ${d.best.x},${d.best.y} cannot be walked to`}` };
+      }
     }
     if (tier > 0) op.tier = tier;
     else delete op.tier;
@@ -1901,7 +1915,16 @@ export class SiegeProcess extends Process {
       const offered = apart(vital.length > 0 ? vital : entries);
       // On entering, the wall the crossing was chosen for comes first.
       const aimed = !op.plan && op.aim ? offered.find((e) => e.x === op.aim!.x && e.y === op.aim!.y) ?? entries.find((e) => e.x === op.aim!.x && e.y === op.aim!.y) : undefined;
-      const chosen = EntryScore.choose(aimed ? [aimed, ...offered.filter((e) => e !== aimed)] : offered);
+      let list = aimed ? [aimed, ...offered.filter((e) => e !== aimed)] : offered;
+      // On entering, only a wall the squad can walk to from where it
+      // stands. With none, it goes home instead of standing there.
+      const lead = fighters.find((c) => c.pos.roomName === room && c.pos.x > 0 && c.pos.x < 49 && c.pos.y > 0 && c.pos.y < 49);
+      if (!op.plan && !op.shoot && lead && (op.fallen ?? 0) === 0) {
+        const at = list.slice(0, Tuning.SIEGE_APPROACH_CHOICES).findIndex((e) => EntryScore.walkIn(facts.map, e.stand, { x: lead.pos.x, y: lead.pos.y }).length > 0);
+        if (at < 0 && list.length > 0) return this.set(room, op, "leave", `no wall can be walked to from ${lead.pos.x},${lead.pos.y}, where the squad came in`);
+        if (at > 0) list = list.slice(at);
+      }
+      const chosen = EntryScore.choose(list);
       if (!chosen.best) return this.set(room, op, "leave", "nothing more can be reached");
       let widening = false;
       let best: Entry = chosen.best;

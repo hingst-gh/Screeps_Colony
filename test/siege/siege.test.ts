@@ -405,6 +405,19 @@ describe("siege: walking on after a wall has fallen", () => {
     // No towers, no objection from anywhere.
     expect(Object.values(SiegeProcess.approach(map([]), arsenal, 3, behind)).every((w) => w === undefined)).toBe(true);
   });
+  // A practice room's north entrance is a pocket closed by ramparts.
+  // The planner chose a wall in the far corner; the squad came in from
+  // the north and stood in the pocket for 700 ticks.
+  it("knows which borders a wall can be walked to from at all", () => {
+    const arsenal = Arsenal.of(12900, 0);
+    const line = Array.from({ length: 50 }, (_, x) => ({ x, y: 5, hits: 300_000 }));
+    const pocket: SiegeMap = { ...map([]), barriers: line };
+    const far = { x: 25, y: 41, stand: [{ x: 25, y: 42 }], front: { x: 25, y: 42 } } as unknown as Parameters<typeof SiegeProcess.approach>[3];
+    const near = { x: 25, y: 5, stand: [{ x: 25, y: 4 }], front: { x: 25, y: 4 } } as unknown as Parameters<typeof SiegeProcess.approach>[3];
+    expect(Object.keys(SiegeProcess.approach(pocket, arsenal, 3, far)).map(Number).sort()).toEqual([3, 5, 7]);
+    expect(1 in SiegeProcess.approach(pocket, arsenal, 3, near)).toBe(true);
+    expect(EntryScore.walkIn(pocket, far.stand, { x: 25, y: 2 })).toEqual([]);
+  });
   it("does not judge a wall a few tiles away: that is the same stand, not a walk", () => {
     expect(SiegeProcess.walkOn(map([{ x: 9, y: 6 }, { x: 10, y: 7 }]), squad, entry(9, 5), 300)).toBeUndefined();
   });
