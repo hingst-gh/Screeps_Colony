@@ -891,6 +891,11 @@ export const Tuning = {
   // Civilians step away from a hostile armed creep this close, and stop
   // retreating once this far.
   FLEE_RANGE: 5,
+  // A worker stays at its work beside an armed enemy while the towers,
+  // when they have nothing to shoot, can heal this many times what the
+  // enemy can deal to it, and it has at least this share of its hits.
+  WORK_UNDER_HEAL_MARGIN: 1.25,
+  WORK_UNDER_HEAL_HITS: 0.5,
   FLEE_SAFE_RANGE: 8,
   // Defenders are made when towers cannot hold the room alone.
   DEFENDERS_MAX: 4,
