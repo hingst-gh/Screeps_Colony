@@ -445,6 +445,7 @@ describe("a remote source that is dug with no hauler left", () => {
     let usual = -1;
     let lost = "";
     let missing = -1;
+    let road: number | undefined;
     run(sim, kernel, 5000, () => {
       if (missing >= 0) return;
       const colony = Memory.colonies?.W24S27;
@@ -458,8 +459,14 @@ describe("a remote source that is dug with no hauler left", () => {
         lost = source.id;
         return;
       }
-      if (lost && crew("remoteHauler", lost).length === 0 && crew("remoteMiner", lost).length > 0) missing = colony!.spawn[`rhaul:${lost}`]?.priority ?? -1;
+      if (lost && crew("remoteHauler", lost).length === 0 && crew("remoteMiner", lost).length > 0) {
+        missing = colony!.spawn[`rhaul:${lost}`]?.priority ?? -1;
+        // The road hauler, where there is one, ranks the same: on a
+        // paved source it is often the only hauler.
+        road = colony!.spawn[`rroad:${lost}`]?.priority;
+      }
     });
+    expect(road).toBe(missing);
     expect(lost).not.toBe("");
     expect(usual).toBeGreaterThanOrEqual(Tuning.SPAWN_PRIORITY_REMOTE_HAULER);
     expect(usual).toBeLessThan(Tuning.SPAWN_PRIORITY_BUILDER);
