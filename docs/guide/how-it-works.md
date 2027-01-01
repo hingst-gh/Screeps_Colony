@@ -1662,6 +1662,15 @@ towers cannot hold (or no tower). `explain("Defense W24S27")` shows it.
   a distance and the towers join in on its target. Without ramparts they
   go for the nearest enemy. They attack what Conduct allows, in that room
   only.
+- **Close fighters share one enemy** (change 0251). Each choosing the
+  enemy nearest to itself put one defender on each attacker, and damage
+  spread like that is healed away. So they take one together: the
+  enemy the towers are killing if there is one, else the wall-breaker
+  with the most free ramparts right beside it (two at least), kept
+  while it still has two. They fill the ramparts beside it first and
+  strike it first. With no such enemy each takes its nearest, as
+  before. At most 4 close fighters are made for each spawn, so 3 or 4
+  on one attacker is the ceiling at one spawn.
 - **A force that waits over the border still counts.** Creeps the bot may
   fire on that left over the room's edge are counted as present for 300
   ticks, and so is what a hostile player was last seen keeping in a room
