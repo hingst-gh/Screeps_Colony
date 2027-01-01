@@ -940,8 +940,6 @@ export class SiegeProcess extends Process {
     // Without boosts if that works; else the lowest tier that does and
     // that the room holds the compounds for, twice over: the squad and
     // one relief.
-    // The border the squad would come over.
-    const stageSide = Object.entries(Game.map.describeExits(room) ?? {}).find(([, name]) => name === this.stagingRoom(home, room))?.[0];
     let d = SiegeProcess.decide(facts, energy, working, spawns);
     let tier: Tier = 0;
     // Not again where the squad broke a wall and could not walk on.
@@ -1016,23 +1014,10 @@ export class SiegeProcess extends Process {
         delete op.doors[Number(side)];
         delete op.aims[Number(side)];
       }
-      // The border the squad comes over keeps the wall nearest on foot
-      // that it was given above. Left without one, it gets the door and
-      // the wall that were judged, if that wall can be walked to from
-      // there at all. Else no squad is made. (A practice room has its
-      // north entrance in a pocket closed by three ramparts. The wall
-      // planned for lay in the far corner and cannot be walked to from
-      // the pocket; eight squads stood in it for up to 700 ticks, did no
-      // damage and lost one to six creeps to defenders in the ramparts.
-      // Planning for the pocket's own ramparts instead was tried and
-      // sent squads that broke them and were lost inside.)
-      if (stageSide && !op.doors[Number(stageSide)]) {
-        const door = EntryScore.doors(facts.map, d.best.stand)[Number(stageSide)];
-        if (door && !walks[Number(stageSide)]) {
-          op.doors[Number(stageSide)] = { x: door.x, y: door.y };
-          op.aims[Number(stageSide)] = { x: d.best.x, y: d.best.y };
-        } else d = { ...d, go: false, why: `from ${this.stagingRoom(home, room)}, where the squad would come over, ${walks[Number(stageSide)] ?? `the wall at ${d.best.x},${d.best.y} cannot be walked to`}` };
-      }
+      // No door left on the border the squad would come over.
+      const side = Object.entries(Game.map.describeExits(room) ?? {}).find(([, name]) => name === this.stagingRoom(home, room))?.[0];
+      const walk = side ? walks[Number(side)] : undefined;
+      if (side && !op.doors[Number(side)] && walk) d = { ...d, go: false, why: `from ${this.stagingRoom(home, room)}, where the squad would come over, ${walk}` };
     }
     if (tier > 0) op.tier = tier;
     else delete op.tier;
@@ -1918,7 +1903,12 @@ export class SiegeProcess extends Process {
       const aimed = !op.plan && op.aim ? offered.find((e) => e.x === op.aim!.x && e.y === op.aim!.y) ?? entries.find((e) => e.x === op.aim!.x && e.y === op.aim!.y) : undefined;
       let list = aimed ? [aimed, ...offered.filter((e) => e !== aimed)] : offered;
       // On entering, only a wall the squad can walk to from where it
-      // stands. With none, it goes home instead of standing there.
+      // stands. With none, it goes home instead of standing there. (The
+      // wall planned for is only what the squad is sized by; a practice
+      // squad was handed one in the far corner that cannot be walked to
+      // from its border, and stood 700 ticks in the entrance. Refusing
+      // such sieges beforehand was tried: it also stopped sieges that
+      // work, where the squad takes the wall nearest its own border.)
       const lead = fighters.find((c) => c.pos.roomName === room && c.pos.x > 0 && c.pos.x < 49 && c.pos.y > 0 && c.pos.y < 49);
       if (!op.plan && !op.shoot && lead && (op.fallen ?? 0) === 0) {
         const at = list.slice(0, Tuning.SIEGE_APPROACH_CHOICES).findIndex((e) => EntryScore.walkIn(facts.map, e.stand, { x: lead.pos.x, y: lead.pos.y }).length > 0);
