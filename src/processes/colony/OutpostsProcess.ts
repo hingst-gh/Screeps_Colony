@@ -679,6 +679,19 @@ export class OutpostsProcess extends ColonyChild {
         reason: `digging ${where}`,
       });
       haulLead[source.id] = Math.max(Lifecycle.lead(haulerBody, source.distance), RemotePlan.haulerLead(source.distance, haulerBody, paved(source), source.swamp));
+      // RULE: the same rank for the road hauler. On a paved source it is
+      // often the only hauler there is, and at the usual rank its
+      // successor stood behind builders and reservers. (Seen live: a
+      // paved source's one hauler made its last trip with 215 ticks
+      // left; the next was started after it had died, and the source
+      // stood full for 400 ticks with 780 on the ground at a spawn only
+      // 53% busy.)
+      const roadLead = Math.max(Lifecycle.lead(roadHaulerBody, source.distance), RemotePlan.haulerLead(source.distance, roadHaulerBody, paved(source), source.swamp));
+      const haulRank =
+        (crewOf("remoteMiner", source.id) > 0 &&
+        !ColonyStore.byRole(home, "remoteHauler").some((c) => c.memory.src === source.id && !c.memory.retired && Lifecycle.counts(c, c.memory.req?.startsWith("rroad:") ? roadLead : haulLead[source.id] ?? 0))
+          ? Tuning.SPAWN_PRIORITY_REMOTE_HAULER_MISSING
+          : Tuning.SPAWN_PRIORITY_REMOTE_HAULER) + first(source.id);
       ColonyStore.request(home, {
         key: `rhaul:${source.id}`,
         role: "remoteHauler",
@@ -691,10 +704,7 @@ export class OutpostsProcess extends ColonyChild {
         // after the other, their successors stood behind two builders
         // and two reservers, and three full containers plus 4,200 on
         // the ground waited: remote income 27 down to 20 a tick.)
-        priority:
-          (crewOf("remoteMiner", source.id) > 0 && !ColonyStore.byRole(home, "remoteHauler").some((c) => c.memory.src === source.id && !c.memory.retired && Lifecycle.counts(c, haulLead[source.id] ?? 0))
-            ? Tuning.SPAWN_PRIORITY_REMOTE_HAULER_MISSING
-            : Tuning.SPAWN_PRIORITY_REMOTE_HAULER) + first(source.id),
+        priority: haulRank,
         memory: { src: source.id, out: source.room },
         lead: haulLead[source.id],
         by: this.label,
@@ -706,9 +716,9 @@ export class OutpostsProcess extends ColonyChild {
           role: "remoteHauler",
           kind: "roadHauler",
           want: 1,
-          priority: Tuning.SPAWN_PRIORITY_REMOTE_HAULER + first(source.id),
+          priority: haulRank,
           memory: { src: source.id, out: source.room },
-          lead: Math.max(Lifecycle.lead(roadHaulerBody, source.distance), RemotePlan.haulerLead(source.distance, roadHaulerBody, paved(source), source.swamp)),
+          lead: roadLead,
           by: this.label,
           reason: `carrying home what is dug at ${where}, and building and mending the road on the way`,
         });
