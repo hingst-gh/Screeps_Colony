@@ -1348,7 +1348,10 @@ each room is doing about each thing it sells or wants.
   under the usual price and at most 30% over it (change 0254; it was
   15%, and our orders stood at that cap, 4% under the cheapest other
   seller, and sold at once), and lowers it by 5% of the usual price
-  every 5,000 ticks unsold, never under 85% (change 0247). A buy order is taken at once only when it pays, after
+  every 5,000 ticks unsold, never under 85% (change 0247). A standing
+  order is lowered for that reason only, never because the other
+  sellers in sight changed; with no seller of 500 units in sight a new
+  order stands under the cheapest of any size (change 0255). A buy order is taken at once only when it pays, after
   the energy the send costs, at least what our own order would bring
   after the fee. The reason: the usual price is what was paid lately,
   buyers' prices included, and lies under what sellers ask. Our first
@@ -1924,6 +1927,11 @@ with the others in view and gives the move orders.
   - an idle creep in the way steps aside, by choice to a tile from which
     it can go on working and that is not a road, and never onto the
     walker's own path. With no such tile the two trade places;
+  - a guard or defender gives way too while no enemy is in its room
+    (change 0255). Fighters were never moved, because their place in a
+    fight is their process's choice. But one only waiting on a
+    one-tile passage by the border turned a miner and its hauler back
+    for 420 ticks. A defender of a room under siege keeps its post;
   - a creep at work is only moved to a tile from which it can go on
     working. A dismantler, builder or miner on the one free tile beside
     its target stays there and the walker waits or goes round (two
