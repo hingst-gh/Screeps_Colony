@@ -12,8 +12,8 @@ import { ColonyChild } from "./ColonyChild";
 // run by Trade, does the carrying (labs/LabPlan.ts lists its moves).
 //
 // It makes boost compounds only, in the order of LAB_GOALS, each up to
-// LAB_GOAL_AMOUNT. Minerals are never bought: what the rooms dig is
-// what there is.
+// LAB_GOAL_AMOUNT. Base minerals the rooms do not dig are bought by
+// the trade process, within its limits.
 export class LabProcess extends ColonyChild {
   static readonly TYPE = "labs";
 
@@ -93,7 +93,7 @@ export class LabProcess extends ColonyChild {
   }
 
   explain(): string[] {
-    const head = "Runs the labs: makes boost compounds from the minerals the room holds and keeps labs ready to boost creeps. Minerals are never bought.";
+    const head = "Runs the labs: makes boost compounds from the minerals the room holds and keeps labs ready to boost creeps. Base minerals no room of ours digs are bought by the trade process (see explain of Trade).";
     if (this.state.note) return [head, this.state.note as string];
     const boosting = (this.state.boosting as string[] | undefined) ?? [];
     return [
