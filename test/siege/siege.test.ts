@@ -399,7 +399,7 @@ describe("siege: walking on after a wall has fallen", () => {
     const arsenal = Arsenal.of(12900, 0);
     const behind = { x: 25, y: 41, stand: [{ x: 25, y: 42 }], front: { x: 25, y: 42 } } as unknown as Parameters<typeof SiegeProcess.approach>[3];
     const walks = SiegeProcess.approach(map([{ x: 24, y: 25 }, { x: 26, y: 25 }, { x: 25, y: 24 }]), arsenal, 3, behind);
-    expect(walks[1]).toMatch(/the walk to the wall at 25,41 is 42 tiles under tower fire of up to \d+ a tick, \d+ summed over the way; a squad has not yet held together through more than 15000/);
+    expect(walks[1]).toMatch(/the walk to the wall at 25,41 is 42 tiles under tower fire of up to \d+ a tick, \d+ summed over the way; a squad has not yet held together through more than 11000/);
     expect(walks[5]).toBeUndefined();
     expect(EntryScore.walkIn(map([]), behind.stand, { x: 25, y: 1 })).toHaveLength(42);
     // No towers, no objection from anywhere.
