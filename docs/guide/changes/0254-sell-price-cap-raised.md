@@ -1,4 +1,4 @@
-# 0253: The cap on our sell price goes from 15% to 30% over the usual price
+# 0254: The cap on our sell price goes from 15% to 30% over the usual price
 
 ## What was seen
 
