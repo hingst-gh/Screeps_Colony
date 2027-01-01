@@ -75,6 +75,7 @@ export class Kernel implements KernelApi {
       if (!Scheduler.shouldRun(tier, used, predicted, bucket)) {
         record.skipped++;
         summary.skipped++;
+        this.profiler.fade(record.pid);
         continue;
       }
       if (this.runOne(record)) summary.ran++;

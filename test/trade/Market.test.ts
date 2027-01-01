@@ -120,6 +120,15 @@ describe("buying", () => {
     expect(MarketPlan.bestBuy(orders, 2000, 10000, cost, 115, 20, 1e9)).toMatchObject({ id: "fair", amount: 2000 });
     expect(MarketPlan.bestBuy(orders, 2000, 10000, cost, 115, 0, 1e9)).toMatchObject({ id: "farCheap" });
   });
+  it("wants catalyst only once a compound for it to finish is in the room", () => {
+    const bases = ["H", "O", "U", "L", "K", "Z", "X"];
+    const recipes = { OH: ["H", "O"], LO: ["L", "O"], LHO2: ["LO", "OH"], XLHO2: ["X", "LHO2"] } as Record<string, [string, string]>;
+    expect(MarketPlan.usable("L", bases, {}, recipes, 100)).toBe(true);
+    expect(MarketPlan.usable("X", bases, { LO: 3000 }, recipes, 100)).toBe(false);
+    expect(MarketPlan.usable("X", bases, { LHO2: 50 }, recipes, 100)).toBe(false);
+    expect(MarketPlan.usable("X", bases, { LHO2: 100 }, recipes, 100)).toBe(true);
+  });
+
   it("buys nothing above the ceiling", () => {
     expect(MarketPlan.bestBuy(orders, 2000, 10000, cost, 99, 0, 1e9)).toBeUndefined();
   });

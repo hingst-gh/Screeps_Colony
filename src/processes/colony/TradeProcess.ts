@@ -1,3 +1,4 @@
+import { LabPlan } from "../../labs/LabPlan";
 import { ColonyStore } from "../../colony/ColonyStore";
 import { Mover } from "../../movement/Mover";
 import { Tuning } from "../../config/Tuning";
@@ -286,8 +287,10 @@ export class TradeProcess extends ColonyChild {
     // What is wanted, each with the use it is for.
     const wants: Array<{ resource: string; have: number; to: number; use: string }> = [];
     if (labs >= 3) {
+      const recipes = LabPlan.recipes(typeof REACTIONS === "undefined" ? {} : (REACTIONS as unknown as Record<string, Record<string, string>>));
+      const known = Object.keys(recipes).length > 0;
       for (const m of Tuning.SHARE_MINERALS) {
-        if (m !== dug && (stock[m] ?? 0) < Tuning.MARKET_BUY_BELOW && !spare(m)) wants.push({ resource: m, have: stock[m] ?? 0, to: Tuning.MARKET_BUY_TO, use: "the labs" });
+        if (m !== dug && (stock[m] ?? 0) < Tuning.MARKET_BUY_BELOW && !spare(m) && (!known || MarketPlan.usable(m, Tuning.SHARE_MINERALS, stock, recipes, Tuning.LAB_MIN_REAGENT))) wants.push({ resource: m, have: stock[m] ?? 0, to: Tuning.MARKET_BUY_TO, use: "the labs" });
       }
     }
     // Ops for a power creep that works in this room: every power it

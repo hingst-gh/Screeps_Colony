@@ -144,6 +144,26 @@ describe("Kernel", () => {
     expect(runs.filter((r) => r === "Zed")).toHaveLength(2);
   });
 
+  it("lets a process in again after one very long run, instead of refusing it for ever", () => {
+    const kernel = boot([["worker", "Heavy", "normal"]], game);
+    const pid = kernel.table.findByLabel("Heavy")!.pid;
+    // Seen live: one run of 94 CPU against a limit of 60.
+    kernel.profiler.record(pid, 94);
+    let refused = 0;
+    let ran = -1;
+    for (let i = 0; i < 200 && ran < 0; i++) {
+      game.nextTick();
+      game.setCpuUsed(0);
+      runs.length = 0;
+      kernel.tick();
+      if (runs.includes("Heavy")) ran = i;
+      else refused++;
+    }
+    expect(refused).toBeGreaterThan(5);
+    expect(ran).toBeGreaterThan(0);
+    expect(ran).toBeLessThan(100);
+  });
+
   it("always runs act hooks, even when every process is skipped or one hook fails", () => {
     const kernel = boot([["worker", "Low", "low"]], game);
     let acted = 0;
