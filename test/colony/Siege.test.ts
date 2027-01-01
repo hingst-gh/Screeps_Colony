@@ -224,6 +224,48 @@ describe("block and outlast", () => {
     expect(Explain.explain(kernel, "Defense W24S27")).toContain("behind the rampart line");
   });
 
+  it("keeps workers at work beside a shooter the towers cannot kill but can out-heal, and sends them off from a stronger one", () => {
+    const { sim, kernel } = room();
+    sim.controller.safeModeAvailable = 0;
+    // Two RANGED parts deal 20 a tick; its healing is more than the tower deals.
+    const sniper = sim.addCreep("sniper", ["ranged_attack", "ranged_attack", ...Array(60).fill("heal"), "move"], 25, 22, "Raider");
+    sniper.hitsMax = sniper.hits = 100000;
+    const worker = sim.addCreep("w1", ["carry", "carry", "move", "move"], 26, 24);
+    worker.memory = { role: "hauler", colony: "W24S27" };
+    let said = false;
+    for (let i = 0; i < 6; i++) {
+      run(sim, kernel, 1);
+      expect(worker.memory.task?.t).not.toBe("flee");
+      said ||= Explain.explain(kernel, "Defense W24S27").includes("stay at work beside an armed enemy");
+      worker.pos.x = 26;
+      worker.pos.y = 24;
+    }
+    expect(said).toBe(true);
+    // Fifty RANGED parts deal 500: more than one tower heals.
+    const second = sim.addCreep("sniper2", [...Array(50).fill("ranged_attack"), ...Array(60).fill("heal"), "move"], 24, 22, "Raider");
+    second.hitsMax = second.hits = 100000;
+    run(sim, kernel, 1);
+    expect(worker.memory.task?.t).toBe("flee");
+  });
+
+  it("steps past a healer to strike the wall-breaker that is at the building", () => {
+    const { sim, kernel } = room();
+    for (let y = 0; y < 50; y++) if (y !== 25) sim.addStructure("rampart", 32, y, 0).hits = 50000;
+    run(sim, kernel, 2);
+    Memory.colonies!.W24S27.wall = { t: Array.from({ length: 50 }, (_, y) => 32 * 50 + y), at: Game.time, level: 4 };
+    // The wrecker works on the spawn from 24,24; its healer stands two
+    // tiles off, beside our fighter.
+    const wrecker = sim.addCreep("wrecker", [...Array(5).fill("work"), "ranged_attack", "move"], 24, 24, "Raider");
+    wrecker.hitsMax = wrecker.hits = 100000;
+    const healer = sim.addCreep("healer", [...Array(20).fill("heal"), "move"], 26, 26, "Raider");
+    healer.hitsMax = healer.hits = 100000;
+    const fighter = sim.addCreep("fighter", ["attack", "attack", "move", "move"], 27, 26);
+    fighter.memory = { role: "defender", colony: "W24S27" };
+    run(sim, kernel, 8);
+    expect(Math.max(Math.abs(fighter.pos.x - wrecker.pos.x), Math.abs(fighter.pos.y - wrecker.pos.y))).toBe(1);
+    expect(sim.attacks[sim.attacks.length - 1]).toBe("fighter>wrecker");
+  });
+
   it("keeps the fighter on a gap while an enemy stands next to it, with the plug waiting behind", () => {
     const { sim, kernel } = room();
     for (const y of [24, 26]) sim.addStructure("rampart", 32, y, 0).hits = 50000;

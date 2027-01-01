@@ -40,6 +40,12 @@ export class ThreatModel {
     return 600 - (range - 5) * 30;
   }
 
+  // What one tower heals at that range: 400 up close, 100 far off, the
+  // same fall-off as its damage.
+  static towerHeal(range: number): number {
+    return (ThreatModel.towerDamage(range) * 2) / 3;
+  }
+
   static isDangerous(a: Attacker): boolean {
     return a.attack + a.ranged + a.work > 0;
   }

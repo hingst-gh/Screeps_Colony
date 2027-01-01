@@ -1655,6 +1655,23 @@ towers cannot hold (or no tower). `explain("Defense W24S27")` shows it.
   With nobody to shoot they heal your creeps, then repair.
 - **Workers step away** from an attacker that can hurt creeps when it comes
   within 5 tiles, and go back to work when it is 8 or more away.
+- **Workers stay under the towers' healing** (change 0252). An enemy
+  the towers cannot kill that stands by the storage would keep every
+  hauler and builder 5 tiles off: the spawn, the towers and the masons
+  then get nothing beside a full storage, and nobody mends the rampart
+  being broken. So while the towers have nothing to shoot, a worker
+  stays at its work where their healing at least matches what the
+  armed enemies near it can deal (RANGED times 10 with boosts for any
+  within 6 tiles, ATTACK times 30 within 3). Under half its hits it
+  steps away as before. For the same reason a tower with nothing to
+  shoot heals down to 200 energy during a fight, not 500: towers that
+  had mended a rampart down to exactly 500 healed nobody and were
+  never filled again. Defense says "N workers stay at work beside an
+  armed enemy".
+- **Inside the base the wall-breaker comes first** (change 0252). A
+  fighter at the building under attack goes to the enemy with WORK
+  parts there even when a healer stands in its reach, and strikes it
+  before any other.
 - **Defenders** are ordered at threat level 3, up to 3 of them, built
   at once from whatever energy the room has. Where the room has ramparts
   each stands on the free rampart nearest the enemy and strikes whoever
