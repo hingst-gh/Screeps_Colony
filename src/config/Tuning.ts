@@ -581,6 +581,14 @@ export const Tuning = {
   REMOTE_CONTAINER_BUILD_EVERY: 50,
   // Ticks a hauler loses per trip turning around, loading and unloading.
   REMOTE_TURNAROUND_TICKS: 10,
+  // A measured round trip counts between these; a small extra hauler
+  // is added where at least this much a tick is left behind, and it
+  // must bring its cost (with the usual return, and this much for the
+  // overlap with its successor) in a life.
+  REMOTE_LAP_MIN_TICKS: 20,
+  REMOTE_LAP_MAX_TICKS: 600,
+  REMOTE_EXTRA_HAULER_MIN: 1,
+  REMOTE_EXTRA_HAULER_PLACE: 1.2,
   // A remote hauler only sets out when it has at least one round trip
   // plus this many ticks left to live, so it does not die on the way
   // and drop its load in another room.

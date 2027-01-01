@@ -71,6 +71,37 @@ export class RemotePlan {
     return RemotePlan.walk(distance, hauler, false, road, swamp) + RemotePlan.walk(distance, hauler, true, road, swamp) + Tuning.REMOTE_TURNAROUND_TICKS;
   }
 
+  // RULE: what a source's haulers really carry is measured, and where
+  // that leaves part of what is dug behind, one small hauler sized to
+  // the rest is added. The plan counts a round trip as the walk both
+  // ways plus a few ticks; a real one has the loading, the hand-over at
+  // home, the border and the road mended on the way. (Seen live: a
+  // paved source 70 tiles off, one hauler of 1,400 planned to carry 9.5
+  // of the 10 a tick dug. It made a round every 190 ticks, 7.3 a tick,
+  // and the rest filled the container and lay on the ground.)
+  //   dug: energy a tick the miner digs
+  //   carried: energy the haulers it has hold between them
+  //   round: ticks one of them really takes for a round trip
+  //   most: the most energy a hauler body may cost here
+  // Returns the energy of the extra hauler's body, or 0 for none.
+  static extraHauler(dug: number, carried: number, round: number, most: number): number {
+    if (!(round > 0)) return 0;
+    const rest = dug - carried / round;
+    if (rest < Tuning.REMOTE_EXTRA_HAULER_MIN) return 0;
+    // Sets of two CARRY and a MOVE: 100 carried for 150 energy.
+    const sets = Math.min(Math.max(1, Math.round((rest * round) / 100)), Math.floor(most / 150));
+    if (sets < 1) return 0;
+    const gain = Math.min(rest, (sets * 100) / round) * CREEP_LIFE_TIME;
+    return gain >= sets * 150 * Tuning.REMOTE_HAULER_MORE_RETURN * Tuning.REMOTE_EXTRA_HAULER_PLACE ? sets * 150 : 0;
+  }
+
+  // The measured round trip, smoothed: a trip with a long wait in it
+  // (a closed room, a fight) is left out.
+  static lap(before: number | undefined, ticks: number): number | undefined {
+    if (ticks < Tuning.REMOTE_LAP_MIN_TICKS || ticks > Tuning.REMOTE_LAP_MAX_TICKS) return before;
+    return before === undefined ? ticks : Math.round(before * 0.7 + ticks * 0.3);
+  }
+
   // Whether a hauler standing at home has enough life left to fetch one
   // more load. One that has not would die on the way and leave its load
   // on the ground in another room.

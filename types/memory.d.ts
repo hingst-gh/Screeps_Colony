@@ -61,6 +61,7 @@ interface CreepMemory {
   reach?: { id: string; ok: boolean; t: number }; // guards: whether the target can be walked to inside the room, and when that was looked at
   waited?: number; // remote haulers: ticks spent beside the source holding part of a load
   had?: number; // remote haulers: energy carried last tick, to count what they hand in
+  lapAt?: number; // remote haulers: the tick it last emptied at home, to measure a round trip
   dep?: { id: string; room: string; x: number; y: number; n: number }; // deposit harvesters: the deposit they work, and its distance in rooms
   job?: { f: string; t: string; r: string; n: number }; // keepers: the move in hand (from, to, resource, amount)
   siege?: string; // siege creeps: the room they are sent against
@@ -218,6 +219,7 @@ interface RemoteSourceMemory {
   capacity: number; // energy it holds each refill
   distance: number; // estimated tiles from the colony's spawn
   haulers: number; // haulers kept on it, besides its one miner
+  hmax?: number; // the most energy the body of its hauler beside the road hauler may cost: a small one for what the road hauler leaves behind
   ratio: number; // ongoing return: energy expected home in a miner's life, divided by crew cost plus upkeep
   road?: RemoteRoadMemory;
   swamp?: number; // tiles of its route that are swamp with no road on them

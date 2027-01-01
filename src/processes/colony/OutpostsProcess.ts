@@ -489,6 +489,18 @@ export class OutpostsProcess extends ColonyChild {
       if (ok && left === 0) {
         const paver = roadHaulerBody.length > 0 ? RemotePlan.estimate(c.distance, c.capacity, miner, roadHaulerBody, { ...plain, road: { plain: tiles.length - swamp(tiles), swamp: swamp(tiles) } }).haulers : 0;
         memory.haulers = Math.max(withRoad.haulers, paver);
+        // One small hauler more where the road hauler alone is seen to
+        // leave part of what is dug behind (RemotePlan.extraHauler).
+        const lapTicks = (this.state.laps as Record<string, number> | undefined)?.[c.id];
+        if (memory.haulers === 1 && paver === 1 && lapTicks !== undefined) {
+          const extra = RemotePlan.extraHauler(withRoad.dug, roadHaulerBody.filter((p) => p === "carry").length * 50, lapTicks, Bodies.cost(haulerBody));
+          // Kept for a while after the need is gone, like every hauler count.
+          const size = extra > 0 ? extra : current.find((s) => s.id === c.id)?.hmax;
+          if (size !== undefined && this.steady(`x:${c.id}`, extra > 0 ? 2 : 1) === 2) {
+            memory.haulers = 2;
+            memory.hmax = size;
+          }
+        }
       }
       return memory;
     });
@@ -668,6 +680,7 @@ export class OutpostsProcess extends ColonyChild {
         role: "remoteHauler",
         kind: "hauler",
         want: source.haulers - paver,
+        max: source.hmax,
         // RULE: a source that is being dug and has no hauler left that
         // still counts gets its first one before builders and
         // reservers. (Seen live: three sources' haulers aged out one
@@ -713,6 +726,16 @@ export class OutpostsProcess extends ColonyChild {
       const handedIn = (creep.memory.had ?? 0) - carried;
       if (handedIn > 0 && creep.room.name === home && creep.memory.src) {
         SpawnLedger.delivered(ColonyStore.ledger(home), `remote:${creep.memory.src}`, handedIn);
+        // The round trip as it really is, from one emptying at home to
+        // the next (RemotePlan.lap).
+        if (carried === 0) {
+          const laps = ((this.state.laps as Record<string, number> | undefined) ??= {});
+          if (creep.memory.lapAt !== undefined) {
+            const lap = RemotePlan.lap(laps[creep.memory.src], Game.time - creep.memory.lapAt);
+            if (lap !== undefined) laps[creep.memory.src] = lap;
+          }
+          creep.memory.lapAt = Game.time;
+        }
       }
       creep.memory.had = carried;
     }
@@ -1315,7 +1338,11 @@ export class OutpostsProcess extends ColonyChild {
           `  Road: kept because it was started. With it the return is ${road.with.toFixed(1)}, lower than without, but a started road is finished and mended while the source is worked. ` +
             (road.left === 0 ? "It is built." : `${road.left} energy still to build${road.build ? ", being built now" : ""}.`),
         );
-      } else if (road.left === 0) lines.push(`  Road: built. Return with it ${road.with.toFixed(1)}; the crew is sized for the faster trip.`);
+      } else if (road.left === 0) {
+        lines.push(`  Road: built. Return with it ${road.with.toFixed(1)}; the crew is sized for the faster trip.`);
+        const lapTicks = (this.state.laps as Record<string, number> | undefined)?.[s.id];
+        if (lapTicks !== undefined) lines.push(`  A round trip is measured at ${lapTicks} ticks.${s.hmax ? ` The road hauler leaves part of what is dug behind, so one small hauler of ${s.hmax} energy is added.` : ""}`);
+      }
       else {
         const place = order.indexOf(s.id) + 1;
         lines.push(
