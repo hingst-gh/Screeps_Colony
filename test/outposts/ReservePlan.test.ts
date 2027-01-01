@@ -52,7 +52,19 @@ describe("whether to reserve a room", () => {
   it("asks a lower return while the spawn has time to spare, and a little less to keep a reserved room", () => {
     expect(ReservePlan.need(0.05, false)).toBe(Tuning.REMOTE_MIN_RETURN);
     expect(ReservePlan.need(0.25, false)).toBe(Tuning.RESERVE_MIN_RETURN_IDLE);
-    expect(ReservePlan.need(0.05, true)).toBeCloseTo(Tuning.REMOTE_MIN_RETURN * Tuning.RESERVE_KEEP_FACTOR);
+    // A reserved room keeps the lower bar while the spawn is not
+    // overbooked: its own reserver and larger crew use up the spare
+    // time the decision was made with. (Seen: decided at 1.3, dropped
+    // as "under the 1.5 needed", decided again.)
+    expect(ReservePlan.need(0.05, true)).toBeCloseTo(Tuning.RESERVE_MIN_RETURN_IDLE * Tuning.RESERVE_KEEP_FACTOR);
+    expect(1.3).toBeGreaterThanOrEqual(ReservePlan.need(0.05, true));
+    expect(ReservePlan.need(-0.05, true)).toBeCloseTo(Tuning.REMOTE_MIN_RETURN * Tuning.RESERVE_KEEP_FACTOR);
     expect(ReservePlan.need(0.25, true)).toBeGreaterThan(1);
+  });
+
+  it("lets a decision to reserve stand for a reserver's life", () => {
+    expect(ReservePlan.held(undefined, 5000)).toBe(false);
+    expect(ReservePlan.held(5000, 5000 + Tuning.RESERVE_DECISION_HOLD_TICKS - 1)).toBe(true);
+    expect(ReservePlan.held(5000, 5000 + Tuning.RESERVE_DECISION_HOLD_TICKS)).toBe(false);
   });
 });

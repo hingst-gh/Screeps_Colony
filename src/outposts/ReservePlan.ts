@@ -62,9 +62,26 @@ export class ReservePlan {
   // from 14.3 to 8.3 a tick.)
   //   idle: share of the spawns' time no standing wish needs
   //   reserved: is the room reserved by this plan already?
+  // RULE: a room reserved already is judged by the lower bar for as
+  // long as the spawn is not overbooked, not only while a fifth of its
+  // time is free. The reserver and the larger crew the decision orders
+  // use up that free time themselves, so the decision undid itself:
+  // reserve at 1.3 with time to spare, then "under the 1.5 needed"
+  // once the crew was counted, then reserve again. (Seen in a season
+  // room: five reservers made in 1,700 ticks for one room, each sent
+  // home with life left; the room was reserved in 1 of 16 samples.)
   static need(idle: number, reserved: boolean): number {
-    const bar = idle >= Tuning.RESERVE_IDLE_SPAWN_SHARE ? Tuning.RESERVE_MIN_RETURN_IDLE : Tuning.REMOTE_MIN_RETURN;
+    const spare = reserved ? idle >= 0 : idle >= Tuning.RESERVE_IDLE_SPAWN_SHARE;
+    const bar = spare ? Tuning.RESERVE_MIN_RETURN_IDLE : Tuning.REMOTE_MIN_RETURN;
     return reserved ? bar * Tuning.RESERVE_KEEP_FACTOR : bar;
+  }
+
+  // RULE: a decision to reserve stands for a reserver's life and the
+  // walk, whatever the sums say in between: the reserver is paid for
+  // by then. Only a reason other than the return ends it sooner.
+  //   at: the tick the room was decided to be reserved
+  static held(at: number | undefined, now: number): boolean {
+    return at !== undefined && now - at < Tuning.RESERVE_DECISION_HOLD_TICKS;
   }
 
   // Whether to order a reserver now.
