@@ -1167,6 +1167,13 @@ their share of both. One room with 45,000 stored against a reserve of
 40,500 had one builder on its labs and its line rose 47 hits a tick
 where 87 were needed.
 
+The same holds once nothing is left to build. A room with no sites
+gets one builder for mending, but with ramparts under their goal and
+storage over the reserve it keeps its usual two: the energy is there
+and the line is what it is for. The same room, its labs done, had
+59,419 stored, one builder, and its line rose 50 hits a tick where 87
+were needed (change note 0259).
+
 When no tile was set aside and every tile beside storage is built on, the
 terminal takes the old drop-off tile, which also touches storage. If the
 old drop-off container still stands there it is taken down first: with
@@ -1743,7 +1750,9 @@ towers cannot hold (or no tower). `explain("Defense W24S27")` shows it.
   times the usual goal once the room is open to every player, or will
   be within 21 days (a novice or respawn area's walls come down on a
   date the game's map gives), and storage holds 40,000 energy; it goes
-  on down to 25,000. One builder does it and nothing else waits for it.
+  on down to 25,000. One builder does it, two while nothing else is
+  left to build and storage is over the reserve, and nothing else
+  waits for it.
   Against a boosted squad only wall hits buy time. `explain("Walls
   ROOM")` says when the higher goal is in force.
 - **A lookout stands next door at war.** A creep of one MOVE part waits

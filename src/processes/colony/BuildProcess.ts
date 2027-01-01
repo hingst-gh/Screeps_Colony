@@ -92,7 +92,16 @@ export class BuildProcess extends ColonyChild {
       const unused = view.storage ? 0 : view.containers.reduce((sum, c) => sum + c.store[RESOURCE_ENERGY], 0);
       const extra = sites.length > 0 ? Math.min(Tuning.BUILDERS_SPARE_MAX - Tuning.BUILDERS, Math.floor(unused / Tuning.BUILDER_PER_SPARE)) : 0;
       this.state.extra = extra;
-      const wanted = siege && !((view.room.controller?.safeMode ?? 0) > 0)
+      // RULE: with nothing left to build, ramparts under their goal and
+      // storage over the reserve kept for now, the usual two builders
+      // stay: the energy is there and the line is what it is for.
+      // (Seen live: no sites, 59,419 stored against a reserve of
+      // 40,500, one builder, and the line rose 50 hits a tick where 87
+      // were needed.)
+      const spare = view.storage !== undefined && this.colony.reserveFrom?.now !== undefined && view.storage.store[RESOURCE_ENERGY] >= this.colony.reserveFrom.now;
+      const raising = sites.length === 0 && weakRamparts > 0 && spare && view.room.energyCapacityAvailable >= Tuning.SMALL_ROOM_CAPACITY;
+      this.state.raising = raising ? true : undefined;
+      const wanted = raising && !siege && !war ? Tuning.BUILDERS : siege && !((view.room.controller?.safeMode ?? 0) > 0)
         ? view.storage && view.storage.store[RESOURCE_ENERGY] < Tuning.SIEGE_STORAGE_FLOOR
           ? Tuning.SIEGE_BUILDERS_LOW
           : Tuning.SIEGE_BUILDERS
@@ -142,7 +151,7 @@ export class BuildProcess extends ColonyChild {
             : sites.length > 0
             ? `${sites.length} construction sites to build` + (extra > 0 ? `, and ${extra} more builders because ${unused} energy lies unused in the containers` : "")
             : weakRamparts > 0
-              ? `${weakRamparts} ramparts below their goal${war ? " (raised: at war)" : ""}`
+              ? `${weakRamparts} ramparts below their goal${war ? " (raised: at war)" : ""}${raising ? "; storage is over the reserve, so the usual number of builders raises them" : ""}`
               : `${worn} roads or containers need mending`,
       });
     }
