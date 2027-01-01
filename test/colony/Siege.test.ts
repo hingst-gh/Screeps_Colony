@@ -496,6 +496,26 @@ describe("falling back to the core", () => {
     expect(Math.max(Math.abs(d.pos.x - tower.pos.x), Math.abs(d.pos.y - tower.pos.y))).toBeLessThanOrEqual(2);
   });
 
+  it("puts the close fighters beside one wall-breaker together, not one on each", () => {
+    const { sim, kernel } = room();
+    for (let y = 12; y <= 38; y++) sim.addStructure("rampart", 32, y, 0).hits = 50000;
+    run(sim, kernel, 2);
+    const wreckers = [18, 25, 32].map((y, i) => {
+      const w = sim.addCreep(`wrecker${i}`, ["work", "work", "work", "work", "work", "move"], 33, y, "Raider");
+      w.hitsMax = w.hits = 100000;
+      return w;
+    });
+    const ours = [18, 25, 32].map((y, i) => {
+      const d = sim.addCreep(`d${i}`, ["attack", "attack", "move", "move"], 31, y);
+      d.memory = { role: "defender", colony: "W24S27" };
+      return d;
+    });
+    run(sim, kernel, 25);
+    const beside = wreckers.map((w) => ours.filter((d) => Math.max(Math.abs(d.pos.x - w.pos.x), Math.abs(d.pos.y - w.pos.y)) <= 1).length);
+    expect(Math.max(...beside)).toBe(3);
+    for (const d of ours) expect(d.pos.x).toBe(32);
+  });
+
   it("stays on the line against a force our fighters can match", () => {
     const { sim, kernel } = room();
     for (const y of [24, 25, 26]) sim.addStructure("rampart", 32, y, 0).hits = 50000;
