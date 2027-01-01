@@ -1441,6 +1441,11 @@ export const Tuning = {
   // A walk from the border to the first wall longer than this, under
   // towers, is made in file: nobody steps away from the creep behind.
   SIEGE_LONG_WALK: 8,
+  // And the most tower fire, summed over the tiles of the walk from the
+  // border to a wall, for that wall to be chosen at all. Practice
+  // sieges that lost creeps on the walk had about 19,000; the longest
+  // walks of sieges won in the test worlds have 13,000.
+  SIEGE_APPROACH_FIRE: 15000,
   // The walk is not made when the creep the towers pick would lose
   // more than this share of the weakest body's hits on the way.
   SIEGE_WALK_ON_HITS: 0.5,

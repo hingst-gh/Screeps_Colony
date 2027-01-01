@@ -860,6 +860,17 @@ export class SiegeProcess extends Process {
         out[Number(side)] = undefined;
         continue;
       }
+      // A long walk under heavy fire has not been held together yet: in
+      // eighteen practice sieges of thirty tiles past two towers the
+      // file broke somewhere on the way every time, and whoever fell
+      // behind died with a third of the healing or none. The measure is
+      // the tower fire summed over the tiles of the walk; the limit lies
+      // above every walk the test worlds' sieges make and below that one.
+      const summed = fire.reduce((sum, f) => sum + f, 0);
+      if (summed > Tuning.SIEGE_APPROACH_FIRE) {
+        out[Number(side)] = `the walk to the wall at ${entry.x},${entry.y} is ${fire.length} tiles under tower fire of up to ${Math.round(Math.max(...fire))} a tick, ${Math.round(summed)} summed over the way; a squad has not yet held together through more than ${Tuning.SIEGE_APPROACH_FIRE}`;
+        continue;
+      }
       const lost = fire.reduce((sum, f) => sum + Math.max(0, soak(f + (map.shots ?? 0)) - inFile), 0);
       out[Number(side)] = lost <= hits * Tuning.SIEGE_WALK_ON_HITS ? undefined : `the walk to the wall at ${entry.x},${entry.y} is ${fire.length} tiles under up to ${Math.round(Math.max(...fire))} damage a tick; in file the ${healers} healers mend ${Math.round(inFile)}, so one creep would lose about ${Math.round(lost)} hits on the way`;
     }
@@ -1377,7 +1388,19 @@ export class SiegeProcess extends Process {
         if (heals && c.hits < c.hitsMax * 0.9) {
           if (onEdge) c.moveTo(new RoomPosition(25, 25, a.next), { range: 15, maxRooms: 1 });
         } else if (beside && !onEdge) c.moveTo(new RoomPosition(mirror.x, mirror.y, a.next), { range: 0, maxRooms: 1 });
-        else c.moveTo(new RoomPosition(inner.x, inner.y, a.next), { range: 0, maxRooms: 1, costCallback: offEdges });
+        else {
+          // The step itself is checked as well: five more probes were
+          // carried over from the border row in practice.
+          const to = new RoomPosition(inner.x, inner.y, a.next);
+          const step = typeof c.room.findPath === "function" ? c.room.findPath(c.pos, to, { range: 0, maxRooms: 1, costCallback: offEdges })[0] : undefined;
+          if (!step) c.moveTo(to, { range: 0, maxRooms: 1, costCallback: offEdges });
+          else if (step.x >= 1 && step.x <= 48 && step.y >= 1 && step.y <= 48) c.move(step.direction);
+          else {
+            const x = Math.max(1, Math.min(48, step.x));
+            const y = Math.max(1, Math.min(48, step.y));
+            if (x !== c.pos.x || y !== c.pos.y) c.move(c.pos.getDirectionTo(x, y));
+          }
+        }
       } else if (c.pos.roomName === room) {
         delete c.memory.task;
         // Over at the wrong tile: standing still, the border takes it
