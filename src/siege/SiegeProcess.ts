@@ -1901,7 +1901,21 @@ export class SiegeProcess extends Process {
       const offered = apart(vital.length > 0 ? vital : entries);
       // On entering, the wall the crossing was chosen for comes first.
       const aimed = !op.plan && op.aim ? offered.find((e) => e.x === op.aim!.x && e.y === op.aim!.y) ?? entries.find((e) => e.x === op.aim!.x && e.y === op.aim!.y) : undefined;
-      const chosen = EntryScore.choose(aimed ? [aimed, ...offered.filter((e) => e !== aimed)] : offered);
+      let list = aimed ? [aimed, ...offered.filter((e) => e !== aimed)] : offered;
+      // On entering, only a wall the squad can walk to from where it
+      // stands. With none, it goes home instead of standing there. (The
+      // wall planned for is only what the squad is sized by; a practice
+      // squad was handed one in the far corner that cannot be walked to
+      // from its border, and stood 700 ticks in the entrance. Refusing
+      // such sieges beforehand was tried: it also stopped sieges that
+      // work, where the squad takes the wall nearest its own border.)
+      const lead = fighters.find((c) => c.pos.roomName === room && c.pos.x > 0 && c.pos.x < 49 && c.pos.y > 0 && c.pos.y < 49);
+      if (!op.plan && !op.shoot && lead && (op.fallen ?? 0) === 0) {
+        const at = list.slice(0, Tuning.SIEGE_APPROACH_CHOICES).findIndex((e) => EntryScore.walkIn(facts.map, e.stand, { x: lead.pos.x, y: lead.pos.y }).length > 0);
+        if (at < 0 && list.length > 0) return this.set(room, op, "leave", `no wall can be walked to from ${lead.pos.x},${lead.pos.y}, where the squad came in`);
+        if (at > 0) list = list.slice(at);
+      }
+      const chosen = EntryScore.choose(list);
       if (!chosen.best) return this.set(room, op, "leave", "nothing more can be reached");
       let widening = false;
       let best: Entry = chosen.best;
@@ -2015,6 +2029,11 @@ export class SiegeProcess extends Process {
       return;
     }
     if (op.brain!.way >= op.plan.ways.length) op.brain!.way = 0;
+    // A wrecker the border has carried back out is still of the squad.
+    // (A practice squad's only wrecker stood on an exit tile because the
+    // row inside was full; the squad counted none and went home whole.)
+    if (fighters.some((c) => c.pos.roomName !== room && (c.ticksToLive ?? 0) > 100 && c.body.some((p) => p.type === WORK && p.hits > 0) && Game.map.getRoomLinearDistance(c.pos.roomName, room) <= 1 && (c.pos.x <= 1 || c.pos.x >= 48 || c.pos.y <= 1 || c.pos.y >= 48))) op.plan.more = true;
+    else delete op.plan.more;
     const orders = SquadBrain.policy(op.plan, op.brain!)(battle, 1);
     if (op.widening && !op.brain!.retreating) SiegeProcess.holdAtWall(orders, op.plan);
     SiegeAdapter.applyAll(active, orders, op.plan.shoot ? EntryScore.safeGround(facts.map) : undefined);

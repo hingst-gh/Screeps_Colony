@@ -1455,6 +1455,9 @@ export const Tuning = {
   // the same when the border to cross is chosen, and how many are tried.
   SIEGE_DOOR_COST_SLACK: 1.3,
   SIEGE_DOOR_CHOICES: 6,
+  // How many walls, cheapest first, a squad that has come in looks
+  // through for one it can walk to from where it stands.
+  SIEGE_APPROACH_CHOICES: 20,
   // After a wall has fallen, a next wall up to this many tiles away is
   // gone for without judging the walk.
   // Time to close up is given only to a struck creep with at least

@@ -696,7 +696,7 @@ tiles from a rampart. Only where no tower fires, and without boosts only
 against low walls. Still not built: filing through the gap under tower
 fire, and moving as a two by two block.
 
-### What the practice matches against our own rooms changed (changes 195 to 249)
+### What the practice matches against our own rooms changed (changes 195 to 253)
 
 Since December 27 the bot besieges its own level 5 and level 6 rooms in
 the Sim Lab, from a level 8 home. Each replay showed one fault, and each
@@ -797,6 +797,11 @@ change below answers one:
   creeps on the walk there. The walk from the border is now judged
   first, and such a wall is not chosen. Border probes no longer cross
   at the wrong tile.
+- **253:** in a room whose entrance is a pocket closed by ramparts,
+  squads stood in the pocket for up to 700 ticks and lost one to six
+  creeps. On entering, a squad now takes the first wall it can walk
+  to from where it stands, and goes home whole if there is none. A
+  wrecker the border carried back out still counts as a wrecker.
 
 Where this stands: against the level 5 room an unboosted siege is
 refused before any creep is made. A boosted one breaks the first wall
