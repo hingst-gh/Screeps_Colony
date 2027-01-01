@@ -125,6 +125,16 @@ describe("buying", () => {
   });
   it("buys no more than the budget pays for", () => {
     expect(MarketPlan.bestBuy(orders, 2000, 10000, cost, 115, 20, 10500)).toMatchObject({ id: "fair", amount: 100 });
+    // Seen live: energy at 163 credits shut out every seller but the
+    // nearest. With a limit on the send the cap is on the price alone.
+    const z = [
+      { id: "near", price: 33, amount: 5000, roomName: "near" },
+      { id: "mid", price: 28.6, amount: 5000, roomName: "mid" },
+      { id: "far", price: 27.8, amount: 5000, roomName: "far" },
+    ];
+    const send = (amount: number, room: string): number => Math.ceil(amount * (room === "near" ? 0.05 : room === "mid" ? 0.35 : 1.2));
+    expect(MarketPlan.bestBuy(z, 3000, 10000, send, 31.4, 163, 1e9)).toBeUndefined();
+    expect(MarketPlan.bestBuy(z, 3000, 10000, send, 31.4, 163, 1e9, 1)).toMatchObject({ id: "mid", amount: 3000, energy: 1050 });
   });
   it("has no budget at or under the credit reserve, and a fifth of what is above it", () => {
     expect(MarketPlan.budget(10000, s)).toBe(0);
