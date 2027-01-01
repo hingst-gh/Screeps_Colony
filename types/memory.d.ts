@@ -247,6 +247,7 @@ interface OutpostMemory {
 // Whether reserving an outpost room pays, and what the reserver needs to know.
 interface ReserveMemory {
   stand?: boolean; // one CLAIM part: a reserver stands there the whole time
+  at?: number; // the tick it was decided to reserve the room (the decision stands for a while)
   ok: boolean; // the extra energy is worth the extra cost
   ratio: number; // extra energy home divided by extra cost, one decimal
   need?: number; // the return asked for when this was judged (lower while the spawn has time to spare)

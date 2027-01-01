@@ -470,6 +470,18 @@ time. While a fifth or more of the spawns' time is unused the bar is 1.2
 down to nine tenths of the bar, so it does not flip between reserved and
 not. `explain("Reserve ROOM")` names the bar that applied.
 
+Two more rules keep the decision from undoing itself (change note
+0260). A room reserved already keeps the lower bar for as long as the
+spawn is not overbooked, not only while a fifth of its time is free:
+the reserver and the larger crew the decision orders use up that free
+time themselves. And a decision to reserve stands for 1,500 ticks
+whatever the sums say in between, since the reserver is paid for by
+then; only a reason other than the return (a partner digging there,
+no source worked) ends it sooner. Before, a season room decided to
+reserve at 1.3, dropped the room as "under the 1.5 needed" once the
+crew was counted, and decided again: five reservers in 1,700 ticks,
+each sent home with life left, the room reserved in 1 of 16 looks.
+
 Before the spawn has 1,300 capacity (level 3), one CLAIM part can still
 hold a room: it keeps pace with the countdown, so the room stays
 reserved as long as a reserver stands at the controller. Where that

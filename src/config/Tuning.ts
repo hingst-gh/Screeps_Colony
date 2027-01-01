@@ -548,6 +548,8 @@ export const Tuning = {
   RESERVE_IDLE_SPAWN_SHARE: 0.2,
   RESERVE_MIN_RETURN_IDLE: 1.2,
   RESERVE_KEEP_FACTOR: 0.9,
+  // A decision to reserve a room stands at least this long.
+  RESERVE_DECISION_HOLD_TICKS: 1500,
   // A source in use is given up for one not in use only when the new
   // one's forecast return is this many times better. Its crew moves
   // over; a source whose road has been started is never given up so.

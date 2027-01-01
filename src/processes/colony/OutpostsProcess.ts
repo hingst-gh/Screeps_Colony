@@ -556,9 +556,13 @@ export class OutpostsProcess extends ColonyChild {
         // A reservation would shut out the player we share the room with.
         const partner = sources.find((s) => s.room === room && s.shared)?.shared;
         if (partner) verdict = { ...verdict, ok: false, why: `${partner} digs there too, and a reservation would shut them out` };
+        // A decision to reserve stands for a while (ReservePlan.held).
+        const since = before[room]?.ok ? before[room].at ?? Game.time : undefined;
+        if (!verdict.ok && !verdict.why && ReservePlan.held(since, Game.time)) verdict = { ...verdict, ok: true };
         reserve[room] = { ok: verdict.ok, ratio: Math.round(verdict.ratio * 10) / 10, need: Math.round(need * 100) / 100, distance, cycle: Math.round(verdict.cycle), x: ctrl.x, y: ctrl.y };
         if (verdict.why) reserve[room].why = verdict.why;
         if (verdict.stand) reserve[room].stand = true;
+        if (verdict.ok) reserve[room].at = since ?? Game.time;
         if (verdict.ok && !before[room]?.ok) {
           this.decide(`Decided to reserve ${room}: its sources would bring ${verdict.ratio.toFixed(1)} times the extra cost in extra energy`);
         }
