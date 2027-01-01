@@ -797,6 +797,11 @@ change below answers one:
   creeps on the walk there. The walk from the border is now judged
   first, and such a wall is not chosen. Border probes no longer cross
   at the wrong tile.
+- **NNN:** in a room whose entrance is a pocket closed by ramparts,
+  squads stood in the pocket for up to 700 ticks and lost one to six
+  creeps. On entering, a squad now takes the first wall it can walk
+  to from where it stands, and goes home whole if there is none. A
+  wrecker the border carried back out still counts as a wrecker.
 
 Where this stands: against the level 5 room an unboosted siege is
 refused before any creep is made. A boosted one breaks the first wall
