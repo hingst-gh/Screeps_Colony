@@ -341,7 +341,7 @@ The reason: at sources past about 65 tiles the second hauler cost 1.5
 energy a tick and brought 0.5. Such a source runs with one hauler less
 and leaves a little in its container.
 
-**A small hauler for what is left behind** (change 0249). The plan
+**A small hauler for what is left behind** (change 0250). The plan
 counts a round trip as the walk both ways plus ten ticks. A real one
 also has the loading, the hand-over at home, the border and the road
 mended on the way. So each remote hauler's round trip is measured,

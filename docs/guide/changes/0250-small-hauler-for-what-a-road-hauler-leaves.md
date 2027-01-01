@@ -1,4 +1,4 @@
-# 0249: Round trips are measured, and a small hauler takes what is left
+# 0250: Round trips are measured, and a small hauler takes what is left
 
 ## What was seen
 
