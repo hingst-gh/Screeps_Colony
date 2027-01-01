@@ -211,8 +211,11 @@ export const Tuning = {
   MARKET_ASK_TICKS: 5000,
   // With other players' sell orders in sight, ours starts just under
   // the cheapest of at least MARKET_RIVAL_MIN units, never under the
-  // usual price and at most this share of it.
-  MARKET_ASK_MAX: 1.15,
+  // usual price and at most this share of it. It was 1.15: live our
+  // hydrogen then stood at 413.646, the cap, sold within a few ticks
+  // each time, and the cheapest other seller asked 431.292 (1.2 times
+  // the usual price).
+  MARKET_ASK_MAX: 1.3,
   MARKET_RIVAL_MIN: 500,
   MARKET_ORDER_FEE: 0.05,
   MARKET_FEE_SHARE: 0.2,
