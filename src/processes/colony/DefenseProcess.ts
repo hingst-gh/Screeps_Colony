@@ -120,7 +120,10 @@ export class DefenseProcess extends ColonyChild {
     this.runTowers(view, attackers, visitors.length, shielded, support);
     lap("towers");
     if (!shielded) this.runCivilians(view, allowed);
-    else this.state.fleeing = 0;
+    else {
+      this.state.fleeing = 0;
+      this.state.braving = 0;
+    }
     this.considerSafeMode(view, level, attackers);
 
     const summary = `${allowed.length} hostile, ${watched.length} watched`;
@@ -377,7 +380,7 @@ export class DefenseProcess extends ColonyChild {
       [...attackers, ...this.enemyOperators(view.room).map((p) => ({ id: p.id as string, pos: p.pos, hits: p.hits, power: true }))],
       wounded,
       repairs,
-      { shielded, support, prefer: this.markId, healAbove: attackers.length > 0 ? Tuning.TOWER_REPAIR_RESERVE : 0, mended: this.mendedOutside(attackers), last: (this.state.shot as { id: string; at: number } | undefined)?.at === Game.time - 1 ? (this.state.shot as { id: string }).id : undefined },
+      { shielded, support, prefer: this.markId, healAbove: attackers.length > 0 ? Tuning.TOWER_HEAL_FLOOR : 0, mended: this.mendedOutside(attackers), last: (this.state.shot as { id: string; at: number } | undefined)?.at === Game.time - 1 ? (this.state.shot as { id: string }).id : undefined },
     );
     const aimed = orders.find((o) => o.action === "attack")?.target;
     const victim = attackers.find((x) => x.id === aimed);
@@ -429,12 +432,34 @@ export class DefenseProcess extends ColonyChild {
     const cover = fighters.length > 0 ? this.cover(view) : undefined;
     const standing = new Set(view.structures.filter((st) => st.structureType === STRUCTURE_RAMPART && (st as StructureRampart).my).map((st) => st.pos.x * 50 + st.pos.y));
     const closed = cover !== undefined && !fighters.some((h) => cover.has(h.pos.x * 50 + h.pos.y)) && (this.colony.wall?.t ?? []).every((key) => standing.has(key));
+    // Working under the towers' healing. An enemy the towers cannot
+    // kill that stands by the storage would otherwise keep every hauler
+    // and builder away: the spawn, the towers and the masons then get
+    // nothing while the storage is full (Sim Lab, level 5: one ranged
+    // creep and five healers, spawn and towers lost beside 71,000
+    // energy). Towers with nothing to shoot heal, so a worker stays
+    // where they heal more than every armed enemy near it can deal.
+    const idle = (this.state.shot as { at: number } | undefined)?.at !== Game.time;
+    const menders = idle ? view.towers.filter((t) => t.store[RESOURCE_ENERGY] > Tuning.TOWER_HEAL_FLOOR) : [];
+    const mendAt = (pos: RoomPosition): number => menders.reduce((sum, t) => sum + ThreatModel.towerHeal(pos.getRangeTo(t)), 0);
+    const hurtAt = (pos: RoomPosition): number =>
+      fighters.reduce((sum, h) => {
+        const range = pos.getRangeTo(h);
+        if (range > reach + 1) return sum;
+        return sum + Boosts.parts(h.body, RANGED_ATTACK) * 10 + (range <= 3 ? Boosts.parts(h.body, ATTACK) * 30 : 0);
+      }, 0);
+    let braving = 0;
     if (fighters.length > 0) {
       for (const creep of ColonyStore.creeps(this.roomName)) {
         if (creep.spawning || creep.memory.role === "defender" || creep.room.name !== this.roomName) continue;
         const safe = closed && cover!.has(creep.pos.x * 50 + creep.pos.y);
         const near = fighters.find((h) => creep.pos.getRangeTo(h) <= (safe ? (DefenseProcess.count(h, "ranged_attack") > 0 ? 3 : 0) : reach));
         if (!near) continue;
+        if (menders.length > 0 && creep.hits >= Tuning.WORK_UNDER_HEAL_HITS * creep.hitsMax && mendAt(creep.pos) >= Tuning.WORK_UNDER_HEAL_MARGIN * hurtAt(creep.pos)) {
+          braving++;
+          if (creep.memory.task?.t === "flee") delete creep.memory.task;
+          continue;
+        }
         fleeing++;
         if (creep.memory.task?.t === "flee" && creep.memory.task.id === near.id) continue;
         creep.memory.task = { t: "flee", id: near.id, by: this.label, why: `stepping away from ${near.owner.username}'s ${near.name}` };
@@ -453,6 +478,7 @@ export class DefenseProcess extends ColonyChild {
       }
     }
     this.state.fleeing = fleeing;
+    this.state.braving = braving;
   }
 
   // Defenders are made while towers cannot hold the room alone, and a
@@ -839,14 +865,21 @@ export class DefenseProcess extends ColonyChild {
         delete creep.memory.task;
         const reach = isArcher(creep) ? 3 : 1;
         const inReach = allowed.filter((h) => far(h, here) <= reach);
-        if (far(creep, core.pos) > 2) walk(creep, { x: core.pos.x, y: core.pos.y }, 2);
+        // What breaks the building comes first: a fighter with a healer
+        // beside it stood striking the healer while the wall-breaker
+        // two tiles off took the spawn's rampart down (Sim Lab, level
+        // 5). So it goes to the wall-breaker at the building even with
+        // someone else in reach, and strikes it before any other.
+        const breaker = within.filter((h) => DefenseProcess.count(h, "work") > 0 && far(h, core.pos) <= 3).sort((a, b) => far(creep, a.pos) - far(creep, b.pos))[0];
+        if (far(creep, core.pos) > 2 && !(breaker && far(creep, breaker.pos) <= reach)) walk(creep, breaker ? { x: breaker.pos.x, y: breaker.pos.y } : { x: core.pos.x, y: core.pos.y }, breaker ? reach : 2);
+        else if (breaker && far(creep, breaker.pos) > reach) walk(creep, { x: breaker.pos.x, y: breaker.pos.y }, reach);
         else if (inReach.length === 0) {
           // By the building with nobody in reach: step up to the enemy
           // that is at it.
           const at = within.filter((h) => far(h, core.pos) <= 3).sort((a, b) => far(creep, a.pos) - far(creep, b.pos))[0];
           if (at) walk(creep, { x: at.pos.x, y: at.pos.y }, reach);
         }
-        const target = marked(inReach) ?? inReach.sort((a, b) => (support[b.id] ?? 0) - (support[a.id] ?? 0) || a.hits - b.hits)[0];
+        const target = marked(inReach) ?? inReach.sort((a, b) => Number(b.id === breaker?.id) - Number(a.id === breaker?.id) || (support[b.id] ?? 0) - (support[a.id] ?? 0) || a.hits - b.hits)[0];
         if (target) {
           if (isArcher(creep)) {
             if (creep.rangedAttack(target) === OK) support[target.id] = (support[target.id] ?? 0) + DefenseProcess.count(creep, "ranged_attack") * 10;
@@ -1167,6 +1200,7 @@ export class DefenseProcess extends ColonyChild {
       lines.push(`Watching but not firing on: ${watched.join(", ")}. They have not committed a hostile act.`);
     }
     if ((this.state.fleeing as number) > 0) lines.push(`${this.state.fleeing} workers are stepping away from attackers.`);
+    if ((this.state.braving as number) > 0) lines.push(`${this.state.braving} workers stay at work beside an armed enemy: the towers have nothing to shoot and can heal what it can deal to them.`);
     if (this.state.wanted) lines.push(`Asked Spawn ${this.roomName} for ${this.state.wanted} defenders (priority ${Tuning.SPAWN_PRIORITY_DEFENDER}).`);
     lines.push("Fires on: Invaders and Source Keepers always; a player only after they attack our creeps, structures or controller, or stage combat creeps here, and only in our own rooms.");
     lines.push(`Staging means ${Tuning.STAGING_MIN_CREEPS} or more combat creeps with ${Tuning.STAGING_MIN_ROLES} or more roles between them, each staying within ${Tuning.STAGING_AREA} tiles of one spot for ${Tuning.STAGING_TICKS} ticks.`);
