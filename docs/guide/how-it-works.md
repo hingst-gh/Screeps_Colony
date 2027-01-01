@@ -1374,7 +1374,11 @@ each room is doing about each thing it sells or wants.
   sellers that pass, the cheapest with the energy counted at its
   market price wins. Never with credits at or under the
   reserve of 10,000, and one purchase uses at most a fifth of the
-  credits above it. Not while the room is under attack.
+  credits above it. Not while the room is under attack. A mineral is
+  bought only when the labs can use it now: some reaction takes it
+  together with another base mineral, or with a compound the room
+  holds 100 of. In practice this holds back catalyst, the dearest one,
+  which only goes into the last step (change note 0257).
   `market("buy off")` stops all buying; `market("reserve", N)` sets
   the reserve.
 - **Ops.** A room where a power creep works buys ops (what its powers
@@ -2057,6 +2061,11 @@ Three refinements:
   get 15 points more room.
 - **Prediction.** A process is skipped if its usual cost would push the
   tick over its limit, not only when the limit is already passed.
+  Each tick it is skipped, that usual cost is counted 2 % lower. The
+  usual cost is only measured on a run, so without this one very long
+  run (planning a rampart line in a fresh heap cost 94 CPU against a
+  limit of 60) shut a process out for good, with a full bucket. Now it
+  is let in again within about 50 quiet ticks (change note 0257).
 - **Aging.** A process that has waited more than 50 ticks is treated as
   one level more important, so nothing is squeezed out forever. Nothing is
   ever promoted to critical.

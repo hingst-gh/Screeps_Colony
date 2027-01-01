@@ -134,6 +134,19 @@ export class MarketPlan {
     return best;
   }
 
+  // Can the labs use this base mineral now? Yes when some reaction takes
+  // it together with another base mineral, or with a compound the room
+  // holds at least `least` of. Catalyst only goes into the last step, so
+  // it is not wanted before a compound for it to finish is there.
+  static usable(mineral: string, bases: string[], stock: Record<string, number>, recipes: Record<string, [string, string]>, least: number): boolean {
+    for (const [a, b] of Object.values(recipes)) {
+      const other = a === mineral ? b : b === mineral ? a : undefined;
+      if (other === undefined) continue;
+      if (bases.includes(other) || (stock[other] ?? 0) >= least) return true;
+    }
+    return false;
+  }
+
   // The cheapest sell order to buy from: price plus the energy the send
   // costs us. Nothing above `maxPrice` a unit; no more than `budget`
   // credits; no more than the terminal's energy can fetch.

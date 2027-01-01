@@ -16,6 +16,17 @@ export class Profiler {
     this.lasts.set(pid, cost);
   }
 
+  // A process that was refused for its cost: the cost it is expected to
+  // have fades a little. Without this the average of a process that
+  // once ran very long stood for ever, since it only moves on a run,
+  // and the process was never let in again (seen live: one run of 94
+  // CPU in a cold heap against a limit of 60 shut a rampart planner out
+  // for 2,487 ticks with a full bucket).
+  fade(pid: number): void {
+    const previous = this.averages.get(pid);
+    if (previous !== undefined) this.averages.set(pid, previous * (1 - Tuning.PROFILER_FADE));
+  }
+
   average(pid: number): number {
     return this.averages.get(pid) ?? 0;
   }

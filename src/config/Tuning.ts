@@ -38,6 +38,11 @@ export const Tuning = {
   AGING_TICKS: 50,
   // Weight of the newest sample in each process's average CPU cost.
   PROFILER_ALPHA: 0.3,
+  // Each tick a process is refused, the cost it is expected to have
+  // falls by this share, so one very long run cannot shut it out for
+  // good: from twice the limit it is let in again after about 50 ticks
+  // of an otherwise quiet tick.
+  PROFILER_FADE: 0.02,
 
   // --- Fault handling -----------------------------------------------------
   // After this many crashes in a row a process is restarted with empty state.
