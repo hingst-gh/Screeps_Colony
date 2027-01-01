@@ -1068,6 +1068,16 @@ falls into the container, and haulers fetch that as before. The source's
 link sends to the controller's link while that has room, and otherwise
 to the link beside storage, which haulers empty into storage.
 
+While storage is under the level kept back in quiet times (the same
+line under which haulers stop filling the upgraders' container),
+nothing goes to the controller's link: the sources' links send to the
+link beside storage and haulers put it in storage. Otherwise the
+links fed the controller past an empty storage, and the rule that
+keeps a first reserve did not hold in a room with links at its
+sources. Seen in a season room: storage at 0, builders empty, one
+large upgrader taking the whole surplus. The rule is off while the
+controller is close to losing its level (change note 0258).
+
 No hauler is counted for a source whose link is in use. In use means
 the link beside storage stands and a miner with CARRY is at the source;
 until then the haulers stay (change 0182).
@@ -1225,8 +1235,8 @@ energy, before the first creep comes, and held for at most 1,500 ticks
 (change note 0214). While boosts wait the keeper is ordered at spawn
 priority 47 instead of 35 (94 for defenders under attack), and every
 compound gets a first load before any lab is topped up (note 0217). Under attack the room's own defenders are boosted
-with what it holds (change note 0054). Minerals are never bought; other rooms of ours
-send what this room does not dig (next section). Details and limits:
+with what it holds (change note 0054). Other rooms of ours
+send what this room does not dig (next section), and what none of them digs is bought within the market's limits (see "What it buys"). Details and limits:
 change note 0051.
 
 **Ready before the fight.** While the room is on alert (an enemy is

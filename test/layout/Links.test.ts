@@ -47,3 +47,19 @@ describe("the controller's link", () => {
     expect(Placement.controllerLinkSpot(controller, { x: 10, y: 25 }, cell, cell)).toBeUndefined();
   });
 });
+
+describe("the controller's link while storage is low", () => {
+  it("gets nothing while storage is under the saving line, unless the controller is close to losing its level", async () => {
+    const { LinkProcess } = await import("../../src/processes/colony/LinkProcess");
+    const { SiegePlan } = await import("../../src/defense/SiegePlan");
+    const line = SiegePlan.savingLine(2500);
+    expect(line).toBeGreaterThan(0);
+    // Seen in the season room: storage at 0 with a reserve of 2,500 kept.
+    expect(LinkProcess.saving(0, 2500, 100000, 6)).toBe(true);
+    expect(LinkProcess.saving(line - 1, 2500, 100000, 6)).toBe(true);
+    expect(LinkProcess.saving(line, 2500, 100000, 6)).toBe(false);
+    expect(LinkProcess.saving(0, 2500, 1000, 6)).toBe(false);
+    expect(LinkProcess.saving(undefined, 2500, 100000, 6)).toBe(false);
+    expect(LinkProcess.saving(0, undefined, 100000, 6)).toBe(false);
+  });
+});

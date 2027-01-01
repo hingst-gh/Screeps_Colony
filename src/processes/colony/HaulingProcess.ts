@@ -347,7 +347,7 @@ export class HaulingProcess extends ColonyChild {
     // what the controller's link will take from it: into storage.
     const hubLink = view.storage && view.sourceLinks.length > 0 ? view.hubLink : undefined;
     if (hubLink && view.storage) {
-      const onward = view.controllerLink && !kept ? view.controllerLink.store.getFreeCapacity(RESOURCE_ENERGY) : 0;
+      const onward = view.controllerLink && !kept && !saving ? view.controllerLink.store.getFreeCapacity(RESOURCE_ENERGY) : 0;
       const surplus = hubLink.store[RESOURCE_ENERGY] - onward - view.reserved(hubLink.id);
       if (surplus >= Tuning.LINK_UNLOAD_MIN) {
         supplies.push({ id: hubLink.id, pos: hubLink.pos, available: surplus, decays: false });
