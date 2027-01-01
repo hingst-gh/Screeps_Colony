@@ -696,7 +696,7 @@ tiles from a rampart. Only where no tower fires, and without boosts only
 against low walls. Still not built: filing through the gap under tower
 fire, and moving as a two by two block.
 
-### What the practice matches against our own rooms changed (changes 195 to 224)
+### What the practice matches against our own rooms changed (changes 195 to 248)
 
 Since December 27 the bot besieges its own level 5 and level 6 rooms in
 the Sim Lab, from a level 8 home. Each replay showed one fault, and each
@@ -792,6 +792,11 @@ change below answers one:
   five healers, does not gather out of their reach, and leaves in a
   strict order. Two wins in four runs; what is still lost is single
   creeps that leave the group.
+- **248:** with a strong gate the planner chose a wall behind the
+  base, twelve times of twelve, and the squad lost four to eight
+  creeps on the walk there. The walk from the border is now judged
+  first, and such a wall is not chosen. Border probes no longer cross
+  at the wrong tile.
 
 Where this stands: against the level 5 room an unboosted siege is
 refused before any creep is made. A boosted one breaks the first wall
