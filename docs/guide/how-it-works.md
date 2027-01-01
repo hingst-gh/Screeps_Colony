@@ -1366,8 +1366,13 @@ each room is doing about each thing it sells or wants.
   doing so once 10,000 credits are earned.
 - **What it buys.** Only base minerals a room's labs hold less than
   1,000 of, which the room does not dig and no other room of ours can
-  send. Only from sell orders at 115% of the usual price or less,
-  energy for the send counted in. Never with credits at or under the
+  send. Only from sell orders at 115% of the usual price or less, and
+  only where the send costs at most 1 energy a unit. The energy is not
+  added to the price: energy trades at about 160 credits, so counting
+  it made a mineral at 28 from a seller a dozen rooms away look like
+  86, and nothing was ever bought (change note 0256). Among the
+  sellers that pass, the cheapest with the energy counted at its
+  market price wins. Never with credits at or under the
   reserve of 10,000, and one purchase uses at most a fifth of the
   credits above it. Not while the room is under attack.
   `market("buy off")` stops all buying; `market("reserve", N)` sets

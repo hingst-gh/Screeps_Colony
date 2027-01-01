@@ -135,9 +135,16 @@ export class MarketPlan {
   }
 
   // The cheapest sell order to buy from: price plus the energy the send
-  // costs us. Nothing above `maxPrice` a unit all told; no more than
-  // `budget` credits; no more than the terminal's energy can fetch.
-  static bestBuy(orders: BuyOrder[], want: number, energy: number, cost: (amount: number, room: string) => number, maxPrice: number, energyPrice: number, budget: number): Sale | undefined {
+  // costs us. Nothing above `maxPrice` a unit; no more than `budget`
+  // credits; no more than the terminal's energy can fetch.
+  //   sendMax: the most energy a unit may cost to fetch. With it the
+  //     price cap is held against the order's price alone. Without it
+  //     the send's energy at its market price counts against the cap,
+  //     which shut out every seller more than a few rooms away: energy
+  //     traded at 163 credits, so zynthium at 28.6 from a seller 0.35
+  //     energy a unit away counted as 86 against a cap of 31 (seen
+  //     live, nothing bought for the first labs).
+  static bestBuy(orders: BuyOrder[], want: number, energy: number, cost: (amount: number, room: string) => number, maxPrice: number, energyPrice: number, budget: number, sendMax?: number): Sale | undefined {
     let best: Sale | undefined;
     let bestAll = Infinity;
     for (const order of orders) {
@@ -151,7 +158,7 @@ export class MarketPlan {
       }
       if (amount <= 0 || fee > energy) continue;
       const all = order.price + (fee / amount) * energyPrice;
-      if (all > maxPrice) continue;
+      if (sendMax !== undefined ? order.price > maxPrice || fee / amount > sendMax : all > maxPrice) continue;
       if (all < bestAll) {
         best = { id: order.id, amount, price: order.price, room: order.roomName, energy: fee };
         bestAll = all;

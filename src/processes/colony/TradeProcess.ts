@@ -304,8 +304,8 @@ export class TradeProcess extends ColonyChild {
     if (!guide) return note(`${mineral} is wanted by ${want.use}, but too little of it is traded to know a fair price, so none is bought.`);
     const energyPrice = TradeProcess.guideFor("energy")?.price ?? 0;
     const most = guide.price * s.ceiling;
-    const deal = MarketPlan.bestBuy(this.orders(ORDER_SELL, mineral), want.to - want.have, terminal.store[RESOURCE_ENERGY], (amount, to) => Game.market.calcTransactionCost(amount, room, to), most, energyPrice, budget);
-    if (!deal) return note(`${mineral} is wanted by ${want.use} (${want.have} held), but nothing in reach is offered at ${MarketPlan.round(most)} or less (usual price ${MarketPlan.round(guide.price)}), within ${Math.floor(budget)} credits.`);
+    const deal = MarketPlan.bestBuy(this.orders(ORDER_SELL, mineral), want.to - want.have, terminal.store[RESOURCE_ENERGY], (amount, to) => Game.market.calcTransactionCost(amount, room, to), most, energyPrice, budget, Tuning.MARKET_BUY_SEND_MAX);
+    if (!deal) return note(`${mineral} is wanted by ${want.use} (${want.have} held), but nothing is offered at ${MarketPlan.round(most)} or less within ${Tuning.MARKET_BUY_SEND_MAX} energy a unit to fetch (usual price ${MarketPlan.round(guide.price)}), within ${Math.floor(budget)} credits.`);
     const result = Game.market.deal(deal.id, deal.amount, room);
     if (result === OK) {
       this.tally("spent", deal.amount * deal.price);

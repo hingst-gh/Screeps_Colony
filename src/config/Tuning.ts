@@ -206,6 +206,9 @@ export const Tuning = {
   // every MARKET_ASK_TICKS they stand unsold, down to the floor. The
   // game takes MARKET_ORDER_FEE of an order's value when it is placed;
   // one order's fee uses at most MARKET_FEE_SHARE of our credits.
+  // The most energy a bought unit may cost to fetch through the
+  // terminal. The price cap is held against the seller's price alone.
+  MARKET_BUY_SEND_MAX: 1,
   MARKET_ASK: 1,
   MARKET_ASK_STEP: 0.05,
   MARKET_ASK_TICKS: 5000,
