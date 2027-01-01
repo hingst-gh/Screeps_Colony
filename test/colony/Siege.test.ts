@@ -224,6 +224,24 @@ describe("block and outlast", () => {
     expect(Explain.explain(kernel, "Defense W24S27")).toContain("behind the rampart line");
   });
 
+  it("steps past a healer to strike the wall-breaker that is at the building", () => {
+    const { sim, kernel } = room();
+    for (let y = 0; y < 50; y++) if (y !== 25) sim.addStructure("rampart", 32, y, 0).hits = 50000;
+    run(sim, kernel, 2);
+    Memory.colonies!.W24S27.wall = { t: Array.from({ length: 50 }, (_, y) => 32 * 50 + y), at: Game.time, level: 4 };
+    // The wrecker works on the spawn from 24,24; its healer stands two
+    // tiles off, beside our fighter.
+    const wrecker = sim.addCreep("wrecker", [...Array(5).fill("work"), "ranged_attack", "move"], 24, 24, "Raider");
+    wrecker.hitsMax = wrecker.hits = 100000;
+    const healer = sim.addCreep("healer", [...Array(20).fill("heal"), "move"], 26, 26, "Raider");
+    healer.hitsMax = healer.hits = 100000;
+    const fighter = sim.addCreep("fighter", ["attack", "attack", "move", "move"], 27, 26);
+    fighter.memory = { role: "defender", colony: "W24S27" };
+    run(sim, kernel, 8);
+    expect(Math.max(Math.abs(fighter.pos.x - wrecker.pos.x), Math.abs(fighter.pos.y - wrecker.pos.y))).toBe(1);
+    expect(sim.attacks[sim.attacks.length - 1]).toBe("fighter>wrecker");
+  });
+
   it("keeps the fighter on a gap while an enemy stands next to it, with the plug waiting behind", () => {
     const { sim, kernel } = room();
     for (const y of [24, 26]) sim.addStructure("rampart", 32, y, 0).hits = 50000;

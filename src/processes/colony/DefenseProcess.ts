@@ -839,14 +839,21 @@ export class DefenseProcess extends ColonyChild {
         delete creep.memory.task;
         const reach = isArcher(creep) ? 3 : 1;
         const inReach = allowed.filter((h) => far(h, here) <= reach);
-        if (far(creep, core.pos) > 2) walk(creep, { x: core.pos.x, y: core.pos.y }, 2);
+        // What breaks the building comes first: a fighter with a healer
+        // beside it stood striking the healer while the wall-breaker
+        // two tiles off took the spawn's rampart down (Sim Lab, level
+        // 5). So it goes to the wall-breaker at the building even with
+        // someone else in reach, and strikes it before any other.
+        const breaker = within.filter((h) => DefenseProcess.count(h, "work") > 0 && far(h, core.pos) <= 3).sort((a, b) => far(creep, a.pos) - far(creep, b.pos))[0];
+        if (far(creep, core.pos) > 2 && !(breaker && far(creep, breaker.pos) <= reach)) walk(creep, breaker ? { x: breaker.pos.x, y: breaker.pos.y } : { x: core.pos.x, y: core.pos.y }, breaker ? reach : 2);
+        else if (breaker && far(creep, breaker.pos) > reach) walk(creep, { x: breaker.pos.x, y: breaker.pos.y }, reach);
         else if (inReach.length === 0) {
           // By the building with nobody in reach: step up to the enemy
           // that is at it.
           const at = within.filter((h) => far(h, core.pos) <= 3).sort((a, b) => far(creep, a.pos) - far(creep, b.pos))[0];
           if (at) walk(creep, { x: at.pos.x, y: at.pos.y }, reach);
         }
-        const target = marked(inReach) ?? inReach.sort((a, b) => (support[b.id] ?? 0) - (support[a.id] ?? 0) || a.hits - b.hits)[0];
+        const target = marked(inReach) ?? inReach.sort((a, b) => Number(b.id === breaker?.id) - Number(a.id === breaker?.id) || (support[b.id] ?? 0) - (support[a.id] ?? 0) || a.hits - b.hits)[0];
         if (target) {
           if (isArcher(creep)) {
             if (creep.rangedAttack(target) === OK) support[target.id] = (support[target.id] ?? 0) + DefenseProcess.count(creep, "ranged_attack") * 10;
