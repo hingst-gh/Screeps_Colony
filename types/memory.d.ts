@@ -158,7 +158,7 @@ interface ColonyMemory {
   war?: number; // tick of the last check that found a hostile player who has attacked this room
   raise?: boolean; // at war: storage holds the defence stock, so walls may be raised past the usual goal
   brace?: boolean; // in peace: the room is open to every player (or soon) and storage has energy to spare, so walls go to the higher goal
-  pace?: { at: number; sum: number; by: number; low?: boolean }; // in peace: the schedule on which the rampart line rises to its goal before the room opens (WallPace); low while it is behind
+  pace?: { at: number; sum: number; by: number; n?: number; low?: boolean }; // in peace: the schedule on which the rampart line rises to its goal before the room opens (WallPace); low while it is behind
   wallLow?: boolean; // at war: some rampart is still under the war goal, so upgrading waits
   spend?: boolean; // at war: storage holds enough above the defence stock for upgrading
   outposts?: OutpostMemory;
@@ -168,7 +168,7 @@ interface ColonyMemory {
   // n: a new line being raised; t stays the line until n stands as strong.
   // o: ramparts besides the line, over miners and road tiles within range of fire.
   // r: ramparts given up, no longer mended.
-  wall?: { t: number[]; at: number; level: number; v?: number; og?: string; n?: number[]; o?: number[]; r?: number[] };
+  wall?: { t: number[]; at: number; level: number; v?: number; og?: string; n?: number[]; o?: number[]; r?: number[]; b?: number[]; ba?: number };
   core?: { lx: number; ly: number; tx?: number; ty?: number }; // tiles beside storage: its link, and the terminal to come
   clink?: { x: number; y: number; d: number; ok: boolean }; // the controller's link: tile, steps from storage, worth building
   slinks?: { [sourceId: string]: { x: number; y: number; d: number; ok: boolean } }; // a link beside a source's digging tile: tile, steps from storage, worth building

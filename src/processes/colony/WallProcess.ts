@@ -2,6 +2,7 @@ import { SiegePlan } from "../../defense/SiegePlan";
 import { LabPlan } from "../../labs/LabPlan";
 import { Tuning } from "../../config/Tuning";
 import { WallPlan } from "../../defense/WallPlan";
+import { NotchPlan } from "../../defense/NotchPlan";
 import { SourceLine, SourceSite } from "../../defense/SourceLine";
 import { Conduct } from "../../conduct/Conduct";
 import { Point } from "../../hauling/Matcher";
@@ -171,6 +172,7 @@ export class WallProcess extends ColonyChild {
         }
         if (cover.length > 0) wall.o = cover.map((p) => p.x * 50 + p.y);
         if (old?.r) wall.r = old.r;
+        if (old?.b) wall.b = old.b;
         this.colony.wall = wall;
         delete this.state.failed;
         if (changed) {
@@ -196,7 +198,7 @@ export class WallProcess extends ColonyChild {
     // Ramparts given up: no longer mended, they decay by themselves.
     // Forgotten once gone, or when a plan wants the tile again.
     if (wall.r) {
-      wall.r = wall.r.filter((t) => rampartAt.has(t) && !wall!.t.includes(t) && !(wall!.n ?? []).includes(t) && !(wall!.o ?? []).includes(t));
+      wall.r = wall.r.filter((t) => rampartAt.has(t) && !wall!.t.includes(t) && !(wall!.n ?? []).includes(t) && !(wall!.o ?? []).includes(t) && !(wall!.b ?? []).includes(t));
       if (wall.r.length === 0) delete wall.r;
     }
     const retired = new Set(wall.r ?? []);
@@ -276,7 +278,7 @@ export class WallProcess extends ColonyChild {
         const asStrong = 0.95 * Math.min(weakestNow, 0.8 * (Tuning.RAMPART_HITS[level] ?? 0));
         const weakestNew = Math.min(...next.map((t) => hitsAt.get(t)!));
         if (weakestNew >= asStrong) {
-          const keep = new Set<number>([...next, ...(wall.o ?? [])]);
+          const keep = new Set<number>([...next, ...(wall.o ?? []), ...(wall.b ?? [])]);
           // Not a rampart that shields a building or the controller's side.
           const shielding = new Set<number>();
           for (const s of view.structures) {
@@ -298,6 +300,42 @@ export class WallProcess extends ColonyChild {
     if (!wall.n && added.some((t) => !has.has(t))) {
       if (waits) this.state.waits = waits;
       else more(added, "over miners and road tiles within range of fire");
+    }
+    // Nubs in front of the line (NotchPlan): worked out again whenever
+    // the line was planned, and started only when the line stands at
+    // its goal, so they never take energy the line still needs.
+    delete this.state.nubs;
+    if (Tuning.NOTCHES && level >= Tuning.NOTCH_FROM_LEVEL && !wall.n && wall.t.length > 0) {
+      if (wall.ba !== wall.at && Game.cpu.bucket >= Tuning.WALL_PLAN_MIN_BUCKET && WallProcess.plannedAt !== Game.time) {
+        WallProcess.plannedAt = Game.time;
+        const terrain = room.getTerrain();
+        const walkable = (x: number, y: number): boolean => terrain.get(x, y) !== TERRAIN_MASK_WALL;
+        const blocked = new Set<number>(added);
+        for (const s of view.structures) if (s.structureType !== STRUCTURE_RAMPART && s.structureType !== STRUCTURE_ROAD && s.structureType !== STRUCTURE_CONTAINER) blocked.add(s.pos.x * 50 + s.pos.y);
+        const planned = NotchPlan.nubs(walkable, wall.t.map((t) => ({ x: Math.floor(t / 50), y: t % 50 })), (x, y) => blocked.has(x * 50 + y), Tuning.NOTCH_MIN_STRETCH);
+        const tiles = planned.nubs.map((p) => p.x * 50 + p.y);
+        // Nubs of an earlier line that this one has no use for decay.
+        const gone = (wall.b ?? []).filter((t) => !tiles.includes(t) && !wall!.t.includes(t) && !added.includes(t) && rampartAt.has(t));
+        if (gone.length > 0) wall.r = [...new Set([...(wall.r ?? []), ...gone])];
+        const fresh = wall.b === undefined || wall.b.length !== tiles.length || tiles.some((t) => !wall!.b!.includes(t));
+        wall.b = tiles;
+        wall.ba = wall.at;
+        if (fresh && tiles.length > 0) this.decide(`Planned ${tiles.length} ramparts in front of the line, two of every three tiles, with ${planned.notches.length} tiles left open between them: a wrecker has to stand in one of those, where three ramparts of the line touch it`);
+      }
+      const nubs = wall.b ?? [];
+      const enoughForNubs = Tuning.NOTCH_AFTER_SHARE * (Tuning.RAMPART_HITS[level] ?? 0);
+      const nubWaits =
+        lineHits.length < wall.t.length
+          ? "the line is not whole"
+          : weakestNow < enoughForNubs
+            ? `the weakest rampart of the line is still under ${enoughForNubs} hits`
+            : this.colony.war !== undefined || siege || view.hostiles.length > 0
+              ? "a war or an enemy force is on"
+              : fragile
+                ? "a rampart is close to decaying away"
+                : undefined;
+      if (nubs.some((t) => !has.has(t)) && !nubWaits) more(nubs, "in front of the line");
+      this.state.nubs = { length: nubs.length, built: nubs.filter((t) => rampartAt.has(t)).length, waits: nubs.some((t) => !has.has(t)) ? nubWaits : undefined };
     }
     this.state.added = added.length;
     this.state.addedBuilt = added.filter((t) => has.has(t)).length;
@@ -339,6 +377,7 @@ export class WallProcess extends ColonyChild {
     const head = "Plans the rampart line around the base: the shortest line that shuts it off from every exit, using natural walls. Your own creeps pass through; others cannot.";
     if (this.state.note) return [head, this.state.note as string];
     const weakest = this.state.weakest as number | null;
+    const nubs = this.state.nubs as { length: number; built: number; waits?: string } | undefined;
     return [
       head,
       ...(this.state.failed ? [this.state.failed as string] : []),
@@ -348,6 +387,9 @@ export class WallProcess extends ColonyChild {
         (this.state.braced ? " That is the higher goal: the room is open to every player, or will be within three weeks, and storage has energy to spare." : ""),
       `It is drawn ${(this.state.margin as number | undefined) ?? Tuning.WALL_MARGIN} tiles out from the base and the ground its extensions will use, and planned again when the controller level changes.`,
       `At most ${Tuning.WALL_SITES_MAX} rampart sites at a time. Builders raise the weakest rampart first.`,
+      ...(nubs && nubs.length > 0
+        ? [`In front of the line ${nubs.length} more ramparts are planned, two of every three tiles, so that a wrecker has to stand in the gap between them; ${nubs.built} stand.` + (nubs.waits ? ` The rest wait: ${nubs.waits}.` : "")]
+        : []),
       ...this.sourceLines(),
     ];
   }

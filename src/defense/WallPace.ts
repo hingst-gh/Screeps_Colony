@@ -4,6 +4,7 @@ export interface PaceMemory {
   at: number; // tick the schedule began
   sum: number; // hits the line held then
   by: number; // tick by which the line is to stand at its goal
+  n?: number; // ramparts counted then: the schedule begins again when that changes
   low?: boolean; // the line is behind the schedule right now
 }
 

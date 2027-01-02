@@ -10,7 +10,7 @@ import { Point } from "../hauling/Matcher";
 // the protected tiles to the exits is worked out (Dinic's method). The
 // tiles that end up full are the line.
 export class WallPlan {
-  private static readonly SIZE = 50;
+  static readonly SIZE = 50;
   private static readonly BIG = 1e9;
   // What a tile costs to cut, and what one that already stands costs:
   // a little less, never enough to make a longer line the cheaper one.
