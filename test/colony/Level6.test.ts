@@ -1,3 +1,4 @@
+import { HaulingProcess } from "../../src/processes/colony/HaulingProcess";
 import { SiegePlan } from "../../src/defense/SiegePlan";
 import { Tuning } from "../../src/config/Tuning";
 import { describe, expect, it, vi } from "vitest";
@@ -260,6 +261,41 @@ describe("controller level 6", () => {
     expect(most).toBeLessThanOrEqual(1);
     expect(builders().filter((c) => !names.has(c.name)).length).toBe(0);
   });
+
+  it("makes the hauler that keeps house small, and gives it the job", () => {
+    // Seen live: the housekeeper, as large as the others, stood 64% of
+    // its time at a spawn 97% busy.
+    const sim = new Sim("W24S27");
+    sim.addStructure("spawn", 20, 32, 300);
+    sim.addSource(12, 38);
+    sim.addSource(28, 38);
+    const kernel = newKernel();
+    run(sim, kernel, 3000);
+    const hub = Memory.colonies!.W24S27.hub!;
+    sim.controller.level = 6;
+    const storage = sim.addStructure("storage", hub.sx, hub.sy, 60000);
+    // The 40 extensions of level 6: 2,300 energy, the large haulers.
+    sim.sites = sim.sites.filter((x) => x.structureType !== "extension");
+    for (let i = sim.energyHolders().length - 1; i < 40; i++) sim.addStructure("extension", 2 + (i % 20), 44 + Math.floor(i / 20), 0);
+    expect(sim.room.energyCapacityAvailable).toBe(2300);
+    // A long walk to the sources asks for three haulers or more.
+    vi.spyOn(HaulingProcess.prototype as unknown as { haulersNeeded: () => number }, "haulersNeeded").mockReturnValue(4);
+    let named = "";
+    for (let i = 0; i < 900 && !named; i++) {
+      storage.store!.energy = 60000;
+      run(sim, kernel, 1);
+      const small = sim.creeps.find((c) => c.my && c.memory.req === "housekeeper" && !c.spawning);
+      if (small && Explain.explain(kernel, "Hauling W24S27").includes(`${small.name} keeps house`)) named = small.name;
+    }
+    vi.restoreAllMocks();
+    const wishes = Memory.colonies!.W24S27.spawn;
+    expect(wishes.housekeeper?.want).toBe(1);
+    expect(wishes.housekeeper?.max).toBe(Tuning.HOUSEKEEPER_ENERGY);
+    expect(wishes.hauler?.want).toBe(3);
+    expect(named).not.toBe("");
+    const keeper = sim.creeps.find((c) => c.name === named)!;
+    expect(keeper.body.length).toBeLessThanOrEqual(18);
+  }, 60000);
 
   it("orders extra haulers for a room under attack only once the attack has lasted", () => {
     // Seen live: a 2,250-energy hauler was begun 18 ticks after a lone

@@ -112,11 +112,34 @@ export class HaulingProcess extends ColonyChild {
       const besieged = attacked ? ((view.storage?.store[RESOURCE_ENERGY] ?? 0) > Tuning.WAR_STOCK_ENERGY ? 2 : 1) : 0;
       const want = needed - trim + besieged + extra;
       this.state.want = want;
+      // RULE: the hauler that keeps house is made small. It carries a
+      // few tiles between storage and the spawn, extensions and towers,
+      // and a body sized for the walk to the sources is wasted on it.
+      // (Seen live: the housekeeper, 2,250 energy and 132 ticks to
+      // make like the others, stood 64% of its time, at a spawn 97%
+      // busy whose ramparts fell behind for want of builders.)
+      // Only where the standing count asks for three: a hauler added
+      // for a passing backlog or an attack does not make the room one.
+      // And only where haulers are the large kind: below that a
+      // hauler costs little more than the housekeeper would.
+      const house = view.storage !== undefined && needed - trim >= Tuning.HOUSEKEEPER_FROM_HAULERS && view.room.energyCapacityAvailable >= Tuning.HAULER_LARGE_FROM_CAPACITY ? 1 : 0;
+      if (house > 0) {
+        ColonyStore.request(room, {
+          key: "housekeeper",
+          role: "hauler",
+          kind: "hauler",
+          want: 1,
+          max: Tuning.HOUSEKEEPER_ENERGY,
+          priority: Tuning.SPAWN_PRIORITY_HAULER_MORE,
+          by: this.label,
+          reason: "a small hauler that keeps house: storage to the spawn, extensions and towers",
+        });
+      } else ColonyStore.withdraw(room, "housekeeper");
       ColonyStore.request(room, {
         key: "hauler",
         role: "hauler",
         kind: "hauler",
-        want,
+        want: want - house,
         // The first hauler matters most: without one, miners fill
         // containers that nobody empties.
         // RULE: once two haulers that still count are at work, further
@@ -128,7 +151,7 @@ export class HaulingProcess extends ColonyChild {
         priority:
           haulers.length === 0
             ? Tuning.SPAWN_PRIORITY_FIRST_HAULER
-            : haulers.filter((c) => Lifecycle.counts(c, Lifecycle.lead(c.body.map((p) => p.type), 0))).length >= Tuning.HAULERS_BEFORE_REMOTE_MINERS
+            : haulers.filter((c) => c.memory.req !== "housekeeper" && Lifecycle.counts(c, Lifecycle.lead(c.body.map((p) => p.type), 0))).length >= Tuning.HAULERS_BEFORE_REMOTE_MINERS
               ? Tuning.SPAWN_PRIORITY_HAULER_MORE
               : Tuning.SPAWN_PRIORITY_HAULER,
         by: this.label,
@@ -369,6 +392,9 @@ export class HaulingProcess extends ColonyChild {
     // remote miners and upgraders made hundreds of ticks late.)
     const able = haulers.filter((c) => !c.spawning);
     let keeper = able.find((c) => c.name === this.state.keeper);
+    // The one made for it takes the job over as soon as it stands.
+    const made = able.find((c) => c.memory.req === "housekeeper" && (c.ticksToLive ?? CREEP_LIFE_TIME) >= Tuning.LAST_LOAD_TICKS);
+    if (made && stocked && able.length >= Tuning.HOUSEKEEPER_FROM_HAULERS) keeper = made;
     if (!stocked || able.length < Tuning.HOUSEKEEPER_FROM_HAULERS || (keeper && (keeper.ticksToLive ?? CREEP_LIFE_TIME) < Tuning.LAST_LOAD_TICKS)) keeper = undefined;
     if (!keeper && stocked && able.length >= Tuning.HOUSEKEEPER_FROM_HAULERS) {
       const at = view.storage!.pos;

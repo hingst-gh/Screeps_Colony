@@ -58,7 +58,9 @@ describe("whether to reserve a room", () => {
     // as "under the 1.5 needed", decided again.)
     expect(ReservePlan.need(0.05, true)).toBeCloseTo(Tuning.RESERVE_MIN_RETURN_IDLE * Tuning.RESERVE_KEEP_FACTOR);
     expect(1.3).toBeGreaterThanOrEqual(ReservePlan.need(0.05, true));
-    expect(ReservePlan.need(-0.05, true)).toBeCloseTo(Tuning.REMOTE_MIN_RETURN * Tuning.RESERVE_KEEP_FACTOR);
+    // Nor does a busy spawn end it: the measured return reserved was
+    // 1.9 where the sum said 1.3.
+    expect(ReservePlan.need(-0.05, true)).toBeCloseTo(Tuning.RESERVE_MIN_RETURN_IDLE * Tuning.RESERVE_KEEP_FACTOR);
     expect(ReservePlan.need(0.25, true)).toBeGreaterThan(1);
   });
 

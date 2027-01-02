@@ -295,6 +295,10 @@ export const Tuning = {
   // From this many haulers, with storage stocked, one keeps house:
   // storage to spawn, extensions and towers only.
   HOUSEKEEPER_FROM_HAULERS: 3,
+  // The most its body may cost: 12 CARRY and 6 MOVE, 600 a load, 54
+  // ticks to make. The spawn and extensions of a level 6 room hold
+  // 2,300, four loads over a few tiles.
+  HOUSEKEEPER_ENERGY: 900,
   // Spawn capacity from which haulers are built up to 16 sets instead of
   // 8 (level 6 gives 2,300), and the fewest haulers a room keeps then.
   HAULER_LARGE_FROM_CAPACITY: 2300,
