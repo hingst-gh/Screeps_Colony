@@ -464,9 +464,12 @@ gets ahead**: the spawn needs 1,300 capacity. One reserver adds about
 reservation would be down to 300 ticks by the time it arrives, so no
 creep stands at the controller all the time.
 
-The 1.5 leaves a margin for what the sums leave out, above all spawn
-time. While a fifth or more of the spawns' time is unused the bar is 1.2
-(`RESERVE_MIN_RETURN_IDLE`), and a room that is reserved already is kept
+The bar for reserving is 1.2 (`RESERVE_MIN_RETURN_IDLE`), whatever
+the spawn's load. It used to be 1.5 unless a fifth of the spawns' time
+was unused; but two rooms that had lapsed stayed unreserved at "1.3"
+with the spawn 60% busy, after bringing 1.9 and 1.8 times their cost
+while reserved, so the sums already carry that margin (change note
+0265). A room that is reserved already is kept
 down to nine tenths of the bar, so it does not flip between reserved and
 not. `explain("Reserve ROOM")` names the bar that applied.
 
@@ -1813,7 +1816,10 @@ towers cannot hold (or no tower). `explain("Defense W24S27")` shows it.
   11,000 to 55,000 stored, lines at 400,000 to 630,000 a rampart and
   rising 80 to 160 hits a tick. The shortfall is about 4 energy a tick
   in each room, taken from upgrading. `explain("Build ROOM")` shows
-  what the line holds against what is due.
+  what the line holds against what is due. Sites of late
+  buildings (labs, a terminal) do not stop this: builders leave those
+  alone for part of their time and mend, and the lower floor applies
+  then.
 - **A lookout stands next door at war.** A creep of one MOVE part waits
   just inside each neighbouring room the enemy has reserved, works in or
   kept fighting creeps in (never a room they own). It is ordered ahead

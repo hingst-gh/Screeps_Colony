@@ -50,7 +50,8 @@ describe("whether to reserve a room", () => {
   });
 
   it("asks a lower return while the spawn has time to spare, and a little less to keep a reserved room", () => {
-    expect(ReservePlan.need(0.05, false)).toBe(Tuning.REMOTE_MIN_RETURN);
+    // A busy spawn no longer raises the bar: the sums run low against what was measured.
+    expect(ReservePlan.need(0.05, false)).toBe(Tuning.RESERVE_MIN_RETURN_IDLE);
     expect(ReservePlan.need(0.25, false)).toBe(Tuning.RESERVE_MIN_RETURN_IDLE);
     // A reserved room keeps the lower bar while the spawn is not
     // overbooked: its own reserver and larger crew use up the spare
