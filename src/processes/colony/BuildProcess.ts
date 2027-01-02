@@ -134,7 +134,19 @@ export class BuildProcess extends ColonyChild {
       // 40,500, one builder, and the line rose 50 hits a tick where 87
       // were needed.)
       const spare = view.storage !== undefined && this.colony.reserveFrom?.now !== undefined && view.storage.store[RESOURCE_ENERGY] >= this.colony.reserveFrom.now;
-      const raising = sites.length === 0 && weakRamparts > 0 && spare && view.room.energyCapacityAvailable >= Tuning.SMALL_ROOM_CAPACITY;
+      // RULE: the same two while the line is behind its schedule
+      // (WallPace), whatever storage holds: one builder of five WORK
+      // parts raises about 150 to 300 hits a tick with its walks, and
+      // the schedule asks 220 to 300. (Seen live: a line 176,000 hits
+      // behind and falling further with one builder allowed to draw
+      // on storage; a room with two rose 417 a tick.)
+      // Held for a builder's life once seen: each load puts the line
+      // ahead for a few hundred ticks, and a builder taken apart and
+      // made again each time would cost more than it mends.
+      if (this.colony.pace?.low === true) this.state.behindUntil = Game.time + CREEP_LIFE_TIME;
+      else if (!this.colony.pace || ((this.state.behindUntil as number | undefined) ?? 0) <= Game.time) delete this.state.behindUntil;
+      const behind = this.state.behindUntil !== undefined;
+      const raising = weakRamparts > 0 && (behind || (sites.length === 0 && spare)) && view.room.energyCapacityAvailable >= Tuning.SMALL_ROOM_CAPACITY;
       this.state.raising = raising ? true : undefined;
       const wanted = raising && !siege && !war ? Tuning.BUILDERS : siege && !((view.room.controller?.safeMode ?? 0) > 0)
         ? view.storage && view.storage.store[RESOURCE_ENERGY] < Tuning.SIEGE_STORAGE_FLOOR
@@ -169,7 +181,7 @@ export class BuildProcess extends ColonyChild {
       // reserve of 40,500 kept one builder on its labs and its rampart
       // line rose 47 hits a tick where 87 were needed.)
       const under = view.storage !== undefined && this.colony.reserveFrom?.now !== undefined && view.storage.store[RESOURCE_ENERGY] < this.colony.reserveFrom.now;
-      const waiting = !siege && !war && under && sites.length > 0 && sites.every((s) => BuildOrder.LATE.includes(s.structureType)) && LateBuilds.share(room) === 0;
+      const waiting = !siege && !war && !behind && under && sites.length > 0 && sites.every((s) => BuildOrder.LATE.includes(s.structureType)) && LateBuilds.share(room) === 0;
       this.state.fewer = waiting && Math.min(wanted, fed) > 1 ? true : undefined;
       const want = waiting ? 1 : Math.min(wanted, fed);
       this.state.builderCap = fed < wanted ? fed : undefined;
@@ -275,7 +287,11 @@ export class BuildProcess extends ColonyChild {
     const mend =
       (hold || (lateOnly && quiet)) &&
       weakRamparts > 0 &&
-      (this.state.turn === true || Game.time % Tuning.LATE_SITE_WINDOW_TICKS >= Tuning.LATE_SITE_WINDOW_TICKS * (1 - Tuning.LATE_SITE_MEND_SHARE));
+      // RULE: and the whole time while the line is behind its
+      // schedule: late sites wait for it. (Seen live: a line 503,000
+      // hits behind, its two builders put 3,400 energy into ramparts
+      // and 4,800 into a lab in 1,200 ticks.)
+      (this.state.turn === true || this.colony.pace?.low === true || Game.time % Tuning.LATE_SITE_WINDOW_TICKS >= Tuning.LATE_SITE_WINDOW_TICKS * (1 - Tuning.LATE_SITE_MEND_SHARE));
     for (const creep of builders) {
       if (creep === surplus && spawn) {
         delete creep.memory.task;
