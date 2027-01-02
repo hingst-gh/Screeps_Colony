@@ -1769,6 +1769,34 @@ towers cannot hold (or no tower). `explain("Defense W24S27")` shows it.
   waits for it.
   Against a boosted squad only wall hits buy time. `explain("Walls
   ROOM")` says when the higher goal is in force.
+- **Thicker ramparts at levels 4 to 6.** The usual goal is 175,000,
+  525,000 and 1,750,000 hits a rampart at levels 4, 5 and 6 (it was
+  100,000, 300,000 and 1,000,000). A rampart is raised again once it
+  is under 95% of its goal (it was 80%, so a line stood at four fifths
+  of what was meant). Why: rooms of those levels have two or three
+  towers and no boosts, so time at the wall is what they have. Four
+  designs were tested in the Sim Lab on three level 5 rooms against a
+  squad of three wreckers, five healers and a ranged creep, with no
+  safe mode. Ticks until the squad was inside: today's line 73, 61 and
+  136; a checkerboard of walls for the same energy 141, 119 and 138;
+  the same line made thicker 210, 165 and 243; notches in front of the
+  line 264, 223 and 155. Thicker is the only one that won in every
+  room, and it needs no new layout. Notches did better in two rooms
+  and worse in the third, and are not built until that is understood.
+- **The line rises on a schedule.** In a room that is open to every
+  player, or opens on a date within 21 days, a line under its goal
+  gets a schedule: a straight line from what it holds to the goal,
+  reached when four fifths of the time until the opening has passed
+  (150,000 ticks in a room already open). While the line is behind
+  that and nothing is left to build, a builder may fetch from storage
+  down to half the level under which upgrading waits, where workers
+  otherwise leave storage alone under half the reserve. Why: the line
+  was raised only from what builders found in the source containers.
+  Seen live nine days before the area opened: four level 6 rooms with
+  11,000 to 55,000 stored, lines at 400,000 to 630,000 a rampart and
+  rising 80 to 160 hits a tick. The shortfall is about 4 energy a tick
+  in each room, taken from upgrading. `explain("Build ROOM")` shows
+  what the line holds against what is due.
 - **A lookout stands next door at war.** A creep of one MOVE part waits
   just inside each neighbouring room the enemy has reserved, works in or
   kept fighting creeps in (never a room they own). It is ordered ahead
@@ -2283,6 +2311,7 @@ ticks), `WAITING for CPU x3` (skipped 3 ticks running), `CRASHED x2`.
 | Where the rampart line runs, its margin, how many sites at a time | `src/defense/WallPlan.ts`, `WallProcess.ts`, the rampart line block in `src/config/Tuning.ts` |
 | Which sources come inside the ramparts, how many ramparts that may cost, when they are built | `src/defense/SourceLine.ts`, `WallProcess.ts`, the `SOURCE_LINE_` values in `src/config/Tuning.ts` |
 | How strong ramparts are kept | `RAMPART_HITS` in `src/config/Tuning.ts` |
+| The schedule a rampart line rises on before a room opens | `WALL_PACE_*` in `src/config/Tuning.ts`, rule in `src/defense/WallPace.ts` |
 | Threat levels, tower targeting | `src/defense/ThreatModel.ts`, `TowerPlan.ts` |
 | Defender numbers, flee distances, rampart strength | the Defense block in `src/config/Tuning.ts` |
 | How much income a colony aims for, the 1.5 return rule, haulers per source, how long a room is avoided | the Outposts block in `src/config/Tuning.ts` |

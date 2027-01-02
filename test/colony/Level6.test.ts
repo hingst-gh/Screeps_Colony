@@ -1,3 +1,4 @@
+import { WallPace } from "../../src/defense/WallPace";
 import { HaulingProcess } from "../../src/processes/colony/HaulingProcess";
 import { SiegePlan } from "../../src/defense/SiegePlan";
 import { Tuning } from "../../src/config/Tuning";
@@ -214,6 +215,42 @@ describe("controller level 6", () => {
     expect(low).toBeGreaterThan(300);
     expect(wantUnder).toBe(1);
     expect(wantOver).toBe(2);
+  }, 60000);
+
+  it("a line behind its schedule in a room that opens on a date: a builder fetches from storage under the usual floor", () => {
+    // Seen live: four level 6 rooms nine days before their area opened,
+    // storage at 11,000 to 15,000 (workers leave it alone under 20,000),
+    // lines rising 80 to 160 hits a tick.
+    const sim = new Sim("W24S27");
+    sim.addStructure("spawn", 20, 32, 300);
+    sim.addSource(12, 38);
+    sim.addSource(28, 38);
+    const kernel = newKernel();
+    run(sim, kernel, 3000);
+    const hub = Memory.colonies!.W24S27.hub!;
+    sim.controller.level = 6;
+    const storage = sim.addStructure("storage", hub.sx, hub.sy, 3000);
+    const fromStorage = (): number => sim.creeps.filter((c) => c.my && c.memory.role === "builder" && c.memory.task?.t === "withdraw" && c.memory.task.id === storage.id).length;
+    let before = 0;
+    let after = 0;
+    let paced = 0;
+    for (let i = 0; i < 1600; i++) {
+      for (const s of sim.sites) s.progress = s.progressTotal;
+      for (const s of sim.structures) if (s.structureType === "rampart") s.hits = Math.min(s.hits, 5000);
+      if (i === 800) (Game.map as unknown as Record<string, unknown>).getRoomStatus = () => ({ status: "respawn", timestamp: Date.now() + 5 * 86400000 });
+      const colony = Memory.colonies!.W24S27;
+      // Under the usual floor for workers, over the one for a line behind.
+      storage.store!.energy = WallPace.floor(colony.reserveFrom?.now !== undefined ? SiegePlan.savingLine(colony.reserveFrom.now) : undefined) + 3000;
+      expect(storage.store!.energy).toBeLessThan(SiegePlan.workerFloor(6, false));
+      kernel.tick();
+      if (i < 800) before += fromStorage();
+      else after += fromStorage();
+      if (colony.pace?.low) paced++;
+      sim.step();
+    }
+    expect(before).toBe(0);
+    expect(paced).toBeGreaterThan(300);
+    expect(after).toBeGreaterThan(0);
   }, 60000);
 
   it("ranks home haulers beyond two after a missing remote miner, and keeps its builders while a nearly empty storage jumps about", () => {

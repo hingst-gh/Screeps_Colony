@@ -155,10 +155,10 @@ describe("attacks on a young room of ours", () => {
     expect(war.squadLeft).toBe(7);
   });
 
-  it("a fully boosted pair breaks a level 4 wall at war strength in under 100 ticks and loses nothing", () => {
+  it("a fully boosted pair breaks a level 4 wall at war strength in under 150 ticks and loses nothing", () => {
     const r = assault(4, 3, SQUADS[0]);
     expect(r.breached).toBe(true);
-    expect(r.ticks).toBeLessThan(100);
+    expect(r.ticks).toBeLessThan(150);
     expect(r.squadLost).toBe(0);
     expect(r.defenders).toBe("0 close, 0 ranged");
   });

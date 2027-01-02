@@ -30,6 +30,7 @@ import { OutpostsProcess } from "../../src/processes/colony/OutpostsProcess";
 import { DefenseProcess } from "../../src/processes/colony/DefenseProcess";
 import { ObserverProcess } from "../../src/processes/colony/ObserverProcess";
 import { Lifecycle } from "../../src/creeps/Lifecycle";
+import { WallPace } from "../../src/defense/WallPace";
 import { LateBuilds } from "../../src/build/LateBuilds";
 
 const C = {
@@ -867,6 +868,7 @@ export class Sim {
     OutpostsProcess.forgetJudged();
     DefenseProcess.forgetMended();
     Lifecycle.forget();
+    WallPace.reset();
     LateBuilds.forget();
     Bodies.forget();
     ExpansionProcess.forgetReach();

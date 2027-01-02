@@ -9,6 +9,7 @@ import { LabPlan } from "../../labs/LabPlan";
 import { Tuning } from "../../config/Tuning";
 import { ThreatModel } from "../../defense/ThreatModel";
 import { SiegePlan } from "../../defense/SiegePlan";
+import { WallPace } from "../../defense/WallPace";
 import { BuildOrder } from "../../build/BuildOrder";
 import { LateBuilds } from "../../build/LateBuilds";
 import { Duty, WorkerDuties } from "../../creeps/WorkerDuties";
@@ -71,7 +72,30 @@ export class BuildProcess extends ColonyChild {
     if (!war && SiegePlan.bracing(this.colony.brace === true, view.storage?.store[RESOURCE_ENERGY], SiegePlan.open(status?.status, status?.timestamp, Date.now()))) this.colony.brace = true;
     else delete this.colony.brace;
     const rampartGoal = SiegePlan.rampartGoal(level, war || this.colony.brace === true, war ? this.colony.raise === true : true);
-    const weakRamparts = view.structures.filter((s) => s.structureType === STRUCTURE_RAMPART && !WallPlan.retired(this.colony, s.pos) && s.hits < (war ? 1 : 0.8) * rampartGoal).length;
+    const weakRamparts = view.structures.filter((s) => s.structureType === STRUCTURE_RAMPART && !WallPlan.retired(this.colony, s.pos) && s.hits < (war ? 1 : Tuning.RAMPART_KEEP_SHARE) * rampartGoal).length;
+    // The schedule for a line under its goal in a room that is open or
+    // opens on a date (WallPace). Kept while a rampart is under the
+    // goal; behind only counts with nothing left to build, so the
+    // storage it opens goes to the line.
+    if (!war && weakRamparts > 0 && view.storage) {
+      const base = Tuning.RAMPART_HITS[level] ?? 0;
+      const line = view.structures.filter((s) => s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my && !WallPlan.retired(this.colony, s.pos));
+      const sum = line.reduce((all, s) => all + Math.min(s.hits, base), 0);
+      const target = line.length * base * Tuning.RAMPART_KEEP_SHARE;
+      if (!this.colony.pace) {
+        const by = WallPace.due(status?.status, status?.timestamp, Game.time, Date.now(), WallPace.tickMs(Game.time, Date.now()));
+        if (by !== undefined) this.colony.pace = { at: Game.time, sum, by };
+      }
+      if (this.colony.pace) {
+        if (sum < target && sites.length === 0 && WallPace.behind(this.colony.pace, target, sum, Game.time)) this.colony.pace.low = true;
+        else delete this.colony.pace.low;
+        this.state.pace = `${Math.round(sum / 1000)}k of ${Math.round(target / 1000)}k, due ${Math.round(WallPace.expected(this.colony.pace, target, Game.time) / 1000)}k`;
+      }
+    } else {
+      WallPace.tickMs(Game.time, Date.now());
+      delete this.colony.pace;
+      delete this.state.pace;
+    }
     // Roads and containers wear out; someone has to mend them.
     const worn = view.structures.filter(
       (s) =>
@@ -248,7 +272,7 @@ export class BuildProcess extends ColonyChild {
         else if (spawn.recycleCreep?.(creep) === OK) this.decide(`Took ${creep.name} apart at the spawn: ${builders.length} builders but energy for ${cap}`);
         continue;
       }
-      WorkerDuties.assign(creep, view, mend ? duties.filter((d) => d !== "build" && d !== "upgrade") : duties, { by: this.label, allowHarvest, hold: hold && !mend });
+      WorkerDuties.assign(creep, view, mend ? duties.filter((d) => d !== "build" && d !== "upgrade") : duties, { by: this.label, allowHarvest, hold: hold && !mend, floor: this.colony.pace?.low ? WallPace.floor(this.colony.reserveFrom?.now !== undefined ? SiegePlan.savingLine(this.colony.reserveFrom.now) : undefined) : undefined });
     }
     this.state.shared = hold;
     this.state.mend = mend || undefined;
@@ -974,6 +998,7 @@ export class BuildProcess extends ColonyChild {
     const sites = (this.state.sites as string[] | undefined) ?? [];
     const lines = [`${this.state.builders ?? 0} builders, ${sites.length} construction sites (at most ${Tuning.MAX_CONSTRUCTION_SITES} extension sites are open at a time; a tower site is placed as soon as the level allows it and is built first).`];
     if (this.state.note) lines.push(this.state.note as string);
+    if (this.state.pace) lines.push(`The rampart line rises on a schedule, to stand at its goal before the room is open to every player: it holds ${this.state.pace as string} by now.${this.colony.pace?.low ? " It is behind, so a builder may fetch from storage for it below the usual floor." : ""}`);
     if (this.state.turn) lines.push("Another of our rooms is building its terminal and is further along: terminals are built one room at a time, so the builders here leave the late buildings alone until storage is over the reserve, and the room upgrades meanwhile.");
     if (this.state.labsWait) lines.push(`Labs wait until storage and terminal hold ${Tuning.LAB_START_MINERALS} of some mineral or compound, or a creep waits for a boost: until then there is nothing for them to work on.`);
     if (this.state.fewer) lines.push("One builder only for now: the open sites are late buildings waiting for another room's terminal and storage is under the reserve, so a second builder would stand by them.");
