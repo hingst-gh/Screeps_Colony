@@ -1816,10 +1816,13 @@ towers cannot hold (or no tower). `explain("Defense W24S27")` shows it.
   11,000 to 55,000 stored, lines at 400,000 to 630,000 a rampart and
   rising 80 to 160 hits a tick. The shortfall is about 4 energy a tick
   in each room, taken from upgrading. `explain("Build ROOM")` shows
-  what the line holds against what is due. Sites of late
-  buildings (labs, a terminal) do not stop this: builders leave those
-  alone for part of their time and mend, and the lower floor applies
-  then.
+  what the line holds against what is due. While a line
+  is behind, and for a builder's life after, the room keeps two
+  builders, and late buildings (labs, a terminal) wait: the builders
+  mend the whole time. Why: one builder of five WORK parts raises 150
+  to 300 hits a tick with its walks, which is what the schedule asks,
+  so a line once behind never caught up; and a room 503,000 hits
+  behind put more energy into a lab than into its ramparts.
 - **A lookout stands next door at war.** A creep of one MOVE part waits
   just inside each neighbouring room the enemy has reserved, works in or
   kept fighting creeps in (never a room they own). It is ordered ahead

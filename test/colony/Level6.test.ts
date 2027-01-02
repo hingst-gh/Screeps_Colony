@@ -234,6 +234,8 @@ describe("controller level 6", () => {
     let before = 0;
     let after = 0;
     let paced = 0;
+    let wantBefore = 0;
+    let wantAfter = 9;
     for (let i = 0; i < 1600; i++) {
       for (const s of sim.sites) s.progress = s.progressTotal;
       for (const s of sim.structures) if (s.structureType === "rampart") s.hits = Math.min(s.hits, 5000);
@@ -246,8 +248,13 @@ describe("controller level 6", () => {
       if (i < 800) before += fromStorage();
       else after += fromStorage();
       if (colony.pace?.low) paced++;
+      if (i >= 500 && i < 800 && sim.sites.length === 0) wantBefore = Math.max(wantBefore, colony.spawn?.builder?.want ?? 0);
+      else if (i >= 1200) wantAfter = Math.min(wantAfter, colony.spawn?.builder?.want ?? 0);
       sim.step();
     }
+    // One builder while nothing is known of a date; two, steadily, once the line is behind.
+    expect(wantBefore).toBe(1);
+    expect(wantAfter).toBe(2);
     expect(before).toBe(0);
     expect(paced).toBeGreaterThan(300);
     expect(after).toBeGreaterThan(0);
