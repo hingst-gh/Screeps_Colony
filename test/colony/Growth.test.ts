@@ -647,6 +647,41 @@ describe("the rampart line", () => {
     expect(Explain.explain(kernel, "Walls W24S27")).toContain("ramparts stand on it");
   }, 240000);
 
+  it("plans nubs in front of the line at level 5 and starts them only once the line stands at its goal", () => {
+    const sim = new Sim("W24S27");
+    sim.addStructure("spawn", 25, 25, 300);
+    sim.addSource(10, 20);
+    sim.addSource(35, 40);
+    const kernel = newKernel();
+    run(sim, kernel, 3000);
+    const hub = Memory.colonies!.W24S27.hub!;
+    sim.controller.level = 5;
+    sim.addStructure("storage", hub.sx, hub.sy, 50000);
+    // The line is built, and kept weak for now.
+    run(sim, kernel, 3000, () => {
+      for (const s of sim.sites) if (s.structureType === "rampart") s.progress = s.progressTotal;
+      for (const s of sim.structures) if (s.structureType === "rampart") s.hits = Math.min(Math.max(s.hits, 5000), 50000);
+    });
+    const wall = Memory.colonies!.W24S27.wall!;
+    const line = new Set(wall.t);
+    expect(wall.t.filter((t) => !sim.structures.some((s) => s.structureType === "rampart" && s.pos.x * 50 + s.pos.y === t)).length).toBe(0);
+    expect(wall.t.every((t) => sim.structures.some((s) => s.structureType === "rampart" && s.pos.x * 50 + s.pos.y === t))).toBe(true);
+    expect(wall.b!.length).toBeGreaterThan(10);
+    expect(wall.b!.some((t) => line.has(t))).toBe(false);
+    const nubAt = new Set(wall.b);
+    const standing = (): number => sim.structures.filter((s) => s.structureType === "rampart" && nubAt.has(s.pos.x * 50 + s.pos.y)).length + sim.sites.filter((s) => nubAt.has(s.pos.x * 50 + s.pos.y)).length;
+    expect(standing()).toBe(0);
+    expect(Explain.explain(kernel, "Walls W24S27")).toContain("The rest wait: the weakest rampart of the line is still under");
+    // The line at its goal: the nubs follow, a few sites at a time.
+    run(sim, kernel, 1500, () => {
+      for (const s of sim.sites) if (s.structureType === "rampart") s.progress = s.progressTotal;
+      for (const s of sim.structures) if (s.structureType === "rampart") s.hits = line.has(s.pos.x * 50 + s.pos.y) ? Tuning.RAMPART_HITS[5] : Math.max(s.hits, 5000);
+    });
+    expect(standing()).toBe(wall.b!.length);
+    // None of them is given up as a rampart nobody wants.
+    expect((Memory.colonies!.W24S27.wall!.r ?? []).some((t) => nubAt.has(t))).toBe(false);
+  }, 120000);
+
   it("changes over to a new line without ever opening the old one: new stretches first, then the old ones are left to decay", () => {
     const tuning = Tuning as unknown as Record<string, number>;
     const hold = Tuning.SOURCE_LINE_HOLD;

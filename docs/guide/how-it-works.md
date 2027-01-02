@@ -1781,8 +1781,25 @@ towers cannot hold (or no tower). `explain("Defense W24S27")` shows it.
   136; a checkerboard of walls for the same energy 141, 119 and 138;
   the same line made thicker 210, 165 and 243; notches in front of the
   line 264, 223 and 155. Thicker is the only one that won in every
-  room, and it needs no new layout. Notches did better in two rooms
-  and worse in the third, and are not built until that is understood.
+  room, and it needs no new layout.
+- **Nubs and notches in front of the line.** From level 5, once the
+  line is whole and its weakest rampart holds four fifths of the goal,
+  two of every three tiles right in front of the line get a rampart of
+  their own (a nub); the third is left open (a notch). Why: whoever
+  breaks the line has to stand in a notch or break a nub first. A
+  notch touches three tiles of the line, so three defenders strike the
+  one wrecker in it, and each rampart of the line can be reached by
+  one wrecker where three stood side by side before. In the test above
+  notches won in two rooms and lost in the third. There the squad came
+  in by an exit one step from the line, where the game lets nothing be
+  built, and the line had been thinned to pay for the nubs. So nubs
+  never take energy from the line: they come after it. A stretch of
+  front shorter than three tiles gets none (it is a passage), nor does
+  a stretch whose nubs would shut a way through the room that the line
+  leaves open, since other players cannot cross our ramparts. The
+  schedule below begins again when ramparts are added, so nubs are not
+  all owed at once. `explain("Walls ROOM")` says how many are planned,
+  how many stand and what the rest wait for.
 - **The line rises on a schedule.** In a room that is open to every
   player, or opens on a date within 21 days, a line under its goal
   gets a schedule: a straight line from what it holds to the goal,
@@ -2311,6 +2328,7 @@ ticks), `WAITING for CPU x3` (skipped 3 ticks running), `CRASHED x2`.
 | Where the rampart line runs, its margin, how many sites at a time | `src/defense/WallPlan.ts`, `WallProcess.ts`, the rampart line block in `src/config/Tuning.ts` |
 | Which sources come inside the ramparts, how many ramparts that may cost, when they are built | `src/defense/SourceLine.ts`, `WallProcess.ts`, the `SOURCE_LINE_` values in `src/config/Tuning.ts` |
 | How strong ramparts are kept | `RAMPART_HITS` in `src/config/Tuning.ts` |
+| Nubs in front of the line: from which level, after what share of the goal, least stretch | `NOTCH_*` in `src/config/Tuning.ts`, rule in `src/defense/NotchPlan.ts` |
 | The schedule a rampart line rises on before a room opens | `WALL_PACE_*` in `src/config/Tuning.ts`, rule in `src/defense/WallPace.ts` |
 | Threat levels, tower targeting | `src/defense/ThreatModel.ts`, `TowerPlan.ts` |
 | Defender numbers, flee distances, rampart strength | the Defense block in `src/config/Tuning.ts` |
@@ -2491,6 +2509,7 @@ is removed once a live check has seen it work.
 | Remote sources counted by spawn time and CPU, up to 8 | Stage 2 with the spawn idle part of the time | `explain("Outposts ROOM")` says "N remote sources wanted: the income target asks for ..., the spawn's free time carries about ... crews"; more than two remote sources worked while the spawn stays under 70% busy | 0082 |
 | Safe mode before the rampart line falls | Threat level 3, no defender mix wins in the battle model, and a line rampart next to an attacker has under 15 ticks left at its measured loss | `explain("Defense ROOM")` and a game notification: "Safe mode activated: a rampart of the line falls in about N ticks and the battle model finds nothing that kills the force first" | 0087 |
 | Walls to 3 times the usual goal in peace | The room is open to every player or will be within 21 days, and storage holds 40,000 energy | `explain("Walls ROOM")` says "That is the higher goal: the room is open to every player, or will be within three weeks"; one builder raising ramparts | 0089 |
+| Nubs and notches in front of the rampart line | Level 5, the line whole and its weakest rampart at four fifths of the goal, no war or enemy force | `explain("Walls ROOM")`: "In front of the line N more ramparts are planned ... M stand" | 0264 |
 | Closed remote room looked at by a scout and reopened | Armed enemies seen in a room where the colony digs | `explain("Scout ROOM")`: "ROOM is closed for armed enemies; a scout is looking at ..." and then "ROOM is open again: a scout saw it and N rooms next to it clear"; the crew goes back within a few hundred ticks, not 3,000 | 0094 |
 | Thrift: fewer remote sources while CPU is short | The CPU bucket under 4,000 and lower than 100 ticks before | A log line "The CPU bucket is at N and falling: thrift level 1"; `thrift()` shows the level; `explain("Outposts ROOM")` wants one source fewer; the bucket recovers and the level comes off | 0081 |
 | Second room claimed from controller level 3 | A colony at level 3 with 800 spawn capacity, a free room on the account and an agreed room in reach | `explain("Expansion")` names the room; a claimer is made; watch that the home room still gets its tower and ramparts on time | 0097 |

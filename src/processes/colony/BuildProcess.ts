@@ -82,9 +82,13 @@ export class BuildProcess extends ColonyChild {
       const line = view.structures.filter((s) => s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my && !WallPlan.retired(this.colony, s.pos));
       const sum = line.reduce((all, s) => all + Math.min(s.hits, base), 0);
       const target = line.length * base * Tuning.RAMPART_KEEP_SHARE;
+      // More ramparts to raise (nubs, one over a new building): the
+      // schedule begins again from what stands, so the new ones are
+      // not all owed at once.
+      if (this.colony.pace && this.colony.pace.n !== line.length) delete this.colony.pace;
       if (!this.colony.pace) {
         const by = WallPace.due(status?.status, status?.timestamp, Game.time, Date.now(), WallPace.tickMs(Game.time, Date.now()));
-        if (by !== undefined) this.colony.pace = { at: Game.time, sum, by };
+        if (by !== undefined) this.colony.pace = { at: Game.time, sum, by, n: line.length };
       }
       if (this.colony.pace) {
         if (sum < target && sites.length === 0 && WallPace.behind(this.colony.pace, target, sum, Game.time)) this.colony.pace.low = true;

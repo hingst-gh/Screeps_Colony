@@ -1180,6 +1180,14 @@ export const Tuning = {
   // war or enemy force is on.
   SOURCE_LINE_AFTER_SHARE: 0.5,
   SOURCE_LINE_MIN_STOCK: 10000,
+  // Nubs in front of the line (defense/NotchPlan.ts): from this level,
+  // started once the line is whole with its weakest rampart at this
+  // share of the level's goal, on stretches of front at least this
+  // long.
+  NOTCHES: true as boolean,
+  NOTCH_FROM_LEVEL: 5,
+  NOTCH_AFTER_SHARE: 0.8,
+  NOTCH_MIN_STRETCH: 3,
   // While true, sources are left out of the plan and no rampart of a
   // new line or over a miner is started: every room keeps the line it
   // has. Set on 2026-12-26 at the owner's word: no rampart changes until
