@@ -77,8 +77,15 @@ export class ReservePlan {
     // cost reserved and the remote income had gone from 14.6 to 25.8
     // a tick.) A spawn short of time drops its weakest source; it does
     // not halve the ones it keeps.
-    const spare = reserved || idle >= Tuning.RESERVE_IDLE_SPAWN_SHARE;
-    const bar = spare ? Tuning.RESERVE_MIN_RETURN_IDLE : Tuning.REMOTE_MIN_RETURN;
+    // RULE: nor does it keep a room from being reserved in the first
+    // place. (Seen in the same rooms: once dropped they stayed
+    // unreserved at "1.3, under the 1.5 needed" with the spawn 60%
+    // busy, and remote income fell from 25.8 back to 16.7 a tick.)
+    // The sums run low against what was measured, 1.3 for 1.9, so the
+    // lower bar on them still leaves a wide margin. `idle` is kept
+    // for the explanation only.
+    void idle;
+    const bar = Tuning.RESERVE_MIN_RETURN_IDLE;
     return reserved ? bar * Tuning.RESERVE_KEEP_FACTOR : bar;
   }
 

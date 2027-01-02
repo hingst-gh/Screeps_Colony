@@ -91,7 +91,14 @@ export class BuildProcess extends ColonyChild {
         if (by !== undefined) this.colony.pace = { at: Game.time, sum, by, n: line.length };
       }
       if (this.colony.pace) {
-        if (sum < target && sites.length === 0 && WallPace.behind(this.colony.pace, target, sum, Game.time)) this.colony.pace.low = true;
+        // RULE: sites of late buildings do not stop the schedule.
+        // Builders leave those alone for part of their time and mend
+        // (see `mend` below), and that is when the lower floor
+        // applies. (Seen live: three lab sites that storage was too
+        // low to build kept a line 181,000 hits behind its schedule
+        // from being helped.)
+        const waiting = sites.every((s) => BuildOrder.LATE.includes(s.structureType) || s.structureType === STRUCTURE_ROAD);
+        if (sum < target && (sites.length === 0 || waiting) && WallPace.behind(this.colony.pace, target, sum, Game.time)) this.colony.pace.low = true;
         else delete this.colony.pace.low;
         this.state.pace = `${Math.round(sum / 1000)}k of ${Math.round(target / 1000)}k, due ${Math.round(WallPace.expected(this.colony.pace, target, Game.time) / 1000)}k`;
       }
@@ -276,7 +283,7 @@ export class BuildProcess extends ColonyChild {
         else if (spawn.recycleCreep?.(creep) === OK) this.decide(`Took ${creep.name} apart at the spawn: ${builders.length} builders but energy for ${cap}`);
         continue;
       }
-      WorkerDuties.assign(creep, view, mend ? duties.filter((d) => d !== "build" && d !== "upgrade") : duties, { by: this.label, allowHarvest, hold: hold && !mend, floor: this.colony.pace?.low ? WallPace.floor(this.colony.reserveFrom?.now !== undefined ? SiegePlan.savingLine(this.colony.reserveFrom.now) : undefined) : undefined });
+      WorkerDuties.assign(creep, view, mend ? duties.filter((d) => d !== "build" && d !== "upgrade") : duties, { by: this.label, allowHarvest, hold: hold && !mend, floor: this.colony.pace?.low && (mend || sites.length === 0) ? WallPace.floor(this.colony.reserveFrom?.now !== undefined ? SiegePlan.savingLine(this.colony.reserveFrom.now) : undefined) : undefined });
     }
     this.state.shared = hold;
     this.state.mend = mend || undefined;
