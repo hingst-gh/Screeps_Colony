@@ -471,10 +471,12 @@ down to nine tenths of the bar, so it does not flip between reserved and
 not. `explain("Reserve ROOM")` names the bar that applied.
 
 Two more rules keep the decision from undoing itself (change note
-0260). A room reserved already keeps the lower bar for as long as the
-spawn is not overbooked, not only while a fifth of its time is free:
-the reserver and the larger crew the decision orders use up that free
-time themselves. And a decision to reserve stands for 1,500 ticks
+0260). A room reserved already keeps the lower bar whatever the
+spawn's free time: the reserver and the larger crew the decision
+orders use up that free time themselves, and a spawn short of time
+gives up its weakest source, it does not halve the ones it keeps
+(change note 0262: dropped at a busy spawn at "1.3", the same rooms
+had measured 1.9 times their cost while reserved). And a decision to reserve stands for 1,500 ticks
 whatever the sums say in between, since the reserver is paid for by
 then; only a reason other than the return (a partner digging there,
 no source worked) ends it sooner. Before, a season room decided to
@@ -2046,6 +2048,15 @@ all be away at the sources or on the long round to the upgraders'
 container without the spawn running dry. With nothing urgent open it
 also loads the link beside storage that feeds the upgraders: it stands
 within two tiles of it anyway. See notes 0164 and 0216.
+
+The housekeeper is made for the job and made small: at most 900
+energy, 12 CARRY and 6 MOVE, 54 ticks at the spawn. It is one of the
+haulers the room asks for, not one more, and is asked for only where
+the standing count is three or more and the spawn holds 2,300 (the
+large haulers): below that a hauler costs little more than it would. Before, the job fell to one
+of the full-size haulers (2,250 energy, 132 ticks), which then stood
+64% of its time beside storage, in a room whose spawn was 97% busy
+(change note 0262).
 
 ### A fight stays in its room, and a scout that stepped back waits
 

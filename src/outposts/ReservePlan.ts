@@ -71,7 +71,13 @@ export class ReservePlan {
   // room: five reservers made in 1,700 ticks for one room, each sent
   // home with life left; the room was reserved in 1 of 16 samples.)
   static need(idle: number, reserved: boolean): number {
-    const spare = reserved ? idle >= 0 : idle >= Tuning.RESERVE_IDLE_SPAWN_SHARE;
+    // Nor does a busy spawn end it. (Seen in the same room once the
+    // hold had run out: spawn 91% busy, the room dropped at "1.3, under
+    // the 1.5 needed", while what came home measured 1.9 times its
+    // cost reserved and the remote income had gone from 14.6 to 25.8
+    // a tick.) A spawn short of time drops its weakest source; it does
+    // not halve the ones it keeps.
+    const spare = reserved || idle >= Tuning.RESERVE_IDLE_SPAWN_SHARE;
     const bar = spare ? Tuning.RESERVE_MIN_RETURN_IDLE : Tuning.REMOTE_MIN_RETURN;
     return reserved ? bar * Tuning.RESERVE_KEEP_FACTOR : bar;
   }
