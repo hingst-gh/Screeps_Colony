@@ -756,6 +756,21 @@ export const Tuning = {
   WALL_BRACE_LEAD_DAYS: 21,
   WALL_BRACE_STOCK: 40000,
   WALL_BRACE_FLOOR: 25000,
+  // The schedule on which a line under its goal rises in such a room
+  // (see WallPace). A room that opens on a date is to be done when
+  // this share of the time until then has passed; a room already open
+  // within the first number of ticks. Never a schedule shorter than
+  // the second. While behind, a builder may take from storage down to
+  // this share of the line under which upgrading waits.
+  WALL_PACE_TIME_SHARE: 0.8,
+  WALL_PACE_OPEN_TICKS: 150000,
+  WALL_PACE_MIN_TICKS: 5000,
+  WALL_PACE_FLOOR_SHARE: 0.5,
+  // A tick's length is measured after this many ticks of one heap;
+  // until then this guess in ms (shard1 ran 4.2 s a tick over the last
+  // week of 2026).
+  WALL_PACE_CLOCK_MIN_TICKS: 500,
+  TICK_MS_GUESS: 4200,
   // ...storage keeps this much energy for defenders, towers and repairs
   // before any goes to upgrading...
   WAR_STOCK_ENERGY: 15000,
@@ -1069,10 +1084,23 @@ export const Tuning = {
   // this many tiles of the first of them there.
   GUARD_GATHER_RANGE: 3,
   // How strong ramparts are kept, by controller level.
-  RAMPART_HITS: { 2: 10000, 3: 30000, 4: 100000, 5: 300000, 6: 1000000, 7: 3000000, 8: 10000000 } as Record<number, number>,
+  // RULE: at levels 4 to 6 the goal is 1.75 times what it was
+  // (100,000, 300,000 and 1,000,000). A room of those levels has two
+  // or three towers and no boosts of its own, so time at the wall is
+  // what it has. (Tested in the Sim Lab on three level 5 rooms against
+  // a squad of three wreckers, five healers and a ranged creep, no
+  // safe mode: the squad was inside after 73, 61 and 136 ticks at
+  // 300,000, and after 210, 165 and 243 at 523,000. A checkerboard of
+  // walls for the same energy gave 141, 119 and 138.)
+  RAMPART_HITS: { 2: 10000, 3: 30000, 4: 175000, 5: 525000, 6: 1750000, 7: 3000000, 8: 10000000 } as Record<number, number>,
   // A rampart under this is mended before anything is built: a new one
   // starts at 1 hit point and decays within 100 ticks.
   RAMPART_URGENT_HITS: 2000,
+  // In peace a rampart is raised again once it is under this share of
+  // its goal. (It was 0.8: a builder raises by one load at a time, so
+  // a line stood at four fifths of its goal, and the strength tested
+  // was the whole goal.)
+  RAMPART_KEEP_SHARE: 0.95,
   // Ramparts within this many hits of each other count as equally weak;
   // among those a builder takes the nearest.
   RAMPART_RAISE_STEP: 20000,

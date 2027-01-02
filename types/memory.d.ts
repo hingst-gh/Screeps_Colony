@@ -158,6 +158,7 @@ interface ColonyMemory {
   war?: number; // tick of the last check that found a hostile player who has attacked this room
   raise?: boolean; // at war: storage holds the defence stock, so walls may be raised past the usual goal
   brace?: boolean; // in peace: the room is open to every player (or soon) and storage has energy to spare, so walls go to the higher goal
+  pace?: { at: number; sum: number; by: number; low?: boolean }; // in peace: the schedule on which the rampart line rises to its goal before the room opens (WallPace); low while it is behind
   wallLow?: boolean; // at war: some rampart is still under the war goal, so upgrading waits
   spend?: boolean; // at war: storage holds enough above the defence stock for upgrading
   outposts?: OutpostMemory;

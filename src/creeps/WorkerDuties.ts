@@ -30,6 +30,7 @@ export interface DutyOptions {
   only?: { x: number; y: number; range: number }; // fetch energy only from within this range of a point
   skip?: string; // id of a store it must not take from
   hold?: boolean; // take nothing from containers, storage or sources for now (loose energy only)
+  floor?: number; // storage may be drawn on down to this much, in place of the usual floor for workers
 }
 
 // Gives a worker creep its next task. With an empty creep that means going
@@ -51,7 +52,7 @@ export class WorkerDuties {
   // Where to get energy: the option that fills the creep best for the least
   // walking, among piles on the ground, tombstones, ruins, containers and
   // storage. Digging it out of a source is the fallback.
-  private static fetch(creep: Creep, view: RoomView, allowHarvest: boolean, limits: Pick<DutyOptions, "only" | "skip" | "hold"> = {}): TaskMemory | undefined {
+  private static fetch(creep: Creep, view: RoomView, allowHarvest: boolean, limits: Pick<DutyOptions, "only" | "skip" | "hold" | "floor"> = {}): TaskMemory | undefined {
     const free = creep.store.getFreeCapacity();
     let best: TaskMemory | undefined;
     let bestScore = 0;
@@ -77,7 +78,8 @@ export class WorkerDuties {
     // spawning defenders. The floor is lower while a force is about,
     // when mending the wall is part of the defence.
     const siegeUntil = Memory.colonies?.[view.room.name]?.siege;
-    const kept = (view.storage?.store[RESOURCE_ENERGY] ?? 0) < SiegePlan.workerFloor(view.room.controller?.level ?? 0, siegeUntil !== undefined && siegeUntil > Game.time);
+    const usual = SiegePlan.workerFloor(view.room.controller?.level ?? 0, siegeUntil !== undefined && siegeUntil > Game.time);
+    const kept = (view.storage?.store[RESOURCE_ENERGY] ?? 0) < (limits.floor !== undefined ? Math.min(usual, limits.floor) : usual);
     if (view.storage && !kept && !limits.hold) consider(view.storage.id, view.storage.pos, view.storage.store[RESOURCE_ENERGY], "withdraw", "energy in storage");
     // A link is only for those told to draw from that spot (upgraders).
     if (limits.only) for (const link of view.links) consider(link.id, link.pos, link.store[RESOURCE_ENERGY], "withdraw", "energy in the link");
@@ -326,7 +328,7 @@ export class WorkerDuties {
         const goal = (Tuning.RAMPART_HITS[controller?.level ?? 0] ?? 0) * (Memory.colonies?.[view.room.name]?.brace === true ? Tuning.WAR_RAMPART_FACTOR : 1);
         const step = Tuning.RAMPART_RAISE_STEP;
         const weak = view.structures
-          .filter((s) => s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my && !WallPlan.retired(Memory.colonies?.[view.room.name], s.pos) && s.hits < 0.8 * goal)
+          .filter((s) => s.structureType === STRUCTURE_RAMPART && (s as StructureRampart).my && !WallPlan.retired(Memory.colonies?.[view.room.name], s.pos) && s.hits < Tuning.RAMPART_KEEP_SHARE * goal)
           .sort((a, b) => Math.floor(a.hits / step) - Math.floor(b.hits / step) || creep.pos.getRangeTo(a) - creep.pos.getRangeTo(b))[0];
         const target = worn ?? weak;
         if (!target) return undefined;
